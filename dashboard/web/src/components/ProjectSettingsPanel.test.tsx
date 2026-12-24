@@ -7,7 +7,7 @@
  *        ConditionBadges when conditions exist.
  *     2. D-10 cards in order — outcome prompt (verbatim pre-wrap, NOT
  *        markdown), repository (baseRef "HEAD (default)" when empty),
- *        models per level + the locked effort note, budget, gates, secrets
+ *        models per level + the locked effort note, budget, secrets
  *        (each name suffixed with the locked "(name only …)" string).
  *     3. raw-spec disclosure collapsed by default, expands + toggles label.
  *     4. fetch failure → error surface with a retry affordance (never a
@@ -18,6 +18,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -38,15 +39,8 @@ import type { ProjectBlockingCondition } from "./ConditionBadge";
 const SETTINGS: ProjectSettings = {
   outcomePrompt: "Build a thing\n  keep indented lines verbatim",
   repo: { repoURL: "https://github.com/acme/repo", baseRef: "", branchName: "tide/run-1" },
-  models: { milestone: "opus", phase: "opus", plan: "sonnet", task: "sonnet" },
+  models: { stage: "opus", task: "sonnet" },
   budget: { absoluteCapCents: 10000, rollingWindowCapCents: 5000, costSpentCents: 2500 },
-  gates: {
-    milestone: "manual",
-    phase: "auto",
-    plan: "auto",
-    task: "auto",
-    pauseBetweenWaves: true,
-  },
   secrets: [
     { purpose: "anthropic", name: "anthropic-api-key" },
     { purpose: "git", name: "git-token" },
@@ -132,7 +126,6 @@ describe("ProjectSettingsPanel (Test 2) — D-10 cards", () => {
       "settings-card-repository",
       "settings-card-models",
       "settings-card-budget",
-      "settings-card-gates",
       "settings-card-secrets",
     ];
     const positions = order.map((id) => {
@@ -164,8 +157,9 @@ describe("ProjectSettingsPanel (Test 2) — D-10 cards", () => {
   it("renders one row per model level and the locked effort note", async () => {
     await renderCards();
     const card = screen.getByTestId("settings-card-models");
-    expect(within(card).getAllByText("opus")).toHaveLength(2);
-    expect(within(card).getAllByText("sonnet")).toHaveLength(2);
+    expect(within(card).getByText("Stage")).toBeInTheDocument();
+    expect(within(card).getAllByText("opus")).toHaveLength(1);
+    expect(within(card).getAllByText("sonnet")).toHaveLength(1);
     expect(within(card).getByText("effort: not yet configurable")).toBeInTheDocument();
   });
 
@@ -175,15 +169,6 @@ describe("ProjectSettingsPanel (Test 2) — D-10 cards", () => {
     expect(within(card).getByText("$100.00")).toBeInTheDocument(); // cap
     expect(within(card).getByText("$25.00")).toBeInTheDocument(); // spent
     expect(within(card).getByText("$75.00")).toBeInTheDocument(); // remaining
-  });
-
-  it("renders gate policies and pauseBetweenWaves", async () => {
-    await renderCards();
-    const card = screen.getByTestId("settings-card-gates");
-    expect(within(card).getByText("manual")).toBeInTheDocument();
-    expect(within(card).getAllByText("auto").length).toBeGreaterThanOrEqual(1);
-    // pauseBetweenWaves boolean surfaced.
-    expect(within(card).getByText(/pause between waves/i)).toBeInTheDocument();
   });
 
   it("renders each secret NAME suffixed with the locked names-only string", async () => {
@@ -242,4 +227,17 @@ describe("ProjectSettingsPanel (Test 4) — fetch failure", () => {
     await screen.findByTestId("settings-status-strip");
     expect(mockFetch).toHaveBeenCalledTimes(2);
   });
+});
+
+it("cancels old run settings and ignores a late response even if transport ignores abort", async () => {
+  let finish!: (settings: ProjectSettings) => void;
+  mockFetch.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce({ ...SETTINGS, outcomePrompt: "Current run outcome" });
+  const props = { projectName: "same", namespace: "ns", statusPhase: "Running", budgetSpentCents: 0, budgetCapCents: 1000, conditions: [] };
+  const view = render(<ProjectSettingsPanel {...props} projectUid="old" />);
+  view.rerender(<ProjectSettingsPanel {...props} projectUid="new" />);
+  expect(mockFetch.mock.calls[0][2].signal.aborted).toBe(true);
+  await screen.findByText("Current run outcome");
+  await act(async () => finish({ ...SETTINGS, outcomePrompt: "Obsolete outcome" }));
+  expect(screen.queryByText("Obsolete outcome")).not.toBeInTheDocument();
+  expect(screen.getByText("Current run outcome")).toBeInTheDocument();
 });

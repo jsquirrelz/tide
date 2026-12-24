@@ -1,0 +1,835 @@
+{
+  "acceptance": [
+    {
+      "acceptedAt": "2026-12-23T10:50:37Z",
+      "generation": 1,
+      "kind": "Project",
+      "name": "tiny-two",
+      "namespace": "tide-a01-95bba873",
+      "observedGeneration": 1,
+      "reason": "StageProjectAccepted",
+      "uid": "f68dbe24-4a42-4380-ab88-cecb246cb5bd"
+    },
+    {
+      "acceptedAt": "2026-12-23T10:50:36Z",
+      "generation": 2,
+      "kind": "Stage",
+      "name": "stage-efb780917a7d4bc5a3a32dc6d0593cb8dd47cfecafc80e848d5b",
+      "namespace": "tide-a01-95bba873",
+      "observedGeneration": 2,
+      "reason": "StageAccepted",
+      "uid": "4a52f00d-0f45-43b9-bc18-f83c23cc6969"
+    },
+    {
+      "acceptedAt": "2026-12-23T10:49:49Z",
+      "generation": 2,
+      "kind": "Task",
+      "name": "task-45a9231e1711fd71374868d76321b3dcfe737dbc4abe8892bfff",
+      "namespace": "tide-a01-95bba873",
+      "observedGeneration": 2,
+      "reason": "TaskAccepted",
+      "uid": "d007d43e-6aa1-4845-a4ae-b647257c7805"
+    },
+    {
+      "acceptedAt": "2026-12-23T10:49:02Z",
+      "generation": 1,
+      "kind": "Task",
+      "name": "task-56a6b80773ba263e947f46b83bb24c32a66f24221a275a1f07fb",
+      "namespace": "tide-a01-95bba873",
+      "observedGeneration": 1,
+      "reason": "TaskAccepted",
+      "uid": "aba8572b-e2f9-4c90-953f-f4a22be37941"
+    }
+  ],
+  "allJobs": [
+    {
+      "container": "init",
+      "exitCode": 0,
+      "image": "docker.io/library/busybox@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662",
+      "job": "tide-init-f68dbe24-4a42-4380-ab88-cecb246cb5bd",
+      "jobUID": "50f41763-b1ef-4cbf-8eca-1d4bfbc8897c",
+      "logSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "owner": "Project",
+      "ownerUID": "f68dbe24-4a42-4380-ab88-cecb246cb5bd",
+      "podUID": "2fe80b6a-c81b-4e69-bbf6-1d44fa00a7d0"
+    },
+    {
+      "container": "push",
+      "exitCode": 0,
+      "image": "docker.io/library/tide-candidate-push@sha256:ac7278cf31df9fe12a0f57f7ded60f29176f1c6a3eca4a9a66eadc1c648ef661",
+      "job": "tide-clone-f68dbe24-4a42-4380-ab88-cecb246cb5bd",
+      "jobUID": "ba5f4975-612c-408a-a7d7-894389a3ce38",
+      "logSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "owner": "Project",
+      "ownerUID": "f68dbe24-4a42-4380-ab88-cecb246cb5bd",
+      "podUID": "41b87c67-c34f-47b3-9694-1337e598d9d5"
+    },
+    {
+      "container": "subagent",
+      "exitCode": 0,
+      "image": "docker.io/library/tide-candidate-worker@sha256:4d26dfe6bd7d62fa6db7979b6c3f23a2cd1fa9385e31bcf07a63e79fcd4b64cd",
+      "job": "tide-stage-plan-245c0d82a180f6b5b16ee0ee63023731f4937ddc",
+      "jobUID": "3fe55cf3-51e0-47a0-9752-f1411360557b",
+      "logSHA256": "6873fcb6f91668b09cb1caf8befe6374185bf4beafa74d2549eaf6f4d59a1c84",
+      "owner": "Stage",
+      "ownerUID": "4a52f00d-0f45-43b9-bc18-f83c23cc6969",
+      "podUID": "9083f733-a08d-4e1d-ba11-8568c5609f9d"
+    },
+    {
+      "container": "subagent",
+      "exitCode": 0,
+      "image": "docker.io/library/tide-candidate-worker@sha256:4d26dfe6bd7d62fa6db7979b6c3f23a2cd1fa9385e31bcf07a63e79fcd4b64cd",
+      "job": "tide-stage-task-a8eae33b10f81f67a6c075df39a32e437a6b77ff",
+      "jobUID": "a1154ff4-3f34-409a-b1b9-ce28d8181c01",
+      "logSHA256": "2b9f3886186e2f1948833944435d2e02b7903ca2b4b3f1c1d1daff94e79a124d",
+      "owner": "Task",
+      "ownerUID": "aba8572b-e2f9-4c90-953f-f4a22be37941",
+      "podUID": "a259cd1f-803a-42d4-97bd-a87fccf4051f"
+    },
+    {
+      "container": "subagent",
+      "exitCode": 0,
+      "image": "docker.io/library/tide-candidate-worker@sha256:4d26dfe6bd7d62fa6db7979b6c3f23a2cd1fa9385e31bcf07a63e79fcd4b64cd",
+      "job": "tide-stage-check-012d13afb06fff8deef838ad440d4ffc391f16e8",
+      "jobUID": "3a303b8a-e5d6-4822-92c5-6e41aa63303f",
+      "logSHA256": "fdaca32064647735e60a1b72d14b26f704eb7974bf7b058c4e9be75c57c19015",
+      "owner": "Task",
+      "ownerUID": "aba8572b-e2f9-4c90-953f-f4a22be37941",
+      "podUID": "338cf9d2-0019-44a2-bd0b-c0275332e7a5"
+    },
+    {
+      "container": "subagent",
+      "exitCode": 0,
+      "image": "docker.io/library/tide-candidate-worker@sha256:4d26dfe6bd7d62fa6db7979b6c3f23a2cd1fa9385e31bcf07a63e79fcd4b64cd",
+      "job": "tide-stage-task-2aa6cf3606a931f52dc269c63e5af3d9b40ea7d6",
+      "jobUID": "ec01dcbf-44ba-42e5-9c09-562456542f7e",
+      "logSHA256": "2b9f3886186e2f1948833944435d2e02b7903ca2b4b3f1c1d1daff94e79a124d",
+      "owner": "Task",
+      "ownerUID": "d007d43e-6aa1-4845-a4ae-b647257c7805",
+      "podUID": "4bdc8291-7fb4-483e-ad14-5bf827abaa44"
+    },
+    {
+      "container": "subagent",
+      "exitCode": 0,
+      "image": "docker.io/library/tide-candidate-worker@sha256:4d26dfe6bd7d62fa6db7979b6c3f23a2cd1fa9385e31bcf07a63e79fcd4b64cd",
+      "job": "tide-stage-check-b32e0882661709301eee0c8b590e8f7bca76f2b7",
+      "jobUID": "03d284e9-2c44-420d-8030-f6e82b9ce4f5",
+      "logSHA256": "fdaca32064647735e60a1b72d14b26f704eb7974bf7b058c4e9be75c57c19015",
+      "owner": "Task",
+      "ownerUID": "d007d43e-6aa1-4845-a4ae-b647257c7805",
+      "podUID": "3708ca95-39b5-4680-be29-e61564206352"
+    },
+    {
+      "container": "subagent",
+      "exitCode": 0,
+      "image": "docker.io/library/tide-candidate-worker@sha256:4d26dfe6bd7d62fa6db7979b6c3f23a2cd1fa9385e31bcf07a63e79fcd4b64cd",
+      "job": "tide-stage-outcome-81545d0754d16a93c7c2387bed6c4391b557d442",
+      "jobUID": "9004202f-e473-4710-ad0c-50a29697d513",
+      "logSHA256": "fdaca32064647735e60a1b72d14b26f704eb7974bf7b058c4e9be75c57c19015",
+      "owner": "Stage",
+      "ownerUID": "4a52f00d-0f45-43b9-bc18-f83c23cc6969",
+      "podUID": "8667b604-63c3-4949-a548-cbe70320c3b5"
+    }
+  ],
+  "browserEvidence": {
+    "desktop": {
+      "active": true,
+      "buttons": [
+        "Refresh",
+        "Layout",
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget",
+        "Pin explorer scope",
+        "Move explorer earlier",
+        "Focus explorer",
+        "Hide explorer",
+        "\u25be tiny-twoProject \u00b7 Accepted \u00b7 3 descendants",
+        "\u25be Project outcomeStage \u00b7 Accepted \u00b7 2 descendants",
+        "task-45a9231e1711fd71374868d76321b3dcfe737dbc4abe8",
+        "task-56a6b80773ba263e947f46b83bb24c32a66f24221a275",
+        "Pin workflow scope",
+        "Move workflow earlier",
+        "Focus workflow",
+        "Hide workflow",
+        "Containment",
+        "Planning",
+        "Execution",
+        "Zoom In",
+        "Zoom Out"
+      ],
+      "focus": [
+        "BODY",
+        null,
+        null
+      ],
+      "graph": {
+        "bounds": [
+          [
+            "f68dbe24-4a42-4380-ab88-cecb246cb5bd",
+            28,
+            435,
+            63,
+            168
+          ],
+          [
+            "4a52f00d-0f45-43b9-bc18-f83c23cc6969",
+            232,
+            232,
+            63,
+            168
+          ],
+          [
+            "d007d43e-6aa1-4845-a4ae-b647257c7805",
+            435,
+            28,
+            63,
+            155
+          ],
+          [
+            "aba8572b-e2f9-4c90-953f-f4a22be37941",
+            435,
+            28,
+            143,
+            64
+          ]
+        ],
+        "clipped": false,
+        "height": 280,
+        "viewport": "translate(27px, 62.4635px) scale(0.754054)",
+        "width": 614.296875
+      },
+      "identity": "f68dbe24-4a42-4380-ab88-cecb246cb5bd",
+      "levels": [
+        "1",
+        "2",
+        "3",
+        "3"
+      ],
+      "panes": [
+        "Pane access",
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget",
+        "Recorded charges by role",
+        "Resolved Project limits",
+        "Budget ancestors"
+      ],
+      "ready": "complete",
+      "scroll": 1440,
+      "selected": "\u25be tiny-two\nProject \u00b7 Accepted \u00b7 3 descendants",
+      "status": [
+        "Scope selection",
+        null,
+        "Log stream state",
+        "Activity state"
+      ],
+      "title": "TIDE Dashboard",
+      "treeSize": 4,
+      "width": 1440
+    },
+    "exceptions": 0,
+    "httpErrors": [],
+    "laptop": {
+      "active": true,
+      "buttons": [
+        "Refresh",
+        "Layout",
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget",
+        "Pin explorer scope",
+        "Move explorer earlier",
+        "Focus explorer",
+        "Hide explorer",
+        "\u25be tiny-twoProject \u00b7 Accepted \u00b7 3 descendants",
+        "\u25be Project outcomeStage \u00b7 Accepted \u00b7 2 descendants",
+        "task-45a9231e1711fd71374868d76321b3dcfe737dbc4abe8",
+        "task-56a6b80773ba263e947f46b83bb24c32a66f24221a275",
+        "Pin workflow scope",
+        "Move workflow earlier",
+        "Focus workflow",
+        "Hide workflow",
+        "Containment",
+        "Planning",
+        "Execution",
+        "Zoom In",
+        "Zoom Out"
+      ],
+      "focus": [
+        "BODY",
+        null,
+        null
+      ],
+      "graph": {
+        "bounds": [
+          [
+            "f68dbe24-4a42-4380-ab88-cecb246cb5bd",
+            25,
+            384,
+            73,
+            164
+          ],
+          [
+            "4a52f00d-0f45-43b9-bc18-f83c23cc6969",
+            205,
+            205,
+            73,
+            164
+          ],
+          [
+            "d007d43e-6aa1-4845-a4ae-b647257c7805",
+            384,
+            25,
+            73,
+            153
+          ],
+          [
+            "aba8572b-e2f9-4c90-953f-f4a22be37941",
+            384,
+            25,
+            142,
+            73
+          ]
+        ],
+        "clipped": false,
+        "height": 280,
+        "viewport": "translate(24px, 71.5162px) scale(0.664865)",
+        "width": 542.3125
+      },
+      "identity": "f68dbe24-4a42-4380-ab88-cecb246cb5bd",
+      "levels": [
+        "1",
+        "2",
+        "3",
+        "3"
+      ],
+      "panes": [
+        "Pane access",
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget",
+        "Recorded charges by role",
+        "Resolved Project limits",
+        "Budget ancestors"
+      ],
+      "ready": "complete",
+      "scroll": 1280,
+      "selected": "\u25be tiny-two\nProject \u00b7 Accepted \u00b7 3 descendants",
+      "status": [
+        "Scope selection",
+        null,
+        "Log stream state",
+        "Activity state"
+      ],
+      "title": "TIDE Dashboard",
+      "treeSize": 4,
+      "width": 1280
+    },
+    "mobile": {
+      "active": true,
+      "buttons": [
+        "Refresh",
+        "Layout",
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget",
+        "Pin explorer scope",
+        "Move explorer earlier",
+        "Focus explorer",
+        "Hide explorer",
+        "\u25be tiny-twoProject \u00b7 Accepted \u00b7 3 descendants",
+        "\u25be Project outcomeStage \u00b7 Accepted \u00b7 2 descendants",
+        "task-45a9231e1711fd71374868d76321b3dcfe737dbc4abe8",
+        "task-56a6b80773ba263e947f46b83bb24c32a66f24221a275"
+      ],
+      "focus": [
+        "BODY",
+        null,
+        null
+      ],
+      "graph": null,
+      "identity": "f68dbe24-4a42-4380-ab88-cecb246cb5bd",
+      "levels": [
+        "1",
+        "2",
+        "3",
+        "3"
+      ],
+      "panes": [
+        "Pane access",
+        "explorer"
+      ],
+      "ready": "complete",
+      "scroll": 390,
+      "selected": "\u25be tiny-two\nProject \u00b7 Accepted \u00b7 3 descendants",
+      "status": [
+        "Scope selection",
+        null,
+        "Log stream state",
+        "Activity state"
+      ],
+      "title": "TIDE Dashboard",
+      "treeSize": 4,
+      "width": 390
+    },
+    "mutations": 0
+  },
+  "budget": {
+    "costSpentCents": 6,
+    "tokensSpent": 120,
+    "windowStart": "2026-12-23T10:48:13Z"
+  },
+  "captures": 47,
+  "cleanup": {
+    "activePods": 0,
+    "deployments": {
+      "dashboard": "3b89ba9f-c44e-467f-8471-f15ca2cfa62b",
+      "inference": "b691eabc-4a77-4144-92a6-0f042af6a778",
+      "manager": "2d34876e-27f2-44f8-b11a-ffca752511c8",
+      "repo": "276a7445-170d-4434-b721-b0911c24ca39"
+    },
+    "namespace": "tide-a01-95bba873",
+    "project": "f68dbe24-4a42-4380-ab88-cecb246cb5bd",
+    "remainingSuccessfulPods": 8
+  },
+  "cliSHA256": "2f84d91c064c14b983d96eae2afd0049b7bdab77953af8dc74dcdfa4e72e6ef2",
+  "cluster": "kind-tide-isolated-uix-20261215-a02",
+  "command": "tide --namespace tide-a01-95bba873 apply -f input.json",
+  "gitOutputsVerified": [
+    {
+      "commands": [],
+      "cost": 1,
+      "exitCode": 0,
+      "field": "plannerExecution",
+      "finishedAt": "2026-12-23T10:48:07Z",
+      "identity": "tide-stage-plan-245c0d82a180f6b5b16ee0ee63023731f4937ddc",
+      "jobUID": "3fe55cf3-51e0-47a0-9752-f1411360557b",
+      "ownerUID": "4a52f00d-0f45-43b9-bc18-f83c23cc6969",
+      "ref": {
+        "commit": "ae9621e694da3147725f724f32da5fb90d7a9aab",
+        "executionID": "tide-stage-plan-245c0d82a180f6b5b16ee0ee63023731f4937ddc",
+        "path": "out.json",
+        "sha256": "dd441ef419ab99f88389aac0b7684480e485111dc1b8fcfeb5f906d90a1ad7ca",
+        "sourceUID": "4a52f00d-0f45-43b9-bc18-f83c23cc6969"
+      },
+      "settled": true,
+      "state": "Completed",
+      "usage": {
+        "cacheCreationTokens": 0,
+        "cacheReadTokens": 0,
+        "costSource": "endpoint-fixed-rate",
+        "endpointDigest": "1729c9c7d397825e6e92656d0c573a4b66cbf5ec809a630ab89a30493c301a93",
+        "endpointName": "fixture-parallel",
+        "estimatedCostCents": 1,
+        "inputTokens": 16,
+        "iterations": 2,
+        "outputTokens": 4
+      },
+      "verdict": null
+    },
+    {
+      "commands": [
+        {
+          "command": "test \"$(cat result.txt)\" = \"fixture result\"",
+          "exitCode": 0
+        },
+        {
+          "command": "test \"$(cat second.txt)\" = \"fixture second\"",
+          "exitCode": 0
+        }
+      ],
+      "cost": 1,
+      "exitCode": 0,
+      "field": "verificationExecution",
+      "finishedAt": "2026-12-23T10:50:28Z",
+      "identity": "tide-stage-outcome-81545d0754d16a93c7c2387bed6c4391b557d442",
+      "jobUID": "9004202f-e473-4710-ad0c-50a29697d513",
+      "ownerUID": "4a52f00d-0f45-43b9-bc18-f83c23cc6969",
+      "ref": {
+        "commit": "d2d57f210dcb93162b7c2daf70932dc6b193938f",
+        "executionID": "tide-stage-outcome-81545d0754d16a93c7c2387bed6c4391b557d442",
+        "path": "out.json",
+        "sha256": "4259d15d53f444798891af0545bb0639275a20b9f7c15729b48ff0c26de1eeee",
+        "sourceUID": "4a52f00d-0f45-43b9-bc18-f83c23cc6969"
+      },
+      "settled": true,
+      "state": "Completed",
+      "usage": {
+        "cacheCreationTokens": 0,
+        "cacheReadTokens": 0,
+        "costSource": "endpoint-fixed-rate",
+        "endpointDigest": "1729c9c7d397825e6e92656d0c573a4b66cbf5ec809a630ab89a30493c301a93",
+        "endpointName": "fixture-parallel",
+        "estimatedCostCents": 1,
+        "inputTokens": 16,
+        "iterations": 2,
+        "outputTokens": 4
+      },
+      "verdict": "APPROVED"
+    },
+    {
+      "commands": [],
+      "cost": 1,
+      "exitCode": 0,
+      "field": "stageExecution",
+      "finishedAt": "2026-12-23T10:49:18Z",
+      "identity": "tide-stage-task-2aa6cf3606a931f52dc269c63e5af3d9b40ea7d6",
+      "jobUID": "ec01dcbf-44ba-42e5-9c09-562456542f7e",
+      "ownerUID": "d007d43e-6aa1-4845-a4ae-b647257c7805",
+      "ref": {
+        "commit": "5e083507f4b2618b11ee8e8a08315bff1a671ed2",
+        "executionID": "tide-stage-task-2aa6cf3606a931f52dc269c63e5af3d9b40ea7d6",
+        "path": "out.json",
+        "sha256": "dd782f6d137953b03003bf86ddba4d763f44a52449d6fe0327c9119ef18d0caf",
+        "sourceUID": "d007d43e-6aa1-4845-a4ae-b647257c7805"
+      },
+      "settled": true,
+      "state": "Completed",
+      "usage": {
+        "cacheCreationTokens": 0,
+        "cacheReadTokens": 0,
+        "costSource": "endpoint-fixed-rate",
+        "endpointDigest": "1729c9c7d397825e6e92656d0c573a4b66cbf5ec809a630ab89a30493c301a93",
+        "endpointName": "fixture-parallel",
+        "estimatedCostCents": 1,
+        "inputTokens": 16,
+        "iterations": 2,
+        "outputTokens": 4
+      },
+      "verdict": null
+    },
+    {
+      "commands": [
+        {
+          "command": "test \"$(cat second.txt)\" = \"fixture second\"",
+          "exitCode": 0
+        },
+        {
+          "command": "test \"$(cat result.txt)\" = \"fixture result\"",
+          "exitCode": 0
+        }
+      ],
+      "cost": 1,
+      "exitCode": 0,
+      "field": "stageCheckExecution",
+      "finishedAt": "2026-12-23T10:49:39Z",
+      "identity": "tide-stage-check-b32e0882661709301eee0c8b590e8f7bca76f2b7",
+      "jobUID": "03d284e9-2c44-420d-8030-f6e82b9ce4f5",
+      "ownerUID": "d007d43e-6aa1-4845-a4ae-b647257c7805",
+      "ref": {
+        "commit": "60007da74c97e9396d44163da50e39177ba676e8",
+        "executionID": "tide-stage-check-b32e0882661709301eee0c8b590e8f7bca76f2b7",
+        "path": "out.json",
+        "sha256": "8739443c3a14f8510553247a0c59f837c1a16b43390a731ee8822b455beea69e",
+        "sourceUID": "d007d43e-6aa1-4845-a4ae-b647257c7805"
+      },
+      "settled": true,
+      "state": "Completed",
+      "usage": {
+        "cacheCreationTokens": 0,
+        "cacheReadTokens": 0,
+        "costSource": "endpoint-fixed-rate",
+        "endpointDigest": "1729c9c7d397825e6e92656d0c573a4b66cbf5ec809a630ab89a30493c301a93",
+        "endpointName": "fixture-parallel",
+        "estimatedCostCents": 1,
+        "inputTokens": 16,
+        "iterations": 2,
+        "outputTokens": 4
+      },
+      "verdict": "APPROVED"
+    },
+    {
+      "commands": [],
+      "cost": 1,
+      "exitCode": 0,
+      "field": "stageExecution",
+      "finishedAt": "2026-12-23T10:48:32Z",
+      "identity": "tide-stage-task-a8eae33b10f81f67a6c075df39a32e437a6b77ff",
+      "jobUID": "a1154ff4-3f34-409a-b1b9-ce28d8181c01",
+      "ownerUID": "aba8572b-e2f9-4c90-953f-f4a22be37941",
+      "ref": {
+        "commit": "2b38a0b107a654c78140bcb558ddde89822c97e8",
+        "executionID": "tide-stage-task-a8eae33b10f81f67a6c075df39a32e437a6b77ff",
+        "path": "out.json",
+        "sha256": "900d4365507338221a834d1547f4aeab040616b77d2c01deb75dbab78140ac30",
+        "sourceUID": "aba8572b-e2f9-4c90-953f-f4a22be37941"
+      },
+      "settled": true,
+      "state": "Completed",
+      "usage": {
+        "cacheCreationTokens": 0,
+        "cacheReadTokens": 0,
+        "costSource": "endpoint-fixed-rate",
+        "endpointDigest": "1729c9c7d397825e6e92656d0c573a4b66cbf5ec809a630ab89a30493c301a93",
+        "endpointName": "fixture-parallel",
+        "estimatedCostCents": 1,
+        "inputTokens": 16,
+        "iterations": 2,
+        "outputTokens": 4
+      },
+      "verdict": null
+    },
+    {
+      "commands": [
+        {
+          "command": "test \"$(cat result.txt)\" = \"fixture result\"",
+          "exitCode": 0
+        }
+      ],
+      "cost": 1,
+      "exitCode": 0,
+      "field": "stageCheckExecution",
+      "finishedAt": "2026-12-23T10:48:54Z",
+      "identity": "tide-stage-check-012d13afb06fff8deef838ad440d4ffc391f16e8",
+      "jobUID": "3a303b8a-e5d6-4822-92c5-6e41aa63303f",
+      "ownerUID": "aba8572b-e2f9-4c90-953f-f4a22be37941",
+      "ref": {
+        "commit": "a0847a44b2ef2111950410d5bdbf5cc058408323",
+        "executionID": "tide-stage-check-012d13afb06fff8deef838ad440d4ffc391f16e8",
+        "path": "out.json",
+        "sha256": "5783ce318d1395753254006205ce5d2fb24284ee058babc375d68d6a4fb84a9f",
+        "sourceUID": "aba8572b-e2f9-4c90-953f-f4a22be37941"
+      },
+      "settled": true,
+      "state": "Completed",
+      "usage": {
+        "cacheCreationTokens": 0,
+        "cacheReadTokens": 0,
+        "costSource": "endpoint-fixed-rate",
+        "endpointDigest": "1729c9c7d397825e6e92656d0c573a4b66cbf5ec809a630ab89a30493c301a93",
+        "endpointName": "fixture-parallel",
+        "estimatedCostCents": 1,
+        "inputTokens": 16,
+        "iterations": 2,
+        "outputTokens": 4
+      },
+      "verdict": "APPROVED"
+    }
+  ],
+  "images": {
+    "credproxy": {
+      "configID": "sha256:5b0c59afa473ce2066ca0050feb2dec8e2d0031dec265d1f62513ecf77327ddf",
+      "image": "docker.io/library/tide-candidate-credproxy@sha256:8f92409e18d8165cde163494cead973fe5f0f16f2bdd9650e87a59e6a2dcb8ee"
+    },
+    "dashboard": {
+      "configID": "sha256:dc32b85ce7564ccd0ac0b631844e79eafd8adb3c1e058b3d022d20e59d49c7f4",
+      "image": "docker.io/library/tide-candidate-dashboard@sha256:088675963b439bf965ce4ca2fbd9803a0451dc496a63beb4e47a8974c1b458fd"
+    },
+    "git-http": {
+      "configID": "sha256:18f013aa9a03e8d18baf4a9e244a904f8d4f47985e5d4e044cc28ec6a5a8100e",
+      "image": "docker.io/library/tide-candidate-git-http@sha256:91e95a7ac41caec7f2fbe3abb14e78096ea809751844dee2b672216a5d341184"
+    },
+    "manager": {
+      "configID": "sha256:12deb043055425007bd6d1835fb36a48accd27387cf7a504d904d91ad9ac9025",
+      "image": "docker.io/library/tide-candidate-manager@sha256:620d6457d9397df809d303a29bdfa26082a3f58fd883a539c9f76cba80590c8d"
+    },
+    "push": {
+      "configID": "sha256:f2d6f0b8ebd6bc658068e8bb713216627565fa66b280a2063ee44e6d8b92d450",
+      "image": "docker.io/library/tide-candidate-push@sha256:ac7278cf31df9fe12a0f57f7ded60f29176f1c6a3eca4a9a66eadc1c648ef661"
+    },
+    "worker": {
+      "configID": "sha256:1f5ed1d03331641b694558294f0c47d2f2cfe77eb714fe6822f7cf652c419f79",
+      "image": "docker.io/library/tide-candidate-worker@sha256:4d26dfe6bd7d62fa6db7979b6c3f23a2cd1fa9385e31bcf07a63e79fcd4b64cd"
+    }
+  },
+  "initialObserver": {
+    "exits": {
+      "watch.exit": 0
+    },
+    "historicalJobs": 8,
+    "terminalJobs": 8
+  },
+  "namespace": "tide-a01-95bba873",
+  "namespaceUID": "5e6f1a95-1c71-4f43-83a2-1433bff77b22",
+  "nodeUID": "9a7540b2-4f31-443a-b214-591ce1d551ec",
+  "paidJobCount": 6,
+  "pendingUsage": 0,
+  "project": "f68dbe24-4a42-4380-ab88-cecb246cb5bd",
+  "projectAdmission": {
+    "admittedAt": "2026-12-23T10:47:53Z",
+    "artifact": {
+      "commit": "52a9942bdd068bbf863269c1ba14ca6862541ae2",
+      "path": "root-manifest.json",
+      "sha256": "86389c494e555b50f940cbf097e0e9652c4624fbb3e251aa14d63d13e1233301",
+      "sourceUID": "f68dbe24-4a42-4380-ab88-cecb246cb5bd"
+    },
+    "childMode": "stages",
+    "effectivePolicyDigest": "1d50074fc68444e30be73a95dd7f9094a4ec68f11405cd8daf8c8c1de98f44cd",
+    "key": {
+      "planDigest": "fcec63908535049a82bcde357a457c7e33633c0b35993f92d0e6f0cc352ba8dc",
+      "revision": 1
+    },
+    "manifest": {
+      "commit": "52a9942bdd068bbf863269c1ba14ca6862541ae2",
+      "path": "root-manifest.json",
+      "sha256": "86389c494e555b50f940cbf097e0e9652c4624fbb3e251aa14d63d13e1233301",
+      "sourceUID": "f68dbe24-4a42-4380-ab88-cecb246cb5bd"
+    },
+    "manifestDigest": "86389c494e555b50f940cbf097e0e9652c4624fbb3e251aa14d63d13e1233301",
+    "seal": "34d2e4c3bdb94062b2251b98989add93c07a6bb09f449e081d12fa3e7ad71b91"
+  },
+  "proofSeconds": 178.59371304512024,
+  "result": "A01 accepted with complete historical inventory replay",
+  "seconds": 176.23315620422363,
+  "sha256": {
+    "a01.py": "ffda721772fb7f67930df06a89d79a17e9787bc569a7fe3b4e1412338257558b",
+    "accepted.json": "b952e721614b9ef69b3de027f6aeaeb91c39f0896b019516ca5efb9147a2e1ab",
+    "admission.json": "5290a8e4b27a1534c204b99f02bed1b362fc00fb260ea3a64a75c394f7379391",
+    "embedded.json": "96e79e2ca3c2b82e28795409bbf177775d9c97e2d1db7884c17c237979d4292e",
+    "embedded.py": "389a7f3b397027e99b017a3e7f98f357a6e96354011cb379303b3b596b47f0a6",
+    "history.py": "563158feefeeeeae6283bfe527be7c07111440314ca4470693103c3d144ea158",
+    "input.json": "26b53bd69c47fc4085f8cd9b32a724d74940a2e6b64fc511dc6e95be014f07a1",
+    "install.py": "5216fdc15d93c9e743265f575922216790732d806b8e98199c7374e7537afea3",
+    "inventory-before.json": "bd60c04bfcc214b6c9ae040362f5bda74bbaeb79a7bf918516e03c23a522d84f",
+    "ledger.jsonl": "4aaa670d795b7e4cac97d13ff2ac09f0a395ba23b22f436413929b88d3d28d27",
+    "logs.py": "0e361e52cee799a2b19f1229a797c2450952c18c7a5b2944fb3a5c97859ea82b",
+    "observe.py": "0faab9a7a4809e52c8903e9ef3b58c4232ad63f4e57465ec64397d0c1e63aa3f",
+    "outputs.json": "3b1f8042d3a7956371c3b79fcd888fb67ecf0526fc1d30d79b8168a895075ed4",
+    "outputs.py": "5e69a17dd7398c03f68cb56edf70fe6b209114cad4f8c76fca20b80eb59184cb",
+    "owned.json": "f36880d40c14da0da6e9d0f5a7df8c8d4c2fda347b3f2c854f45cf12db8c90fb",
+    "pins.json": "9eb6b24a9e0ae2930de345a153f0a8ba1e4f961fcd8d92892d43e99d74383327",
+    "reconciled.json": "f3eeb9388816e4546619c59b889e5e0bddeaf8411496209632b50632fcfaf11e",
+    "resources.json": "a7ab97bd2606a578465056dce1ed761d87a28081bd27f49c22a52eb6d32590c1",
+    "retire57.py": "3b0c6edc2a510756bf7b7fcdda620810dd4bfec11d0e7fc1fe21086e5e4f5dfa",
+    "retire63.py": "a3c450619a695fb700053cf28df5b50e6ec221499034d040867ecbc9b5b986c4",
+    "retired.json": "0da5b33bebe74e9bd4437c3384ae8c777b1a2acdb0f72bdd3c67da168d69f42e",
+    "submit.py": "4c4075c38882353af9c457da10b1215f5de19e61a2ddc70447ac228efed05194",
+    "terminal.json": "de68559d0650d80ef4dcc3cf9d1d1850102a9d677dac3683d169877c7eabcb38",
+    "test_watch.py": "a508245d469d7d27b020283056b71598db85239d02e6c58365220fd3747f330b",
+    "transition-0.json": "5f386cfd519d8d8ffa912b102b224ea8b044283f46fe425392fac92354455eda",
+    "transition-1.json": "1190ddf6ca5d74de30e4b378732942da5503ad630a983cbe506b1c45ed3d0461",
+    "transition-11.json": "ac277eb15c3018c37231b8b2473d9c3159d10ea8165193216451ff8377995930",
+    "transition-12.json": "87ec8dfbf9c12d17b4ab87316b69220274310bc0506379b4507131fbeb2a0dbf",
+    "transition-13.json": "df4ea9651e5053468357a59fa1f279a039549cc7b9c86bea4d1bc06a63259ea5",
+    "transition-14.json": "0fb9edd889a4e97970fcb63d755c304fb901678cdfc6c7944e8a0dbfbf21a469",
+    "transition-15.json": "c18f8bf45bc56218c66da75c3787e6a3dd1a7e619eb79ed90448f999bc17fe93",
+    "transition-16.json": "24ca9545a06295fb1e5a56c70a261abc451b54611523138bb9b65f07b770013b",
+    "transition-17.json": "cf5d603e79921fab3303cc86f00456c96af8a85be2eb042a15ae6fda795994fa",
+    "transition-18.json": "27c38d7a8b6bd085a37688888caae1ccae2438e7bea956f11a6c08d6ec70b3a9",
+    "transition-2.json": "0ce6d1608f65c86ac1f88d844e9338d0dc9e4ff40c6887bd41692b0866d1aebb",
+    "transition-21.json": "199a732b5a1b68e8edc2d6135eafec1f26caf599254feead1318335311daf3c1",
+    "transition-22.json": "21e993415ed09f411968411fabfd519b6940b0aeea4a68c552fb04f232bb4491",
+    "transition-23.json": "93e4bedfe4e6f0aabb7ba8981aa0ee20bd73aa6d0f33647f76f393591aea2269",
+    "transition-24.json": "2238f7e01e3901ac7f54cdf0baaba907f4bda7d99cb07ccfed07724955cc4565",
+    "transition-25.json": "cab2adb04167b860b48c2b1f46dd1ccc8a1b48f9acd378c6483dd839a4b27438",
+    "transition-27.json": "6f061ec1f1ca758182ab99248043ebf7b339a39e08ee06591033d7ea9528bf0f",
+    "transition-3.json": "84cab287b08a49cb739d84eb6cbf486dfc95a5351778107a430f3988dfc48503",
+    "transition-30.json": "741eafc0f1f989146ca89f0a1225540130f1262381f301bc9f863ffda7d21471",
+    "transition-31.json": "80ca77a4456a2c0e8d91e10653f71c0003dcf708f31e14db8c835aaa6f292966",
+    "transition-32.json": "c1a6eab31df4cccc57ea876d22537847667169ef28a2237b981252dcad2efd6c",
+    "transition-33.json": "63dd502336d1f74efb913fb35310c793b42ae8f7d87e5ddc9fab66044f496dfe",
+    "transition-34.json": "b7c50b427ef542d26660519eaa8c8efbdc7c231fa0ef366733e9a33f2f71a8dd",
+    "transition-35.json": "c74e8de87cee34dc6527eab1af8fb8fef14e4d89accf1944255007fcd82d38e6",
+    "transition-37.json": "b95eb778f4c4ba04bfd3b27c0f285c2b47ebbafb202e0c06556e41d39d3ac1b8",
+    "transition-4.json": "04e0b21c875ea81f496c97a54a3d46e865fc171225a842657539abe2cf266178",
+    "transition-40.json": "fa8b2931b92f250e3fdb883aaf06f39acfc87f777d4bf6dad309f79e7bee8a67",
+    "transition-41.json": "536365c66df170190a8f72727a3670d74fa04af9619e1f06d6a13b548019ecbe",
+    "transition-42.json": "21d376dbc7a4a03ce7cf8660194b791cc8bf97cb970547142fcfa5b2499b7d02",
+    "transition-43.json": "894c595a5bdb19d2e8184c1d127e4ef65e420b66361c0d0c134197d53b991df5",
+    "transition-44.json": "97fbe475ca029ce9e2195dedd6f9d84407f645af4709dd69d156985d3e2e5c7e",
+    "transition-46.json": "36c365cb4d611b6b2913d8aeaf721a835b672c386c36900f68f3b6676ebb0524",
+    "transition-5.json": "cac7a6195319d602f06ee24d85f2dee0859576ffed375aae98a127b86621fa56",
+    "transition-50.json": "78ae4c4c9b00d63b7c46220c7d0dd5747bc0ebbe0c88af81aa5f90934ec3f4d3",
+    "transition-51.json": "e8aa53c7d37c183b93fc18258c62ac774bc1b750ee8fb43250805c1834eda4a2",
+    "transition-53.json": "8f2dfcc6335fb686bf22a3867690d77386d6ff6184c762eabd70b949d36770ba",
+    "transition-55.json": "569d2e8ec9b9b63adb87f4836b9ee5652f89cab9d29a624e7dddc0c3e4ae76e1",
+    "transition-56.json": "0ad8a36b063d7690f42a4badfccb5306ad9a8acca32027fc6e33074a4c0da1e7",
+    "transition-57.json": "d9da47a33810504dac8a1ebfe7ad44f1718ccbc94fe92ef9b11dce7597f0c3f5",
+    "transition-58.json": "e1ced476c938c110840c51478f77f0522682bf97d24961cacdc98b50f489e8e8",
+    "transition-6.json": "83f0dcdb794643c08bd8a06e6e933b7a4a549de19b24feb4175a7dead70664a4",
+    "transition-61.json": "a0906c24fc7b050129f1726956accc58984540160b1cd7dcf81cb15767ffd675",
+    "transition-66.json": "af0c7731b8ad4a9883f2d1aad902add2e6474d771eb4757edb6f5b7c8237cfd3",
+    "transition-67.json": "ce35f6b49fa7da0536b61d6975c611255b881d3da2745e8ae3edfc2444fa9200",
+    "transition-68.json": "298f58e428723ae588dd2b887e5c4091705b7998376f6504e8d65290a46e0573",
+    "transition-69.json": "de68559d0650d80ef4dcc3cf9d1d1850102a9d677dac3683d169877c7eabcb38",
+    "transition-7.json": "9828625127caaf777dec82a10db0c52813c7e771056a87f75ce6dc463fcd4acd",
+    "ui.py": "990b74e250f95811436ab806866b9a9908554d3754b93ca90cf13d3c5bb00e30",
+    "verified-pins.json": "c3d39ed5088287804e429c02f1fba647a686d279b3bc953a2fca14d5faf24935",
+    "verify.py": "10b530bc75db1deb268f0d4e598be90cc98e24f581d7e3201a49bff7cb69f3f4",
+    "watch.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "watch.py": "01108627615fd6a1285176b7ed715b3561b14cd4d0e7e819c7b5e5131d298d62",
+    "worker-files.json": "32fa080b010f3c6956dde4dec9e6ccaae9f7e1c2952fe067eb00504a7df61164",
+    "worker_check.py": "42f4516130ecb6aa1afdc5a8adfd46f183ccaaa48e443cbfbce5db9b622dae2a"
+  },
+  "source": {
+    "fileCount": 4045,
+    "revision": "95bba873a116179c9b9211ec44355d7e5f82bd33",
+    "sha256": "1dfe916c4815252a6975b20ff04153fa33c51000783c7fd74badd0034701ab53"
+  },
+  "stageAdmission": {
+    "admittedAt": "2026-12-23T10:48:16Z",
+    "artifact": {
+      "commit": "761d86da1154f78ff2c8ce9883a7a35910adbd25",
+      "executionID": "tide-stage-plan-245c0d82a180f6b5b16ee0ee63023731f4937ddc",
+      "path": "plan.md",
+      "sha256": "eced3af8fc03caee361e978e3cf393e03f77be6d81077ec573a7b70fc4a57d8b",
+      "sourceUID": "4a52f00d-0f45-43b9-bc18-f83c23cc6969"
+    },
+    "childMode": "tasks",
+    "effectivePolicyDigest": "1d50074fc68444e30be73a95dd7f9094a4ec68f11405cd8daf8c8c1de98f44cd",
+    "key": {
+      "planDigest": "76af266449ee617b8e8dcf19a662acb9dd326646d6ce901cdf2315d29ff7b4ee",
+      "revision": 1
+    },
+    "manifest": {
+      "commit": "761d86da1154f78ff2c8ce9883a7a35910adbd25",
+      "executionID": "tide-stage-plan-245c0d82a180f6b5b16ee0ee63023731f4937ddc",
+      "path": "manifest.json",
+      "sha256": "c35ee170872c3ba675f827eefd7176622298c28ec70ab5017a1da1608e623a27",
+      "sourceUID": "4a52f00d-0f45-43b9-bc18-f83c23cc6969"
+    },
+    "manifestDigest": "c35ee170872c3ba675f827eefd7176622298c28ec70ab5017a1da1608e623a27",
+    "seal": "f1d5bf125a03c6b9fc85368ec57d562fd61220a9fefedc6c2a6746b754022131"
+  },
+  "startUTC": "2026-12-23T10:47:43.206507+00:00",
+  "tasks": [
+    {
+      "dependencies": [
+        {
+          "evidence": "accepted",
+          "revision": 1,
+          "target": {
+            "kind": "Task",
+            "name": "task-56a6b80773ba263e947f46b83bb24c32a66f24221a275a1f07fb",
+            "uid": "aba8572b-e2f9-4c90-953f-f4a22be37941"
+          }
+        }
+      ],
+      "stageRef": {
+        "childKey": "second",
+        "name": "stage-efb780917a7d4bc5a3a32dc6d0593cb8dd47cfecafc80e848d5b",
+        "planDigest": "76af266449ee617b8e8dcf19a662acb9dd326646d6ce901cdf2315d29ff7b4ee",
+        "revision": 1,
+        "uid": "4a52f00d-0f45-43b9-bc18-f83c23cc6969"
+      }
+    },
+    {
+      "dependencies": [],
+      "stageRef": {
+        "childKey": "first",
+        "name": "stage-efb780917a7d4bc5a3a32dc6d0593cb8dd47cfecafc80e848d5b",
+        "planDigest": "76af266449ee617b8e8dcf19a662acb9dd326646d6ce901cdf2315d29ff7b4ee",
+        "revision": 1,
+        "uid": "4a52f00d-0f45-43b9-bc18-f83c23cc6969"
+      }
+    }
+  ],
+  "topology": "stages",
+  "windowSeconds": 2400
+}

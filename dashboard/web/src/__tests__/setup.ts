@@ -1,6 +1,21 @@
 import "@testing-library/jest-dom";
 import { configure } from "@testing-library/react";
 
+// Vitest 1 does not replace storage globals already supplied by Node. Recent
+// Node versions expose getters without browser storage backing them. Bind the
+// actual jsdom stores so persistence tests use the same browser semantics.
+const browserEnvironment = globalThis as typeof globalThis & {
+  jsdom?: { window: { localStorage: Storage; sessionStorage: Storage } };
+};
+if (browserEnvironment.jsdom) {
+  for (const key of ["localStorage", "sessionStorage"] as const) {
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      get: () => browserEnvironment.jsdom!.window[key],
+    });
+  }
+}
+
 // Raise the async-utility timeout above @testing-library's 1000ms default.
 // Under vitest's parallel runner the CPU is shared across many suites, so an
 // async findBy*/waitFor render can occasionally exceed 1000ms of wall-clock

@@ -1,0 +1,122 @@
+{
+  "source": "6c324175e33bb41470c7558af705bb2365d9a7ff",
+  "criteria": [
+    "A01",
+    "A15",
+    "A16",
+    "A19"
+  ],
+  "scope": "Local envtest API with installed webhooks, synthetic worker envelopes and Job status. Role totals and Chrome checks used separate fixtures. No live worker, billed traffic or deployed manager restart.",
+  "controller": "internal/controller/stage_dispatch_test.go#assertPlanningRoundAPI",
+  "focus": "handles (tournament|filter) planning through Project reconciliation",
+  "tournament": {
+    "candidates": 2,
+    "seats": [
+      "scope",
+      "risk"
+    ],
+    "rule": "dominance",
+    "votes": [
+      [
+        "approved",
+        "blocked"
+      ],
+      [
+        "approved",
+        "approved"
+      ]
+    ],
+    "winner": 2,
+    "mergeIncludes": [
+      2
+    ],
+    "jobCount": 7,
+    "fixtureCentsPerJob": 37,
+    "recordedCents": 259,
+    "pendingUsage": false,
+    "reservedCents": 0,
+    "firstReviewRetained": true,
+    "heldAfterSixthJobCents": 222,
+    "mergePublished": true,
+    "admittedSeal": true,
+    "expiredJobReceipts": 7
+  },
+  "checks": [
+    {
+      "file": "recovery-tournament-before.log",
+      "sha256": "f42bf4a6fdcff70d49701d1f7a96aaf8811247dbc257917d71ef0a2a201e1a88",
+      "observation": "FAIL tournament held as unavailable."
+    },
+    {
+      "file": "recovery-tournament-merge.log",
+      "sha256": "c387f412f3d0e24018e84b0110371d8c73c1fc92db4eb9ad503cde6eb562b8fa",
+      "observation": "PASS both planning strategies."
+    },
+    {
+      "file": "recovery-tournament-held-before.log",
+      "sha256": "de1ae04f91ba90674e6dd0b7b75837ac13a551d3fc7c512183f2d0e335c5970e",
+      "observation": "FAIL disabling dispatch at the first requested review reconstructed a different immutable input."
+    },
+    {
+      "file": "recovery-tournament-replay.log",
+      "sha256": "7776d382143b4bf37a95c0228a567a1aa54ec1cf564f26268b87db90b3a66ee9",
+      "observation": "PASS both specs, ranking tests and eight panel tests before extraction of the pending publication helper. Disabled dispatch retained the requested review and then settled the last review before merge."
+    },
+    {
+      "file": "rescope-tournament-focused.log",
+      "sha256": "07eb3ad7d82adf1fca48b2735320789ebe33d46b5705b15518bd31f68b2be0b5",
+      "observation": "FAIL negative fixture omitted the required seat definitions."
+    },
+    {
+      "file": "recovery-tournament-material.log",
+      "sha256": "56ca248f47d140093cda89fefe15244d210b25dd15415b499e886cd39a6bc873",
+      "observation": "PASS with distinct seat definitions. Reordered, altered, duplicated, missing or blocked material was rejected. No winner means no merge."
+    },
+    {
+      "file": "rescope-merge-focused.log",
+      "sha256": "4da13d659876dd90d528b193e904a9dff5533605c162ae88cfdf2dc29deeca8a",
+      "observation": "PASS focused dispatch, Stage and dashboard API tests."
+    },
+    {
+      "file": "charges-ui39.log",
+      "sha256": "4a3ee130287b3d0e4f124a91ab8966b132013047c0e66b02931932800ce1257a",
+      "observation": "PASS 14 roster and budget tests plus tsc -b."
+    }
+  ],
+  "focusedGoTests": [
+    "TestStagePlanningRound",
+    "TestStagePlanningSlotOrder",
+    "TestPlannerRoundInputIsBoundToAuthoringScope",
+    "TestPlannerRoundRequiresExactSettlementPrefix",
+    "TestPlannerRoundLastReviewRequiresExactSettlement",
+    "TestPlannerRoundTournamentMergeBoundToPanel",
+    "TestBudgetStageAttribution",
+    "TestStageChargeAttributionRejectsAmbiguity",
+    "TestStageChargeAttributionIncludesRetainedRoundOnce",
+    "TestDispatchLogsExactSourceAndReplacementRace",
+    "TestDispatchMembershipIncludesAuxiliaryOwnerChains",
+    "TestDispatchMembershipIncludesNativeStageAncestry",
+    "TestDispatchInventoryImmutableMembershipAndRoles",
+    "TestDispatchInventoryRetainsAuthenticatedExpiredJobs",
+    "TestDispatchInventoryMergesOnlyTheOriginalJob",
+    "TestStageArtifactsRejectForgedProjectAcceptance",
+    "TestStageArtifactBatchBoundsRepeatedNativeReads",
+    "TestStageArtifactsRequireNativeStageAcceptance",
+    "TestStageArtifactsExposeOwnOutcomeEvidenceWithoutAcceptance",
+    "TestStageArtifactsReadOriginalNativeEvidenceWithoutRemoteOrSecrets",
+    "TestStageArtifactsRefuseIncompleteOrReplacedSelections",
+    "TestStageArtifactsDistinguishFailedFinalReadsFromChangedSnapshots",
+    "TestStageArtifactsRebuildAfterConfirmedVersionChange",
+    "TestStageArtifactAvailabilityDoesNotEstablishTaskAcceptance",
+    "TestStageArtifactsRejectChangedAcceptanceWithoutPartialBytes",
+    "TestStageArtifactRepositoryDeniesWritesAndOutsideFiles"
+  ],
+  "chrome": {
+    "sha256": {
+      "before.png": "fce092ad6ee738403dc0de1b0e4125a0aac35f1a5d25946c880a50eadb3fa6ba",
+      "after.png": "ecd32c295685006e93e2a4adf41805d286cbad1e36ebf67e0434163077b7baa5"
+    },
+    "component": "BudgetPane",
+    "source": "Local seven-Job fixture with 74, 148 and 37 cents by role."
+  }
+}

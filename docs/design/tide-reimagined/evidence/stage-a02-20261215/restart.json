@@ -1,0 +1,708 @@
+{
+  "scope": "Post-window restart diagnostic with isolated packaging and manager RBAC. No shipped Helm or legacy coexistence claim.",
+  "priorWindow": "run.json",
+  "baseline": {
+    "timeUTC": "2026-12-15T16:01:55+00:00",
+    "project": "086c49f2-e657-4ad5-b919-bbb7b1f269f5",
+    "manager": "77aef118-0301-4f7e-93c9-f8ea2e3ad355",
+    "managerImage": "docker.io/library/tide-candidate-manager@sha256:913b294a57e8500f39fc1626b5b4ca73538e744b47fd0f3eab8de737882ddbe7",
+    "generation": 1,
+    "switches": {
+      "admission": "true",
+      "dispatch": "true"
+    },
+    "replicas": 1,
+    "managers": [
+      "393e249f-110f-461b-a767-92c5c4a35ac8"
+    ],
+    "budget": {
+      "costSpentCents": 21,
+      "tokensSpent": 280,
+      "unknownCostDispatches": 1
+    },
+    "jobs": [
+      "014857c0-3974-4224-ab27-2503492f44fb",
+      "068d29be-f789-4a82-aeca-462076541b77",
+      "1d3fa3d9-1e24-43fa-a067-1a8810b49348",
+      "373955d9-e9a3-4144-a61e-46023dafcdbd",
+      "4155cb03-af73-492a-8734-51570cfb6699",
+      "51fe398b-fd0c-42d4-a5b7-f0caac18964e",
+      "581f5a0b-df77-42de-8470-73fc8a0fea9f",
+      "774507b3-57b0-4068-ba34-3ec75b9bda1d",
+      "bbba1280-3319-49ab-8cf0-a49529a4f555",
+      "e049eddb-1c52-492e-9a6e-44c3137e1813",
+      "fe593198-700a-4e17-8545-e16398145d7c"
+    ],
+    "conditions": {
+      "StageReady": {
+        "reason": "RootStagesPending",
+        "status": "False",
+        "observedGeneration": 1
+      },
+      "StageAdmissionEnabled": {
+        "reason": "EnabledByManager",
+        "status": "True",
+        "observedGeneration": 1
+      },
+      "StageDispatchEnabled": {
+        "reason": "EnabledByManager",
+        "status": "True",
+        "observedGeneration": 1
+      }
+    },
+    "slots": [
+      {
+        "owner": "4f63a658-e3d9-4f6d-ae65-53625407748a",
+        "kind": "plannerExecution",
+        "id": "tide-stage-plan-6d21b032b044f3a745b9c743d350c35d8739a468",
+        "jobUID": "068d29be-f789-4a82-aeca-462076541b77",
+        "state": "Completed",
+        "settled": true,
+        "settledCostCents": 1,
+        "dispatchStartedAt": "2026-12-15T15:29:48Z"
+      },
+      {
+        "owner": "4f63a658-e3d9-4f6d-ae65-53625407748a",
+        "kind": "verificationExecution",
+        "id": "tide-stage-outcome-05c4b8063c0fe563eaac183954588cbb2c788b55",
+        "jobUID": null,
+        "state": "Requested",
+        "settled": null,
+        "settledCostCents": null,
+        "dispatchStartedAt": null
+      },
+      {
+        "owner": "9bc6e95b-2728-473c-80b4-8bb70e39516f",
+        "kind": "plannerExecution",
+        "id": "tide-stage-plan-77c504ca0371a9eb130bf686f949a59f931739fc",
+        "jobUID": "bbba1280-3319-49ab-8cf0-a49529a4f555",
+        "state": "Completed",
+        "settled": true,
+        "settledCostCents": 1,
+        "dispatchStartedAt": "2026-12-15T15:23:02Z"
+      },
+      {
+        "owner": "f4e85d30-ea4b-445e-b66f-ea194aaf9796",
+        "kind": "plannerExecution",
+        "id": "tide-stage-plan-cc35ecb6b2bdbb663e9d91407a51dab271962745",
+        "jobUID": "51fe398b-fd0c-42d4-a5b7-f0caac18964e",
+        "state": "Completed",
+        "settled": true,
+        "settledCostCents": 1,
+        "dispatchStartedAt": "2026-12-15T15:24:18Z"
+      },
+      {
+        "owner": "2e1713b6-3abf-4e1d-974d-bb2e04c5f1ce",
+        "kind": "plannerExecution",
+        "id": "tide-stage-plan-dbc9982cbca0caaa7b2c58e1969385eae5e9cc08",
+        "jobUID": "014857c0-3974-4224-ab27-2503492f44fb",
+        "state": "Completed",
+        "settled": true,
+        "settledCostCents": 1,
+        "dispatchStartedAt": "2026-12-15T15:18:36Z"
+      },
+      {
+        "owner": "70b4add8-9a5e-4a61-b82f-10215a515785",
+        "kind": "plannerExecution",
+        "id": "tide-stage-plan-e6b94845c465a1a75073183004f9606bf51231a0",
+        "jobUID": "1d3fa3d9-1e24-43fa-a067-1a8810b49348",
+        "state": "Completed",
+        "settled": true,
+        "settledCostCents": 1,
+        "dispatchStartedAt": "2026-12-15T15:21:57Z"
+      },
+      {
+        "owner": "70b4add8-9a5e-4a61-b82f-10215a515785",
+        "kind": "verificationExecution",
+        "id": "tide-stage-outcome-2e054037b1d71776ec567ba24a084d75c0824068",
+        "jobUID": "1572e4de-41c5-412d-9a8c-884494831fda",
+        "state": "Unknown",
+        "settled": true,
+        "settledCostCents": 10,
+        "dispatchStartedAt": "2026-12-15T15:40:04Z"
+      },
+      {
+        "owner": "75482a20-a57e-4b37-af87-d99f027a4f59",
+        "kind": "plannerExecution",
+        "id": "tide-stage-plan-52782b48803c8f98050562bb768912096e5e6839",
+        "jobUID": "fe593198-700a-4e17-8545-e16398145d7c",
+        "state": "Completed",
+        "settled": true,
+        "settledCostCents": 1,
+        "dispatchStartedAt": "2026-12-15T15:36:27Z"
+      },
+      {
+        "owner": "75482a20-a57e-4b37-af87-d99f027a4f59",
+        "kind": "verificationExecution",
+        "id": "tide-stage-outcome-00436fa42f9b7a105d3e2f8c4f5564e9397310a6",
+        "jobUID": "581f5a0b-df77-42de-8470-73fc8a0fea9f",
+        "state": "Completed",
+        "settled": true,
+        "settledCostCents": 1,
+        "dispatchStartedAt": "2026-12-15T15:54:49Z"
+      },
+      {
+        "owner": "0e542d0c-340b-476d-b1cf-e4c017154684",
+        "kind": "stageExecution",
+        "id": "tide-stage-task-2fda7a3615969fc324c659f7d9ee7bde1b6532db",
+        "jobUID": "e049eddb-1c52-492e-9a6e-44c3137e1813",
+        "state": "Completed",
+        "settled": true,
+        "settledCostCents": 1,
+        "dispatchStartedAt": "2026-12-15T15:44:25Z"
+      },
+      {
+        "owner": "0e542d0c-340b-476d-b1cf-e4c017154684",
+        "kind": "stageCheckExecution",
+        "id": "tide-stage-check-bdd3639e3dfa8da8d9453f9a3661de251adf65ac",
+        "jobUID": "4155cb03-af73-492a-8734-51570cfb6699",
+        "state": "Completed",
+        "settled": true,
+        "settledCostCents": 1,
+        "dispatchStartedAt": "2026-12-15T15:49:17Z"
+      },
+      {
+        "owner": "aa6c465b-f162-419f-9eed-cceb91d0702e",
+        "kind": "stageExecution",
+        "id": "tide-stage-task-869a5b8295b34af8dc5d242e0cf47762f635a322",
+        "jobUID": "373955d9-e9a3-4144-a61e-46023dafcdbd",
+        "state": "Completed",
+        "settled": true,
+        "settledCostCents": 1,
+        "dispatchStartedAt": "2026-12-15T15:26:21Z"
+      },
+      {
+        "owner": "aa6c465b-f162-419f-9eed-cceb91d0702e",
+        "kind": "stageCheckExecution",
+        "id": "tide-stage-check-d4f482d0331b2f3917c8432dc3e613d682c5a7d9",
+        "jobUID": "774507b3-57b0-4068-ba34-3ec75b9bda1d",
+        "state": "Completed",
+        "settled": true,
+        "settledCostCents": 1,
+        "dispatchStartedAt": "2026-12-15T15:31:58Z"
+      }
+    ]
+  },
+  "observations": [
+    {
+      "label": "dispatch-off-before",
+      "sha256": "4f62943a1df2cf7560a0b96d6556bbb7213918c4945dcd40aaf8e2c784ff6777",
+      "timeUTC": "2026-12-15T16:01:55+00:00",
+      "generation": 1,
+      "managers": [
+        "393e249f-110f-461b-a767-92c5c4a35ac8"
+      ],
+      "switches": {
+        "admission": "true",
+        "dispatch": "true"
+      },
+      "conditions": {
+        "StageReady": {
+          "reason": "RootStagesPending",
+          "status": "False",
+          "observedGeneration": 1
+        },
+        "StageAdmissionEnabled": {
+          "reason": "EnabledByManager",
+          "status": "True",
+          "observedGeneration": 1
+        },
+        "StageDispatchEnabled": {
+          "reason": "EnabledByManager",
+          "status": "True",
+          "observedGeneration": 1
+        }
+      },
+      "budget": {
+        "costSpentCents": 21,
+        "tokensSpent": 280,
+        "unknownCostDispatches": 1
+      },
+      "jobUIDsMatch": true,
+      "receiptsMatchExceptPending": true,
+      "pending": {
+        "owner": "4f63a658-e3d9-4f6d-ae65-53625407748a",
+        "kind": "verificationExecution",
+        "id": "tide-stage-outcome-05c4b8063c0fe563eaac183954588cbb2c788b55",
+        "jobUID": null,
+        "state": "Requested",
+        "settled": null,
+        "settledCostCents": null,
+        "dispatchStartedAt": null
+      }
+    },
+    {
+      "label": "dispatch-off-started",
+      "sha256": "0155e1df16c9a211ca84fb6a90dd9dfdeecefe9b7d3bd580f61c83098fc8603a",
+      "timeUTC": "2026-12-15T16:02:22+00:00",
+      "generation": 2,
+      "managers": [
+        "5415cda6-f10a-41a4-90c2-1a6a3835e47c",
+        "393e249f-110f-461b-a767-92c5c4a35ac8"
+      ],
+      "switches": {
+        "admission": "true",
+        "dispatch": "false"
+      },
+      "conditions": {
+        "StageReady": {
+          "reason": "RootStagesPending",
+          "status": "False",
+          "observedGeneration": 1
+        },
+        "StageAdmissionEnabled": {
+          "reason": "EnabledByManager",
+          "status": "True",
+          "observedGeneration": 1
+        },
+        "StageDispatchEnabled": {
+          "reason": "EnabledByManager",
+          "status": "True",
+          "observedGeneration": 1
+        }
+      },
+      "budget": {
+        "costSpentCents": 21,
+        "tokensSpent": 280,
+        "unknownCostDispatches": 1
+      },
+      "jobUIDsMatch": true,
+      "receiptsMatchExceptPending": true,
+      "pending": {
+        "owner": "4f63a658-e3d9-4f6d-ae65-53625407748a",
+        "kind": "verificationExecution",
+        "id": "tide-stage-outcome-05c4b8063c0fe563eaac183954588cbb2c788b55",
+        "jobUID": null,
+        "state": "Requested",
+        "settled": null,
+        "settledCostCents": null,
+        "dispatchStartedAt": null
+      }
+    },
+    {
+      "label": "dispatch-off-read",
+      "sha256": "e103074a481ff1f7bce1ceda1daa03a98c74a2342d6b42c088c22e27566f8eb2",
+      "timeUTC": "2026-12-15T16:02:49+00:00",
+      "generation": 2,
+      "managers": [
+        "5415cda6-f10a-41a4-90c2-1a6a3835e47c"
+      ],
+      "switches": {
+        "admission": "true",
+        "dispatch": "false"
+      },
+      "conditions": {
+        "StageReady": {
+          "reason": "RootStagesPending",
+          "status": "False",
+          "observedGeneration": 1
+        },
+        "StageAdmissionEnabled": {
+          "reason": "EnabledByManager",
+          "status": "True",
+          "observedGeneration": 1
+        },
+        "StageDispatchEnabled": {
+          "reason": "DisabledByManager",
+          "status": "False",
+          "observedGeneration": 1
+        }
+      },
+      "budget": {
+        "costSpentCents": 21,
+        "tokensSpent": 280,
+        "unknownCostDispatches": 1
+      },
+      "jobUIDsMatch": true,
+      "receiptsMatchExceptPending": true,
+      "pending": {
+        "owner": "4f63a658-e3d9-4f6d-ae65-53625407748a",
+        "kind": "verificationExecution",
+        "id": "tide-stage-outcome-05c4b8063c0fe563eaac183954588cbb2c788b55",
+        "jobUID": null,
+        "state": "Requested",
+        "settled": null,
+        "settledCostCents": null,
+        "dispatchStartedAt": null
+      }
+    },
+    {
+      "label": "admission-off-before",
+      "sha256": "021d7b5841aa08f3a3ecd6d942d37772d818fea84b219ef4fba30f5213805aad",
+      "timeUTC": "2026-12-15T16:03:09+00:00",
+      "generation": 2,
+      "managers": [
+        "5415cda6-f10a-41a4-90c2-1a6a3835e47c"
+      ],
+      "switches": {
+        "admission": "true",
+        "dispatch": "false"
+      },
+      "conditions": {
+        "StageReady": {
+          "reason": "RootStagesPending",
+          "status": "False",
+          "observedGeneration": 1
+        },
+        "StageAdmissionEnabled": {
+          "reason": "EnabledByManager",
+          "status": "True",
+          "observedGeneration": 1
+        },
+        "StageDispatchEnabled": {
+          "reason": "DisabledByManager",
+          "status": "False",
+          "observedGeneration": 1
+        }
+      },
+      "budget": {
+        "costSpentCents": 21,
+        "tokensSpent": 280,
+        "unknownCostDispatches": 1
+      },
+      "jobUIDsMatch": true,
+      "receiptsMatchExceptPending": true,
+      "pending": {
+        "owner": "4f63a658-e3d9-4f6d-ae65-53625407748a",
+        "kind": "verificationExecution",
+        "id": "tide-stage-outcome-05c4b8063c0fe563eaac183954588cbb2c788b55",
+        "jobUID": null,
+        "state": "Requested",
+        "settled": null,
+        "settledCostCents": null,
+        "dispatchStartedAt": null
+      }
+    },
+    {
+      "label": "admission-off-started",
+      "sha256": "8339799c432ca33b223d8317c07d45e63e3530bbd76ee4e7f5bce92ca6a7eec5",
+      "timeUTC": "2026-12-15T16:03:22+00:00",
+      "generation": 3,
+      "managers": [
+        "8eb63060-97b7-4087-a675-1475afa7c9b0",
+        "5415cda6-f10a-41a4-90c2-1a6a3835e47c"
+      ],
+      "switches": {
+        "admission": "false",
+        "dispatch": "true"
+      },
+      "conditions": {
+        "StageReady": {
+          "reason": "RootStagesPending",
+          "status": "False",
+          "observedGeneration": 1
+        },
+        "StageAdmissionEnabled": {
+          "reason": "EnabledByManager",
+          "status": "True",
+          "observedGeneration": 1
+        },
+        "StageDispatchEnabled": {
+          "reason": "DisabledByManager",
+          "status": "False",
+          "observedGeneration": 1
+        }
+      },
+      "budget": {
+        "costSpentCents": 21,
+        "tokensSpent": 280,
+        "unknownCostDispatches": 1
+      },
+      "jobUIDsMatch": true,
+      "receiptsMatchExceptPending": true,
+      "pending": {
+        "owner": "4f63a658-e3d9-4f6d-ae65-53625407748a",
+        "kind": "verificationExecution",
+        "id": "tide-stage-outcome-05c4b8063c0fe563eaac183954588cbb2c788b55",
+        "jobUID": null,
+        "state": "Requested",
+        "settled": null,
+        "settledCostCents": null,
+        "dispatchStartedAt": null
+      }
+    },
+    {
+      "label": "admission-off-read",
+      "sha256": "2bf55e612e44ab2a57f4c5af13831fe366697ce3c1095cff427bc1f526cc02fe",
+      "timeUTC": "2026-12-15T16:04:03+00:00",
+      "generation": 3,
+      "managers": [
+        "8eb63060-97b7-4087-a675-1475afa7c9b0"
+      ],
+      "switches": {
+        "admission": "false",
+        "dispatch": "true"
+      },
+      "conditions": {
+        "StageReady": {
+          "reason": "RootStagesPending",
+          "status": "False",
+          "observedGeneration": 1
+        },
+        "StageAdmissionEnabled": {
+          "reason": "DisabledByManager",
+          "status": "False",
+          "observedGeneration": 1
+        },
+        "StageDispatchEnabled": {
+          "reason": "EnabledByManager",
+          "status": "True",
+          "observedGeneration": 1
+        }
+      },
+      "budget": {
+        "costSpentCents": 21,
+        "tokensSpent": 280,
+        "unknownCostDispatches": 1
+      },
+      "jobUIDsMatch": true,
+      "receiptsMatchExceptPending": true,
+      "pending": {
+        "owner": "4f63a658-e3d9-4f6d-ae65-53625407748a",
+        "kind": "verificationExecution",
+        "id": "tide-stage-outcome-05c4b8063c0fe563eaac183954588cbb2c788b55",
+        "jobUID": null,
+        "state": "Requested",
+        "settled": null,
+        "settledCostCents": null,
+        "dispatchStartedAt": null
+      }
+    },
+    {
+      "label": "admission-off-progress",
+      "sha256": "6f802752f700f2bc3efe0cde2c8bbcf05cb89a54c1bc1c9f7e748542feb73d20",
+      "timeUTC": "2026-12-15T16:05:55+00:00",
+      "generation": 3,
+      "managers": [
+        "8eb63060-97b7-4087-a675-1475afa7c9b0"
+      ],
+      "switches": {
+        "admission": "false",
+        "dispatch": "true"
+      },
+      "conditions": {
+        "StageReady": {
+          "reason": "RootStagesPending",
+          "status": "False",
+          "observedGeneration": 1
+        },
+        "StageAdmissionEnabled": {
+          "reason": "DisabledByManager",
+          "status": "False",
+          "observedGeneration": 1
+        },
+        "StageDispatchEnabled": {
+          "reason": "EnabledByManager",
+          "status": "True",
+          "observedGeneration": 1
+        }
+      },
+      "budget": {
+        "costSpentCents": 21,
+        "tokensSpent": 280,
+        "unknownCostDispatches": 1
+      },
+      "jobUIDsMatch": true,
+      "receiptsMatchExceptPending": true,
+      "pending": {
+        "owner": "4f63a658-e3d9-4f6d-ae65-53625407748a",
+        "kind": "verificationExecution",
+        "id": "tide-stage-outcome-05c4b8063c0fe563eaac183954588cbb2c788b55",
+        "jobUID": null,
+        "state": "Requested",
+        "settled": null,
+        "settledCostCents": null,
+        "dispatchStartedAt": null
+      }
+    },
+    {
+      "label": "both-off-before",
+      "sha256": "f069c00d4e60bc8169ca3238b87a1beeed739b8668da8349f83297eef74ae2df",
+      "timeUTC": "2026-12-15T16:06:40+00:00",
+      "generation": 3,
+      "managers": [
+        "8eb63060-97b7-4087-a675-1475afa7c9b0"
+      ],
+      "switches": {
+        "admission": "false",
+        "dispatch": "true"
+      },
+      "conditions": {
+        "StageReady": {
+          "reason": "RootStagesPending",
+          "status": "False",
+          "observedGeneration": 1
+        },
+        "StageAdmissionEnabled": {
+          "reason": "DisabledByManager",
+          "status": "False",
+          "observedGeneration": 1
+        },
+        "StageDispatchEnabled": {
+          "reason": "EnabledByManager",
+          "status": "True",
+          "observedGeneration": 1
+        }
+      },
+      "budget": {
+        "costSpentCents": 21,
+        "tokensSpent": 280,
+        "unknownCostDispatches": 1
+      },
+      "jobUIDsMatch": true,
+      "receiptsMatchExceptPending": true,
+      "pending": {
+        "owner": "4f63a658-e3d9-4f6d-ae65-53625407748a",
+        "kind": "verificationExecution",
+        "id": "tide-stage-outcome-05c4b8063c0fe563eaac183954588cbb2c788b55",
+        "jobUID": null,
+        "state": "Requested",
+        "settled": null,
+        "settledCostCents": null,
+        "dispatchStartedAt": null
+      }
+    },
+    {
+      "label": "both-off-started",
+      "sha256": "52e2bd79311b13f9a0265013e29766e8b497adf9e6a27571dcc4e58e91450225",
+      "timeUTC": "2026-12-15T16:06:55+00:00",
+      "generation": 4,
+      "managers": [
+        "8eb63060-97b7-4087-a675-1475afa7c9b0",
+        "cae5a71f-e2d9-4233-acdb-523fecdf3645"
+      ],
+      "switches": {
+        "admission": "false",
+        "dispatch": "false"
+      },
+      "conditions": {
+        "StageReady": {
+          "reason": "RootStagesPending",
+          "status": "False",
+          "observedGeneration": 1
+        },
+        "StageAdmissionEnabled": {
+          "reason": "DisabledByManager",
+          "status": "False",
+          "observedGeneration": 1
+        },
+        "StageDispatchEnabled": {
+          "reason": "EnabledByManager",
+          "status": "True",
+          "observedGeneration": 1
+        }
+      },
+      "budget": {
+        "costSpentCents": 21,
+        "tokensSpent": 280,
+        "unknownCostDispatches": 1
+      },
+      "jobUIDsMatch": true,
+      "receiptsMatchExceptPending": true,
+      "pending": {
+        "owner": "4f63a658-e3d9-4f6d-ae65-53625407748a",
+        "kind": "verificationExecution",
+        "id": "tide-stage-outcome-05c4b8063c0fe563eaac183954588cbb2c788b55",
+        "jobUID": null,
+        "state": "Requested",
+        "settled": null,
+        "settledCostCents": null,
+        "dispatchStartedAt": null
+      }
+    },
+    {
+      "label": "both-off-read",
+      "sha256": "da6f7945bd059987eac861746177f5748aba633ad696803d8814e2269fd339e0",
+      "timeUTC": "2026-12-15T16:07:40+00:00",
+      "generation": 4,
+      "managers": [
+        "cae5a71f-e2d9-4233-acdb-523fecdf3645"
+      ],
+      "switches": {
+        "admission": "false",
+        "dispatch": "false"
+      },
+      "conditions": {
+        "StageReady": {
+          "reason": "RootStagesPending",
+          "status": "False",
+          "observedGeneration": 1
+        },
+        "StageAdmissionEnabled": {
+          "reason": "DisabledByManager",
+          "status": "False",
+          "observedGeneration": 1
+        },
+        "StageDispatchEnabled": {
+          "reason": "DisabledByManager",
+          "status": "False",
+          "observedGeneration": 1
+        }
+      },
+      "budget": {
+        "costSpentCents": 21,
+        "tokensSpent": 280,
+        "unknownCostDispatches": 1
+      },
+      "jobUIDsMatch": true,
+      "receiptsMatchExceptPending": true,
+      "pending": {
+        "owner": "4f63a658-e3d9-4f6d-ae65-53625407748a",
+        "kind": "verificationExecution",
+        "id": "tide-stage-outcome-05c4b8063c0fe563eaac183954588cbb2c788b55",
+        "jobUID": null,
+        "state": "Requested",
+        "settled": null,
+        "settledCostCents": null,
+        "dispatchStartedAt": null
+      }
+    },
+    {
+      "label": "both-off-settled",
+      "sha256": "b6cef37a4ca815230db670ee9920bfe1da41ad18bc90cd8cf576f758c24a43da",
+      "timeUTC": "2026-12-15T16:11:26+00:00",
+      "generation": 4,
+      "managers": [
+        "cae5a71f-e2d9-4233-acdb-523fecdf3645"
+      ],
+      "switches": {
+        "admission": "false",
+        "dispatch": "false"
+      },
+      "conditions": {
+        "StageReady": {
+          "reason": "RootStagesPending",
+          "status": "False",
+          "observedGeneration": 1
+        },
+        "StageAdmissionEnabled": {
+          "reason": "DisabledByManager",
+          "status": "False",
+          "observedGeneration": 1
+        },
+        "StageDispatchEnabled": {
+          "reason": "DisabledByManager",
+          "status": "False",
+          "observedGeneration": 1
+        }
+      },
+      "budget": {
+        "costSpentCents": 21,
+        "tokensSpent": 280,
+        "unknownCostDispatches": 1
+      },
+      "jobUIDsMatch": true,
+      "receiptsMatchExceptPending": true,
+      "pending": {
+        "owner": "4f63a658-e3d9-4f6d-ae65-53625407748a",
+        "kind": "verificationExecution",
+        "id": "tide-stage-outcome-05c4b8063c0fe563eaac183954588cbb2c788b55",
+        "jobUID": null,
+        "state": "Failed",
+        "settled": true,
+        "settledCostCents": 0,
+        "dispatchStartedAt": null
+      }
+    }
+  ]
+}

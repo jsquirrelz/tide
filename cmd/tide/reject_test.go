@@ -11,6 +11,7 @@ package main
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"k8s.io/apimachinery/pkg/types"
@@ -20,7 +21,7 @@ import (
 )
 
 func TestRejectWritesAnnotationWithReason(t *testing.T) {
-	p := makeProject("my-project")
+	p := makeStageProject("my-project")
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p).Build()
 
 	if err := rejectRun(context.Background(), c, "default", "my-project", "operator stopped"); err != nil {
@@ -36,7 +37,7 @@ func TestRejectWritesAnnotationWithReason(t *testing.T) {
 }
 
 func TestRejectDefaultsReasonWhenEmpty(t *testing.T) {
-	p := makeProject("my-project")
+	p := makeStageProject("my-project")
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p).Build()
 
 	if err := rejectRun(context.Background(), c, "default", "my-project", ""); err != nil {
@@ -57,7 +58,7 @@ func TestRejectProjectNotFound(t *testing.T) {
 }
 
 func TestRejectPreservesOtherAnnotations(t *testing.T) {
-	p := makeProject("my-project")
+	p := makeStageProject("my-project")
 	p.Annotations = map[string]string{"unrelated.example.com/key": "keep"}
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p).Build()
 
@@ -71,5 +72,20 @@ func TestRejectPreservesOtherAnnotations(t *testing.T) {
 	}
 	if got.Annotations["tideproject.k8s/reject"] != "halt now" {
 		t.Errorf("reject annotation missing; annotations=%v", got.Annotations)
+	}
+}
+
+func TestRejectRefusesLegacyProject(t *testing.T) {
+	p := makeProject("legacy")
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p).Build()
+
+	err := rejectRun(context.Background(), c, "default", "legacy", "x")
+	if err == nil || !strings.Contains(err.Error(), tidev1alpha3.ReasonLegacyTopologyUnsupported) {
+		t.Fatalf("expected legacy-topology refusal; got %v", err)
+	}
+	var got tidev1alpha3.Project
+	_ = c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "legacy"}, &got)
+	if _, has := got.Annotations["tideproject.k8s/reject"]; has {
+		t.Errorf("legacy Project must not be annotated; annotations=%v", got.Annotations)
 	}
 }

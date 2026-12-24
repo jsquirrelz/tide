@@ -8,7 +8,7 @@
 #
 #   1. Chart.yaml — TIDE-specific metadata (description, appVersion = 0.1.0-dev)
 #   2. values.yaml — ghcr.io/jsquirrelz/* image refs + Phase 1 tunables
-#      (plannerConcurrency, executorConcurrency, maxConcurrentReconciles,
+#      (executorConcurrency, maxConcurrentReconciles,
 #       leaderElection block)
 #   3. templates/deployment.yaml — deduplicate the webhook container port
 #      (helmify emits both `webhook` and `webhook-server` on 9443; keep the
@@ -65,6 +65,12 @@ if [ -f "${DEPLOY}" ]; then
 fi
 
 # 4. ConfigMap template (hand-authored — helmify cannot generate this).
+#
+# leaderElection.enabled below uses `hasKey`, never Sprig `default`: default
+# coerces boolean false to its fallback, so `| default true` rendered `true`
+# for an operator who set false. The key is inert today — internal/config does
+# not parse it and --leader-elect on the Deployment is authoritative — but a
+# mirror that lies is a landmine for whoever wires the parser later.
 cat > "${CHART_DIR}/templates/configmap.yaml" <<'EOF'
 # Runtime config ConfigMap (Plan 11 / D-E1).
 #
@@ -87,17 +93,13 @@ metadata:
     {{- include "tide.labels" . | nindent 4 }}
 data:
   config.yaml: |
-    plannerConcurrency: {{ .Values.plannerConcurrency | default 4 }}
     executorConcurrency: {{ .Values.executorConcurrency | default 4 }}
     maxConcurrentReconciles:
       project: {{ .Values.maxConcurrentReconciles.project | default 1 }}
-      milestone: {{ .Values.maxConcurrentReconciles.milestone | default 1 }}
-      phase: {{ .Values.maxConcurrentReconciles.phase | default 2 }}
-      plan: {{ .Values.maxConcurrentReconciles.plan | default 4 }}
-      wave: {{ .Values.maxConcurrentReconciles.wave | default 8 }}
       task: {{ .Values.maxConcurrentReconciles.task | default 16 }}
+      stage: {{ .Values.maxConcurrentReconciles.stage | default 8 }}
     leaderElection:
-      enabled: {{ .Values.leaderElection.enabled | default true }}
+      enabled: {{ if hasKey .Values.leaderElection "enabled" }}{{ .Values.leaderElection.enabled }}{{ else }}true{{ end }}
 EOF
 
 # 4b. NOTES.txt — post-install summary + telemetry nudge (Phase 38 TELEM-02/D-12).
@@ -118,14 +120,14 @@ Docs:       https://github.com/jsquirrelz/tide/blob/main/docs/INSTALL.md
 
 WARNING: run telemetry beyond the budget tally is unavailable —
 prometheus.enabled is false.
-Token spend over time, dispatch counts, and per-level durations will be dark.
+Token spend over time, dispatch counts, and Stage and Task durations will be dark.
 Enable: see the "Enable telemetry" step in docs/INSTALL.md.
 {{- end }}
 
 {{- if not .Values.otel.exporter.endpoint }}
 
 WARNING: tracing is dark — otel.exporter.endpoint is empty.
-Run trace trees (five levels, plus redacted LLM message spans) are not
+Run trace trees (Stages, Tasks and redacted LLM message spans) are not
 exported anywhere, and the dashboard's Phoenix deep links stay hidden.
 Enable: see the "Enable tracing" step in docs/INSTALL.md.
 {{- end }}
@@ -155,12 +157,6 @@ cp "${HACK_DIR}/serviceaccount-subagent.yaml" "${CHART_DIR}/templates/serviceacc
 #     distinct from tide-subagent, scoped to `secrets get` only in the controller
 #     namespace. Documents cross-namespace caveat in its own comment block.
 cp "${HACK_DIR}/push-rbac.yaml" "${CHART_DIR}/templates/push-rbac.yaml"
-
-# 6b. reporter-rbac.yaml — NEW template for the tide-reporter ServiceAccount + Role +
-#     RoleBinding (Phase 9 plan 09-04 / T-09-07 mitigation). Dedicated SA for the
-#     in-namespace reader Job (Option C). Least-privilege: create+get on 5 TIDE CRD
-#     Kinds only. Per-namespace fan-out via .Values.projectNamespaces range.
-cp "${HACK_DIR}/reporter-rbac.yaml" "${CHART_DIR}/templates/reporter-rbac.yaml"
 
 # 7. projects-pvc.yaml — Single shared tide-projects ReadWriteMany PVC (Blocker #2/#3
 #    fix — single-shared-PVC + subPath architecture, RESEARCH.md OQ#2 RESOLVED).
@@ -192,9 +188,12 @@ cp "${HACK_DIR}/egress-proxy.yaml" "${CHART_DIR}/templates/egress-proxy.yaml"
 cp "${HACK_DIR}/dispatch-egress-networkpolicy.yaml" "${CHART_DIR}/templates/dispatch-egress-networkpolicy.yaml"
 
 # 8. Phase 2 Deployment augmentation: envFrom (TIDE_SIGNING_KEY secret), Phase 2 CLI
-#    args (--credproxy-image, --default-file-touch-mode, --rate-limit-default-rpm,
+#    args (--credproxy-image, --rate-limit-default-rpm,
 #    --rate-limit-default-burst) plus Phase 14 args (--budget-reserve-per-dispatch-cents
-#    and the conditional --pricing-overrides-json). The Phase 13 D-01 --subagent-image
+#    and the conditional --pricing-overrides-json) and the 260913-ppr chart-tier
+#    cap args (--budget-default-absolute-cap-cents / -rolling-window-cap-cents),
+#    which carry the budget.defaults.* keys values.yaml has documented since
+#    Phase 4 but nothing consumed. The Phase 13 D-01 --subagent-image
 #    stub flag is deliberately NOT injected (it forced the stub in every v1.0.0 install;
 #    the subagent default now flows via CLAUDE_SUBAGENT_IMAGE env — see 8e below). Also
 #    the tide-projects PVC volume + volumeMount at /workspaces (no subPath).
@@ -231,11 +230,31 @@ if ENVFROM_MARKER not in content:
 ARGS_MARKER = "# phase2-args-injected"
 PHASE2_ARGS_REPLACEMENT = """args:
           {{- toYaml .Values.controllerManager.manager.args | nindent 10 }}
+          {{- if or (not (kindIs "bool" .Values.stageAdmissionEnabled)) (not (kindIs "bool" .Values.stageDispatchEnabled)) }}
+          {{- fail "stageAdmissionEnabled and stageDispatchEnabled must be booleans" }}
+          {{- end }}
+          - --stage-admission-enabled={{ .Values.stageAdmissionEnabled }}
+          - --stage-dispatch-enabled={{ .Values.stageDispatchEnabled }}
           - --credproxy-image={{ .Values.images.credProxy.repository }}:{{ .Values.images.credProxy.tag | default .Chart.AppVersion }}
-          - --default-file-touch-mode={{ .Values.planAdmission.fileTouchMode | default "warn" }}
+          {{- /* leaderElection.enabled was dead config: it reached the ConfigMap
+               but internal/config never parsed it and --leader-elect was never
+               rendered, so the manager's flag default (true) always won and
+               setting it false silently did nothing. Wired here so the knob
+               means what it says; the replicas guard at the top of this file
+               is what keeps the now-reachable setting from double-dispatching.
+               hasKey, never `default`: Sprig's default coerces boolean false
+               to the fallback, which would re-create exactly the silent
+               always-true behaviour this fixes (RESEARCH.md Pitfall 2). */}}
+          {{- $leaderElect := true }}
+          {{- if hasKey .Values.leaderElection "enabled" }}
+          {{- $leaderElect = .Values.leaderElection.enabled }}
+          {{- end }}
+          - --leader-elect={{ $leaderElect }}
           - --rate-limit-default-rpm={{ .Values.rateLimits.defaults.requestsPerMinute | default 60 }}
           - --rate-limit-default-burst={{ .Values.rateLimits.defaults.burst | default 10 }}
           - --budget-reserve-per-dispatch-cents={{ .Values.budget.reservePerDispatchCents | default 100 }}
+          - --budget-default-absolute-cap-cents={{ .Values.budget.defaults.absoluteCapCents | default 0 }}
+          - --budget-default-rolling-window-cap-cents={{ .Values.budget.defaults.rollingWindowCapCents | default 0 }}
           {{- if .Values.pricing.overrides }}
           - --pricing-overrides-json={{ .Values.pricing.overrides | toJson }}
           {{- end }}
@@ -305,6 +324,30 @@ if ARGS53_MARKER not in content:
         content,
         count=1,
     )
+
+# ── 8h-bis: replicas>1 with leader election OFF is a fail-open ──────────────
+# Scaling the manager past one replica with leaderElection.enabled=false
+# yields concurrent reconcilers, and the dispatch pools and the budget
+# reservation store are PER-PROCESS: the same Task dispatches a billable Job
+# from each replica, and every cap is enforced N times independently rather
+# than once. Nothing caught this combination, and neither half looks wrong
+# alone — the replica count reads as ordinary HA and disabling leader
+# election reads as a single-pod simplification.
+# Render-fail loudly, the same discipline as the verify-posture guard above:
+# a spend-bearing misconfiguration must never resolve silently. replicas>1
+# WITH leader election on is untouched and correct (standby replicas).
+REPLICA_MARKER = "# replica-safety-guard-injected"
+REPLICA_BLOCK = """{{- /* Fail-closed replica/leader-election guard. The dispatch pools and the
+     budget reservation store are per-process, so concurrent reconcilers
+     double-dispatch billable Jobs and enforce every cap once per replica.
+     Standby replicas WITH leader election are fine and unaffected. */}}
+{{- if and (gt (int .Values.controllerManager.replicas) 1) (not .Values.leaderElection.enabled) }}
+{{- fail (printf "controllerManager.replicas=%d requires leaderElection.enabled=true: the dispatch pools and budget reservation store are per-process, so concurrent reconcilers double-dispatch billable Jobs and enforce each budget cap once per replica" (int .Values.controllerManager.replicas)) }}
+{{- end }}
+# replica-safety-guard-injected
+"""
+if REPLICA_MARKER not in content:
+    content = REPLICA_BLOCK + content
 
 # ── 8i: Phase 59 (D-02/D-14/D-15) — generate-filter-levels-json arg ─────────
 # Adds the --generate-filter-levels-json manager arg carrying the chart's
@@ -428,12 +471,6 @@ ENV3_BLOCK = """        - name: TIDE_PUSH_IMAGE
           {{- else }}
           value: {{ printf \"%s:%s\" $img .Chart.AppVersion | quote }}
           {{- end }}
-        - name: TIDE_DEFAULT_MODEL_MILESTONE
-          value: "{{ .Values.subagent.levels.milestone.model | default \"claude-opus-4-8\" }}"
-        - name: TIDE_DEFAULT_MODEL_PHASE
-          value: "{{ .Values.subagent.levels.phase.model | default \"claude-sonnet-4-6\" }}"
-        - name: TIDE_DEFAULT_MODEL_PLAN
-          value: "{{ .Values.subagent.levels.plan.model | default \"claude-sonnet-4-6\" }}"
         - name: TIDE_DEFAULT_MODEL_TASK
           value: "{{ .Values.subagent.levels.task.model | default \"claude-haiku-4-5\" }}"
         - name: TIDE_LEADER_LEASE_SECONDS
@@ -455,53 +492,16 @@ if ENV3_MARKER not in content:
         count=1,
     )
 
-# ── 8e2: Phase 09 plan 09-06 — TIDE_REPORTER_IMAGE env injection ─────────────
-# Adds TIDE_REPORTER_IMAGE env var on the manager container. Read by
-# cmd/manager/main.go via envOrDefault (TIDE_REPORTER_IMAGE) and threaded into
-# all four planner reconcilers' ReporterImage field (REQ-09-01 — Option C
-# in-namespace reporter Job architecture).
-ENV9_MARKER = "# phase9-reporter-env-injected"
-ENV9_BLOCK = """        - name: TIDE_REPORTER_IMAGE
-          value: "{{ .Values.images.tideReporter.repository }}:{{ .Values.images.tideReporter.tag | default .Chart.AppVersion }}"
-        # phase9-reporter-env-injected
-"""
-if ENV9_MARKER not in content:
-    # Insert immediately after the Phase 4 OTel block (after phase4-env-injected marker).
-    # If phase4 marker is not present (chart has not yet been augmented), insert after
-    # the phase3 marker instead.
-    if "# phase4-env-injected" in content:
-        content = re.sub(
-            r'(        # phase4-env-injected\n)',
-            r'\1' + ENV9_BLOCK,
-            content,
-            count=1,
-        )
-    else:
-        content = re.sub(
-            r'(        # phase3-env-injected\n)',
-            r'\1' + ENV9_BLOCK,
-            content,
-            count=1,
-        )
-
-# ── 8e3: Phase 28 (IMPORT-01) — TIDE_IMPORT_IMAGE env injection ──────────────
-# Adds TIDE_IMPORT_IMAGE env var on the manager container, mirroring the Phase-9
-# reporter env. Read by cmd/manager/main.go via envOrDefault (TIDE_IMPORT_IMAGE)
-# and threaded into ImportController; empty → ImportController skips Job creation
-# (mirrors tideReporter empty-skip). Inserted after the phase9 reporter block so
-# the env ordering matches the committed chart.
-ENV28_MARKER = "# phase28-import-env-injected"
-ENV28_BLOCK = """        - name: TIDE_IMPORT_IMAGE
-          value: "{{ .Values.images.tideImport.repository }}:{{ .Values.images.tideImport.tag | default .Chart.AppVersion }}"
-        # phase28-import-env-injected
-"""
-if ENV28_MARKER not in content:
-    content = re.sub(
-        r'(        # phase9-reporter-env-injected\n)',
-        r'\1' + ENV28_BLOCK,
-        content,
-        count=1,
-    )
+# ── 8e2: watch namespace ─────────────────────────────────────────────────
+# The Stage runtime runs in exactly one namespace, so an empty
+# controllerManager.manager.env.watchNamespace resolves to the release
+# namespace rather than helmify's empty (all-namespaces) value.
+WATCH_NS_HELMIFY = "value: {{ quote .Values.controllerManager.manager.env.watchNamespace }}"
+WATCH_NS_RESOLVED = "value: {{ quote (.Values.controllerManager.manager.env.watchNamespace | default .Release.Namespace) }}"
+if WATCH_NS_HELMIFY in content:
+    content = content.replace(WATCH_NS_HELMIFY, WATCH_NS_RESOLVED, 1)
+elif WATCH_NS_RESOLVED not in content:
+    sys.exit("augment-tide-chart: WATCH_NAMESPACE env value not found in deployment.yaml")
 
 # ── 8e4: Phase 36 (SIGN-01 / D-03, D-04) — agent identity env injection ──────
 # Adds TIDE_AGENT_NAME / TIDE_AGENT_EMAIL env vars on the manager container.
@@ -510,7 +510,7 @@ if ENV28_MARKER not in content:
 # chain: Project.spec.git.agentName/agentEmail → these values → compiled default
 # `TIDE Agent <tide-agent@tideproject.k8s>`). Empty values fall through to the
 # compiled default (envOrDefault treats empty as unset). Anchored after the
-# phase28 import block so the env ordering matches the committed chart.
+# phase3 env block.
 ENV36_MARKER = "# phase36-agent-env-injected"
 ENV36_BLOCK = """        - name: TIDE_AGENT_NAME
           value: "{{ .Values.agent.name }}"
@@ -520,7 +520,7 @@ ENV36_BLOCK = """        - name: TIDE_AGENT_NAME
 """
 if ENV36_MARKER not in content:
     content = re.sub(
-        r'(        # phase28-import-env-injected\n)',
+        r'(        # phase3-env-injected\n)',
         r'\1' + ENV36_BLOCK,
         content,
         count=1,
@@ -563,7 +563,7 @@ if ENV4_MARKER not in content:
 # IFF otel.exporter.headersSecretRef.name is non-empty (self-hosted Phoenix
 # with auth enabled). Mirrors the dashboard container's hand-edited twin in
 # templates/dashboard-deployment.yaml. Anchored immediately after the Phase 4
-# OTel block (same anchor idiom as the phase9 reporter-env section).
+# OTel block (same anchor idiom as the phase36 agent-env section).
 ENV47_MARKER = "# phase47-otlp-headers-env-injected"
 ENV47_BLOCK = """        {{- if .Values.otel.exporter.headersSecretRef.name }}
         # Phase 47 PHX-02/D-08: OTLP auth header for auth-enabled collectors
@@ -586,7 +586,7 @@ if ENV47_MARKER not in content:
 
 # ── 8f3: Phase 53 (CFG-01) — TIDE_VERIFIER_IMAGE env injection ──────────────
 # Adds TIDE_VERIFIER_IMAGE env var on the manager container, mirroring the
-# Phase-9 reporter/Phase-28 import envs. Read by cmd/manager/main.go via
+# push image env. Read by cmd/manager/main.go via
 # envOrDefault (TIDE_VERIFIER_IMAGE) and threaded into TaskReconciler's
 # VerifierImage field (Phase 51 the Task loop). Empty → dispatchVerifier
 # benign-skips (task_controller.go's VerifierImage == "" guard). Anchored
@@ -628,7 +628,7 @@ if ENVMODEL53_MARKER not in content:
     )
 
 # ── 8i: Phase 54 (MIG-03/D-02) — TIDE_DEFAULT_VENDOR_* per-level env ────────
-# Adds the four TIDE_DEFAULT_VENDOR_{MILESTONE,PHASE,PLAN,TASK} env vars on
+# Adds the TIDE_DEFAULT_VENDOR_TASK env var on
 # the manager container — the chart tier of the vendor three-tier mirror of
 # Model (D-02). Unconditional, exactly mirroring the TIDE_DEFAULT_MODEL_*
 # block's own always-emit shape (not the guarded TIDE_VERIFIER_MODEL idiom):
@@ -640,13 +640,7 @@ if ENVMODEL53_MARKER not in content:
 # immediately after the Phase 3 per-level MODEL block (before the Phase 4
 # OTel block) so the vendor env sits alongside its model sibling.
 ENV54VENDOR_MARKER = "# phase54-vendor-env-injected"
-ENV54VENDOR_BLOCK = """        - name: TIDE_DEFAULT_VENDOR_MILESTONE
-          value: "{{ .Values.subagent.levels.milestone.vendor | default .Values.subagent.defaults.vendor | default \"anthropic\" }}"
-        - name: TIDE_DEFAULT_VENDOR_PHASE
-          value: "{{ .Values.subagent.levels.phase.vendor | default .Values.subagent.defaults.vendor | default \"anthropic\" }}"
-        - name: TIDE_DEFAULT_VENDOR_PLAN
-          value: "{{ .Values.subagent.levels.plan.vendor | default .Values.subagent.defaults.vendor | default \"anthropic\" }}"
-        - name: TIDE_DEFAULT_VENDOR_TASK
+ENV54VENDOR_BLOCK = """        - name: TIDE_DEFAULT_VENDOR_TASK
           value: "{{ .Values.subagent.levels.task.vendor | default .Values.subagent.defaults.vendor | default \"anthropic\" }}"
         # phase54-vendor-env-injected
 """

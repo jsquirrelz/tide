@@ -27,8 +27,8 @@ import (
 // a fresh tree via buildRootForTest.
 func registerSubcommands(root *cobra.Command) {
 	root.AddCommand(newApplyCmd())
+	root.AddCommand(newStageImportCmd())
 	root.AddCommand(newWatchCmd())
-	root.AddCommand(newInspectWaveCmd())
 	root.AddCommand(newArtifactGetCmd())
 	root.AddCommand(newDescribeBudgetCmd())
 
@@ -39,12 +39,7 @@ func registerSubcommands(root *cobra.Command) {
 	root.AddCommand(newResumeCmd())
 	root.AddCommand(newTailCmd())
 
-	// Plan 29-02/29-03 — envelope portability verbs.
-	root.AddCommand(newExportEnvelopesCmd())
-	root.AddCommand(newImportEnvelopesCmd())
-
 	// Phase 62 — Oversight command surface verbs (declarative spec patch-sugar).
 	root.AddCommand(newCullCmd())
 	root.AddCommand(newRescopeCmd())
-	root.AddCommand(newBudgetCmd())
 }

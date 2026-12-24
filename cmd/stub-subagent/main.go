@@ -39,7 +39,8 @@ limitations under the License.
 //	fail-exit-1         — writes failure out.json; exit 1.
 //	hang                — loops until SIGTERM/context cancellation; exit 0.
 //	exceed-output-paths — writes /workspace/escape/leak.txt + failure out.json; exit 1.
-//	wait-for-signal     — polls /workspace/envelopes/{task-uid}/release every
+//	wait-for-signal     — writes a heldLogLines-line log to stdout, then polls
+//	                      /workspace/envelopes/{task-uid}/release every
 //	                      500ms (Phase 3 D-D3); on signal-file appearance writes
 //	                      canned success out.json; on ctx cancel returns 0.
 //	(empty)             — treated as "success".
@@ -63,7 +64,6 @@ import (
 
 	"github.com/jsquirrelz/tide/internal/harness"
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
-	"k8s.io/apimachinery/pkg/runtime"
 )
 
 // workspaceRoot is the PVC mount point under which envelope/signal files
@@ -80,6 +80,13 @@ const leakEscapePath = "/workspace/escape/leak.txt"
 // EnvelopeOut.Result value for the success path (goconst: 1 literal, not 2
 // coincidentally-identical ones).
 const testModeSuccess = "success"
+
+// heldLogLines is the length of the log a wait-for-signal executor writes
+// before it waits. A held executor is the live log source the workbench
+// qualification (A14 scroll:log-viewport) scrolls, so its log must overflow
+// the log viewport at every qualified width; at any legible line height 400
+// lines far exceed the tallest (960px) viewport.
+const heldLogLines = 400
 
 // wait-for-signal polling cadence (D-D3) is locked at 500ms per CONTEXT.md /
 // RESEARCH §"Open Questions Q4 RESOLVED". The literal is inlined at
@@ -114,8 +121,6 @@ func main() {
 // run is the testable in-process entry point. It reads the EnvelopeIn at
 // envelopePath, dispatches on Dev.TestMode, writes out.json, and returns
 // the process exit code (0, 1, or 2).
-//
-//nolint:unparam // stdout is part of the shared subagent-binary (stdout, stderr) entry-point contract
 func run(ctx context.Context, envelopePath string, stdout, stderr io.Writer) int {
 	// Derive the output path: replace "in.json" basename with "out.json".
 	outPath := filepath.Join(filepath.Dir(envelopePath), "out.json")
@@ -141,13 +146,11 @@ func run(ctx context.Context, envelopePath string, stdout, stderr io.Writer) int
 		return 2
 	}
 
-	// Executor git contract (mirrors cmd/claude-subagent/main.go): the real
-	// subagent calls harness.EnsureWorktree before running the model, so a
-	// Succeeded executor Task always leaves a tide/wt-<uid> branch behind.
-	// Phase 34's wave-integration gate verifies exactly that — every
-	// Succeeded task's branch must merge into the run branch — so a stub
-	// that skips worktree provisioning can never satisfy a git-configured
-	// Layer B flow (medium_http spec 3, integration_miss). Non-git fixtures
+	// Executor git contract: the real subagent provisions its worktree before
+	// running the model, so a Succeeded executor Task always leaves a
+	// tide/wt-<uid> branch behind for integration. A stub that skipped
+	// worktree provisioning could never satisfy a git-configured flow.
+	// Non-git fixtures
 	// set no spec.git → BranchName never stamped → envelope Branch empty →
 	// this block is skipped entirely (prior behavior preserved).
 	if env.Role == "executor" && env.Branch != "" {
@@ -176,7 +179,7 @@ func run(ctx context.Context, envelopePath string, stdout, stderr io.Writer) int
 		return dispatchExceedOutputPaths(env, outPath, stderr)
 
 	case "wait-for-signal":
-		return dispatchWaitForSignal(ctx, env, outPath, stderr)
+		return dispatchWaitForSignal(ctx, env, outPath, stdout, stderr)
 
 	default:
 		fmt.Fprintf(stderr, "stub-subagent: unknown testMode %q\n", testMode)
@@ -202,13 +205,10 @@ func run(ctx context.Context, envelopePath string, stdout, stderr io.Writer) int
 // Job — the real flow's planner latency masks this window.
 //
 // A BOUNDED wait with a NON-GIT FALLBACK, because envelope Branch presence
-// does not imply a git-configured Project: reconcilePhase3Lifecycle Step 1
-// stamps Status.Git.BranchName unconditionally (no Spec.Git guard), so
-// gitless fixtures (chaos-resume, bare-project) dispatch later-wave tasks
-// with Branch set and NO clone ever coming — failing hard there (the real
-// claude-subagent's behavior) would fail every such task after the wait.
-// 30s covers a kind-loaded image + tiny fixture clone with margin, while
-// staying well inside chaos-resume's 4-minute pre-kill/pillar budgets.
+// does not imply a git-configured Project: a gitless fixture can dispatch a
+// Task with Branch set and NO clone ever coming — failing hard there would
+// fail every such task after the wait. 30s covers a kind-loaded image + tiny
+// fixture clone with margin.
 const repoWaitTimeout = 30 * time.Second
 
 // ensureExecutorWorktree engages the real executor's git contract
@@ -301,7 +301,7 @@ func loadEnvelope(path string) (pkgdispatch.EnvelopeIn, error) {
 }
 
 // writeEnvelope marshals out and writes it to path (the PVC out.json — audit
-// artifact + reporter Job input), creating parent dirs as needed. The
+// audit artifact read by the controller), creating parent dirs as needed. The
 // termination message carries only the tiny TerminationStub (<4KB), not the
 // full envelope. Errors are ignored by callers using the "_" discard pattern.
 func writeEnvelope(path string, out pkgdispatch.EnvelopeOut) error {
@@ -332,215 +332,10 @@ func writeTerminationMessage(stub pkgdispatch.TerminationStub) {
 }
 
 // dispatchPlannerSuccess handles planner-mode dispatch (env.Role == "planner").
-// It switches on env.Level to emit exactly one typed ChildCRDSpec per level:
-//
-//	project   → Milestone "stub-milestone-1" with Spec {"projectRef": parentName}
-//	milestone → Phase     "stub-phase-1"     with Spec {"milestoneRef": parentName}
-//	phase     → Plan      "stub-plan-1"      with Spec {"phaseRef": parentName}
-//	plan      → Task      "stub-task-1"      Spec {planRef, filesTouched, declaredOutputPaths, dev.testMode}
-//	task (leaf/unknown)   → empty ChildCRDs, exit 0
-//
-// parentName is read from env.Dispatch.ParentName; falls back to
-// "stub-parent" if absent (REQ-3 / 07-03-PLAN.md task 1).
-//
-// Wave CRDs are intentionally NOT emitted — waves are derived by PlanReconciler
-// (CLAUDE.md constraint: "Waves are derived, not declared").
+// It emits a successful envelope with no child declarations: the stub authors
+// no Stage proposal, so a Stage planner served by it settles through the
+// controller's fail-closed missing-proposal path rather than a fabricated plan.
 func dispatchPlannerSuccess(_ context.Context, env pkgdispatch.EnvelopeIn, outPath string, stderr io.Writer) int {
-	parentName := "stub-parent"
-	if env.Dispatch != nil && env.Dispatch.ParentName != "" {
-		parentName = env.Dispatch.ParentName
-	}
-
-	var children []pkgdispatch.ChildCRDSpec
-
-	switch env.Level {
-	case "project":
-		raw, err := json.Marshal(map[string]string{"projectRef": parentName})
-		if err != nil {
-			fmt.Fprintf(stderr, "stub-subagent: dispatchPlannerSuccess: marshal Milestone spec: %v\n", err)
-			_ = writeEnvelope(outPath, pkgdispatch.EnvelopeOut{
-				APIVersion:     pkgdispatch.APIVersionV1Alpha1,
-				Kind:           pkgdispatch.KindTaskEnvelopeOut,
-				TaskUID:        env.TaskUID,
-				ExitCode:       2,
-				Result:         "internal-error",
-				Reason:         err.Error(),
-				CompletedAt:    time.Now().UTC(),
-				TerminalReason: pkgdispatch.TerminalReasonInvalidOutput,
-				LoopRunID:      env.LoopRunID,
-				AttemptID:      env.AttemptID,
-			})
-			return 2
-		}
-		children = append(children, pkgdispatch.ChildCRDSpec{
-			Kind: "Milestone",
-			Name: "stub-milestone-1",
-			Spec: runtime.RawExtension{Raw: raw},
-		})
-
-	case "milestone":
-		raw, err := json.Marshal(map[string]string{"milestoneRef": parentName})
-		if err != nil {
-			fmt.Fprintf(stderr, "stub-subagent: dispatchPlannerSuccess: marshal Phase spec: %v\n", err)
-			_ = writeEnvelope(outPath, pkgdispatch.EnvelopeOut{
-				APIVersion:     pkgdispatch.APIVersionV1Alpha1,
-				Kind:           pkgdispatch.KindTaskEnvelopeOut,
-				TaskUID:        env.TaskUID,
-				ExitCode:       2,
-				Result:         "internal-error",
-				Reason:         err.Error(),
-				CompletedAt:    time.Now().UTC(),
-				TerminalReason: pkgdispatch.TerminalReasonInvalidOutput,
-				LoopRunID:      env.LoopRunID,
-				AttemptID:      env.AttemptID,
-			})
-			return 2
-		}
-		children = append(children, pkgdispatch.ChildCRDSpec{
-			Kind: "Phase",
-			Name: "stub-phase-1",
-			Spec: runtime.RawExtension{Raw: raw},
-		})
-
-	case "phase":
-		raw, err := json.Marshal(map[string]string{"phaseRef": parentName})
-		if err != nil {
-			fmt.Fprintf(stderr, "stub-subagent: dispatchPlannerSuccess: marshal Plan spec: %v\n", err)
-			_ = writeEnvelope(outPath, pkgdispatch.EnvelopeOut{
-				APIVersion:     pkgdispatch.APIVersionV1Alpha1,
-				Kind:           pkgdispatch.KindTaskEnvelopeOut,
-				TaskUID:        env.TaskUID,
-				ExitCode:       2,
-				Result:         "internal-error",
-				Reason:         err.Error(),
-				CompletedAt:    time.Now().UTC(),
-				TerminalReason: pkgdispatch.TerminalReasonInvalidOutput,
-				LoopRunID:      env.LoopRunID,
-				AttemptID:      env.AttemptID,
-			})
-			return 2
-		}
-		children = append(children, pkgdispatch.ChildCRDSpec{
-			Kind: "Plan",
-			Name: "stub-plan-1",
-			Spec: runtime.RawExtension{Raw: raw},
-		})
-
-	case "plan":
-		type devSpec struct {
-			TestMode string `json:"testMode"`
-		}
-		type taskSpec struct {
-			PlanRef             string   `json:"planRef"`
-			FilesTouched        []string `json:"filesTouched"`
-			DeclaredOutputPaths []string `json:"declaredOutputPaths"`
-			DependsOn           []string `json:"dependsOn"`
-			Dev                 devSpec  `json:"dev"`
-		}
-		raw, err := json.Marshal(taskSpec{
-			PlanRef:             parentName,
-			FilesTouched:        []string{"stub-output.txt"},
-			DeclaredOutputPaths: []string{"/workspace/artifacts/stub"},
-			DependsOn:           []string{},
-			Dev:                 devSpec{TestMode: testModeSuccess},
-		})
-		if err != nil {
-			fmt.Fprintf(stderr, "stub-subagent: dispatchPlannerSuccess: marshal Task spec: %v\n", err)
-			_ = writeEnvelope(outPath, pkgdispatch.EnvelopeOut{
-				APIVersion:     pkgdispatch.APIVersionV1Alpha1,
-				Kind:           pkgdispatch.KindTaskEnvelopeOut,
-				TaskUID:        env.TaskUID,
-				ExitCode:       2,
-				Result:         "internal-error",
-				Reason:         err.Error(),
-				CompletedAt:    time.Now().UTC(),
-				TerminalReason: pkgdispatch.TerminalReasonInvalidOutput,
-				LoopRunID:      env.LoopRunID,
-				AttemptID:      env.AttemptID,
-			})
-			return 2
-		}
-		// Mirror the real runner's children/<name>.json convention (anthropic/subagent.go:427):
-		// write the Task spec as a prompt artifact file so the executor can read it at dispatch
-		// time, and stamp SourcePath so the materializer can satisfy Task.Spec.PromptPath
-		// (MinLength=1 — defect #10b / T-09-04 mitigation).
-		const taskChildName = "stub-task-1.json"
-		const taskSourcePath = "children/" + taskChildName
-		childrenDir := filepath.Join(workspaceRoot, "children")
-		if mkErr := os.MkdirAll(childrenDir, 0o755); mkErr != nil {
-			fmt.Fprintf(stderr, "stub-subagent: dispatchPlannerSuccess: mkdir children: %v\n", mkErr)
-			_ = writeEnvelope(outPath, pkgdispatch.EnvelopeOut{
-				APIVersion:     pkgdispatch.APIVersionV1Alpha1,
-				Kind:           pkgdispatch.KindTaskEnvelopeOut,
-				TaskUID:        env.TaskUID,
-				ExitCode:       2,
-				Result:         "internal-error",
-				Reason:         mkErr.Error(),
-				CompletedAt:    time.Now().UTC(),
-				TerminalReason: pkgdispatch.TerminalReasonInvalidOutput,
-				LoopRunID:      env.LoopRunID,
-				AttemptID:      env.AttemptID,
-			})
-			return 2
-		}
-		if wErr := os.WriteFile(filepath.Join(childrenDir, taskChildName), raw, 0o644); wErr != nil {
-			fmt.Fprintf(stderr, "stub-subagent: dispatchPlannerSuccess: write children/stub-task-1.json: %v\n", wErr)
-			_ = writeEnvelope(outPath, pkgdispatch.EnvelopeOut{
-				APIVersion:     pkgdispatch.APIVersionV1Alpha1,
-				Kind:           pkgdispatch.KindTaskEnvelopeOut,
-				TaskUID:        env.TaskUID,
-				ExitCode:       2,
-				Result:         "internal-error",
-				Reason:         wErr.Error(),
-				CompletedAt:    time.Now().UTC(),
-				TerminalReason: pkgdispatch.TerminalReasonInvalidOutput,
-				LoopRunID:      env.LoopRunID,
-				AttemptID:      env.AttemptID,
-			})
-			return 2
-		}
-		children = append(children, pkgdispatch.ChildCRDSpec{
-			Kind:       "Task",
-			Name:       "stub-task-1",
-			SourcePath: taskSourcePath,
-			Spec:       runtime.RawExtension{Raw: raw},
-		})
-
-	default:
-		// "task" level (leaf) or any unknown level: no children.
-		children = []pkgdispatch.ChildCRDSpec{}
-	}
-
-	// Emit the level's canned planning *.md into the envelope root (the same dir
-	// as out.json — filepath.Dir(outPath) resolves to envelopes/<uid>/ under the
-	// per-Project PVC slice). The real planner subagents author a planning doc
-	// per level (MILESTONE.md, PLAN.md, ...); the artifact-staging pipeline
-	// (37-02 --stage-envelopes) globs envelopes/<uid>/*.md and FAILS THE ENTIRE
-	// cumulative push loud when a planner-completed level's envelope lacks a *.md
-	// (37-02 D-03). Without this, every stub-driven artifact push would be a loud
-	// no-push and nothing would land on the run branch (DASH-02). Leaf "task"
-	// executors author no planning markdown, so the doc is emitted only for the
-	// four planner levels — matching plannerMaterialized's inclusion set (37-06).
-	if docName, docBody, ok := plannerDoc(env.Level, parentName); ok {
-		docPath := filepath.Join(filepath.Dir(outPath), docName)
-		if wErr := os.WriteFile(docPath, []byte(docBody), 0o644); wErr != nil {
-			fmt.Fprintf(stderr, "stub-subagent: dispatchPlannerSuccess: write %s: %v\n", docName, wErr)
-			_ = writeEnvelope(outPath, pkgdispatch.EnvelopeOut{
-				APIVersion:     pkgdispatch.APIVersionV1Alpha1,
-				Kind:           pkgdispatch.KindTaskEnvelopeOut,
-				TaskUID:        env.TaskUID,
-				ExitCode:       2,
-				Result:         "internal-error",
-				Reason:         wErr.Error(),
-				CompletedAt:    time.Now().UTC(),
-				TerminalReason: pkgdispatch.TerminalReasonInvalidOutput,
-				LoopRunID:      env.LoopRunID,
-				AttemptID:      env.AttemptID,
-			})
-			return 2
-		}
-	}
-
 	// D-03/EXEC-03: a minimal RunEvidence — the stub renders no prompt
 	// templates, so PromptVersion stays empty rather than faking a version
 	// string; RuntimeVersion is the literal "stub" (there is no real CLI
@@ -558,7 +353,6 @@ func dispatchPlannerSuccess(_ context.Context, env pkgdispatch.EnvelopeIn, outPa
 		ExitCode:       0,
 		Result:         testModeSuccess,
 		Reason:         "planner stub success",
-		ChildCRDs:      children,
 		CompletedAt:    time.Now().UTC(),
 		TerminalReason: pkgdispatch.TerminalReasonCompleted,
 		LoopRunID:      env.LoopRunID,
@@ -572,48 +366,11 @@ func dispatchPlannerSuccess(_ context.Context, env pkgdispatch.EnvelopeIn, outPa
 	return 0
 }
 
-// plannerDoc returns the canned planning-markdown filename and body a planner
-// level emits into its envelope root, plus ok=false for levels that author no
-// planning markdown (the leaf "task" executor and any unknown level).
-//
-// The body is a pure, deterministic function of (level, parentName) so Layer B
-// specs can reconstruct the exact bytes and assert full-fidelity staging
-// (37-09) without reading the PVC. Filenames mirror the real planner templates:
-// project → MILESTONES.md, milestone → MILESTONE.md, phase → PHASE.md,
-// plan → PLAN.md.
-func plannerDoc(level, parentName string) (name, body string, ok bool) {
-	switch level {
-	case "project":
-		name = "MILESTONES.md"
-	case "milestone":
-		name = "MILESTONE.md"
-	case "phase":
-		name = "PHASE.md"
-	case "plan":
-		name = "PLAN.md"
-	default:
-		return "", "", false
-	}
-	body = fmt.Sprintf(
-		"# %s planning artifact (stub-subagent)\n\n"+
-			"level: %s\n"+
-			"parent: %s\n\n"+
-			"Deterministic planning document emitted by the stub-subagent so the\n"+
-			"artifact-staging pipeline (37-02 --stage-envelopes / 37-06 trigger) has a\n"+
-			"full-fidelity *.md to commit onto the run branch under\n"+
-			".tide/planning/<kind>/<name>/ (DASH-02).\n",
-		level, level, parentName,
-	)
-	return name, body, true
-}
-
 // dispatchReduceSuccess handles a Role=="reduce" dispatch (Phase 56 FAN-01
 // D-04's judge strategy stub — the kind ceiling-load prong drives a real
 // judge dispatch through the stub image at zero API spend). Emits the
 // configured canned winner directly onto EnvelopeOut.Reduce (Dev.ReduceWinner)
-// — no reduce.json file round-trip, mirroring how dispatchPlannerSuccess
-// emits ChildCRDs directly rather than making the controller re-parse a file
-// the real claude-subagent produces. An empty Dev.ReduceWinner (fixture
+// — no reduce.json file round-trip. An empty Dev.ReduceWinner (fixture
 // forgot to set it, or deliberately wants to exercise the controller's
 // fail-closed invalid-winner path) produces a nil-Winner ReduceOutcome —
 // never a guessed default, mirroring the real claude-subagent's own
@@ -936,17 +693,24 @@ func dispatchExceedOutputPaths(env pkgdispatch.EnvelopeIn, outPath string, stder
 }
 
 // dispatchWaitForSignal handles testMode == "wait-for-signal" (Phase 3 D-D3).
+// It first writes its heldLogLines-line log to stdout.
 // Polls <workspaceRoot>/envelopes/{TaskUID}/release every signalPollInterval
 // (500ms). On signal-file appearance, delegates to dispatchSuccess to write
 // the canned success envelope at outPath and exits 0. On context cancellation
-// (e.g., the orchestrator pod being killed mid-wave during chaos-resume),
+// (e.g., the orchestrator pod being killed during chaos-resume),
 // returns 0 without writing out.json — matches dispatchHang's ctx-cancel
 // contract so the new leader observes the Task as still Running.
 //
 // Used by the chaos-resume Layer B integration test (plan 03-10) to pin
 // Tasks at Running long enough for pod-kill + leader-handoff to observe,
 // then release them post-restart by touching the signal file.
-func dispatchWaitForSignal(ctx context.Context, env pkgdispatch.EnvelopeIn, outPath string, stderr io.Writer) int {
+func dispatchWaitForSignal(
+	ctx context.Context, env pkgdispatch.EnvelopeIn, outPath string, stdout, stderr io.Writer,
+) int {
+	for i := 1; i <= heldLogLines; i++ {
+		fmt.Fprintf(stdout, "stub-subagent: task %s held, waiting for release (line %03d of %d)\n",
+			env.TaskUID, i, heldLogLines)
+	}
 	signalPath := filepath.Join(workspaceRoot, "envelopes", env.TaskUID, "release")
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()

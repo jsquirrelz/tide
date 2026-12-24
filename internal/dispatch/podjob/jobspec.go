@@ -29,6 +29,7 @@ import (
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/owner"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 	pkggit "github.com/jsquirrelz/tide/pkg/git"
 )
 
@@ -42,10 +43,17 @@ const (
 	// EnvelopeIn JSON to the per-Project PVC slice before the subagent starts.
 	ContainerNameEnvelopeWriter = "envelope-writer"
 
+	envelopeInBase64Env = "ENVELOPE_IN_B64"
+
 	// ContainerNameCredproxy is the name of the K8s 1.33 native-sidecar init
 	// container that runs the HTTPS credential proxy (Plan 05). Its RestartPolicy
 	// is Always — this is the marker that makes it a native sidecar.
 	ContainerNameCredproxy = "tide-credproxy"
+
+	// credproxyReadyAddrEnv names the loopback listener a Stage worker waits
+	// for before model construction; its presence replaces the sidecar's
+	// kubelet startup gate (see stageTransport).
+	credproxyReadyAddrEnv = "TIDE_CREDPROXY_ADDR"
 
 	// ContainerNameSubagent is the name of the main subagent container.
 	ContainerNameSubagent = "subagent"
@@ -76,36 +84,33 @@ const (
 	// kills the pod (per Claude's-Discretion in 02-RESEARCH.md Open Question #3).
 	DefaultWallClockGraceSeconds = 60
 
-	// DefaultTTLSecondsAfterFinished is the Job TTL after completion.
+	// DefaultTTLSecondsAfterFinished is the historical dispatch Job TTL.
+	// Deprecated: new dispatch Jobs retain receipts for their source lifetime.
 	DefaultTTLSecondsAfterFinished = 600
 )
 
 // BuildOptions carries all inputs required to build a Job spec.
-// Supports both executor (task) and planner (milestone/phase/plan) Kinds.
+// Supports executor, planner and verifier Kinds.
 // Phase 04.1 P1.2: extended with Kind, ParentObj, Level, and Caps so planner
 // Jobs share the full Phase 2 dispatch contract.
 type BuildOptions struct {
 	// Kind discriminates planner from executor Jobs. Required.
 	// JobKindExecutor: task dispatch (Task reconciler).
-	// JobKindPlanner: planner dispatch (Milestone/Phase/Plan reconcilers).
+	// JobKindPlanner: Stage planner dispatch (Stage reconciler).
 	Kind JobKind
 
 	// Task is the Task CRD being dispatched (executor Kind only).
 	Task *tidev1alpha3.Task
 
 	// ParentObj is the parent CRD for both Kinds. For JobKindExecutor this is
-	// the Task; for JobKindPlanner this is the Milestone, Phase, or Plan.
+	// the Task; for JobKindPlanner this is the Stage.
 	// Used for Job name + label derivation (Phase 04.1 P1.2).
 	ParentObj metav1.Object
 
-	// Level is the dispatch level string: "project"|"milestone"|"phase"|"plan"|"task".
-	// Drives the planner Job name format + level label (Phase 04.1 P1.2). "project"
-	// predates this phase (project-level planner dispatch that authors
-	// MILESTONE.md) and is documented here rather than left out-of-spec; the D-02
-	// subagent.levels rename (internal/controller/dispatch_helpers.go
-	// levelOverrideKey) remaps which Levels.<X> override slot each of these five
-	// values resolves against — this Level string itself is unchanged by that
-	// rename.
+	// Level is the dispatch level string: "stage"|"task"|"system". Drives the
+	// planner Job name format + level label (Phase 04.1 P1.2).
+	// internal/controller/dispatch_helpers.go levelOverrideKey maps it to the
+	// Levels.<X> override slot it resolves against.
 	Level string
 
 	// Project is the owning Project (for namespace + ProviderSecretRef).
@@ -215,13 +220,9 @@ type BuildOptions struct {
 
 	// WorktreeCheckoutImage is the tide-push image ref used for a SECOND init
 	// container on a JobKindVerifier Job, provisioning a read-only, detached
-	// worktree checkout for a level that never runs an executor Job
-	// (Phase/Milestone/Project — Phase 52 D-07, RESEARCH.md §"The missing
-	// worktree"). Empty → no checkout init container: Task-level verifiers
-	// inherit the SAME-Task-UID executor's worktree (harness.EnsureWorktree)
-	// and never set this. Set together with WorktreeBranch by non-task
-	// verifier dispatch sites (52-07 plan-check / 52-08 level-verify); Task
-	// dispatch never sets either field.
+	// worktree checkout at an exact commit (Phase 52 D-07). Set together with
+	// WorktreeBranch by the Stage planner, Stage outcome, Stage Task and
+	// Stage Task check dispatch sites. Empty → no checkout init container.
 	WorktreeCheckoutImage string
 
 	// WorktreeBranch is the run branch (project.Status.Git.BranchName) the
@@ -230,26 +231,30 @@ type BuildOptions struct {
 	// — the two fields are set together or not at all).
 	WorktreeBranch string
 
+	// StageTaskCheck selects a private exact-commit integration checkout for
+	// native Stage Task verification. The checked builder validates transport
+	// only; the controller must retain check intent/accounting before create.
+	StageTaskCheck *dispatch.StageTaskCheckContext
+
+	// StageOutcomeCheck selects a separate read-only verification checkpoint
+	// for the original Stage owner. Current admission and retained-input authority
+	// remain controller obligations before creating and activating the Job.
+	StageOutcomeCheck *dispatch.StageOutcomeCheckContext
+
 	// OTLPEndpoint is the manager's own OTEL collector endpoint (D-11,
 	// Plan 54-04), forwarded onto the subagent container unchanged so its
 	// TracerProvider resolves the SAME collector value the manager's own
-	// otelinit reads. Mirrors reporter_jobspec.go's ReporterOptions.OTLPEndpoint
-	// exactly, but this is genuinely NEW plumbing for this Job type — the
-	// long-running verifier/subagent Job never had OTLP env before this plan
-	// (the reporter Job is a separate, short-lived Job type that already had
-	// it). Empty → tracing-dark no-op: none of the three OTLP env vars are
-	// stamped (otelinit precedent).
+	// otelinit reads. Empty → tracing-dark no-op: none of the three OTLP env
+	// vars are stamped (otelinit precedent).
 	OTLPEndpoint string
 
 	// OTLPHeadersSecret is the per-namespace Secret NAME (never a decoded
 	// value) whose OTEL_EXPORTER_OTLP_HEADERS key is mounted via secretKeyRef
 	// with Optional:true — a missing mirror degrades to unauthenticated
 	// export rather than blocking dispatch. Only consulted when OTLPEndpoint
-	// is also non-empty. Mirrors the controller package's reporter_jobspec.go
-	// ReporterOTLPHeadersSecretName/ReporterOTLPHeadersSecretKey contract;
-	// podjob cannot import that package (dispatch import firewall), so the
-	// key name is a local constant (otlpHeadersEnvVarName) naming that
-	// contract instead.
+	// is also non-empty. The controller package's OTLPHeadersSecretName
+	// names the Secret; podjob cannot import that package (dispatch import
+	// firewall), so the key name is a local constant (otlpHeadersEnvVarName).
 	OTLPHeadersSecret string
 
 	// EgressProxyEndpoint is the full proxy URL (scheme + host + port)
@@ -268,26 +273,13 @@ type BuildOptions struct {
 	// JobKindVerifier Job; empty on every other Job. Non-empty →
 	// TIDE_SHADOW_CANDIDATE_UID / TIDE_SHADOW_REFERENCE_UID are stamped on
 	// the subagent container so the pod-side deterministic pre-step
-	// (cmd/tide-langgraph-verifier/verifier/shadow_evidence.py) can read
-	// each sibling's out.json from its OWN mounted project PVC — the
+	// (cmd/tide-langgraph-verifier/verifier/executor_evidence.py) can read
+	// each sibling's evidence from its OWN mounted project PVC — the
 	// manager itself no longer reads sibling envelopes cross-namespace.
 	// Empty = off, mirrors GateCommand/EgressProxyEndpoint's "empty = off"
 	// doc voice.
 	ShadowCandidateUID string
 	ShadowReferenceUID string
-
-	// FilterCandidateUID is the generate-and-filter dispatch's ONE candidate
-	// Task UID (Phase 59 FAN-04) — empty = off, the one candidate this
-	// filter-verifier judges blind — no reference leg, unlike shadow-pair.
-	// Set ONLY by the generate-filter dispatch when it builds a per-candidate
-	// K=1 verifier Job; empty on every other Job. Non-empty ->
-	// TIDE_FILTER_CANDIDATE_UID is stamped on the subagent container so the
-	// pod-side deterministic pre-step
-	// (cmd/tide-langgraph-verifier/verifier/filter_evidence.py) can read that
-	// ONE candidate's out.json from its own mounted project PVC. Independent
-	// of ShadowCandidateUID/ShadowReferenceUID — setting one does not affect
-	// the other.
-	FilterCandidateUID string
 
 	// EnvelopeSeatSuffix, when non-empty, is appended to the parentUID
 	// used for the /workspace/envelopes/<uid> PVC directory
@@ -317,10 +309,8 @@ type BuildOptions struct {
 }
 
 // otlpHeadersEnvVarName is the OTEL_EXPORTER_OTLP_HEADERS env var / secret
-// data key name. Mirrors the controller package's reporter_jobspec.go
-// ReporterOTLPHeadersSecretKey constant — podjob cannot import that package
-// (dispatch import firewall enforced by `make lint`'s verify-dispatch-imports
-// target), so the literal is duplicated here rather than shared.
+// data key name: the key the tide-system tide-otlp-headers Secret already
+// uses, mirrored unchanged into each Project namespace.
 const otlpHeadersEnvVarName = "OTEL_EXPORTER_OTLP_HEADERS"
 
 // BuildJobSpec returns a complete *batchv1.Job for executor or planner dispatch
@@ -332,6 +322,7 @@ const otlpHeadersEnvVarName = "OTEL_EXPORTER_OTLP_HEADERS"
 //   - Job name: deterministic per Kind (executor: JobName, planner: PlannerJobName).
 //   - backoffLimit: 0 — retries are controller-side via attempt counter (Pitfall 9).
 //   - Two init containers: envelope-writer (standard), tide-credproxy (native sidecar).
+//     Stage pods drop the envelope-writer; their worker writes in.json itself.
 //   - Subagent container receives only the signed token, never the raw provider secret (D-C4).
 //   - PVC subPath: {project-uid}/workspace enforces per-Project isolation (Blocker #2/#3).
 //
@@ -403,7 +394,7 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 		if opts.ParentObj != nil {
 			parentUID = string(opts.ParentObj.GetUID())
 		}
-		jobName = VerifierJobName(opts.Level, parentUID, opts.Attempt)
+		jobName = stageTaskTransportPath(opts, VerifierJobName(opts.Level, parentUID, opts.Attempt))
 		labels["tideproject.k8s/role"] = "verifier"
 		labels["tideproject.k8s/level"] = opts.Level
 		// T-52-05 (accept): verifierInFlightCount filters on role+project
@@ -426,7 +417,7 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 		if opts.Task != nil {
 			parentUID = string(opts.Task.UID)
 		}
-		jobName = JobName(opts.Task.UID, opts.Attempt)
+		jobName = stageTaskTransportPath(opts, JobName(opts.Task.UID, opts.Attempt))
 		labels["tideproject.k8s/task-uid"] = string(opts.Task.UID)
 		labels["tideproject.k8s/role"] = "executor"
 		// D-05: stamp estimated-cost label for restart rederivation via
@@ -473,7 +464,7 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	// binding, D-C3) only when opts.EnvelopeSeatSuffix is set — see that
 	// field's doc comment (Phase 58 FAN-03 K-panel seats). Empty suffix
 	// (every pre-Phase-58 caller) is byte-identical to envelopeUID.
-	envelopePathUID := envelopeUID + opts.EnvelopeSeatSuffix
+	envelopePathUID := stageTaskTransportPath(opts, envelopeUID+opts.EnvelopeSeatSuffix)
 	envelopeDir := "/workspace/envelopes/" + envelopePathUID
 
 	// 5. Build envelope-writer init container (standard init — NOT a sidecar).
@@ -491,7 +482,7 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 		Env: []corev1.EnvVar{
 			{Name: "TIDE_TASK_UID", Value: envelopeUID},
 			{Name: "TIDE_ENVELOPE_DIR", Value: envelopeDir},
-			{Name: "ENVELOPE_IN_B64", Value: envelopeB64},
+			{Name: envelopeInBase64Env, Value: envelopeB64},
 		},
 		VolumeMounts: []corev1.VolumeMount{
 			{
@@ -567,7 +558,8 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 				},
 			},
 		},
-		// StartupProbe is the ACTUAL ordering gate: per K8s >=1.28 native-sidecar
+		// StartupProbe is the ACTUAL ordering gate for legacy pods (Stage pods
+		// move the gate into the worker; see withCredproxy): per K8s >=1.28 native-sidecar
 		// semantics (RestartPolicy: Always above), kubelet waits for THIS probe
 		// to succeed before starting subsequent app containers (the subagent).
 		// Without it, the subagent's first HTTPS call to the credproxy listener
@@ -699,10 +691,6 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	// mirrors GateCommand/TraceParent above). Extracted to its own function
 	// (mirrors buildOTLPEnv below) to keep BuildJobSpec under gocyclo's limit.
 	subagentEnv = append(subagentEnv, buildShadowEnv(opts)...)
-	// Phase 59 FAN-04: stamp TIDE_FILTER_CANDIDATE_UID only when a
-	// generate-and-filter dispatch has set the one candidate UID. Absent on
-	// every non-filter dispatch (empty = off, mirrors buildShadowEnv above).
-	subagentEnv = append(subagentEnv, buildFilterEnv(opts)...)
 	// D-11 (Plan 54-04): stamp OTLP env only when the manager has an OTLP
 	// endpoint configured. Extracted to its own function (mirrors
 	// buildWorktreeCheckoutContainer's extraction below) to keep this
@@ -713,6 +701,8 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	// its own function (mirrors buildOTLPEnv/buildShadowEnv above) to keep
 	// this function's own cyclomatic complexity down (gocyclo).
 	subagentEnv = append(subagentEnv, buildEnvelopeSeatEnv(opts, envelopeDir)...)
+	subagentEnv = append(subagentEnv, buildStageWorktreeEnv(opts, kind, envelopePathUID)...)
+	subagentEnv = append(subagentEnv, buildStageTaskCheckJobEnv(opts)...)
 	// cascade-13: only wire the localhost-credproxy plumbing (base-url + cert trust + cert
 	// mount) when credproxy is actually injected. Without it, SSL_CERT_FILE would point at an
 	// empty emptyDir and the cert mount would reference a removed volume (hard API error).
@@ -749,6 +739,7 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 			corev1.EnvVar{Name: "SSL_CERT_FILE", Value: "/etc/tide/proxy/ca.crt"},
 			corev1.EnvVar{Name: "NODE_EXTRA_CA_CERTS", Value: "/etc/tide/proxy/ca.crt"},
 		)
+		subagentEnv = append(subagentEnv, buildCredproxyReadyEnv(opts, kind)...)
 		subagentMounts = append(subagentMounts, corev1.VolumeMount{
 			Name:      VolumeCertShared,
 			MountPath: "/etc/tide/proxy",
@@ -761,6 +752,8 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	// buildWorktreeCheckoutContainer's identical extraction rationale) to
 	// keep this function's own cyclomatic complexity down (gocyclo).
 	subagentEnv = append(subagentEnv, buildEgressProxyEnv(opts)...)
+	initContainers, envelopeEnv := envelopeTransport(envelopeWriter, stageTransport(opts, kind))
+	subagentEnv = append(subagentEnv, envelopeEnv...)
 	subagent := corev1.Container{
 		Name:         ContainerNameSubagent,
 		Image:        opts.SubagentImage,
@@ -793,7 +786,6 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 	// buildWorktreeCheckoutContainer's doc comment for the full rationale
 	// (extracted to its own function to keep BuildJobSpec's own cyclomatic
 	// complexity down; gocyclo).
-	initContainers := []corev1.Container{envelopeWriter}
 	if wc, ok := buildWorktreeCheckoutContainer(opts, kind, parentUID, subPath); ok {
 		initContainers = append(initContainers, wc)
 	}
@@ -808,7 +800,7 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 		},
 	}
 	if credproxyEnabled {
-		initContainers = append(initContainers, credproxy)
+		initContainers = withCredproxy(initContainers, credproxy, stageTransport(opts, kind))
 		volumes = append(volumes, corev1.Volume{
 			Name: VolumeCertShared,
 			VolumeSource: corev1.VolumeSource{
@@ -865,9 +857,10 @@ func BuildJobSpec(opts BuildOptions) *batchv1.Job {
 			Labels:    labels,
 		},
 		Spec: batchv1.JobSpec{
-			BackoffLimit:            new(int32(0)),
-			TTLSecondsAfterFinished: new(int32(DefaultTTLSecondsAfterFinished)),
-			ActiveDeadlineSeconds:   new(activeDeadline),
+			BackoffLimit: new(int32(0)),
+			// Retain receipts through billing and outcome consumption. The source
+			// owner reference governs cleanup; a completion timer cannot do so.
+			ActiveDeadlineSeconds: new(activeDeadline),
 			Template: corev1.PodTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{
 					Labels: labels,
@@ -904,8 +897,7 @@ func applyTidepoolLabels(labels map[string]string, opts BuildOptions) {
 }
 
 // buildOTLPEnv returns the subagent container env vars for D-11 (Plan 54-04)
-// OTLP export wiring — mirrors the controller package's
-// reporter_jobspec.go:373-396 env-block shape exactly:
+// OTLP export wiring:
 // OTEL_EXPORTER_OTLP_ENDPOINT (plain value) + the hardcoded
 // OTEL_BSP_MAX_EXPORT_BATCH_SIZE=6 literal (NOT a Helm value — values.yaml is
 // a FIXED contract) when OTLPEndpoint is non-empty, plus an optional
@@ -936,23 +928,6 @@ func buildShadowEnv(opts BuildOptions) []corev1.EnvVar {
 	return env
 }
 
-// buildFilterEnv returns the TIDE_FILTER_CANDIDATE_UID env var for a
-// generate-and-filter dispatch (Phase 59 FAN-04), or nil for every
-// non-filter dispatch (empty = off, mirrors buildShadowEnv's identical
-// no-op convention). Unlike buildShadowEnv, FilterCandidateUID carries no
-// reference leg — generate-filter judges the one candidate blind against
-// the seam spec, never against a baseline sibling. Extracted from
-// BuildJobSpec to keep its cyclomatic complexity under gocyclo's limit
-// (same discipline as buildShadowEnv/buildOTLPEnv).
-func buildFilterEnv(opts BuildOptions) []corev1.EnvVar {
-	if opts.FilterCandidateUID == "" {
-		return nil
-	}
-	return []corev1.EnvVar{
-		{Name: "TIDE_FILTER_CANDIDATE_UID", Value: opts.FilterCandidateUID},
-	}
-}
-
 // buildEnvelopeSeatEnv returns the TIDE_ENVELOPE_PATH override that points
 // the subagent's envelope READ at envelopeDir/in.json — the SAME override
 // already honored by claude-subagent (Go) and the tide-langgraph-verifier
@@ -963,7 +938,7 @@ func buildFilterEnv(opts BuildOptions) []corev1.EnvVar {
 // Extracted from BuildJobSpec to keep its cyclomatic complexity under
 // gocyclo's limit (same discipline as buildShadowEnv/buildOTLPEnv).
 func buildEnvelopeSeatEnv(opts BuildOptions, envelopeDir string) []corev1.EnvVar {
-	if opts.EnvelopeSeatSuffix == "" {
+	if opts.EnvelopeSeatSuffix == "" && stageTaskTransportID(opts) == "" {
 		return nil
 	}
 	return []corev1.EnvVar{
@@ -1064,21 +1039,39 @@ func buildEgressProxyEnv(opts BuildOptions) []corev1.EnvVar {
 // already-cloned LOCAL bare repo already staged on the shared PVC by an
 // earlier clone-mode Job (T-52-12).
 func buildWorktreeCheckoutContainer(opts BuildOptions, kind JobKind, parentUID, subPath string) (corev1.Container, bool) {
-	if kind != JobKindVerifier || opts.WorktreeCheckoutImage == "" || opts.WorktreeBranch == "" {
+	stagePlanner := stagePlannerSeat(opts, kind)
+	taskID := stageTaskTransportID(opts)
+	if (kind != JobKindVerifier && !stagePlanner && taskID == "") || opts.WorktreeCheckoutImage == "" || opts.WorktreeBranch == "" {
 		return corev1.Container{}, false
 	}
+	if stagePlanner {
+		parentUID += opts.EnvelopeSeatSuffix
+	}
+	mode := worktreeCheckoutMode
+	var checkArgs []string
+	if taskID != "" {
+		parentUID, mode = taskID, "task-attempt-checkout"
+		if opts.StageOutcomeCheck != nil {
+			mode = "stage-outcome-checkout"
+		}
+		if opts.StageTaskCheck != nil {
+			mode = "task-check-checkout"
+			checkArgs = []string{"--candidate-commit=" + opts.StageTaskCheck.CandidateCommit}
+		}
+	}
 	return corev1.Container{
-		Name:  "worktree-checkout",
+		Name:  worktreeCheckoutMode,
 		Image: opts.WorktreeCheckoutImage,
-		Args: []string{
-			"--mode=worktree-checkout",
+		Env:   buildStageTaskCheckAgentEnv(opts),
+		Args: append([]string{
+			"--mode=" + mode,
 			// Mirrors internal/harness/worktree.go's workspaceRoot+"repo.git"
 			// bare-repo path convention — the SAME "/workspace" mount path
 			// every container in this PodSpec already targets.
 			"--repo=/workspace/repo.git",
 			"--uid=" + parentUID,
 			"--branch=" + opts.WorktreeBranch,
-		},
+		}, checkArgs...),
 		VolumeMounts: []corev1.VolumeMount{
 			{
 				Name:      VolumeProjectWorkspace,
@@ -1209,4 +1202,92 @@ func applyDispatchReservationLabels(labels map[string]string, opts BuildOptions)
 	if opts.EstimatedCostCents > 0 {
 		labels["tideproject.k8s/estimated-cost"] = strconv.FormatInt(opts.EstimatedCostCents, 10)
 	}
+}
+
+// Stage worktree paths follow immutable attempt identity; token identity stays
+// the controlling Stage UID. Legacy dispatches retain their existing paths.
+func buildStageWorktreeEnv(opts BuildOptions, kind JobKind, envelopePathUID string) []corev1.EnvVar {
+	if (kind != JobKindPlanner || opts.Level != stageTransportLevel) && stageTaskTransportID(opts) == "" {
+		return nil
+	}
+	return []corev1.EnvVar{{Name: "TIDE_WORKTREE_DIR", Value: "/workspace/worktrees/" + envelopePathUID}}
+}
+
+func stagePlannerSeat(opts BuildOptions, kind JobKind) bool {
+	return kind == JobKindPlanner && opts.Level == stageTransportLevel && opts.ReadOnly && opts.EnvelopeSeatSuffix != ""
+}
+
+// stageTransport reports whether opts build a Stage worker pod: a Stage
+// planning seat or a Stage Task executor, check or outcome attempt. Stage
+// pods always run the unified worker, which honors credproxyReadyAddrEnv.
+func stageTransport(opts BuildOptions, kind JobKind) bool {
+	return stagePlannerSeat(opts, kind) || stageTaskTransportID(opts) != ""
+}
+
+// withCredproxy places the credential sidecar. Legacy pods append it last and
+// keep its kubelet startup gate, so their subagent starts only after the
+// listener is bound. Stage pods start it first and ungated: its start and
+// listener bind overlap the checkout init container instead of
+// adding a serial probe step (about three seconds per Job on the qualification
+// node), and the worker blocks on the same loopback listener before it
+// constructs a model, failing closed when the listener never binds. Kubelet
+// still restarts a crashed sidecar and terminates it after the subagent exits.
+func withCredproxy(initContainers []corev1.Container, credproxy corev1.Container, stage bool) []corev1.Container {
+	if !stage {
+		return append(initContainers, credproxy)
+	}
+	credproxy.StartupProbe = nil
+	return append([]corev1.Container{credproxy}, initContainers...)
+}
+
+// envelopeTransport places the dispatch envelope. Legacy pods write in.json
+// from the envelope-writer init container before any runtime starts. A Stage
+// worker writes it itself from the same variable before reading it (its
+// envelope directory is writable in every Stage variant), so the pod does not
+// spend a serial init container step, each of which waits for kubelet to
+// observe the previous container's state change, on one file write.
+func envelopeTransport(writer corev1.Container, stage bool) ([]corev1.Container, []corev1.EnvVar) {
+	if !stage {
+		return []corev1.Container{writer}, nil
+	}
+	for _, env := range writer.Env {
+		if env.Name == envelopeInBase64Env {
+			return nil, []corev1.EnvVar{env}
+		}
+	}
+	return nil, nil
+}
+
+// EnvelopeCarrier returns the one container in spec carrying the dispatch
+// envelope: a legacy pod's envelope-writer or a Stage pod's worker. An
+// absent or repeated carrier is an error, never a guess.
+func EnvelopeCarrier(spec *corev1.PodSpec) (*corev1.Container, error) {
+	var found *corev1.Container
+	for _, containers := range [][]corev1.Container{spec.InitContainers, spec.Containers} {
+		for i := range containers {
+			for _, env := range containers[i].Env {
+				if env.Name != envelopeInBase64Env {
+					continue
+				}
+				if found != nil {
+					return nil, fmt.Errorf("dispatch envelope has several carriers")
+				}
+				found = &containers[i]
+				break
+			}
+		}
+	}
+	if found == nil {
+		return nil, fmt.Errorf("dispatch envelope carrier is absent")
+	}
+	return found, nil
+}
+
+// buildCredproxyReadyEnv names the loopback listener (credproxy's
+// --listen-addr default) a Stage worker must reach before model construction.
+func buildCredproxyReadyEnv(opts BuildOptions, kind JobKind) []corev1.EnvVar {
+	if !stageTransport(opts, kind) {
+		return nil
+	}
+	return []corev1.EnvVar{{Name: credproxyReadyAddrEnv, Value: "127.0.0.1:8443"}}
 }

@@ -1,0 +1,483 @@
+{
+  "steps": [
+    {
+      "width": 1440,
+      "scroll": 1440,
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "sources": 18
+    },
+    {
+      "width": 1280,
+      "scroll": 1280,
+      "visible": [
+        "explorer",
+        "workflow",
+        "agents",
+        "logs",
+        "activity",
+        "budget"
+      ],
+      "sources": 18
+    },
+    {
+      "width": 390,
+      "scroll": 390,
+      "visible": [
+        "agents"
+      ],
+      "sources": 18
+    }
+  ],
+  "errors": [
+    "AssertionError roster.mjs:152"
+  ],
+  "visible": [
+    "explorer",
+    "workflow",
+    "agents",
+    "logs",
+    "activity",
+    "budget"
+  ],
+  "initialRosterWaitMs": 4811,
+  "received": [
+    "activity",
+    "dispatches"
+  ],
+  "eventCount": 326,
+  "project": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+  "rows": [
+    {
+      "kind": "outcome",
+      "activity": "verifier",
+      "role": "verifier",
+      "owner": "893ec9e9-772b-45e2-873a-cfe8ceb8acb0",
+      "job": "713e54f5-e874-4a44-b352-630288b03525",
+      "pod": "31d803f7-6a2f-4f6f-9311-4d2f7a4b5250",
+      "state": "Succeeded",
+      "attempt": 1
+    },
+    {
+      "kind": "outcome",
+      "activity": "verifier",
+      "role": "verifier",
+      "owner": "e1c87594-31e5-45fd-aa14-7894a3deca0b",
+      "job": "86691e16-106b-4d64-a357-bd6991d22b32",
+      "pod": "5a8f118b-0cbe-4a38-8d90-eeba077537e0",
+      "state": "Succeeded",
+      "attempt": 1
+    },
+    {
+      "kind": "outcome",
+      "activity": "verifier",
+      "role": "verifier",
+      "owner": "0b03fd37-4d3d-4283-9ee7-10c975497473",
+      "job": "4487448f-6283-409f-9bd3-79677f44422e",
+      "pod": "d2a534de-c39e-4970-8647-10d9b5cb11cd",
+      "state": "Succeeded",
+      "attempt": 1
+    },
+    {
+      "kind": "outcome",
+      "activity": "verifier",
+      "role": "verifier",
+      "owner": "1b7dd2d2-d094-4199-b7bc-dce38aff188e",
+      "job": "57b14d4c-7e33-4d37-9e44-7bcdc141b325",
+      "pod": "63afd50f-ead9-435f-91ea-f6274e089767",
+      "state": "Succeeded",
+      "attempt": 1
+    },
+    {
+      "kind": "outcome",
+      "activity": "verifier",
+      "role": "verifier",
+      "owner": "ebb16ec2-d2f1-4ca7-a706-1edca22f7445",
+      "job": "2a840ead-21dd-4779-b4ae-e65ab364ea18",
+      "pod": "5e2152bc-911a-4d93-be35-283005e27453",
+      "state": "Succeeded",
+      "attempt": 1
+    },
+    {
+      "kind": "outcome",
+      "activity": "verifier",
+      "role": "verifier",
+      "owner": "857332cb-98c1-435e-94c9-6b72e9795e11",
+      "job": "ffd54674-4958-4f8a-927f-dd3720e78e5a",
+      "pod": "45658f39-ba00-44a9-b47b-91c9091fa053",
+      "state": "Succeeded",
+      "attempt": 1
+    },
+    {
+      "kind": "planner",
+      "activity": "planner",
+      "role": "planner",
+      "owner": "893ec9e9-772b-45e2-873a-cfe8ceb8acb0",
+      "job": "675b6caa-f4bf-405b-9aef-c75cad3516ba",
+      "pod": "dc374817-0045-41f2-afb5-e00185f42d75",
+      "state": "Succeeded",
+      "attempt": 1
+    },
+    {
+      "kind": "planner",
+      "activity": "planner",
+      "role": "planner",
+      "owner": "e1c87594-31e5-45fd-aa14-7894a3deca0b",
+      "job": "a5639767-37e6-4025-ae61-f4b5416e6726",
+      "pod": "9559d02e-54e2-4fbd-b5a8-89045d500f64",
+      "state": "Succeeded",
+      "attempt": 1
+    },
+    {
+      "kind": "planner",
+      "activity": "planner",
+      "role": "planner",
+      "owner": "0b03fd37-4d3d-4283-9ee7-10c975497473",
+      "job": "39d0257e-8493-477d-a3bb-5f410ac12787",
+      "pod": "2871851d-86a4-4a88-afee-c399192327f3",
+      "state": "Succeeded",
+      "attempt": 1
+    },
+    {
+      "kind": "planner",
+      "activity": "planner",
+      "role": "planner",
+      "owner": "1b7dd2d2-d094-4199-b7bc-dce38aff188e",
+      "job": "74c42236-2f2a-4497-9650-7f52893e00f5",
+      "pod": "88ab60d0-7bc0-439f-831e-cdd2ee405796",
+      "state": "Succeeded",
+      "attempt": 1
+    },
+    {
+      "kind": "planner",
+      "activity": "planner",
+      "role": "planner",
+      "owner": "ebb16ec2-d2f1-4ca7-a706-1edca22f7445",
+      "job": "9276068a-2996-4bae-bdc5-9456485b57df",
+      "pod": "44ef1d71-3b24-4c34-92df-9fae804621db",
+      "state": "Succeeded",
+      "attempt": 1
+    },
+    {
+      "kind": "planner",
+      "activity": "planner",
+      "role": "planner",
+      "owner": "857332cb-98c1-435e-94c9-6b72e9795e11",
+      "job": "7b75ed0b-e4e6-4d05-b3ba-9aefe47e5643",
+      "pod": "934111db-1a26-47ae-819b-e243f2d52d0b",
+      "state": "Succeeded",
+      "attempt": 1
+    },
+    {
+      "kind": "taskcheck",
+      "activity": "verifier",
+      "role": "verifier",
+      "owner": "dc654f7f-917c-4fa0-88f6-6027b4f90aeb",
+      "job": "d7dad455-2e5d-49dd-b582-7ae7b1b2c3cd",
+      "pod": "a487fb36-66cf-42d7-b974-acdf50856a20",
+      "state": "Succeeded",
+      "attempt": 1
+    },
+    {
+      "kind": "taskcheck",
+      "activity": "verifier",
+      "role": "verifier",
+      "owner": "e0061c50-2553-407a-8757-fa290c023214",
+      "job": "75202b93-43f9-458e-b395-62fd78c8f09d",
+      "pod": "05202fa5-cbf6-4056-818d-bf9690741b5e",
+      "state": "Succeeded",
+      "attempt": 1
+    },
+    {
+      "kind": "taskcheck",
+      "activity": "verifier",
+      "role": "verifier",
+      "owner": "7389749a-7f82-434c-b1b5-4b9523c04424",
+      "job": "48004af6-5531-4ad2-942f-55985fd3135b",
+      "pod": "c13a173a-9c86-4960-959c-9999166e04ae",
+      "state": "Succeeded",
+      "attempt": 1
+    },
+    {
+      "kind": "executor",
+      "activity": "executor",
+      "role": "executor",
+      "owner": "dc654f7f-917c-4fa0-88f6-6027b4f90aeb",
+      "job": "c530b6e8-fb0e-4e4d-bcf3-2eaf1a72433f",
+      "pod": "f87544e6-e7eb-4870-abf3-a3d5625b1265",
+      "state": "Succeeded",
+      "attempt": 1
+    },
+    {
+      "kind": "executor",
+      "activity": "executor",
+      "role": "executor",
+      "owner": "e0061c50-2553-407a-8757-fa290c023214",
+      "job": "4a328921-595f-4c29-b91c-061eb56099e5",
+      "pod": "8789d3eb-769d-4e04-b76b-97f237a522c6",
+      "state": "Succeeded",
+      "attempt": 1
+    },
+    {
+      "kind": "executor",
+      "activity": "executor",
+      "role": "executor",
+      "owner": "7389749a-7f82-434c-b1b5-4b9523c04424",
+      "job": "93f91a49-e2eb-436e-890c-b00743e0ac79",
+      "pod": "1780ed62-6ec1-4227-afd9-cfe0ad04897c",
+      "state": "Succeeded",
+      "attempt": 1
+    }
+  ],
+  "streams": [
+    {
+      "ended": true,
+      "error": false,
+      "matched": true,
+      "owner": "893ec9e9-772b-45e2-873a-cfe8ceb8acb0",
+      "pod": "31d803f7-6a2f-4f6f-9311-4d2f7a4b5250",
+      "job": "713e54f5-e874-4a44-b352-630288b03525",
+      "container": "subagent",
+      "project": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "activityPaused": true,
+      "kind": "outcome",
+      "frames": 4,
+      "requestBound": true
+    },
+    {
+      "ended": true,
+      "error": false,
+      "matched": true,
+      "owner": "e1c87594-31e5-45fd-aa14-7894a3deca0b",
+      "pod": "5a8f118b-0cbe-4a38-8d90-eeba077537e0",
+      "job": "86691e16-106b-4d64-a357-bd6991d22b32",
+      "container": "subagent",
+      "project": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "activityPaused": true,
+      "kind": "outcome",
+      "frames": 4,
+      "requestBound": true
+    },
+    {
+      "ended": true,
+      "error": false,
+      "matched": true,
+      "owner": "0b03fd37-4d3d-4283-9ee7-10c975497473",
+      "pod": "d2a534de-c39e-4970-8647-10d9b5cb11cd",
+      "job": "4487448f-6283-409f-9bd3-79677f44422e",
+      "container": "subagent",
+      "project": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "activityPaused": true,
+      "kind": "outcome",
+      "frames": 4,
+      "requestBound": true
+    },
+    {
+      "ended": true,
+      "error": false,
+      "matched": true,
+      "owner": "1b7dd2d2-d094-4199-b7bc-dce38aff188e",
+      "pod": "63afd50f-ead9-435f-91ea-f6274e089767",
+      "job": "57b14d4c-7e33-4d37-9e44-7bcdc141b325",
+      "container": "subagent",
+      "project": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "activityPaused": true,
+      "kind": "outcome",
+      "frames": 4,
+      "requestBound": true
+    },
+    {
+      "ended": true,
+      "error": false,
+      "matched": true,
+      "owner": "ebb16ec2-d2f1-4ca7-a706-1edca22f7445",
+      "pod": "5e2152bc-911a-4d93-be35-283005e27453",
+      "job": "2a840ead-21dd-4779-b4ae-e65ab364ea18",
+      "container": "subagent",
+      "project": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "activityPaused": true,
+      "kind": "outcome",
+      "frames": 4,
+      "requestBound": true
+    },
+    {
+      "ended": true,
+      "error": false,
+      "matched": true,
+      "owner": "857332cb-98c1-435e-94c9-6b72e9795e11",
+      "pod": "45658f39-ba00-44a9-b47b-91c9091fa053",
+      "job": "ffd54674-4958-4f8a-927f-dd3720e78e5a",
+      "container": "subagent",
+      "project": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "activityPaused": true,
+      "kind": "outcome",
+      "frames": 4,
+      "requestBound": true
+    },
+    {
+      "ended": true,
+      "error": false,
+      "matched": true,
+      "owner": "893ec9e9-772b-45e2-873a-cfe8ceb8acb0",
+      "pod": "dc374817-0045-41f2-afb5-e00185f42d75",
+      "job": "675b6caa-f4bf-405b-9aef-c75cad3516ba",
+      "container": "subagent",
+      "project": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "activityPaused": true,
+      "kind": "planner",
+      "frames": 4,
+      "requestBound": true
+    },
+    {
+      "ended": true,
+      "error": false,
+      "matched": true,
+      "owner": "e1c87594-31e5-45fd-aa14-7894a3deca0b",
+      "pod": "9559d02e-54e2-4fbd-b5a8-89045d500f64",
+      "job": "a5639767-37e6-4025-ae61-f4b5416e6726",
+      "container": "subagent",
+      "project": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "activityPaused": true,
+      "kind": "planner",
+      "frames": 4,
+      "requestBound": true
+    },
+    {
+      "ended": true,
+      "error": false,
+      "matched": true,
+      "owner": "0b03fd37-4d3d-4283-9ee7-10c975497473",
+      "pod": "2871851d-86a4-4a88-afee-c399192327f3",
+      "job": "39d0257e-8493-477d-a3bb-5f410ac12787",
+      "container": "subagent",
+      "project": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "activityPaused": true,
+      "kind": "planner",
+      "frames": 4,
+      "requestBound": true
+    },
+    {
+      "ended": true,
+      "error": false,
+      "matched": true,
+      "owner": "1b7dd2d2-d094-4199-b7bc-dce38aff188e",
+      "pod": "88ab60d0-7bc0-439f-831e-cdd2ee405796",
+      "job": "74c42236-2f2a-4497-9650-7f52893e00f5",
+      "container": "subagent",
+      "project": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "activityPaused": true,
+      "kind": "planner",
+      "frames": 4,
+      "requestBound": true
+    },
+    {
+      "ended": true,
+      "error": false,
+      "matched": true,
+      "owner": "ebb16ec2-d2f1-4ca7-a706-1edca22f7445",
+      "pod": "44ef1d71-3b24-4c34-92df-9fae804621db",
+      "job": "9276068a-2996-4bae-bdc5-9456485b57df",
+      "container": "subagent",
+      "project": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "activityPaused": true,
+      "kind": "planner",
+      "frames": 4,
+      "requestBound": true
+    },
+    {
+      "ended": true,
+      "error": false,
+      "matched": true,
+      "owner": "857332cb-98c1-435e-94c9-6b72e9795e11",
+      "pod": "934111db-1a26-47ae-819b-e243f2d52d0b",
+      "job": "7b75ed0b-e4e6-4d05-b3ba-9aefe47e5643",
+      "container": "subagent",
+      "project": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "activityPaused": true,
+      "kind": "planner",
+      "frames": 4,
+      "requestBound": true
+    },
+    {
+      "ended": true,
+      "error": false,
+      "matched": true,
+      "owner": "dc654f7f-917c-4fa0-88f6-6027b4f90aeb",
+      "pod": "a487fb36-66cf-42d7-b974-acdf50856a20",
+      "job": "d7dad455-2e5d-49dd-b582-7ae7b1b2c3cd",
+      "container": "subagent",
+      "project": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "activityPaused": true,
+      "kind": "taskcheck",
+      "frames": 4,
+      "requestBound": true
+    },
+    {
+      "ended": true,
+      "error": false,
+      "matched": true,
+      "owner": "e0061c50-2553-407a-8757-fa290c023214",
+      "pod": "05202fa5-cbf6-4056-818d-bf9690741b5e",
+      "job": "75202b93-43f9-458e-b395-62fd78c8f09d",
+      "container": "subagent",
+      "project": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "activityPaused": true,
+      "kind": "taskcheck",
+      "frames": 4,
+      "requestBound": true
+    },
+    {
+      "ended": true,
+      "error": false,
+      "matched": true,
+      "owner": "7389749a-7f82-434c-b1b5-4b9523c04424",
+      "pod": "c13a173a-9c86-4960-959c-9999166e04ae",
+      "job": "48004af6-5531-4ad2-942f-55985fd3135b",
+      "container": "subagent",
+      "project": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "activityPaused": true,
+      "kind": "taskcheck",
+      "frames": 4,
+      "requestBound": true
+    },
+    {
+      "ended": true,
+      "error": false,
+      "matched": true,
+      "owner": "dc654f7f-917c-4fa0-88f6-6027b4f90aeb",
+      "pod": "f87544e6-e7eb-4870-abf3-a3d5625b1265",
+      "job": "c530b6e8-fb0e-4e4d-bcf3-2eaf1a72433f",
+      "container": "subagent",
+      "project": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "activityPaused": true,
+      "kind": "executor",
+      "frames": 16,
+      "requestBound": true
+    },
+    {
+      "ended": true,
+      "error": false,
+      "matched": true,
+      "owner": "e0061c50-2553-407a-8757-fa290c023214",
+      "pod": "8789d3eb-769d-4e04-b76b-97f237a522c6",
+      "job": "4a328921-595f-4c29-b91c-061eb56099e5",
+      "container": "subagent",
+      "project": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+      "activityPaused": true,
+      "kind": "executor",
+      "frames": 4,
+      "requestBound": true
+    }
+  ],
+  "httpErrors": [
+    409
+  ],
+  "mutations": 0,
+  "exceptions": 0
+}

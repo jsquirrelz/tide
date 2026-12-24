@@ -1,0 +1,51 @@
+{
+ "dateLocal": "2026-12-17",
+ "timezone": "America/New_York",
+ "source": "b72138992ee4",
+ "command": "GOMAXPROCS=4 GOFLAGS=-p=2 timeout 1500s go test -race -count=1 -v -json -timeout=20m ./internal/stage/...",
+ "runs": [
+  {
+   "platform": "darwin/amd64 go1.26.3 macOS 26.7.3",
+   "result": "FAIL",
+   "passes": 334,
+   "failures": 1,
+   "failed": [
+    "TestTaskInputFencesNativeReferenceAfterBaseSelection"
+   ],
+   "cause": "git child killed by SIGSEGV between fork and exec (ThreadSanitizer MetaMap::MetaMap in crash report)"
+  },
+  {
+   "platform": "darwin/amd64 go1.26.3 macOS 26.7.3",
+   "result": "FAIL",
+   "passes": 333,
+   "failures": 2,
+   "elapsedSeconds": 502,
+   "failed": [
+    "TestProjectAcceptanceRequiresIndependentRootEvidence",
+    "TestNestedOutcomeLimitsRepeatedNativeInputReads"
+   ],
+   "cause": "git child SIGSEGV; ThreadSanitizer CHECK failed tsan_rtl.cpp:94 in git child"
+  },
+  {
+   "platform": "linux/amd64 go1.26.3 golang:1.26.3 image sha256:dce756aef3ea (Debian 13, git 2.47.3), --network none, 6 CPU 4 GiB, read-only source and module cache",
+   "result": "PASS",
+   "passes": 335,
+   "failures": 0,
+   "skipped": [
+    "TestOutcomeOutputWorkerWireRoundTrip",
+    "TestExportStageCPUFullFixture"
+   ],
+   "dataRaces": 0,
+   "elapsedSeconds": 586
+  }
+ ],
+ "controller": {
+  "platform": "darwin/amd64",
+  "result": "PASS",
+  "passes": 212,
+  "failures": 0,
+  "elapsedSeconds": 765.0,
+  "evidence": "stage-race-214f4bea.json and gate run at b7213899"
+ },
+ "interpretation": "Every macOS failure is a crash of a forked git child inside the race runtime before exec; no data race and no assertion failure was reported. The identical suite passes on Linux, the shipping platform. No retry was added to tests or product."
+}

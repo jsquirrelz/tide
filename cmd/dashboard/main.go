@@ -56,6 +56,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	ctrlmgr "sigs.k8s.io/controller-runtime/pkg/manager"
@@ -64,8 +65,8 @@ import (
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	dashboardapi "github.com/jsquirrelz/tide/cmd/dashboard/api"
 	dashboardembed "github.com/jsquirrelz/tide/cmd/dashboard/embed"
-	"github.com/jsquirrelz/tide/cmd/dashboard/gitfetch"
 	"github.com/jsquirrelz/tide/cmd/dashboard/hub"
+	"github.com/jsquirrelz/tide/internal/budget"
 )
 
 // shutdownTimeout bounds the graceful HTTP shutdown when ctx is
@@ -78,12 +79,24 @@ func main() {
 	var apiAddr string
 	var probeAddr string
 	var metricsAddr string
+	var watchNamespace string
+	var defaultAbsolute, defaultRolling int64
 
 	flag.StringVar(&apiAddr, "api-bind-address", ":8080", "Bind address for the dashboard HTTP API (browser-facing)")
+	flag.StringVar(&watchNamespace, "watch-namespace", "",
+		"Namespace to read through the dashboard cache (empty reads all namespaces)")
+	var stageWorkspaceRoot string
+	flag.StringVar(&stageWorkspaceRoot, "stage-workspace-root", "/workspaces",
+		"Read-only shared Project workspace mount for pinned Stage artifacts")
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081",
 		"Bind address for the manager-level health probes (cache-sync-gated)")
 	flag.StringVar(&metricsAddr, "metrics-bind-address", "0",
 		"Bind address for the manager metrics endpoint (0 disables; dashboard does not register custom metrics in v1.0)")
+
+	flag.Int64Var(&defaultAbsolute, "budget-default-absolute-cap-cents", -1,
+		"Manager installation absolute budget default in cents (-1 means unknown)")
+	flag.Int64Var(&defaultRolling, "budget-default-rolling-window-cap-cents", -1,
+		"Manager installation rolling budget default in cents (-1 means unknown)")
 
 	opts := zap.Options{Development: false}
 	opts.BindFlags(flag.CommandLine)
@@ -92,6 +105,15 @@ func main() {
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
 	//nolint:logcheck // controller-runtime logr idiom; klogr LoggerWithName helper not adopted
 	setupLog := ctrl.Log.WithName("setup")
+
+	var budgetDefaults *budget.Defaults
+	if defaultAbsolute < -1 || defaultRolling < -1 || (defaultAbsolute == -1) != (defaultRolling == -1) {
+		setupLog.Error(nil, "budget defaults must both be nonnegative or both omitted")
+		os.Exit(1)
+	}
+	if defaultAbsolute >= 0 {
+		budgetDefaults = &budget.Defaults{AbsoluteCapCents: defaultAbsolute, RollingWindowCapCents: defaultRolling}
+	}
 
 	signalCtx := ctrl.SetupSignalHandler()
 
@@ -106,20 +128,20 @@ func main() {
 	//    — the dashboard is a stateless read replica (D-D2). The informer
 	//    cache is the dashboard's data source for every CRD + Pod read.
 	//
-	//    Jobs are the deliberate exception (Phase 62 WR-01): the OVR-03
-	//    envelope's reserved figure (budget.SubtreeSpendIndex) Lists Jobs
-	//    through mgr.GetAPIReader() — a direct, label-filtered apiserver
-	//    LIST per detail request — NOT through this cache. A cache-backed
-	//    Jobs List would lazily start a Jobs informer, and under an RBAC
-	//    regression that informer can never sync: the cache-sync-gated
-	//    probes below would flip and crash-restart the whole dashboard.
-	//    The direct read means an RBAC regression costs the budget
-	//    figures (envelopes-omitted degrade in buildDetail), never the
-	//    surface. No code may List Jobs through mgr.GetClient() — that
-	//    would silently reinstate the lazily-started informer.
+	//    Jobs are the deliberate exception (Phase 62 WR-01): the dispatch,
+	//    activity and budget reads List Jobs through mgr.GetAPIReader() —
+	//    a direct apiserver LIST per request — NOT through this cache. A
+	//    cache-backed Jobs List would lazily start a Jobs informer, and
+	//    under an RBAC regression that informer can never sync: the
+	//    cache-sync-gated probes below would flip and crash-restart the
+	//    whole dashboard. The direct read means an RBAC regression costs
+	//    those reads, never the surface. No code may List Jobs through
+	//    mgr.GetClient() — that would silently reinstate the
+	//    lazily-started informer.
 	restCfg := ctrl.GetConfigOrDie()
 	mgr, err := ctrl.NewManager(restCfg, ctrl.Options{
 		Scheme:                 scheme,
+		Cache:                  dashboardCacheOptions(watchNamespace),
 		LeaderElection:         false,
 		HealthProbeBindAddress: probeAddr,
 		Metrics:                metricsserver.Options{BindAddress: metricsAddr},
@@ -156,28 +178,20 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 4a. Build the gitfetch artifact Store (plan 37-03) that backs the node
-	//     artifacts endpoint (DASH-01). GoGitFetcher shallow-clones the run
-	//     branch tip; the bounded LRU (32 tip trees) keeps memory rederivable.
-	artifactStore, err := gitfetch.NewStore(&gitfetch.GoGitFetcher{}, gitfetch.DefaultMaxEntries)
-	if err != nil {
-		setupLog.Error(err, "unable to build gitfetch artifact store")
-		os.Exit(1)
-	}
-
 	// 5. Build the chi router. Same construction path tests use
 	//    (RegisterRoutes in router.go) so the route table is identical
 	//    between production and TestZeroMutationRoutes.
 	router := RegisterRoutes(Dependencies{
-		Client:     mgr.GetClient(),
-		JobsReader: mgr.GetAPIReader(),
-		Hub:        pubsubHub,
-		Clientset:  clientset,
+		StageWorkspaceRoot: stageWorkspaceRoot,
+		BudgetDefaults:     budgetDefaults,
+		Client:             mgr.GetClient(),
+		JobsReader:         mgr.GetAPIReader(),
+		Hub:                pubsubHub,
+		Clientset:          clientset,
 		//nolint:logcheck // controller-runtime logr idiom; klogr LoggerWithName helper not adopted
 		Log:                setupLog.WithName("router"),
 		SPAFS:              spaFS,
 		PrometheusEndpoint: os.Getenv("PROM_ENDPOINT"),
-		Store:              artifactStore,
 		TelemetryEnabled:   telemetryEnabledFromEnv(),
 		PhoenixBaseURL:     phoenixBaseURLFromEnv(),
 	})
@@ -221,7 +235,7 @@ func main() {
 	if err := mgr.Add(ctrlmgr.RunnableFunc(func(ctx context.Context) error {
 		//nolint:logcheck // controller-runtime logr idiom; klogr LoggerWithName helper not adopted
 		bridgeLog := setupLog.WithName("informer-bridge")
-		return dashboardapi.BridgeInformerToHub(ctx, mgr.GetCache(), mgr.GetClient(), pubsubHub, bridgeLog)
+		return dashboardapi.BridgeInformerToHub(ctx, mgr.GetCache(), pubsubHub, bridgeLog)
 	})); err != nil {
 		setupLog.Error(err, "unable to add informer bridge runnable")
 		os.Exit(1)
@@ -252,6 +266,13 @@ func main() {
 		setupLog.Error(err, "problem running manager")
 		os.Exit(1)
 	}
+}
+
+func dashboardCacheOptions(namespace string) cache.Options {
+	if namespace == "" {
+		return cache.Options{}
+	}
+	return cache.Options{DefaultNamespaces: map[string]cache.Config{namespace: {}}}
 }
 
 // telemetryEnabledFromEnv resolves the Telemetry view's disabled-by-config

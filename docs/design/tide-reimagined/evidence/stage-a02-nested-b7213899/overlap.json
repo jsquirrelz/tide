@@ -1,0 +1,74 @@
+{
+  "overlapSeconds": 130.0,
+  "branches": {
+    "first": {
+      "scope": "first",
+      "lane": "stageExecution",
+      "ownerUID": "ff8bc16e-59bf-4d7c-bbd7-0913413c80fc",
+      "id": "tide-stage-task-c6449a8cbdc7223069496c5c0d9cf5f4f6134db3",
+      "attempt": 1,
+      "requestedAt": "2026-12-17T22:19:56Z",
+      "reservation": {
+        "cents": 10,
+        "reservedAt": "2026-12-17T22:19:58Z"
+      },
+      "dispatchStartedAt": "2026-12-17T22:20:00Z",
+      "jobName": "tide-stage-task-c6449a8cbdc7223069496c5c0d9cf5f4f6134db3",
+      "jobUID": "c6e45251-d7ac-41c8-a7d9-cc9f003c758f",
+      "finishedAt": "2026-12-17T22:22:29Z",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1,
+      "PodUID": "74bbcd02-183f-4067-b2a1-8289d9219dbf",
+      "Started": 1797546008.0,
+      "Finished": 1797546150.0,
+      "podName": "tide-stage-task-c6449a8cbdc7223069496c5c0d9cf5f4f6134db3-mqdxc",
+      "containers": [
+        {
+          "name": "subagent",
+          "exitCode": 0,
+          "startedAt": "2026-12-17T22:20:08Z",
+          "finishedAt": "2026-12-17T22:22:30Z"
+        }
+      ]
+    },
+    "third": {
+      "scope": "third",
+      "lane": "stageExecution",
+      "ownerUID": "5d0cfa17-c3b1-43a8-abdc-95a12744292e",
+      "id": "tide-stage-task-47325597443348d3740b019808204545fcdcfb91",
+      "attempt": 1,
+      "requestedAt": "2026-12-17T22:19:46Z",
+      "reservation": {
+        "cents": 10,
+        "reservedAt": "2026-12-17T22:19:47Z"
+      },
+      "dispatchStartedAt": "2026-12-17T22:19:48Z",
+      "jobName": "tide-stage-task-47325597443348d3740b019808204545fcdcfb91",
+      "jobUID": "697dbaea-978f-4891-a4cd-232f5b4e8bb9",
+      "finishedAt": "2026-12-17T22:22:18Z",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1,
+      "PodUID": "94428de9-1b56-4883-81e7-b9a3dc1065f5",
+      "Started": 1797545997.0,
+      "Finished": 1797546138.0,
+      "podName": "tide-stage-task-47325597443348d3740b019808204545fcdcfb91-rtjhf",
+      "containers": [
+        {
+          "name": "subagent",
+          "exitCode": 0,
+          "startedAt": "2026-12-17T22:19:57Z",
+          "finishedAt": "2026-12-17T22:22:18Z"
+        }
+      ]
+    }
+  },
+  "source": "b72138992ee4b11787c4b98bedda378f3f5d19e5",
+  "namespace": "stage-isolated-uix-b7213899-n",
+  "project": {
+    "kind": "Project",
+    "name": "repository-a02-isolated-uix-b7213899-n",
+    "uid": "332d4979-0d64-4730-a64a-97fdc5af6ed1"
+  }
+}

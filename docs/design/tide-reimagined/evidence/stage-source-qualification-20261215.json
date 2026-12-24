@@ -1,0 +1,583 @@
+{
+  "result": {
+    "source": "11c058ca51c7d99702a378cc83f9e6d8c062a07f",
+    "stage": "PASS on Linux, attempt 4",
+    "controller": "PASS on Darwin, attempt 6",
+    "scope": "Independent full groups on matching source. No single combined green run. The Git crash cause remains unresolved."
+  },
+  "date": "2026-12-15",
+  "qualification": "Source diagnostics only. No live acceptance or rollout decision.",
+  "watchdogs": {
+    "goSeconds": 1200,
+    "outerSeconds": 1500,
+    "count": 1,
+    "stageParallelism": "GOMAXPROCS=4",
+    "controllerParallelism": 3,
+    "controllerGOGC": 250
+  },
+  "host": {
+    "os": "darwin/amd64",
+    "go": "1.26.3"
+  },
+  "attempts": [
+    {
+      "source": "Intermediate edits on 57b2828c before the outcome callback change. No exact commit.",
+      "git": "2.49.0",
+      "platform": "darwin/amd64",
+      "checks": {
+        "make lint-fix": {
+          "sha256": "16af4177568807ce79ff213dea93f2c93a69ccfcd0f7855c0f3e15b5132cdaea",
+          "issues": 0
+        },
+        "make lint": {
+          "sha256": "8c0dfb1117ec11f8a26edd5cedd0a3cd864e4fa7ef933ca01df86c21e1611ec4",
+          "issues": 0
+        },
+        "make verify-test-tiers": {
+          "sha256": "ca6ccbc14d802816d6fdf2403af9ae30457d4ac1860a1f8eeb1933278a75f72c",
+          "total": 2751,
+          "counts": {
+            "test-controller-api": 1,
+            "test-controller-outcome-completion": 27,
+            "test-controller-outcome-protocol": 30,
+            "test-controller-stage-protocol": 70,
+            "test-controller-task-protocol": 72,
+            "test-envtest": 1,
+            "test-financial-protocol": 9,
+            "test-native-git-protocol": 76,
+            "test-stage-protocol": 318,
+            "unit": 2147
+          },
+          "completeAndDisjoint": true
+        },
+        "make test": {
+          "sha256": "5b49f7985e5f5f26b6c97fcc247d4090f89740e061ec4a74176a66e57df203dd",
+          "successfulPackages": 47,
+          "cached": 39
+        }
+      },
+      "race": {
+        "stage": {
+          "result": "FAIL",
+          "exit": 1,
+          "elapsedSeconds": 543.8,
+          "firstEvent": "2026-12-15T13:03:35.803578-05:00",
+          "lastEvent": "2026-12-15T13:12:25.384397-05:00",
+          "eventStreamSHA256": "290e36670dcd10ee348ea1e561e87d9d12768f4fc678bc36148f3131517729a8",
+          "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "topLevelPassed": 314,
+          "topLevelFailed": [
+            "TestStageAcceptanceLostPublicationResponse",
+            "TestTaskInputFencesNativeReferenceAfterBaseSelection"
+          ],
+          "skipped": [
+            "TestOutcomeOutputWorkerWireRoundTrip",
+            "TestExportStageCPUFullFixture"
+          ],
+          "dataRaceWarning": false,
+          "gitSegfaultReported": true,
+          "workerGraceRejection": false
+        },
+        "controller": {
+          "result": "TIMEOUT (Go test)",
+          "exit": 1,
+          "elapsedSeconds": 1247.6,
+          "firstEvent": "2026-12-15T13:13:09.482214-05:00",
+          "lastEvent": "2026-12-15T13:33:11.444222-05:00",
+          "eventStreamSHA256": "d36d9154b8e1eaab3a27611d4c692625f3c0e0592a8e0085f7cb68d683c991cc",
+          "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "topLevelPassed": 80,
+          "topLevelFailed": [
+            "TestStageOutcomeDispatchLostResponses",
+            "TestStageOutcomeReconcileStartsOwnJob",
+            "TestStageOutcomeReconcileUsesOneProjectLease",
+            "TestStageOutcomeReconcileSingleLease",
+            "TestStageOutcomeDispatchFinancialAndWorkerGates",
+            "TestStageOutcomeDispatchHoldsOriginalLoopDeadline",
+            "TestStageOutcomeDispatchComposesOriginalLoopCoverage",
+            "TestStageOutcomeDispatchRechecksSuspensionStatus"
+          ],
+          "skipped": [
+            "TestStageOutcomeAdmissionProfile"
+          ],
+          "dataRaceWarning": false,
+          "gitSegfaultReported": false,
+          "workerGraceRejection": true
+        }
+      },
+      "profile": {
+        "outcome": "FAIL",
+        "elapsedFromStoredRequestSeconds": 34.06,
+        "fixtureSeconds": 4.19,
+        "sha256": "c64adb6657a82ac51278947e128716445ddd6ce620f08082e82051613f3217ac",
+        "inclusiveSeconds": {
+          "prepare": 31.762,
+          "intent-persist": 23.37,
+          "native-revalidation": 5.406,
+          "verify-input": 3.325
+        },
+        "verificationCalls": 1
+      }
+    },
+    {
+      "source": "bd138b031f62dffc655fb3d482df0933459fa4fc",
+      "git": "2.50.1",
+      "platform": "darwin/amd64",
+      "checks": {
+        "make lint-fix": {
+          "sha256": "16af4177568807ce79ff213dea93f2c93a69ccfcd0f7855c0f3e15b5132cdaea",
+          "issues": 0
+        },
+        "make lint": {
+          "sha256": "8c0dfb1117ec11f8a26edd5cedd0a3cd864e4fa7ef933ca01df86c21e1611ec4",
+          "issues": 0
+        },
+        "make verify-test-tiers": {
+          "sha256": "68243934e33761dcf2678831872bd90f00da3f65df0dce2ea88f8158e5641c2e",
+          "total": 2752,
+          "counts": {
+            "test-controller-api": 1,
+            "test-controller-outcome-completion": 27,
+            "test-controller-outcome-protocol": 30,
+            "test-controller-stage-protocol": 70,
+            "test-controller-task-protocol": 72,
+            "test-envtest": 1,
+            "test-financial-protocol": 9,
+            "test-native-git-protocol": 76,
+            "test-stage-protocol": 319,
+            "unit": 2147
+          },
+          "completeAndDisjoint": true
+        },
+        "make test": {
+          "sha256": "15141228fd109d7c536cb99618e92373ae14160831995660124fe18e51e064d9",
+          "successfulPackages": 47,
+          "cached": 38
+        }
+      },
+      "race": {
+        "stage": {
+          "result": "TIMEOUT (Go test)",
+          "exit": 1,
+          "elapsedSeconds": 1218.6,
+          "firstEvent": "2026-12-15T14:13:47.772874-05:00",
+          "lastEvent": "2026-12-15T14:33:49.3906-05:00",
+          "eventStreamSHA256": "61750a306a27865a92cf0e0d6132e9b54bb6d643d40f83f4f8feb9161f7c9b91",
+          "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "topLevelPassed": 307,
+          "topLevelFailed": [
+            "TestVerificationLoopRepairMemberRetryPreservesChargedHistory"
+          ],
+          "skipped": [
+            "TestOutcomeOutputWorkerWireRoundTrip",
+            "TestExportStageCPUFullFixture"
+          ],
+          "dataRaceWarning": false,
+          "gitSegfaultReported": true,
+          "workerGraceRejection": false
+        },
+        "controller": {
+          "result": "TIMEOUT (Go test)",
+          "exit": 1,
+          "elapsedSeconds": 1239.2,
+          "firstEvent": "2026-12-15T14:34:23.470619-05:00",
+          "lastEvent": "2026-12-15T14:54:28.264064-05:00",
+          "eventStreamSHA256": "3888dae5b9a815f586b107925fa727855d79da640af18c9e52acf846a5f6da06",
+          "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "topLevelPassed": 96,
+          "topLevelFailed": [
+            "TestStageOutcomeCompletionExpiredSuspendedAttemptRecoversOriginalCharge",
+            "TestStageOutcomeCompletionPreservesPendingActivation",
+            "TestStageOutcomeCompletionWhileDispatchDisabled",
+            "TestStageOutcomeCompleteAdmissionPreservesNativeBoundaries",
+            "TestStageOutcomeDispatchComposesOriginalAuthority",
+            "TestStageOutcomeDispatchRecoversRetainedLoopBeforeReservation",
+            "TestStageOutcomeDispatchLostResponses",
+            "TestStageOutcomeReconcileStartsOwnJob",
+            "TestStageOutcomeReconcileUsesOneProjectLease",
+            "TestStageOutcomeReconcileSingleLease",
+            "TestStageOutcomeDispatchFinancialAndWorkerGates",
+            "TestStageOutcomeDispatchHoldsOriginalLoopDeadline",
+            "TestStageOutcomeDispatchComposesOriginalLoopCoverage",
+            "TestStageOutcomeDispatchRechecksSuspensionStatus"
+          ],
+          "skipped": [
+            "TestStageOutcomeAdmissionProfile",
+            "TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection"
+          ],
+          "dataRaceWarning": false,
+          "gitSegfaultReported": false,
+          "workerGraceRejection": true
+        }
+      },
+      "profile": {
+        "outcome": "FAIL",
+        "elapsedFromStoredRequestSeconds": 30.187,
+        "fixtureSeconds": 1.987,
+        "sha256": "5e84cd41eb3f22241c66df015e803aac8da4410cbf8c62f0b35b1bb63f89d4e0",
+        "inclusiveSeconds": {
+          "prepare": 13.042,
+          "intent-persist": 8.622,
+          "native-revalidation": 4.638,
+          "verify-input": 16.293
+        },
+        "verificationCalls": 9
+      }
+    },
+    {
+      "platform": "linux/amd64",
+      "git": "2.47.3",
+      "source": "Intermediate changes on bd138b03 before late membership and directory fixture changes.",
+      "filesCompared": 1157,
+      "comparedFilesSHA256": "6372093d408852a98484d1651f238710b9c7d286a3ac9774bc888e26a7c3835b",
+      "temporaryFiles": "container overlay",
+      "race": {
+        "stage": {
+          "result": "TIMEOUT (Go test)",
+          "exit": 1,
+          "elapsedSeconds": 1225.5,
+          "firstEvent": "2026-12-15T20:15:09.722151234Z",
+          "lastEvent": "2026-12-15T20:35:10.347348098Z",
+          "eventStreamSHA256": "672b2f0c2513f0552e7121fbf5e18e21a65b2868ca7b64996a1c2b1ba6dbc37f",
+          "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "topLevelPassed": 291,
+          "topLevelFailed": [],
+          "skipped": [
+            "TestOutcomeOutputWorkerWireRoundTrip",
+            "TestExportStageCPUFullFixture"
+          ],
+          "dataRaceWarning": false,
+          "gitSegfaultReported": false,
+          "workerGraceRejection": false
+        },
+        "controller": {
+          "result": "TIMEOUT (Go test)",
+          "exit": 1,
+          "elapsedSeconds": 1244.5,
+          "firstEvent": "2026-12-15T20:35:55.274699563Z",
+          "lastEvent": "2026-12-15T20:55:56.081248696Z",
+          "eventStreamSHA256": "4cb7ff402a805ae904fee030c60eb39a905d0688686672660e9ba206a1305fa2",
+          "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "topLevelPassed": 160,
+          "topLevelFailed": [
+            "TestStageOutcomeCompletionExpiredSuspendedAttemptRecoversOriginalCharge",
+            "TestStageOutcomeCompletionPreservesPendingActivation",
+            "TestStageOutcomeCompletionWhileDispatchDisabled",
+            "TestStageOutcomeCompleteAdmissionPreservesNativeBoundaries",
+            "TestStageOutcomeDispatchComposesOriginalAuthority",
+            "TestStageOutcomeDispatchRecoversRetainedLoopBeforeReservation",
+            "TestStageOutcomeDispatchLostResponses",
+            "TestStageOutcomeReconcileSingleLease",
+            "TestStageAcceptanceObservationDoesNotAcquireWriterLease",
+            "TestStageOutcomeTerminalObservationLostResponse",
+            "TestStageOutcomeSettledAttemptDoesNotReadmit",
+            "TestStageOutcomeCompletionExpiryPreservesOriginalOutputCost"
+          ],
+          "skipped": [
+            "TestStageOutcomeAdmissionProfile",
+            "TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection",
+            "TestStageTaskExecutorAdmissionCapturedDiagnostic"
+          ],
+          "dataRaceWarning": false,
+          "gitSegfaultReported": false,
+          "workerGraceRejection": true
+        }
+      }
+    },
+    {
+      "platform": "linux/amd64",
+      "git": "2.47.3",
+      "source": "11c058ca51c7d99702a378cc83f9e6d8c062a07f",
+      "filesCompared": 1157,
+      "comparedFilesSHA256": "5b3442cfe0c9d96f91a46a82b5d6e32f8c690b00e595f6b9407994b3422cf6a9",
+      "temporaryFiles": "768 MiB tmpfs",
+      "race": {
+        "stage": {
+          "result": "PASS",
+          "exit": 0,
+          "elapsedSeconds": 891.8,
+          "firstEvent": "2026-12-15T21:01:47.432440947Z",
+          "lastEvent": "2026-12-15T21:16:32.993828215Z",
+          "eventStreamSHA256": "0e3cbd25964882d6223bcebc0f2e819350e1daeba36c3223764128bc6ce4ce6d",
+          "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "topLevelPassed": 317,
+          "topLevelFailed": [],
+          "skipped": [
+            "TestOutcomeOutputWorkerWireRoundTrip",
+            "TestExportStageCPUFullFixture"
+          ],
+          "dataRaceWarning": false,
+          "gitSegfaultReported": false,
+          "workerGraceRejection": false
+        },
+        "controller": {
+          "result": "TIMEOUT (Go test)",
+          "exit": 1,
+          "elapsedSeconds": 1214.1,
+          "firstEvent": "2026-12-15T21:16:45.908421479Z",
+          "lastEvent": "2026-12-15T21:36:46.268729173Z",
+          "eventStreamSHA256": "9030a9436bc0a06490f6286f3048dae0bda22c4f68a465284f66dedd04bd100a",
+          "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "topLevelPassed": 171,
+          "topLevelFailed": [
+            "TestStageOutcomeDispatchLostResponses",
+            "TestStageOutcomeReconcileSingleLease",
+            "TestStageOutcomeDispatchHoldsOriginalLoopDeadline"
+          ],
+          "skipped": [
+            "TestStageOutcomeAdmissionProfile",
+            "TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection",
+            "TestStageTaskExecutorAdmissionCapturedDiagnostic"
+          ],
+          "dataRaceWarning": false,
+          "gitSegfaultReported": false,
+          "workerGraceRejection": true
+        }
+      },
+      "checks": {
+        "make lint-fix": {
+          "sha256": "16af4177568807ce79ff213dea93f2c93a69ccfcd0f7855c0f3e15b5132cdaea",
+          "issues": 0
+        },
+        "make lint": {
+          "sha256": "8c0dfb1117ec11f8a26edd5cedd0a3cd864e4fa7ef933ca01df86c21e1611ec4",
+          "issues": 0
+        },
+        "make verify-test-tiers": {
+          "sha256": "68243934e33761dcf2678831872bd90f00da3f65df0dce2ea88f8158e5641c2e",
+          "total": 2752,
+          "counts": {
+            "test-controller-api": 1,
+            "test-controller-outcome-completion": 27,
+            "test-controller-outcome-protocol": 30,
+            "test-controller-stage-protocol": 70,
+            "test-controller-task-protocol": 72,
+            "test-envtest": 1,
+            "test-financial-protocol": 9,
+            "test-native-git-protocol": 76,
+            "test-stage-protocol": 319,
+            "unit": 2147
+          },
+          "completeAndDisjoint": true
+        },
+        "make test": {
+          "sha256": "4b24477beeacac11fe45c5bb270545b6dc57b342c16eb3c9159b00f2e91c08d2",
+          "successfulPackages": 47,
+          "cached": 45
+        }
+      }
+    },
+    {
+      "platform": "darwin/amd64",
+      "source": "11c058ca51c7d99702a378cc83f9e6d8c062a07f",
+      "git": "2.49.0",
+      "environment": "host",
+      "filesCompared": 1157,
+      "comparedFilesSHA256": "5b3442cfe0c9d96f91a46a82b5d6e32f8c690b00e595f6b9407994b3422cf6a9",
+      "race": {
+        "controller": {
+          "result": "FAIL",
+          "exit": 1,
+          "elapsedSeconds": 832.1,
+          "firstEvent": "2026-12-15T16:54:01.575113-05:00",
+          "lastEvent": "2026-12-15T17:07:39.129593-05:00",
+          "eventStreamSHA256": "16733afd7487fbff8eec7c661fde6bd711310d4d97083770eacec0f48573b82f",
+          "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "topLevelPassed": 195,
+          "topLevelFailed": [
+            "TestStageOutcomeUnstartedDeletionWriteCuts"
+          ],
+          "skipped": [
+            "TestStageOutcomeAdmissionProfile",
+            "TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection",
+            "TestStageTaskExecutorAdmissionCapturedDiagnostic"
+          ],
+          "dataRaceWarning": false,
+          "gitSegfaultReported": true,
+          "workerGraceRejection": false
+        }
+      }
+    },
+    {
+      "platform": "darwin/amd64",
+      "source": "11c058ca51c7d99702a378cc83f9e6d8c062a07f",
+      "git": "2.50.1",
+      "environment": "minimal offline with Xcode Git",
+      "filesCompared": 1157,
+      "comparedFilesSHA256": "5b3442cfe0c9d96f91a46a82b5d6e32f8c690b00e595f6b9407994b3422cf6a9",
+      "race": {
+        "controller": {
+          "result": "PASS",
+          "exit": 0,
+          "elapsedSeconds": 865.9,
+          "firstEvent": "2026-12-15T17:08:07.518669-05:00",
+          "lastEvent": "2026-12-15T17:22:16.546817-05:00",
+          "eventStreamSHA256": "17a2005fc39b60eb412eefe409a2f9aed81dba64ddf9a99a4649b7b2378ad925",
+          "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "topLevelPassed": 196,
+          "topLevelFailed": [],
+          "skipped": [
+            "TestStageOutcomeAdmissionProfile",
+            "TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection",
+            "TestStageTaskExecutorAdmissionCapturedDiagnostic"
+          ],
+          "dataRaceWarning": false,
+          "gitSegfaultReported": false,
+          "workerGraceRejection": false
+        }
+      }
+    }
+  ],
+  "focused": {
+    "gated-red": {
+      "sha256": "b6508119b4b424e7021cb38068cd76d9c138d63f567ec9119c8ba6e5bb289564",
+      "passed": [],
+      "failed": [
+        "TestStageTaskJobBindingRechecksStatusRace",
+        "TestNativeVerifierWorkerInventoryRechecksWorkerStatus",
+        "TestStageOutcomePendingChildAvoidsLease",
+        "TestStagePlanningPublishedRevisionWaitsForApproval"
+      ]
+    },
+    "gated-green": {
+      "sha256": "9e25c6615d8b04804ab3eb4942560f43d8a3707da8fe9b2828944e1526b1cb74",
+      "passed": [
+        "TestStageTaskJobBindingRechecksStatusRace",
+        "TestStageJobBindingRechecksStatusRace",
+        "TestNativeVerifierWorkerInventoryRechecksWorkerStatus",
+        "TestNativeVerifierWorkerInventoryFencesAndStoppedHistory",
+        "TestStageOutcomePendingChildAvoidsLease",
+        "TestStagePlanningPublishedRevisionWaitsForApproval"
+      ],
+      "failed": []
+    },
+    "intent-red": {
+      "sha256": "1d4bca9a4ab08ff85619d526c50813c0eeb0233430482cd0fab190ff5155ebed",
+      "passed": [],
+      "failed": [
+        "TestOutcomeInputCheckFencesGitDuringAuthorityCallback"
+      ]
+    },
+    "intent-green": {
+      "sha256": "a651780491038c6e9a3e51b023094895ffa381e01e29e78c4ff973e5ac0dfdab",
+      "passed": [
+        "TestOutcomeIntentRetainsInputBeforeOwnReceipt",
+        "TestOutcomeIntentInterruptedRequestedWrite",
+        "TestOutcomeIntentReplacementRequiresExactArchiveAndAuthority",
+        "TestOutcomeIntentRejectsChangedCurrentAuthority",
+        "TestOutcomeOutputPublicationSurvivesLostResponseAndRescope",
+        "TestOutcomeInputCheckFencesGitDuringAuthorityCallback",
+        "TestOutcomeCapacityAuthoritativeReadFence",
+        "TestStageAcceptanceLostPublicationResponse",
+        "TestStageArtifactsRejectForgedProjectAcceptance",
+        "TestStageArtifactsRequireNativeStageAcceptance",
+        "TestStageArtifactsExposeOwnOutcomeEvidenceWithoutAcceptance",
+        "TestStageArtifactsReadOriginalNativeEvidenceWithoutRemoteOrSecrets",
+        "TestStageArtifactsRefuseIncompleteOrReplacedSelections",
+        "TestStageArtifactsDistinguishFailedFinalReadsFromChangedSnapshots",
+        "TestStageArtifactsRebuildAfterConfirmedVersionChange",
+        "TestStageArtifactsRejectChangedAcceptanceWithoutPartialBytes"
+      ],
+      "failed": []
+    },
+    "git-2.49.0": {
+      "sha256": "b64da84d69873fa99629cf6440d42c819d330b647b27519512d09e8199efe74d",
+      "passed": [
+        "TestStageAcceptanceLostPublicationResponse",
+        "TestTaskInputFencesNativeReferenceAfterBaseSelection",
+        "TestStageAcceptanceLostPublicationResponse",
+        "TestTaskInputFencesNativeReferenceAfterBaseSelection",
+        "TestStageAcceptanceLostPublicationResponse",
+        "TestTaskInputFencesNativeReferenceAfterBaseSelection"
+      ],
+      "failed": []
+    },
+    "git-2.50.1": {
+      "sha256": "b86cdbe2d4004fafe7ed4593df3618640853ed24737171999455edf619d4ca86",
+      "passed": [
+        "TestStageAcceptanceLostPublicationResponse",
+        "TestTaskInputFencesNativeReferenceAfterBaseSelection",
+        "TestStageAcceptanceLostPublicationResponse",
+        "TestTaskInputFencesNativeReferenceAfterBaseSelection",
+        "TestStageAcceptanceLostPublicationResponse",
+        "TestTaskInputFencesNativeReferenceAfterBaseSelection"
+      ],
+      "failed": []
+    },
+    "verifiedSeedBeforePrealloc": {
+      "sha256": "fa6f95b30ae8af9ed436c3febf13a5b2bf032ca8fe9db5ed488047d221b02297",
+      "passed": [
+        "TestOutcomeInputRejectsChangedProvenanceAndPublicationCuts",
+        "TestVerificationLoopRejectsLateRepairMembership",
+        "TestTaskSettlementNativeDirectoryBound",
+        "TestStageAcceptanceHoldsChangedAuthority",
+        "TestVerificationLoopRefencesNewMemberAfterAuthority",
+        "TestStageAcceptanceHonorsOriginalLoopAndVerdict",
+        "TestVerificationLoopRepairMemberRetryPreservesChargedHistory"
+      ],
+      "failed": []
+    },
+    "summaryReplay": {
+      "sha256": "5fe495a3b2c7c242d84819a5af669ec08f30a4fd8f8d40572d8411e964f6fbdd",
+      "assertion": "stage_outcome_completion_test.go:107",
+      "offlineTests": 6,
+      "offlineLogSHA256": "e25798d82a557f29a1107b679f8a00c44c8e0fef76c19b548c0a0c51f7475c0f"
+    },
+    "linuxMemoryBacked": {
+      "sha256": "95da69c34376f2f018f106b5887f59ee267d2a512edcfb59d91b770e406e5fe6",
+      "passed": [
+        "TestTaskSettlementNativeDirectoryBound",
+        "TestStageOutcomeCompleteAdmissionPreservesNativeBoundaries"
+      ],
+      "failed": [],
+      "directorySeconds": 56.08,
+      "completeAdmissionTestSeconds": 29.36,
+      "packOpens": 44,
+      "catalogTraversals": 44,
+      "looseObjects": 48,
+      "packedObjects": 1
+    }
+  },
+  "notes": [
+    "Profile times are inclusive. CPU speed varied between attempts. The later attempt reached more verification boundaries before a worker and grace rejection. These are not comparable full-dispatch measurements.",
+    "The three Git process failures occurred during race suites. The two earlier affected tests passed three times each in isolation with each host Git executable. An interrupted suite cannot establish race cleanliness.",
+    "Each SHA-256 identifies a private local log. No raw cluster credentials, addresses or test payloads are embedded.",
+    "The Linux file comparison covers API, internal, package, test and hack Go files, their testdata, both race scripts, go.mod, go.sum and Makefile. The hash is SHA-256 of sorted relative paths, a space, file SHA-256 and newline per file.",
+    "The first Linux controller run failed shared setup in TestStageOutcomeCompletionWhileDispatchDisabled. Four subsequent tests reported an unavailable fixture.",
+    "The tmpfs probe and original full run differed in load and fixture preparation. The times do not isolate filesystem effects. The probe retained all 16385 real directories.",
+    "The three Linux tmpfs race failures passed in make test-int-fast and the first complete Mac controller attempt. That attempt failed an independent Git subprocess in TestStageOutcomeUnstartedDeletionWriteCuts/pending_after=false."
+  ],
+  "linux": {
+    "containerImage": "sha256:dce756aef3eacf18000abe0a7317dbd3d7a598b1670aaa17fe85cf46c66e11b9",
+    "network": "none",
+    "cpuLimit": 4,
+    "memoryGiB": 4,
+    "go": "1.26.3",
+    "nonroot": true,
+    "buildCache": "private host directory",
+    "precompile": "go test -race -c -o /dev/null for each package",
+    "beforeChangeDirectoryTestSeconds": 277.87
+  },
+  "integration": {
+    "source": "11c058ca51c7d99702a378cc83f9e6d8c062a07f",
+    "command": "make test-int-fast",
+    "platform": "darwin/amd64",
+    "status": "PASS",
+    "count": 1,
+    "kubernetes": "1.36.2",
+    "sha256": "bcfed22927976cf511fb714bd8dd40f25a56c65693ae9905bceefe53cbc3cc4d",
+    "groupsSeconds": {
+      "test-envtest": 85.435,
+      "test-stage-protocol": 131.809,
+      "test-native-git-protocol": 53.866,
+      "test-financial-protocol": 12.093,
+      "test-controller-stage-protocol": 25.963,
+      "test-controller-outcome-protocol": 85.035,
+      "test-controller-outcome-completion": 56.431,
+      "test-controller-task-protocol": 23.968,
+      "test-controller-api": 463.886
+    },
+    "envtestSpecs": 63,
+    "controllerAPISpecs": 466
+  }
+}

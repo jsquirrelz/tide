@@ -1,0 +1,49 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  name: {{ include "tide.fullname" . }}-mutating-webhook-configuration
+  annotations:
+    cert-manager.io/inject-ca-from: {{ .Release.Namespace }}/{{ include "tide.fullname" . }}-serving-cert
+  labels:
+  {{- include "tide.labels" . | nindent 4 }}
+webhooks:
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: '{{ include "tide.fullname" . }}-webhook-service'
+      namespace: '{{ .Release.Namespace }}'
+      path: /mutate-tideproject-k8s-v1alpha3-stage
+  failurePolicy: Fail
+  name: mstage-v1alpha3.kb.io
+  rules:
+  - apiGroups:
+    - tideproject.k8s
+    apiVersions:
+    - v1alpha3
+    operations:
+    - CREATE
+    - UPDATE
+    resources:
+    - stages
+  sideEffects: None
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: '{{ include "tide.fullname" . }}-webhook-service'
+      namespace: '{{ .Release.Namespace }}'
+      path: /mutate-tideproject-k8s-v1alpha3-task
+  failurePolicy: Fail
+  name: mtask-v1alpha3.kb.io
+  rules:
+  - apiGroups:
+    - tideproject.k8s
+    apiVersions:
+    - v1alpha3
+    operations:
+    - CREATE
+    - UPDATE
+    resources:
+    - tasks
+  sideEffects: None

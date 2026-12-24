@@ -1,0 +1,30 @@
+{
+  "archiveSHA256": "4f9830663098088edae0c8df7b388f87a026438ac3dacaafec9af3e89691ea73",
+  "cut": 70,
+  "apiSHA256": "92292eb122a26e9cc03fe58b06b2286c2f570b66934725823da65b2e75e2f393",
+  "inputSHA256": "615f5a50a8151465965e675fabf52aba539f9f3e07a2f86ef03ba6d297ddc057",
+  "oldSHA256": "1e1045efe9fcf5ff12381e233a33e7e452b3e9c3ccd947edbbcdabdc67b7e3f2",
+  "newSHA256": "d4bce5f535e55c7887d8dd365efa0ce518c45eeea40a83b516449c971dac0987",
+  "old": [
+    "run=1 elapsed=10.024853232s status=200 rows=18 bound=0 roles=map[] cents=0 project=18 coverage=\"Current Jobs and Pods only. Retained settlement history is unavailable.\" dispatchSHA256=22e2ab67b71f6da39dd773c52956b76a362acc695a7993b01a9fe13237b6b730",
+    "run=2 elapsed=10.00498518s status=200 rows=18 bound=0 roles=map[] cents=0 project=18 coverage=\"Current Jobs and Pods only. Retained settlement history is unavailable.\" dispatchSHA256=22e2ab67b71f6da39dd773c52956b76a362acc695a7993b01a9fe13237b6b730"
+  ],
+  "new": [
+    "run=1 elapsed=2.279955545s status=200 rows=18 bound=18 roles=map[executor:3 planner:6 verifier:9] cents=18 project=18 coverage=\"Current Jobs and Pods plus settled Jobs with retained receipts and known owners. Archived times show requests and completion. Live logs require a retained Pod.\" dispatchSHA256=25d52909ac75d2ae68f2e2012b26339106dfe0be1f582e1637d485f4d5c0ed96",
+    "run=2 elapsed=2.194759494s status=200 rows=18 bound=18 roles=map[executor:3 planner:6 verifier:9] cents=18 project=18 coverage=\"Current Jobs and Pods plus settled Jobs with retained receipts and known owners. Archived times show requests and completion. Live logs require a retained Pod.\" dispatchSHA256=25d52909ac75d2ae68f2e2012b26339106dfe0be1f582e1637d485f4d5c0ed96"
+  ],
+  "method": "Replayed the archived depth fixture against the GET handler using a fake Kubernetes client. The fake client permits post-deadline reads. This tests retention and elapsed time and does not establish the cause of the live 409.",
+  "controls": [
+    "TestDispatchInventoryImmutableMembershipAndRoles",
+    "TestDispatchInventoryFinalReadFailures",
+    "TestDispatchInventoryFinalReadFailures/Project_timeout",
+    "TestDispatchInventoryFinalReadFailures/Stage_list_failed",
+    "TestDispatchInventoryFinalReadFailures/Task_timeout",
+    "TestDispatchInventoryFinalReadFailures/replaced",
+    "TestDispatchInventoryFinalReadFailures/namespace_changed",
+    "TestDispatchInventoryFinalReadFailures/deleting",
+    "TestDispatchInventoryFinalReadFailures/mode_changed",
+    "TestDispatchInventoryRetainsAuthenticatedExpiredJobs",
+    "TestDispatchInventoryMergesOnlyTheOriginalJob"
+  ]
+}

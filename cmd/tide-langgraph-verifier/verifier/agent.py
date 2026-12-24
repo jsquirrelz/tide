@@ -15,21 +15,25 @@ defaulted mid-run.
 
 from __future__ import annotations
 
+import os
+import sys
 from typing import TYPE_CHECKING, Any
 
 import pydantic
 from langchain.agents import create_agent
+from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.structured_output import ToolStrategy
-from langchain_core.callbacks import get_usage_metadata_callback
-from langchain_core.messages import AIMessage
+from langchain_core.callbacks import BaseCallbackHandler, get_usage_metadata_callback
+from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.errors import GraphRecursionError
 
-from verifier.childcrd import ChildCRDEmission
 from verifier.executor_prompt import render_executor_system_prompt
-from verifier.planner_prompt import render_planner_system_prompt
 from contextlib import nullcontext
 
-from verifier.tools import edit_file, git_read, read_file, run_command, run_gate_command, write_file
+from verifier.stage_emission import SYSTEM_PROMPT as STAGE_PLANNER_SYSTEM_PROMPT
+from verifier.stage_emission import StagePlannerEmission
+
+from verifier.tools import GATE_COMMAND_ENV, edit_file, git_read, read_file, run_command, run_gate_command, write_file
 from verifier.verdict import GateDecision
 
 if TYPE_CHECKING:
@@ -47,18 +51,30 @@ if TYPE_CHECKING:
 # bounds the LangGraph loop itself.
 #
 # Bumped 50 -> 100 in plan 57-18 (gap closure): 50 was tuned against the
-# 2-tool verifier role (git_read, run_gate_command). Phase 57's "planner"
-# role (plan 57-07/57-13) carries FIVE tools (git_read, read_file,
-# write_file, edit_file, run_gate_command) for a plan-rung decomposition —
-# explore the repo, author PLAN.md, emit N children/*.json — a wider surface
-# the original 50-step sizing never accounted for. A live cheap-tier
-# shadow-pair lap hit "Recursion limit of 50 reached" twice in a row on the
-# SAME fixture prompt (reproducible, not flaky) before ever reaching a
+# 2-tool verifier role (git_read, run_gate_command); the authoring roles
+# explore the repository over a wider tool surface before their terminal
+# write, and a live lap hit "Recursion limit of 50 reached" twice in a row on
+# the SAME fixture prompt (reproducible, not flaky) before ever reaching a
 # terminal write. Still a small multiple of the tuned verifier cost, and
 # orders of magnitude below create_agent's own 9999 default.
-RECURSION_LIMIT = 100
+#
+# The bound is model rounds; the graph limit derives from it. Each round
+# runs the repeated-tool-error guard, the model and the tools as three graph
+# steps, so a fixed step limit of 100 silently cut the 50 rounds to 33 once
+# the guard landed.
+MAX_MODEL_ROUNDS = 50
+_GRAPH_STEPS_PER_ROUND = 3
+RECURSION_LIMIT = MAX_MODEL_ROUNDS * _GRAPH_STEPS_PER_ROUND
 
 TOOLS = [git_read, run_gate_command]
+
+# A model that repeats a rejected tool call gets the same error back every
+# round; nothing in the loop changes until the recursion limit ends it, 50
+# model calls later. Three identical errors from one tool in a row end the
+# loop instead. Distinct errors, or any successful tool result between
+# them, reset the count, so a model that corrects its call keeps going.
+REPEATED_TOOL_ERROR_LIMIT = 3
+_REPEATED_TOOL_ERROR_TEXT_CHARS = 300
 
 
 class UnknownRoleError(Exception):
@@ -73,10 +89,55 @@ class UnknownRoleError(Exception):
         super().__init__(f"unknown or absent Role: {role!r}")
 
 
+class UnsupportedPlannerLevelError(Exception):
+    """Raised by [build_agent_for_role] for role=="planner" at any level other
+    than "stage". The controller dispatches planners only at level "stage"
+    (internal/stage/planner_input.go); any other level has no emission
+    contract, so it fails closed instead of building an agent."""
+
+    def __init__(self, level: str) -> None:
+        self.level = level
+        super().__init__(f"planner dispatch requires level 'stage', got {level!r}")
+
+
+class RepeatedToolError(Exception):
+    """Raised out of the agent loop when one tool returned the same error
+    REPEATED_TOOL_ERROR_LIMIT times in a row. Names the tool and the error so
+    the fail-closed terminal reason says what the model kept hitting."""
+
+    def __init__(self, tool: str, error: str, count: int) -> None:
+        self.tool = tool
+        self.error = error
+        self.count = count
+        super().__init__(
+            f"tool {tool!r} returned the same error {count} times in a row: {error[:_REPEATED_TOOL_ERROR_TEXT_CHARS]}"
+        )
+
+
+class _RepeatedToolErrorGuard(AgentMiddleware):
+    """Ends the loop before the next model request once the most recent
+    REPEATED_TOOL_ERROR_LIMIT tool results are one tool's identical error."""
+
+    def before_model(self, state: Any, runtime: Any) -> None:  # noqa: ARG002
+        results: list[ToolMessage] = []
+        for message in reversed(state["messages"]):
+            if isinstance(message, ToolMessage):
+                results.append(message)
+                if len(results) == REPEATED_TOOL_ERROR_LIMIT:
+                    break
+            elif not isinstance(message, AIMessage):
+                break
+        if len(results) < REPEATED_TOOL_ERROR_LIMIT or any(m.status != "error" for m in results):
+            return None
+        if len({(m.name, str(m.content)) for m in results}) == 1:
+            raise RepeatedToolError(results[0].name or "", str(results[0].content), len(results))
+        return None
+
+
 class EmissionExhaustedError(Exception):
     """Raised by [run_agent], for role=="planner" ONLY, when the planner
     agent loop hits RECURSION_LIMIT without ever producing a schema-valid
-    ChildCRDEmission (plan 57-20 HARDENING c) — the deterministic
+    StagePlannerEmission (plan 57-20 HARDENING c) — the deterministic
     reclassification of the 57-15 recursion crash into a fail-closed
     emission miss. `__main__.py`'s planner branch catches this and routes
     it through `_fail_emission_miss` (terminalReason="invalid_output")
@@ -141,11 +202,12 @@ def validate_reduce_winner(result_text: str, sibling_names: list[str]) -> str:
 ROLE_REGISTRY: dict[str, tuple[list, Any]] = {
     # The original read-only behavior, byte-preserved.
     "verifier": ([git_read, run_gate_command], ToolStrategy(GateDecision)),
-    # D-08's authoring tools, gated to this role alone.
-    "planner": (
-        [git_read, read_file, write_file, edit_file, run_gate_command],
-        ToolStrategy(ChildCRDEmission),
-    ),
+    # The Stage planner reads the repository and returns one structured
+    # Stage proposal; it never changes the repository, so it gets no write,
+    # edit or command tool. Planners dispatch only at level "stage"
+    # (internal/stage/planner_input.go); [build_agent_for_role] refuses any
+    # other level.
+    "planner": ([git_read, read_file], ToolStrategy(StagePlannerEmission)),
     # Zero tools, intentionally. Phase 56 D-06: "the reducer receives refs,
     # never blobs" — a reduce dispatch judges from declared prompt text
     # alone. RESEARCH.md Open Question 1 resolves to START zero-tool;
@@ -158,8 +220,9 @@ ROLE_REGISTRY: dict[str, tuple[list, Any]] = {
     # contract; that channel dies with the CLI (MIG-06). The zero-tool
     # list itself is UNCHANGED.
     "reduce": ([], ToolStrategy(ReduceDecision)),
-    # Phase 60 MIG-05/D-13: the task-executor rung — the planner's authoring
-    # tool set PLUS the new bounded command-execution tool (run_command),
+    # Phase 60 MIG-05/D-13: the task executor — the authoring tool set
+    # (git_read, read_file, write_file, edit_file, run_gate_command) PLUS the
+    # bounded command-execution tool (run_command),
     # which the executor needs to run its own build/test/lint commands.
     # response_format is None (prose-only): the model's text plays a
     # smaller correctness role here since the deterministic commit
@@ -175,7 +238,8 @@ ROLE_REGISTRY: dict[str, tuple[list, Any]] = {
 
 
 def build_agent_for_role(
-    model: BaseChatModel, role: str | None, *, system_prompt: str | None = None, mcp_tools=None
+    model: BaseChatModel, role: str | None, *, system_prompt: str | None = None, mcp_tools=None, level: str = "",
+    response_format: Any = None,
 ) -> Any:
     """Build the LangGraph agent for `role`, resolving its tool set and
     response_format from ROLE_REGISTRY exactly once (D-11).
@@ -184,10 +248,28 @@ def build_agent_for_role(
     including "" and None, which cover a malformed or absent envelope Role.
     Fail closed means NO TOOLS, never a superset: there is no
     default-to-verifier fallback and no tool-list union.
+
+    Raises UnsupportedPlannerLevelError for a planner at any level other
+    than "stage": the Stage proposal is the only planner contract.
     """
     if role not in ROLE_REGISTRY:
         raise UnknownRoleError(role)
-    tools, response_format = ROLE_REGISTRY[role]
+    if role == "planner" and level != "stage":
+        raise UnsupportedPlannerLevelError(level)
+    tools, registered_format = ROLE_REGISTRY[role]
+    if role == "verifier" and level == "stage":
+        from verifier.stage_outcome_check import StageOutcomeDecision
+        registered_format = ToolStrategy(StageOutcomeDecision)
+    if response_format is None:
+        response_format = registered_format
+    elif not (role == "verifier" and level == "stage" and isinstance(response_format, ToolStrategy)
+              and isinstance(response_format.schema, type) and issubclass(response_format.schema, StageOutcomeDecision)):
+        # Only a Stage outcome check narrows its schema, to its exact criteria.
+        raise ValueError("response format override is limited to the Stage outcome decision")
+    # An executor Job carries TIDE_GATE_COMMAND only when a gate is declared;
+    # without one run_gate_command can only refuse, so it is not offered.
+    if role == "executor" and not os.environ.get(GATE_COMMAND_ENV, ""):
+        tools = [t for t in tools if t is not run_gate_command]
     if mcp_tools:
         if role == "reduce" or {t.name for t in tools} & {t.name for t in mcp_tools}:
             raise ValueError("mcp role or tool name collision")
@@ -196,6 +278,7 @@ def build_agent_for_role(
         model,
         tools=tools,
         system_prompt=system_prompt,
+        middleware=[_RepeatedToolErrorGuard()],
         response_format=response_format,
     )
 
@@ -294,30 +377,46 @@ def _aggregate_usage(usage_metadata_by_model: Any, result: Any) -> dict[str, int
     return {**totals, "iterations": iterations, "usage_complete": complete}
 
 
+class _ModelProgress(BaseCallbackHandler):
+    """Publish only request boundaries and the registered role to the Pod log."""
+
+    def __init__(self, role: str) -> None:
+        self.role = role if role in ROLE_REGISTRY else "agent"
+
+    def on_chat_model_start(self, serialized: Any, messages: Any, **kwargs: Any) -> None:
+        print(f"started {self.role} model request", file=sys.stderr, flush=True)
+
+    def on_llm_end(self, response: Any, **kwargs: Any) -> None:
+        print(f"received {self.role} model response", file=sys.stderr, flush=True)
+
+    def on_llm_error(self, error: BaseException, **kwargs: Any) -> None:
+        print(f"{self.role} model request failed", file=sys.stderr, flush=True)
+
+
 def run_agent(
     model: BaseChatModel,
     prompt: str,
     role: str = "verifier",
-    level: str = "plan",
-    rung: str = "",
+    level: str = "",
     *,
     system_prompt: str | None = None,
     usage_sink: dict[str, Any] | None = None,
     mcp_grant: dict[str, Any] | None = None,
     mcp_receipts: list | None = None,
+    response_format: Any = None,
 ) -> str:
     """Invoke the agent for `role` and return its structured output as JSON,
     falling back to the final message's text.
 
     The happy path serializes `structured_response` (the ToolStrategy-
     validated instance of the role's response model — GateDecision for
-    verifier, ReduceDecision for reduce, ChildCRDEmission for planner) with
+    verifier, ReduceDecision for reduce, StagePlannerEmission for planner) with
     by_alias=True — byte-compatible with what each consumer parses. A run
     that ends without calling the synthesized structured-output tool leaves
     structured_response unset (verified at the pinned langchain==1.3.14: no
     retry, no raise); the
     prose fallback is what a fail-closed caller (verdict.classify_verdict
-    today; plan 57-08 for the planner path) then classifies as unsuccessful
+    today; stage_emission.parse_emission for the planner) then classifies as unsuccessful
     — never a silent success. The executor role's response_format is None
     (D-13, prose-only — see ROLE_REGISTRY), so it always takes the prose
     fallback path; __main__.py's executor branch never reads
@@ -327,16 +426,13 @@ def run_agent(
     invoke time — never rely on create_agent's framework default.
 
     The planner role splits the HOW from the WHAT (plan 57-20 ROOT fix):
-    its system_prompt is the compiled-in
-    `render_planner_system_prompt(level, rung)` emission contract (Phase
-    57.1 plan 03 generalized this to every rung — `level` selects the child
-    Kind + required parent-ref field, defaulting to "plan"/Task for callers
-    that omit it; 63-14 relap gap-closure added `rung`, which gates the
-    ordinary-planner-only planning_markdown instruction), while the raw
-    `prompt` (the fixture's WHAT-to-do text) still goes in as the user-turn
-    message content, unchanged. The executor role (Phase 60 MIG-05) splits
-    the same way using the compiled-in `render_executor_system_prompt()` (no
-    `level`/`rung` branching — one contract).
+    its system_prompt is the compiled-in Stage emission contract
+    (`stage_emission.SYSTEM_PROMPT`), while the raw `prompt` (the immutable
+    planning input) goes in as the user-turn message content, unchanged.
+    `level` reaches [build_agent_for_role], which refuses a planner at any
+    level other than "stage". The executor role (Phase 60 MIG-05) splits
+    the same way using the compiled-in `render_executor_system_prompt()`
+    (one contract, no level branching).
 
     The reduce role (Phase 63 plan 08) splits the same way, but this
     function has no access to the envelope's sibling table, so it cannot
@@ -370,20 +466,29 @@ def run_agent(
     this function behaves exactly as before D-1.
     """
     if role == "planner":
-        resolved_system_prompt = render_planner_system_prompt(level, rung)
+        resolved_system_prompt = STAGE_PLANNER_SYSTEM_PROMPT
     elif role == "executor":
         resolved_system_prompt = render_executor_system_prompt()
     elif role == "reduce" and system_prompt is not None:
         resolved_system_prompt = system_prompt
     else:
         resolved_system_prompt = prompt
-    from verifier.mcp_client import dispatch_tools, validate_grant
     connection = nullcontext(None)
     if mcp_grant is not None:
+        # The MCP SDK costs seconds of CPU to import; only granted dispatches load it.
+        from verifier.mcp_client import dispatch_tools, validate_grant
         connection = dispatch_tools(validate_grant(mcp_grant, role),
                                     mcp_receipts if mcp_receipts is not None else [])
     with connection as remote_tools:
-        kwargs = {"mcp_tools": remote_tools} if remote_tools else {}
+        role_tools = list(remote_tools or [])
+        if role == "executor":
+            from verifier.memory_client import memory_tools
+            role_tools.extend(memory_tools())
+        kwargs = {"mcp_tools": role_tools} if role_tools else {}
+        if role == "planner" or (role == "verifier" and level == "stage"):
+            kwargs["level"] = level
+        if response_format is not None:
+            kwargs["response_format"] = response_format
         compiled = build_agent_for_role(model, role, system_prompt=resolved_system_prompt, **kwargs)
         result: dict[str, Any] | None = None
         with get_usage_metadata_callback() as usage_callback:
@@ -391,7 +496,7 @@ def run_agent(
                 try:
                     result = compiled.invoke(
                         {"messages": [{"role": "user", "content": prompt}]},
-                        config={"recursion_limit": RECURSION_LIMIT},
+                        config={"recursion_limit": RECURSION_LIMIT, "callbacks": [_ModelProgress(role)]},
                     )
                 except GraphRecursionError as exc:
                     if role == "planner":
@@ -400,18 +505,19 @@ def run_agent(
                         # never crash as an opaque agent-error — see
                         # EmissionExhaustedError. An executor's recursion
                         # exhaustion is a DIFFERENT failure shape (no
-                        # child-emission contract to miss) and falls through to
+                        # emission contract to miss) and falls through to
                         # the bare `raise` below, unchanged.
                         raise EmissionExhaustedError(str(exc)) from exc
                     raise
             finally:
                 if usage_sink is not None:
                     usage_sink.update(_aggregate_usage(usage_callback.usage_metadata, result))
-    _, response_format = ROLE_REGISTRY[role]
+    if response_format is None:
+        _, response_format = ROLE_REGISTRY[role]
     if response_format is not None:
         expected_type = response_format.schema
         structured = result.get("structured_response")
         if isinstance(structured, expected_type):
-            return structured.model_dump_json(by_alias=True)
+            return structured.model_dump_json(by_alias=True, exclude_none=(role == "planner"))
     content = result["messages"][-1].content
     return content if isinstance(content, str) else str(content)

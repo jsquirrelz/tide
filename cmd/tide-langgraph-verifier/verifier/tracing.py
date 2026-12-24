@@ -6,7 +6,8 @@ to an OTLP gRPC exporter, extracts the already-stamped `TRACEPARENT` env var
 (Phase 43 PROP-01, podjob/jobspec.go:538) so native spans parent under the
 manager's dispatch-span tree, and applies the D-10 redact-then-truncate
 chokepoint (verifier/redact.py, a character-for-character port of
-internal/harness/redact + internal/reporter/tracesynth.go) to every
+internal/harness/redact's secret patterns and the redact-then-truncate
+shape) to every
 exported span's string attribute content before it ever leaves the pod.
 
 # No-op posture (D-11)
@@ -33,6 +34,8 @@ from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapProp
 from openinference.instrumentation.langchain import LangChainInstrumentor
 
 from verifier import redact
+
+_provider: TracerProvider | None = None
 
 # OpenInference attribute-key prefixes (openinference.semconv.trace's
 # SpanAttributes.LLM_INPUT_MESSAGES/LLM_OUTPUT_MESSAGES/INPUT_VALUE/
@@ -189,10 +192,20 @@ def setup(otlp_endpoint: str, exporter: SpanExporter | None = None) -> None:
         ctx = TraceContextTextMapPropagator().extract(carrier={"traceparent": traceparent})
         otel_context.attach(ctx)
 
+    global _provider
     provider = TracerProvider()
     trace_api.set_tracer_provider(provider)
+    _provider = provider
 
     span_exporter = exporter if exporter is not None else RedactingOTLPSpanExporter(endpoint=otlp_endpoint, insecure=True)
     provider.add_span_processor(BatchSpanProcessor(span_exporter))
 
     LangChainInstrumentor().instrument(tracer_provider=provider)
+
+
+def shutdown() -> None:
+    """Export every batched span and stop the exporter. The entrypoint exits
+    without running atexit handlers, so it calls this instead of relying on
+    the provider's own exit hook. A no-op when tracing is dark."""
+    if _provider is not None:
+        _provider.shutdown()

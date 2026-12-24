@@ -1,0 +1,483 @@
+{
+  "result": "FAIL, positive executor overlap and accepted integration progression",
+  "sourceCommit": "a0fbf612a495da72346cb8660f53e0c9b9d09ba6",
+  "observedAt": "2026-10-04T23:31:21.103702+00:00",
+  "projectUID": "cc414d97-adaa-4a88-a875-603f9a4e4246",
+  "executorIntervals": [
+    {
+      "name": "first",
+      "taskUID": "f5efd440-cc21-43eb-80be-9ff61d090f3f",
+      "taskName": "task-a97262bb7b42112b3e5eb7498204d5c1a06d8a5f05c287d8a0c6",
+      "executionID": "tide-stage-task-3c9c7e7c22521f478c92fdeb1e504284b86cc077",
+      "requestedAt": "2026-10-04T23:22:03Z",
+      "dispatchStartedAt": "2026-10-04T23:22:17Z",
+      "jobUID": "beaf61dd-e916-44ec-85d6-c46883f80c29",
+      "podUID": "24cd3074-162e-4853-9220-a8a93b465af2",
+      "containerStartedAt": "2026-10-04T23:22:44Z",
+      "containerFinishedAt": "2026-10-04T23:23:20Z",
+      "exitCode": 0
+    },
+    {
+      "name": "third",
+      "taskUID": "18fecfba-e4a4-48c1-8863-5beddec6612a",
+      "taskName": "task-8a9ae11f7afc29da0aa347f9556a52b3c5149053816609dc0d54",
+      "executionID": "tide-stage-task-b06ce3358c00f75f0e75577e0e4d3af42f78c820",
+      "requestedAt": "2026-10-04T23:22:41Z",
+      "dispatchStartedAt": "2026-10-04T23:22:56Z",
+      "jobUID": "8718e32e-37bb-4297-a012-f8979651d757",
+      "podUID": "f68c3855-11c5-4e9c-9b68-715bfad89ccb",
+      "containerStartedAt": "2026-10-04T23:23:25Z",
+      "containerFinishedAt": "2026-10-04T23:24:07Z",
+      "exitCode": 0
+    }
+  ],
+  "positiveOverlapSeconds": 0,
+  "gapSeconds": 5.0,
+  "allObservedExecutionsSettled": true,
+  "observedExecutionCount": 8,
+  "activeOwnedJobs": [],
+  "projectBudget": {
+    "costSpentCents": 8,
+    "tokensSpent": 160,
+    "windowStart": "2026-10-04T23:18:39Z"
+  },
+  "acceptanceHold": {
+    "taskUID": "18fecfba-e4a4-48c1-8863-5beddec6612a",
+    "managerError": "project integration head changed; checkpoint requires new independent checks",
+    "checkCompletedAndSettled": true,
+    "acceptedTasks": 1,
+    "dependentTaskExecutionAbsent": true
+  },
+  "runtimeObjectsMutatedToResolveFailure": false,
+  "originalCapsAndClocksRetained": true,
+  "captureSHA256": "48e65d22f0b7c86e46cabe6784c6f8c4aa210dff0fb54963bd5a4a7115e08c0f",
+  "limits": [
+    "Eight roles have settled; root/branch/Project acceptance is incomplete.",
+    "The integration-head hold requires a new check; no replacement attempt is observed.",
+    "Zero active owned Jobs is not a claim that the Project or Stage is terminal.",
+    "Fresh browser correlation is NOT RUN."
+  ],
+  "roles": [
+    {
+      "role": "plannerExecution",
+      "ownerUID": "8815de58-eef1-4f70-be28-6424bd3b492b",
+      "ownerName": "stage-189f1b08fe2d202044f6840d661a22ddbfb6dad4afab536020a3",
+      "execution": {
+        "id": "tide-stage-plan-05569a96ed1763fb95ef989944cf937dd938ed74",
+        "attempt": 1,
+        "jobUID": "ff75a50f-a84e-4d0f-9917-27a0b8e08e54",
+        "requestedAt": "2026-10-04T23:18:49Z",
+        "dispatchStartedAt": "2026-10-04T23:18:56Z",
+        "finishedAt": "2026-10-04T23:19:29Z",
+        "input": {
+          "commit": "9c1629d8b91654186e419fe7bf419ce97efd6604",
+          "path": "planner-input.json",
+          "sha256": "cce2db63de3a43bcebbf36831e81e1746c6a2eab33d8a0b97878ffe4f1e970de",
+          "sourceUID": "8815de58-eef1-4f70-be28-6424bd3b492b"
+        },
+        "output": {
+          "commit": "32f092a68c3cf3b04b9af752699ec0edbfa4d06a",
+          "executionID": "tide-stage-plan-05569a96ed1763fb95ef989944cf937dd938ed74",
+          "path": "out.json",
+          "sha256": "3dc91e21208f295af2612737bfc19bd04f95dbf05b161ea6679a369c3c696874",
+          "sourceUID": "8815de58-eef1-4f70-be28-6424bd3b492b"
+        },
+        "state": "Completed",
+        "settled": true,
+        "settledCostCents": 1
+      },
+      "pod": {
+        "uid": "adf6762f-740f-486b-90b7-c3bbc4c7623b",
+        "phase": "Succeeded",
+        "imageID": "docker.io/library/tide-stage-nested-worker@sha256:e196dc9e0c4962f478e172562e220e34663e9d6c7f56572876d206dde9da2cb9",
+        "startedAt": "2026-10-04T23:19:14Z",
+        "finishedAt": "2026-10-04T23:19:31Z",
+        "exitCode": 0,
+        "usage": {
+          "inputTokens": 16,
+          "outputTokens": 4,
+          "cacheReadTokens": 0,
+          "cacheCreationTokens": 0,
+          "iterations": 2,
+          "estimatedCostCents": 1,
+          "endpointName": "fixture-parallel",
+          "endpointDigest": "16b57652be715e1de02af764eebe317f2539fa1168179bd83ab87a74deb3792b",
+          "costUnknown": false,
+          "costSource": "endpoint-fixed-rate"
+        }
+      }
+    },
+    {
+      "role": "plannerExecution",
+      "ownerUID": "e64085c2-2966-494f-941c-7508859c0135",
+      "ownerName": "stage-5e0a110180a502cef0fdbc52202390730d3c858f07bbdeba04d3",
+      "execution": {
+        "id": "tide-stage-plan-69caca75b8eb56d7c568e217bb889533a2dd9c48",
+        "attempt": 1,
+        "jobUID": "bf97e4ee-289d-4af8-bb25-23eeee65a9b1",
+        "requestedAt": "2026-10-04T23:19:19Z",
+        "dispatchStartedAt": "2026-10-04T23:19:24Z",
+        "finishedAt": "2026-10-04T23:19:57Z",
+        "input": {
+          "commit": "288059807ce0bb3cb13e5609d31533e0e2ee3445",
+          "path": "planner-input.json",
+          "sha256": "ba54f0d096d1cba7f7a67465695cda020717b786545878169ae40e975ed5f290",
+          "sourceUID": "e64085c2-2966-494f-941c-7508859c0135"
+        },
+        "output": {
+          "commit": "b390eb54da42c1c1a9b97bcb4fe89f7001ddb630",
+          "executionID": "tide-stage-plan-69caca75b8eb56d7c568e217bb889533a2dd9c48",
+          "path": "out.json",
+          "sha256": "e21bdbe22ed2cd7081eed7575adecdcf0adbbd2bdcf95be56d5ad6c63c4ee38c",
+          "sourceUID": "e64085c2-2966-494f-941c-7508859c0135"
+        },
+        "state": "Completed",
+        "settled": true,
+        "settledCostCents": 1
+      },
+      "pod": {
+        "uid": "5658e12a-4823-4836-af9d-12654dfd766e",
+        "phase": "Succeeded",
+        "imageID": "docker.io/library/tide-stage-nested-worker@sha256:e196dc9e0c4962f478e172562e220e34663e9d6c7f56572876d206dde9da2cb9",
+        "startedAt": "2026-10-04T23:19:40Z",
+        "finishedAt": "2026-10-04T23:19:58Z",
+        "exitCode": 0,
+        "usage": {
+          "inputTokens": 16,
+          "outputTokens": 4,
+          "cacheReadTokens": 0,
+          "cacheCreationTokens": 0,
+          "iterations": 2,
+          "estimatedCostCents": 1,
+          "endpointName": "fixture-parallel",
+          "endpointDigest": "16b57652be715e1de02af764eebe317f2539fa1168179bd83ab87a74deb3792b",
+          "costUnknown": false,
+          "costSource": "endpoint-fixed-rate"
+        }
+      }
+    },
+    {
+      "role": "plannerExecution",
+      "ownerUID": "ba0feac3-d6ab-4760-9332-21c69d2266ee",
+      "ownerName": "stage-bd30425b1e79bb93f37d62fb371ccbcef5cb1aa519e64389cd83",
+      "execution": {
+        "id": "tide-stage-plan-eb18259b917fcbe19fb541fa1d1630fbb1e451e7",
+        "attempt": 1,
+        "jobUID": "e6ba24a1-960f-440d-80af-5fde1606aacc",
+        "requestedAt": "2026-10-04T23:17:42Z",
+        "dispatchStartedAt": "2026-10-04T23:17:46Z",
+        "finishedAt": "2026-10-04T23:18:32Z",
+        "input": {
+          "commit": "59926b5a0a6694908adf1aac98961bf1068f9b89",
+          "path": "planner-input.json",
+          "sha256": "613bb881e5de5069e0f9a879d9f4384b6ef31e21f6d76f366c193cd8a2de3c05",
+          "sourceUID": "ba0feac3-d6ab-4760-9332-21c69d2266ee"
+        },
+        "output": {
+          "commit": "d36579196bd4934a205b937533ff38369d88878b",
+          "executionID": "tide-stage-plan-eb18259b917fcbe19fb541fa1d1630fbb1e451e7",
+          "path": "out.json",
+          "sha256": "252e982ced74c61114e2585e494465daab6d7d8d77a32105737f63c8c57341ed",
+          "sourceUID": "ba0feac3-d6ab-4760-9332-21c69d2266ee"
+        },
+        "state": "Completed",
+        "settled": true,
+        "settledCostCents": 1
+      },
+      "pod": {
+        "uid": "5209248b-de38-4cb6-a092-a410939c707d",
+        "phase": "Succeeded",
+        "imageID": "docker.io/library/tide-stage-nested-worker@sha256:e196dc9e0c4962f478e172562e220e34663e9d6c7f56572876d206dde9da2cb9",
+        "startedAt": "2026-10-04T23:17:57Z",
+        "finishedAt": "2026-10-04T23:18:33Z",
+        "exitCode": 0,
+        "usage": {
+          "inputTokens": 16,
+          "outputTokens": 4,
+          "cacheReadTokens": 0,
+          "cacheCreationTokens": 0,
+          "iterations": 2,
+          "estimatedCostCents": 1,
+          "endpointName": "fixture-parallel",
+          "endpointDigest": "16b57652be715e1de02af764eebe317f2539fa1168179bd83ab87a74deb3792b",
+          "costUnknown": false,
+          "costSource": "endpoint-fixed-rate"
+        }
+      }
+    },
+    {
+      "role": "plannerExecution",
+      "ownerUID": "a23698b2-8f68-4b43-b80f-c97a9fc6eb74",
+      "ownerName": "stage-ce21b8652a92ea321dd3e3a32e2b5b302c3a69dd2b523067b136",
+      "execution": {
+        "id": "tide-stage-plan-2d25f0e36416db69c97f9b6efa8b4cdc187fa3ae",
+        "attempt": 1,
+        "jobUID": "3bba4006-c710-48b4-8f5f-405c21294126",
+        "requestedAt": "2026-10-04T23:20:55Z",
+        "dispatchStartedAt": "2026-10-04T23:21:02Z",
+        "finishedAt": "2026-10-04T23:21:40Z",
+        "input": {
+          "commit": "636bdd6bc6bd1e7e33c45dbbc60f8c78def1ee5a",
+          "path": "planner-input.json",
+          "sha256": "9847b1050920a2718f70448dabc15ec8de48fb4cb4f3e938e854ccf78bad7fb7",
+          "sourceUID": "a23698b2-8f68-4b43-b80f-c97a9fc6eb74"
+        },
+        "output": {
+          "commit": "fc61930e5d1c41e671eb8053ea63ea8e7c48a996",
+          "executionID": "tide-stage-plan-2d25f0e36416db69c97f9b6efa8b4cdc187fa3ae",
+          "path": "out.json",
+          "sha256": "fcd43400c723bdeed7e5a9e0e7dbfcfff3ab1a64ab44747008707537e17a7a1b",
+          "sourceUID": "a23698b2-8f68-4b43-b80f-c97a9fc6eb74"
+        },
+        "state": "Completed",
+        "settled": true,
+        "settledCostCents": 1
+      },
+      "pod": {
+        "uid": "a441840f-0a1a-46e2-8be7-93d6673b2428",
+        "phase": "Succeeded",
+        "imageID": "docker.io/library/tide-stage-nested-worker@sha256:e196dc9e0c4962f478e172562e220e34663e9d6c7f56572876d206dde9da2cb9",
+        "startedAt": "2026-10-04T23:21:22Z",
+        "finishedAt": "2026-10-04T23:21:41Z",
+        "exitCode": 0,
+        "usage": {
+          "inputTokens": 16,
+          "outputTokens": 4,
+          "cacheReadTokens": 0,
+          "cacheCreationTokens": 0,
+          "iterations": 2,
+          "estimatedCostCents": 1,
+          "endpointName": "fixture-parallel",
+          "endpointDigest": "16b57652be715e1de02af764eebe317f2539fa1168179bd83ab87a74deb3792b",
+          "costUnknown": false,
+          "costSource": "endpoint-fixed-rate"
+        }
+      }
+    },
+    {
+      "role": "stageExecution",
+      "ownerUID": "18fecfba-e4a4-48c1-8863-5beddec6612a",
+      "ownerName": "task-8a9ae11f7afc29da0aa347f9556a52b3c5149053816609dc0d54",
+      "execution": {
+        "id": "tide-stage-task-b06ce3358c00f75f0e75577e0e4d3af42f78c820",
+        "attempt": 1,
+        "jobUID": "8718e32e-37bb-4297-a012-f8979651d757",
+        "requestedAt": "2026-10-04T23:22:41Z",
+        "dispatchStartedAt": "2026-10-04T23:22:56Z",
+        "finishedAt": "2026-10-04T23:24:06Z",
+        "input": {
+          "commit": "dee5e325ee8bf41895697caf6e00976f2c454184",
+          "path": "task-input.json",
+          "sha256": "03fa74888b48a4ec1b2953407390d41f0e2b48b08ba92d08fa55a84af691169e",
+          "sourceUID": "18fecfba-e4a4-48c1-8863-5beddec6612a"
+        },
+        "output": {
+          "commit": "bb89f39e2549af5dc13c4b3f9851626795420aa8",
+          "executionID": "tide-stage-task-b06ce3358c00f75f0e75577e0e4d3af42f78c820",
+          "path": "out.json",
+          "sha256": "43ad49cb79ed4cc175f2632084a915066a12c99a0ee790b9f036fdbfb7234ab7",
+          "sourceUID": "18fecfba-e4a4-48c1-8863-5beddec6612a"
+        },
+        "state": "Completed",
+        "settled": true,
+        "settledCostCents": 1
+      },
+      "pod": {
+        "uid": "f68c3855-11c5-4e9c-9b68-715bfad89ccb",
+        "phase": "Succeeded",
+        "imageID": "docker.io/library/tide-stage-nested-worker@sha256:e196dc9e0c4962f478e172562e220e34663e9d6c7f56572876d206dde9da2cb9",
+        "startedAt": "2026-10-04T23:23:25Z",
+        "finishedAt": "2026-10-04T23:24:07Z",
+        "exitCode": 0,
+        "usage": {
+          "inputTokens": 16,
+          "outputTokens": 4,
+          "cacheReadTokens": 0,
+          "cacheCreationTokens": 0,
+          "iterations": 2,
+          "estimatedCostCents": 1,
+          "endpointName": "fixture-parallel",
+          "endpointDigest": "16b57652be715e1de02af764eebe317f2539fa1168179bd83ab87a74deb3792b",
+          "costUnknown": false,
+          "costSource": "endpoint-fixed-rate"
+        }
+      }
+    },
+    {
+      "role": "stageCheckExecution",
+      "ownerUID": "18fecfba-e4a4-48c1-8863-5beddec6612a",
+      "ownerName": "task-8a9ae11f7afc29da0aa347f9556a52b3c5149053816609dc0d54",
+      "execution": {
+        "id": "tide-stage-check-f9db27052dbea45258607e9fb50c3f23cfe86e2e",
+        "attempt": 1,
+        "jobUID": "9e36e040-01f3-4960-8c7a-a55fc47e5eab",
+        "requestedAt": "2026-10-04T23:24:29Z",
+        "dispatchStartedAt": "2026-10-04T23:24:46Z",
+        "finishedAt": "2026-10-04T23:25:27Z",
+        "input": {
+          "commit": "e4288f63e1434dceb4b09a4f2abc55083855b34f",
+          "path": "task-check-input.json",
+          "sha256": "0253a540a3e11e9f17609bcf2d049ab5c425f6c42081e7cf14b94cda57a57003",
+          "sourceUID": "18fecfba-e4a4-48c1-8863-5beddec6612a"
+        },
+        "output": {
+          "commit": "d366dc631f7ad43c4f634c644edb2cedd152d451",
+          "executionID": "tide-stage-check-f9db27052dbea45258607e9fb50c3f23cfe86e2e",
+          "path": "out.json",
+          "sha256": "d576763bae3bb75a48cba7aea4bc46a07f30d52b98901d07eefe1823350ba72c",
+          "sourceUID": "18fecfba-e4a4-48c1-8863-5beddec6612a"
+        },
+        "state": "Completed",
+        "settled": true,
+        "settledCostCents": 1
+      },
+      "pod": {
+        "uid": "ff3cc0fe-3a03-45d6-a5d1-3d97a0a4fe41",
+        "phase": "Succeeded",
+        "imageID": "docker.io/library/tide-stage-nested-worker@sha256:e196dc9e0c4962f478e172562e220e34663e9d6c7f56572876d206dde9da2cb9",
+        "startedAt": "2026-10-04T23:25:08Z",
+        "finishedAt": "2026-10-04T23:25:28Z",
+        "exitCode": 0,
+        "usage": {
+          "inputTokens": 16,
+          "outputTokens": 4,
+          "cacheReadTokens": 0,
+          "cacheCreationTokens": 0,
+          "iterations": 2,
+          "estimatedCostCents": 1,
+          "endpointName": "fixture-parallel",
+          "endpointDigest": "16b57652be715e1de02af764eebe317f2539fa1168179bd83ab87a74deb3792b",
+          "costUnknown": false,
+          "costSource": "endpoint-fixed-rate"
+        }
+      }
+    },
+    {
+      "role": "stageExecution",
+      "ownerUID": "f5efd440-cc21-43eb-80be-9ff61d090f3f",
+      "ownerName": "task-a97262bb7b42112b3e5eb7498204d5c1a06d8a5f05c287d8a0c6",
+      "execution": {
+        "id": "tide-stage-task-3c9c7e7c22521f478c92fdeb1e504284b86cc077",
+        "attempt": 1,
+        "jobUID": "beaf61dd-e916-44ec-85d6-c46883f80c29",
+        "requestedAt": "2026-10-04T23:22:03Z",
+        "dispatchStartedAt": "2026-10-04T23:22:17Z",
+        "finishedAt": "2026-10-04T23:23:19Z",
+        "input": {
+          "commit": "e55b65a10376f361920dca4f811dc43f7d726cc3",
+          "path": "task-input.json",
+          "sha256": "d50a6e16183b9a0ca6038f1c138310c237c5a1e9d813efa5c95dd3d24521f897",
+          "sourceUID": "f5efd440-cc21-43eb-80be-9ff61d090f3f"
+        },
+        "output": {
+          "commit": "67bbb8eb916b951ebf78c7d72175f2b75a3eb51d",
+          "executionID": "tide-stage-task-3c9c7e7c22521f478c92fdeb1e504284b86cc077",
+          "path": "out.json",
+          "sha256": "f412d42743fb71c6f902101d31dd71a5f96c6aca65711113aadedecb95d3705e",
+          "sourceUID": "f5efd440-cc21-43eb-80be-9ff61d090f3f"
+        },
+        "state": "Completed",
+        "settled": true,
+        "settledCostCents": 1
+      },
+      "pod": {
+        "uid": "24cd3074-162e-4853-9220-a8a93b465af2",
+        "phase": "Succeeded",
+        "imageID": "docker.io/library/tide-stage-nested-worker@sha256:e196dc9e0c4962f478e172562e220e34663e9d6c7f56572876d206dde9da2cb9",
+        "startedAt": "2026-10-04T23:22:44Z",
+        "finishedAt": "2026-10-04T23:23:20Z",
+        "exitCode": 0,
+        "usage": {
+          "inputTokens": 16,
+          "outputTokens": 4,
+          "cacheReadTokens": 0,
+          "cacheCreationTokens": 0,
+          "iterations": 2,
+          "estimatedCostCents": 1,
+          "endpointName": "fixture-parallel",
+          "endpointDigest": "16b57652be715e1de02af764eebe317f2539fa1168179bd83ab87a74deb3792b",
+          "costUnknown": false,
+          "costSource": "endpoint-fixed-rate"
+        }
+      }
+    },
+    {
+      "role": "stageCheckExecution",
+      "ownerUID": "f5efd440-cc21-43eb-80be-9ff61d090f3f",
+      "ownerName": "task-a97262bb7b42112b3e5eb7498204d5c1a06d8a5f05c287d8a0c6",
+      "execution": {
+        "id": "tide-stage-check-e407ce84ff0dd2c666f6c350f740b019d222fff2",
+        "attempt": 1,
+        "jobUID": "07368f65-90bc-4c35-810e-c0a7ac0435b6",
+        "requestedAt": "2026-10-04T23:23:35Z",
+        "dispatchStartedAt": "2026-10-04T23:23:52Z",
+        "finishedAt": "2026-10-04T23:24:47Z",
+        "input": {
+          "commit": "d8a8b6380b247e9c7471d4591ceb3cc2e11dc9f4",
+          "path": "task-check-input.json",
+          "sha256": "0086072be37b88b2d0b9a19df0f54e2417e51aa3bfcd3c6585e98aebb284a8f2",
+          "sourceUID": "f5efd440-cc21-43eb-80be-9ff61d090f3f"
+        },
+        "output": {
+          "commit": "bf12d37c6612b080764ce926987a49e0b249d00b",
+          "executionID": "tide-stage-check-e407ce84ff0dd2c666f6c350f740b019d222fff2",
+          "path": "out.json",
+          "sha256": "715b4d0c6267c51a63befb5c68ee84c1c12f515174249828f79c49d28577fd8a",
+          "sourceUID": "f5efd440-cc21-43eb-80be-9ff61d090f3f"
+        },
+        "state": "Completed",
+        "settled": true,
+        "settledCostCents": 1
+      },
+      "pod": {
+        "uid": "7059dc58-5208-4683-9839-cc567c5190d4",
+        "phase": "Succeeded",
+        "imageID": "docker.io/library/tide-stage-nested-worker@sha256:e196dc9e0c4962f478e172562e220e34663e9d6c7f56572876d206dde9da2cb9",
+        "startedAt": "2026-10-04T23:24:29Z",
+        "finishedAt": "2026-10-04T23:24:48Z",
+        "exitCode": 0,
+        "usage": {
+          "inputTokens": 16,
+          "outputTokens": 4,
+          "cacheReadTokens": 0,
+          "cacheCreationTokens": 0,
+          "iterations": 2,
+          "estimatedCostCents": 1,
+          "endpointName": "fixture-parallel",
+          "endpointDigest": "16b57652be715e1de02af764eebe317f2539fa1168179bd83ab87a74deb3792b",
+          "costUnknown": false,
+          "costSource": "endpoint-fixed-rate"
+        }
+      }
+    }
+  ],
+  "observer": {
+    "exit": -15,
+    "finishedAt": "2026-10-04T23:32:08.485984+00:00"
+  },
+  "observerStop": {
+    "pid": 13924,
+    "verifiedOwnedCommand": "python3 /tmp/tide-stage-planner-contention-20261004/a02-parallel/observe.py",
+    "signal": "SIGTERM",
+    "at": "2026-10-04T23:32:08.441344+00:00",
+    "reason": "Confirmed required overlap FAIL and permanent current-check integration-head hold; all eight original roles settled, no active owned Jobs. Stop evidence observer only; Project/Stage/Task/Job state and original clocks remain unchanged.",
+    "watchdogPass": false
+  },
+  "pendingUsage": null,
+  "unknownExecutions": 0,
+  "noLegacyPlaceholders": {
+    "milestones": 0,
+    "phases": 0,
+    "plans": 0,
+    "namespace": "stage-qualified-014c27b3",
+    "observedAfterRuns": true,
+    "captureSHA256": "7a779468a2dde976a9b896541df1e4ef805e813093bd5edb40ef1a6eea588edf"
+  },
+  "integrationHoldEvidence": {
+    "privateLog": "/tmp/tide-stage-planner-contention-20261004/a02-parallel/manager-acceptance-progress-private.log",
+    "sha256": "4c0ba090df5bb7aa5332672d247ade243a6eda694057904f06a7dc0040eca305",
+    "source": "internal/stage/task_acceptance_publication.go:98",
+    "actualGitSHAComparison": "NOT COLLECTED; current conditional manager failure proves head differs from checked base and does not contain checked integration candidate.",
+    "conditionLimit": "Current Task condition still reports an earlier Lease conflict; manager log supplies the current integration-head hold."
+  }
+}

@@ -89,15 +89,13 @@ type VerifyPanelReduce struct {
 }
 
 // verifyLevelKeys is the closed set of dispatch levels a verify-levels-json
-// key may name. Unlike PriceOverride's open model-ID keyspace, this
-// keyspace is closed — an unrecognized key is very likely a typo in a
-// hand-authored Helm value and must be rejected, not silently ignored.
+// key may name. Only the Task level reads a verify posture (the Stage Task
+// check runtime resolves its judge panel from it). Unlike PriceOverride's
+// open model-ID keyspace, this keyspace is closed — an unrecognized key is
+// very likely a typo in a hand-authored Helm value and must be rejected, not
+// silently ignored.
 var verifyLevelKeys = map[string]bool{
-	"task":      true,
-	"plan":      true,
-	"phase":     true,
-	"milestone": true,
-	"project":   true,
+	"task": true,
 }
 
 // verifyOnExhaustionValues is the closed set of legal OnExhaustion values,
@@ -111,8 +109,7 @@ var verifyOnExhaustionValues = map[string]bool{
 }
 
 // ParseVerifyLevelDefaults unmarshals s (empty or "{}" -> empty map, nil
-// error) and validates: every key MUST be one of task|plan|phase|milestone|
-// project; MaxIterations MUST be >= 0; OnExhaustion MUST be one of
+// error) and validates: every key MUST be task; MaxIterations MUST be >= 0; OnExhaustion MUST be one of
 // ""|escalate|requireApproval.
 //
 // Validation per ASVS V5 / T-53-03: reject malformed JSON, unknown level
@@ -136,7 +133,7 @@ func ParseVerifyLevelDefaults(s string) (map[string]LevelVerifyDefault, error) {
 	for level, d := range raw {
 		if !verifyLevelKeys[level] {
 			return nil, fmt.Errorf(
-				"verify level defaults: unknown level %q (must be one of task|plan|phase|milestone|project)",
+				"verify level defaults: unknown level %q (must be task)",
 				level)
 		}
 		if d.MaxIterations < 0 {

@@ -53,6 +53,7 @@ func gitOut(t *testing.T, dir string, args ...string) string {
 // tree (a .git subdir for a non-bare clone, plus the README.md fixture
 // file from the seed commits).
 func TestAddWorktreeBasic(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, _ := seedBareRepo(t, base)
 
@@ -104,6 +105,7 @@ func TestAddWorktreeBasic(t *testing.T) {
 // AddWorktree calls return distinct dirs whose .git/index files are
 // independent (mutating one's checkout doesn't bleed into the other).
 func TestAddWorktreeDistinct(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, _ := seedBareRepo(t, base)
 
@@ -151,6 +153,7 @@ func TestAddWorktreeDistinct(t *testing.T) {
 // TestAddWorktreeValidatesArgs covers the input-validation surface:
 // empty repoPath / taskUID / branch each surface a clear error.
 func TestAddWorktreeValidatesArgs(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name                          string
 		repoPath, taskUID, branchName string
@@ -171,6 +174,7 @@ func TestAddWorktreeValidatesArgs(t *testing.T) {
 // empty repoPath / uid / runBranch each surface a clear error — mirrors
 // TestAddWorktreeValidatesArgs's three-guard shape.
 func TestAddReadOnlyWorktreeValidatesArgs(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name                      string
 		repoPath, uid, branchName string
@@ -193,6 +197,7 @@ func TestAddReadOnlyWorktreeValidatesArgs(t *testing.T) {
 // the checkout is DETACHED (no branch — distinct from AddWorktree's
 // write-oriented per-task branch).
 func TestAddReadOnlyWorktreeBasic(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, srcHead := seedBareRepo(t, base)
 
@@ -237,6 +242,7 @@ func TestAddReadOnlyWorktreeBasic(t *testing.T) {
 // property: a second call with the same args returns the same dir and nil
 // error without a git failure.
 func TestAddReadOnlyWorktreeIdempotent(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, _ := seedBareRepo(t, base)
 
@@ -271,6 +277,7 @@ func TestAddReadOnlyWorktreeIdempotent(t *testing.T) {
 // runBranch both succeed — a `-b`-style or plain-branch checkout would
 // fail the second with "already checked out".
 func TestAddReadOnlyWorktreeDistinctUIDsSameBranch(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, _ := seedBareRepo(t, base)
 
@@ -303,6 +310,7 @@ func TestAddReadOnlyWorktreeDistinctUIDsSameBranch(t *testing.T) {
 // never mints a branch — distinct from AddWorktree's tide/wt-<uid> branch,
 // which would otherwise dangle on every verify run (RESEARCH anti-pattern).
 func TestAddReadOnlyWorktreeNoNewBranchCreated(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, _ := seedBareRepo(t, base)
 
@@ -334,6 +342,7 @@ func TestAddReadOnlyWorktreeNoNewBranchCreated(t *testing.T) {
 // from the first. Guards against fixture-helper regressions that would
 // silently make other tests vacuous.
 func TestSeedBareRepoFixtureIsSane(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareDir, head := seedBareRepo(t, base)
 

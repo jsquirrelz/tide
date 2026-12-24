@@ -1,0 +1,144 @@
+"""Stage executor terminal output must be attributable without losing usage."""
+
+import base64
+import json
+import os
+from datetime import datetime
+
+import pytest
+
+from verifier import __main__ as entrypoint
+from verifier.tests.conftest import BILLING_HALT_GOLDEN_FIXTURE
+from verifier.tests.test_executor_dispatch import _executor_envelope
+
+BILLING_HALT = json.loads(BILLING_HALT_GOLDEN_FIXTURE.read_text())
+
+
+class _ProviderResponse:
+    def __init__(self, headers):
+        self.headers = headers
+
+
+class _ProviderError(Exception):
+    """The shape provider SDK status errors share: the HTTP response rides along."""
+
+    def __init__(self, headers):
+        super().__init__("Error code: 400")
+        self.response = _ProviderResponse(headers)
+
+
+@pytest.mark.parametrize("outcome", ["completed", "empty", "scope", "agent-error", "build-error", "billing-exhaustion"])
+def test_stage_executor_terminal_identity_and_usage(
+    tmp_path, monkeypatch, fixture_worktree, envelope_in_dict, outcome,
+):
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    body = _executor_envelope(envelope_in_dict, attemptID="tide-stage-task-" + "a" * 40)
+    body["loopRunID"] = body["taskUID"]
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(body))
+    stub_path = tmp_path / "termination-log"
+
+    def build(env):
+        if outcome == "build-error":
+            raise RuntimeError("fixture build failure")
+        return object()
+
+    def infer(model, prompt, **kwargs):
+        kwargs["usage_sink"].update(input_tokens=7, output_tokens=3, iterations=1)
+        if outcome == "agent-error":
+            raise RuntimeError("fixture inference failure")
+        if outcome == "billing-exhaustion":
+            # LangChain may wrap the SDK error; the marker survives in the cause.
+            raise RuntimeError("model call failed") from _ProviderError({BILLING_HALT["header"]: BILLING_HALT["headerValue"]})
+        if outcome in ("completed", "scope"):
+            path = "EXECUTOR_WROTE_THIS.txt" if outcome == "completed" else "outside.txt"
+            (fixture_worktree / path).write_text("fixture result")
+        return "completed"
+
+    code = entrypoint.main(
+        in_path=str(in_path), termination_message_path=str(stub_path),
+        build_model=build, run_agent_fn=infer,
+    )
+    assert code == (0 if outcome == "completed" else 1)
+    out = json.loads(in_path.with_name("out.json").read_text())
+    stub = json.loads(stub_path.read_text())
+    assert out["taskUID"] == body["taskUID"]
+    assert out["attemptID"] == body["attemptID"]
+    assert datetime.fromisoformat(out["completedAt"].replace("Z", "+00:00")).tzinfo
+    assert out["terminalReason"] == {
+        "completed": "completed", "empty": "blocked", "scope": "blocked",
+        "agent-error": "tool_failure", "build-error": "tool_failure", "billing-exhaustion": "tool_failure",
+    }[outcome]
+    # The controller halts the Project only on this prefix (billing_halt_golden.json).
+    billing = out.get("reason", "").startswith(BILLING_HALT["reasonPrefix"])
+    assert billing == (outcome == "billing-exhaustion")
+    assert stub.get("reason", "").startswith(BILLING_HALT["reasonPrefix"]) == billing
+    assert out["terminalReason"] == stub["terminalReason"]
+    if outcome == "build-error":
+        assert "usage" not in out and "usage" not in stub
+    else:
+        assert out["usage"] == stub["usage"]
+        assert out["usage"]["inputTokens"] == 7
+        assert out["usage"]["outputTokens"] == 3
+    if outcome == "completed":
+        assert out["artifacts"] == ["EXECUTOR_WROTE_THIS.txt"]
+        assert len(out["git"]["headSHA"]) == 40
+
+
+@pytest.mark.parametrize("attempt", ["", "legacy-attempt", "tide-stage-task-" + "a" * 39,
+                                   "tide-stage-task-" + "A" * 40, "tide-stage-task-" + "a" * 40 + "\n"])
+def test_legacy_executor_identity_shape_is_preserved(
+    tmp_path, monkeypatch, fixture_worktree, envelope_in_dict, attempt,
+):
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    body = _executor_envelope(envelope_in_dict, attemptID=attempt)
+    body["loopRunID"] = body["taskUID"]
+    (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").write_text("fixture result")
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(body))
+    assert entrypoint.main(
+        in_path=str(in_path), termination_message_path=str(tmp_path / "termination-log"),
+        build_model=lambda env: object(), run_agent_fn=lambda *args, **kwargs: "completed",
+    ) == 0
+    out = json.loads(in_path.with_name("out.json").read_text())
+    assert not {"taskUID", "attemptID", "completedAt", "loopRunID"}.intersection(out)
+
+
+def test_stage_worker_writes_transported_envelope_before_reading_it(
+    tmp_path, monkeypatch, fixture_worktree, envelope_in_dict,
+):
+    """A Stage Job carries the envelope in the worker's environment; the worker
+    writes in.json itself, and no subprocess inherits the variable."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    body = _executor_envelope(envelope_in_dict, attemptID="tide-stage-task-" + "a" * 40)
+    body["loopRunID"] = body["taskUID"]
+    document = json.dumps(body).encode()
+    monkeypatch.setenv("ENVELOPE_IN_B64", base64.b64encode(document).decode())
+    in_path = tmp_path / "envelopes" / "attempt" / "in.json"
+    seen = {}
+
+    def infer(model, prompt, **kwargs):
+        seen["inherited"] = "ENVELOPE_IN_B64" in os.environ
+        (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").write_text("fixture result")
+        return "completed"
+
+    assert entrypoint.main(
+        in_path=str(in_path), termination_message_path=str(tmp_path / "termination-log"),
+        build_model=lambda env: object(), run_agent_fn=infer,
+    ) == 0
+    assert in_path.read_bytes() == document
+    assert seen == {"inherited": False}
+    assert json.loads(in_path.with_name("out.json").read_text())["attemptID"] == body["attemptID"]
+
+
+@pytest.mark.parametrize("transported", ["not base64!", base64.b64encode(b"{}").decode()])
+def test_stage_worker_fails_closed_on_an_unusable_transported_envelope(tmp_path, monkeypatch, transported):
+    monkeypatch.setenv("ENVELOPE_IN_B64", transported)
+    in_path = tmp_path / "envelopes" / "attempt" / "in.json"
+    stub_path = tmp_path / "termination-log"
+
+    def forbidden(env):
+        pytest.fail("model constructed from an unusable envelope")
+
+    assert entrypoint.main(in_path=str(in_path), termination_message_path=str(stub_path), build_model=forbidden) == 1
+    assert "envelope-invalid" in json.loads(stub_path.read_text())["reason"]

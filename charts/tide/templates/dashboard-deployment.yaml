@@ -32,6 +32,8 @@ spec:
       serviceAccountName: {{ include "tide.fullname" . }}-dashboard
       securityContext:
         runAsNonRoot: true
+        # Read the manager's group-shared Git workspace through the read-only PVC.
+        fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -43,6 +45,10 @@ spec:
         args:
         - --api-bind-address=:8080
         - --health-probe-bind-address=:8081
+        - --stage-workspace-root=/workspaces
+        # Same installation defaults as the manager; Project fields take precedence.
+        - --budget-default-absolute-cap-cents={{ .Values.budget.defaults.absoluteCapCents | default 0 }}
+        - --budget-default-rolling-window-cap-cents={{ .Values.budget.defaults.rollingWindowCapCents | default 0 }}
         env:
         # OTel env vars — read by internal/otelinit at boot (Phase 4 plan 04-03).
         # Empty OTEL_EXPORTER_OTLP_ENDPOINT → no-op TracerProvider (zero overhead).
@@ -124,5 +130,14 @@ spec:
             drop:
             - ALL
           readOnlyRootFilesystem: true
+        volumeMounts:
+        - name: stage-workspaces
+          mountPath: /workspaces
+          readOnly: true
+      volumes:
+      - name: stage-workspaces
+        persistentVolumeClaim:
+          claimName: {{ .Values.workspaces.pvc.name | quote }}
+          readOnly: true
       terminationGracePeriodSeconds: 10
 {{- end }}

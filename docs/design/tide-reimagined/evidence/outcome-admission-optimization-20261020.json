@@ -1,0 +1,1466 @@
+{
+  "schema": "tide.outcome-admission.optimization.v1",
+  "date": "2026-10-20",
+  "status": "SOURCE IMPROVEMENT DELIVERED; COMPLETE RACE QUALIFICATION INCOMPLETE",
+  "sourceHead": "be544f8e5ec7e8d3c0212c8e75c5377f0f50f8e2",
+  "immutableBase": "aac63a88e8417c62d115664f827026e073d7f146",
+  "sourceCommits": [
+    "8efeb56fe61ea7a8738877522bfeda0b56cfacdb",
+    "22c48b3a0bd085c60d857b36b5f314bf51e4511c",
+    "bb745a43c26a5513fc9a7375c05b98eca945b8eb",
+    "be544f8e5ec7e8d3c0212c8e75c5377f0f50f8e2"
+  ],
+  "sourceFilesSHA256": {
+    "internal/controller/stage_outcome_admission_profile_test.go": "cc3733b5967b5d64cab72dc67917693e6ac6272445ae0699a4b1649a11ff6e1a",
+    "internal/controller/stage_outcome_preparation.go": "4c58c3d58ceb9410633bb8b7e1bcff284929accfeed8f81c4b97769c18aec5d8",
+    "internal/stage/admission_timing.go": "11f020a7a099fe8103ab90784ab533056544563e45142ab184f1f8a35295f661",
+    "internal/stage/admission_timing_test.go": "ee805fb248d89bf57702f0acc544b66a18a5055b6057485a33aa2c5e8487a805",
+    "internal/stage/native_observation.go": "46ef610288194c38a1f101accc818bb22eddf5d6d12c3e1485146beaac70077a",
+    "internal/stage/native_observation_test.go": "8b90c48ede4cfefdd963f0f496c7a07174946d3dc7af50f1ee8c2c7d8ca22495",
+    "internal/stage/outcome_input_artifact.go": "32f17f4929b5b1c2e2d9be9dc763bca5af2b1ed9be2ebcb6dd52c4d904c18114",
+    "internal/stage/task_acceptance.go": "36aa7e6d1aabb5939e0048a0bc89ceefbd4b63220ae2c804ae371f9ddedf3325",
+    "internal/stage/task_acceptance_artifact.go": "dbf8bc3e403630b2207f30db397a27bf70406b763b28964372e6165de5200c93"
+  },
+  "originalAcceptanceSHA256": "9f9fc053c8286546aaf2cb71df74ff62ede7671febaa938459040c50d85e28fd",
+  "implementation": "Reuse fully validated immutable Task receipt proofs only within one synchronous bounded native observation. Key complete canonical receipt plus inventory/path context; replay inventory obligations; return independently owned TaskInput; clear proof/inventory buffers on success, error and panic. Fresh API, Git object/catalog, approval, branch, policy, writer, Lease and financial boundaries remain.",
+  "measurement": {
+    "before": {
+      "requestedAt": "2026-10-20T20:51:17-04:00",
+      "fixtureStart": "2026-10-20T20:51:16.284232-04:00",
+      "fixtureRestored": "2026-10-20T20:51:17.041783-04:00",
+      "operations": {
+        "current-read": {
+          "count": 1,
+          "inclusiveSeconds": 0.001053591
+        },
+        "ancestry-read": {
+          "count": 1,
+          "inclusiveSeconds": 0.001948637
+        },
+        "lease-acquire": {
+          "count": 1,
+          "inclusiveSeconds": 0.00291018
+        },
+        "lease-initial-read": {
+          "count": 1,
+          "inclusiveSeconds": 0.000294898
+        },
+        "lease-initial-refresh": {
+          "count": 1,
+          "inclusiveSeconds": 0.00234739
+        },
+        "repository-open": {
+          "count": 1,
+          "inclusiveSeconds": 0.001078749
+        },
+        "native-revalidation": {
+          "count": 64,
+          "inclusiveSeconds": 3.016864229
+        },
+        "preparation-input": {
+          "count": 1,
+          "inclusiveSeconds": 0.423355993
+        },
+        "intent-persist": {
+          "count": 1,
+          "inclusiveSeconds": 4.851267078
+        },
+        "loop-append": {
+          "count": 1,
+          "inclusiveSeconds": 1.540178394
+        },
+        "prepare": {
+          "count": 1,
+          "inclusiveSeconds": 6.814914433
+        },
+        "input-read": {
+          "count": 15,
+          "inclusiveSeconds": 1.668451445
+        },
+        "native-observation": {
+          "count": 42,
+          "inclusiveSeconds": 18.84926872
+        },
+        "reservation-check": {
+          "count": 17,
+          "inclusiveSeconds": 3.6299998529999997
+        },
+        "verify-input": {
+          "count": 14,
+          "inclusiveSeconds": 19.016200789
+        },
+        "reserve": {
+          "count": 1,
+          "inclusiveSeconds": 2.431265216
+        },
+        "lease-renew": {
+          "count": 2,
+          "inclusiveSeconds": 0.011413643999999999
+        },
+        "claim": {
+          "count": 1,
+          "inclusiveSeconds": 1.210699975
+        },
+        "job-build": {
+          "count": 1,
+          "inclusiveSeconds": 1.338750926
+        },
+        "job-check": {
+          "count": 10,
+          "inclusiveSeconds": 14.711128009
+        },
+        "job-create": {
+          "count": 1,
+          "inclusiveSeconds": 0.011997154
+        },
+        "job-bind": {
+          "count": 1,
+          "inclusiveSeconds": 14.78859638
+        },
+        "activate": {
+          "count": 1,
+          "inclusiveSeconds": 1.397483593
+        },
+        "lease-work": {
+          "count": 1,
+          "inclusiveSeconds": 26.807508183
+        },
+        "lease-release": {
+          "count": 1,
+          "inclusiveSeconds": 0.001738588
+        },
+        "lease-session": {
+          "count": 1,
+          "inclusiveSeconds": 26.812024022
+        },
+        "dispatch": {
+          "count": 1,
+          "inclusiveSeconds": 26.817974432
+        }
+      },
+      "requestedAtRelativePhases": [
+        {
+          "operation": "preparation-input",
+          "startSeconds": 0.051564,
+          "endSeconds": 0.47492,
+          "durationSeconds": 0.423355993
+        },
+        {
+          "operation": "intent-persist",
+          "startSeconds": 0.475005,
+          "endSeconds": 5.326273,
+          "durationSeconds": 4.851267078
+        },
+        {
+          "operation": "loop-append",
+          "startSeconds": 5.326384,
+          "endSeconds": 6.866563,
+          "durationSeconds": 1.540178394
+        },
+        {
+          "operation": "reserve",
+          "startSeconds": 7.030046,
+          "endSeconds": 9.461312,
+          "durationSeconds": 2.431265216
+        },
+        {
+          "operation": "claim",
+          "startSeconds": 9.461337,
+          "endSeconds": 10.672037,
+          "durationSeconds": 1.210699975
+        },
+        {
+          "operation": "job-bind",
+          "startSeconds": 10.672261,
+          "endSeconds": 25.460858,
+          "durationSeconds": 14.78859638
+        },
+        {
+          "operation": "activate",
+          "startSeconds": 25.460883,
+          "endSeconds": 26.858367,
+          "durationSeconds": 1.397483593
+        }
+      ]
+    },
+    "after": {
+      "requestedAt": "2026-10-20T21:13:24-04:00",
+      "fixtureStart": "2026-10-20T21:13:23.311212-04:00",
+      "fixtureRestored": "2026-10-20T21:13:24.074711-04:00",
+      "operations": {
+        "current-read": {
+          "count": 1,
+          "inclusiveSeconds": 0.001013456
+        },
+        "ancestry-read": {
+          "count": 1,
+          "inclusiveSeconds": 0.001695914
+        },
+        "lease-acquire": {
+          "count": 1,
+          "inclusiveSeconds": 0.002598727
+        },
+        "lease-initial-read": {
+          "count": 1,
+          "inclusiveSeconds": 0.000274867
+        },
+        "lease-initial-refresh": {
+          "count": 1,
+          "inclusiveSeconds": 0.001765854
+        },
+        "repository-open": {
+          "count": 1,
+          "inclusiveSeconds": 0.000780786
+        },
+        "task-proof-read": {
+          "count": 128,
+          "inclusiveSeconds": 4.480633981
+        },
+        "task-proof-reuse": {
+          "count": 64,
+          "inclusiveSeconds": 0.098070573
+        },
+        "native-revalidation": {
+          "count": 64,
+          "inclusiveSeconds": 2.793242237
+        },
+        "preparation-input": {
+          "count": 1,
+          "inclusiveSeconds": 0.344199382
+        },
+        "intent-persist": {
+          "count": 1,
+          "inclusiveSeconds": 4.560842726
+        },
+        "loop-append": {
+          "count": 1,
+          "inclusiveSeconds": 1.461254159
+        },
+        "prepare": {
+          "count": 1,
+          "inclusiveSeconds": 6.36647776
+        },
+        "input-read": {
+          "count": 15,
+          "inclusiveSeconds": 1.755626706
+        },
+        "native-observation": {
+          "count": 42,
+          "inclusiveSeconds": 10.779855861
+        },
+        "reservation-check": {
+          "count": 17,
+          "inclusiveSeconds": 2.262613241
+        },
+        "verify-input": {
+          "count": 14,
+          "inclusiveSeconds": 10.931432051
+        },
+        "reserve": {
+          "count": 1,
+          "inclusiveSeconds": 1.5177514749999999
+        },
+        "claim": {
+          "count": 1,
+          "inclusiveSeconds": 0.757786345
+        },
+        "job-build": {
+          "count": 1,
+          "inclusiveSeconds": 0.801477804
+        },
+        "lease-renew": {
+          "count": 1,
+          "inclusiveSeconds": 0.003404134
+        },
+        "job-check": {
+          "count": 10,
+          "inclusiveSeconds": 8.469598511
+        },
+        "job-create": {
+          "count": 1,
+          "inclusiveSeconds": 0.011001031
+        },
+        "job-bind": {
+          "count": 1,
+          "inclusiveSeconds": 8.469322025
+        },
+        "activate": {
+          "count": 1,
+          "inclusiveSeconds": 0.938382144
+        },
+        "lease-work": {
+          "count": 1,
+          "inclusiveSeconds": 18.228005727
+        },
+        "lease-release": {
+          "count": 1,
+          "inclusiveSeconds": 0.0018885
+        },
+        "lease-session": {
+          "count": 1,
+          "inclusiveSeconds": 18.232062689
+        },
+        "dispatch": {
+          "count": 1,
+          "inclusiveSeconds": 18.237404987
+        }
+      },
+      "requestedAtRelativePhases": [
+        {
+          "operation": "preparation-input",
+          "startSeconds": 0.083003,
+          "endSeconds": 0.427203,
+          "durationSeconds": 0.344199382
+        },
+        {
+          "operation": "intent-persist",
+          "startSeconds": 0.42754,
+          "endSeconds": 4.988383,
+          "durationSeconds": 4.560842726
+        },
+        {
+          "operation": "loop-append",
+          "startSeconds": 4.988638,
+          "endSeconds": 6.449893,
+          "durationSeconds": 1.461254159
+        },
+        {
+          "operation": "reserve",
+          "startSeconds": 6.627471,
+          "endSeconds": 8.145223,
+          "durationSeconds": 1.5177514749999999
+        },
+        {
+          "operation": "claim",
+          "startSeconds": 8.145274,
+          "endSeconds": 8.903061,
+          "durationSeconds": 0.757786345
+        },
+        {
+          "operation": "job-bind",
+          "startSeconds": 8.903502,
+          "endSeconds": 17.372825,
+          "durationSeconds": 8.469322025
+        },
+        {
+          "operation": "activate",
+          "startSeconds": 17.372879,
+          "endSeconds": 18.311262,
+          "durationSeconds": 0.938382144
+        }
+      ]
+    }
+  },
+  "measurementLimitations": [
+    "One before/after observation each; inclusive nested durations are non-additive. Same Go/race/GOMAXPROCS/filesystem/caps. Timing observer overhead included; after adds bounded Task proof timing labels. Counts296->128 use identical added instrumentation. Early memo alone did not improve overall latency and is retained. Observation-owned default inventories removed actual duplicated same-boundary proofs; no independent financial/Job boundary removed.",
+    "Stored RequestedAt is second precision; intent-persist starts immediately after original real-clock capture at unchanged position.",
+    "One comparable before/after pair; baseline already passed in the warm environment; historical timing failures are not erased and a causal or repeatable latency guarantee is not established."
+  ],
+  "environment": {
+    "environment": {
+      "GOCACHE": "/Users/justinsearles/Library/Caches/go-build",
+      "GOMODCACHE": "/Users/justinsearles/go/pkg/mod",
+      "GOTMPDIR": "/var/folders/51/h7gq6p5x3592gvrbhrd985q80000gn/T/tide-ssx-z_9ffzes/gotmp",
+      "TMPDIR": "/var/folders/51/h7gq6p5x3592gvrbhrd985q80000gn/T/tide-ssx-z_9ffzes/tmp",
+      "GOTOOLCHAIN": "local",
+      "GOPROXY": "off",
+      "GOSUMDB": "off",
+      "GOMAXPROCS": "2",
+      "GOFLAGS": "-p=1",
+      "GOENV": "off",
+      "GOWORK": "off",
+      "KUBEBUILDER_ASSETS": "/Users/justinsearles/Projects/tide/bin/k8s/1.36.2-darwin-amd64",
+      "ENVTEST_INSTALLED_ONLY": "1",
+      "ENVTEST_USE_ENV": "1",
+      "TIDE_OUTCOME_ADMISSION_PROFILE": "1"
+    },
+    "uid": 501,
+    "gid": 20,
+    "goVersion": "go version go1.26.3 darwin/amd64",
+    "base": "aac63a88e8417c62d115664f827026e073d7f146"
+  },
+  "normalGate": {
+    "argv": [
+      "make",
+      "-o",
+      "/Users/justinsearles/Projects/tide/bin",
+      "-o",
+      "/Users/justinsearles/Projects/tide/bin/controller-gen",
+      "-o",
+      "/Users/justinsearles/Projects/tide/bin/setup-envtest",
+      "-o",
+      "/Users/justinsearles/Projects/tide/bin/golangci-lint",
+      "test",
+      "LOCALBIN=/Users/justinsearles/Projects/tide/bin",
+      "CONTROLLER_GEN=/Users/justinsearles/Projects/tide/bin/controller-gen",
+      "ENVTEST=/Users/justinsearles/Projects/tide/bin/setup-envtest",
+      "ENVTEST_K8S_VERSION=1.36.2",
+      "GOLANGCI_LINT=/Users/justinsearles/Projects/tide/bin/golangci-lint"
+    ],
+    "actualWaitExit": 0,
+    "stopReason": null,
+    "seconds": 728.7758869510144,
+    "startUTC": "2026-10-21T01:29:41.136114+00:00",
+    "endUTC": "2026-10-21T01:41:49.918830+00:00",
+    "peakNewAllocatedBytes": 3422380032,
+    "remainingOwnedProcesses": [],
+    "log": {
+      "path": "/tmp/tide-outcome-admission-20261020-ssx/normal-test.log",
+      "sha256": "b1171be67a79be77a74374de4d18baed6c0a098e3c29ff41821ac07127a1afb6",
+      "bytes": 7502,
+      "mode": "0o600",
+      "mtimeNS": 1792546904360789916,
+      "symlinkTarget": null
+    },
+    "head": "be544f8e5ec7e8d3c0212c8e75c5377f0f50f8e2",
+    "diffSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "sourceInputCount": 604,
+    "sourceInputsSHA256": "593912ccb6703af342fdb1719ae7c9cd894398cb1accce862f368d9e5d050add",
+    "minimumHostFreeBytes": 22143258624,
+    "protectedMismatches": [],
+    "packagePasses": 47,
+    "cachedPackagePasses": 0,
+    "existingHeavyExclusionsUnchanged": true
+  },
+  "lintFixGate": {
+    "argv": [
+      "make",
+      "-o",
+      "/Users/justinsearles/Projects/tide/bin",
+      "-o",
+      "/Users/justinsearles/Projects/tide/bin/controller-gen",
+      "-o",
+      "/Users/justinsearles/Projects/tide/bin/setup-envtest",
+      "-o",
+      "/Users/justinsearles/Projects/tide/bin/golangci-lint",
+      "lint-fix",
+      "LOCALBIN=/Users/justinsearles/Projects/tide/bin",
+      "CONTROLLER_GEN=/Users/justinsearles/Projects/tide/bin/controller-gen",
+      "ENVTEST=/Users/justinsearles/Projects/tide/bin/setup-envtest",
+      "ENVTEST_K8S_VERSION=1.36.2",
+      "GOLANGCI_LINT=/Users/justinsearles/Projects/tide/bin/golangci-lint"
+    ],
+    "actualWaitExit": 0,
+    "stopReason": null,
+    "seconds": 210.9608646600973,
+    "startUTC": "2026-10-21T01:23:36.383047+00:00",
+    "endUTC": "2026-10-21T01:27:07.350127+00:00",
+    "peakNewAllocatedBytes": 1033822208,
+    "remainingOwnedProcesses": [],
+    "log": {
+      "path": "/tmp/tide-outcome-admission-20261020-ssx/lint-fix-prepared.log",
+      "sha256": "bd13df1debef9449fd7ee290c9ed1d0d660c5951186e8069b82abee89025e391",
+      "bytes": 75,
+      "mode": "0o600",
+      "mtimeNS": 1792546023566313891,
+      "symlinkTarget": null
+    },
+    "head": "bb745a43c26a5513fc9a7375c05b98eca945b8eb",
+    "diffSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "sourceInputCount": 604,
+    "sourceInputsSHA256": "1a43fbcb48accfcfb17ff82147ea7c0b5bbd14dccf126f7ca03663b5b31a5d47",
+    "minimumHostFreeBytes": 23318695936,
+    "protectedMismatches": [],
+    "result": "0 issues; one promoted timestamp method correction committed and retested"
+  },
+  "focusedControllerGate": {
+    "argv": [
+      "/usr/local/bin/go",
+      "test",
+      "-race",
+      "-count=1",
+      "-v",
+      "-json",
+      "-timeout=20m",
+      "./internal/controller/...",
+      "-run",
+      "^(TestStageAcceptanceObservationDoesNotAcquireWriterLease|TestStageOutcomePreparationHoldsChangedAuthority|TestStageOutcomeDispatchObservationFencesGitChanges|TestStageOutcomeCompleteAdmissionPreservesNativeBoundaries)$"
+    ],
+    "actualWaitExit": 0,
+    "stopReason": null,
+    "seconds": 111.96557252388448,
+    "startUTC": "2026-10-21T01:16:48.831455+00:00",
+    "endUTC": "2026-10-21T01:18:40.800314+00:00",
+    "peakNewAllocatedBytes": 877395968,
+    "remainingOwnedProcesses": [],
+    "log": {
+      "path": "/tmp/tide-outcome-admission-20261020-ssx/controller-shared-final.log",
+      "sha256": "5585e26130e6e9bfba1b152b6f95d745f085e32bb3492acdfefb7de3ee05c1e0",
+      "bytes": 21485,
+      "mode": "0o600",
+      "mtimeNS": 1792545516408221653,
+      "symlinkTarget": null
+    },
+    "head": "22c48b3a0bd085c60d857b36b5f314bf51e4511c",
+    "diffSHA256": "1906cf6d4d92ba4a643b28e7509320fd9c248af02d7cf4b4d001b58217966f25",
+    "sourceInputCount": 604,
+    "sourceInputsSHA256": "1a43fbcb48accfcfb17ff82147ea7c0b5bbd14dccf126f7ca03663b5b31a5d47",
+    "minimumHostFreeBytes": 25717243904,
+    "protectedMismatches": []
+  },
+  "focusedNativeGate": {
+    "argv": [
+      "/usr/local/bin/go",
+      "test",
+      "-race",
+      "-count=1",
+      "-v",
+      "-json",
+      "-timeout=20m",
+      "./internal/stage/...",
+      "-run",
+      "^(TestNativeObservation|Test.*AdmissionTiming|TestOutcomeIntentRejectsChangedCurrentAuthority)"
+    ],
+    "actualWaitExit": 0,
+    "stopReason": null,
+    "seconds": 141.02032254217193,
+    "startUTC": "2026-10-21T01:14:11.820706+00:00",
+    "endUTC": "2026-10-21T01:16:32.845222+00:00",
+    "peakNewAllocatedBytes": 839208960,
+    "remainingOwnedProcesses": [],
+    "log": {
+      "path": "/tmp/tide-outcome-admission-20261020-ssx/native-shared-final.log",
+      "sha256": "9b3001ef083c920935a71e51176ebf49083f7c74e121bc0ee84679b2b6c42d91",
+      "bytes": 65955,
+      "mode": "0o600",
+      "mtimeNS": 1792545391191020567,
+      "symlinkTarget": null
+    },
+    "head": "22c48b3a0bd085c60d857b36b5f314bf51e4511c",
+    "diffSHA256": "1906cf6d4d92ba4a643b28e7509320fd9c248af02d7cf4b4d001b58217966f25",
+    "sourceInputCount": 604,
+    "sourceInputsSHA256": "1a43fbcb48accfcfb17ff82147ea7c0b5bbd14dccf126f7ca03663b5b31a5d47",
+    "minimumHostFreeBytes": 25752932352,
+    "protectedMismatches": []
+  },
+  "postLintRegression": {
+    "argv": [
+      "/usr/local/bin/go",
+      "test",
+      "-race",
+      "-count=1",
+      "-v",
+      "-json",
+      "-timeout=20m",
+      "./internal/stage/...",
+      "-run",
+      "^TestNativeObservationTaskProofReuse$"
+    ],
+    "actualWaitExit": 0,
+    "stopReason": null,
+    "seconds": 24.46384947397746,
+    "startUTC": "2026-10-21T01:28:51.511275+00:00",
+    "endUTC": "2026-10-21T01:29:15.974686+00:00",
+    "peakNewAllocatedBytes": 1274789888,
+    "remainingOwnedProcesses": [],
+    "log": {
+      "path": "/tmp/tide-outcome-admission-20261020-ssx/lint-regression.log",
+      "sha256": "cd2f56dee28e7938de38ce47d83b2a1f1ee80188d0a944748651977415502390",
+      "bytes": 1608,
+      "mode": "0o600",
+      "mtimeNS": 1792546150198707171,
+      "symlinkTarget": null
+    },
+    "head": "be544f8e5ec7e8d3c0212c8e75c5377f0f50f8e2",
+    "diffSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "sourceInputCount": 604,
+    "sourceInputsSHA256": "593912ccb6703af342fdb1719ae7c9cd894398cb1accce862f368d9e5d050add",
+    "minimumHostFreeBytes": 24293445632,
+    "protectedMismatches": []
+  },
+  "fullRaceGates": {
+    "stage": {
+      "label": "stage-full-race",
+      "actualWaitExit": 1,
+      "stopReason": null,
+      "seconds": 1207.0834361789748,
+      "counts": {
+        "topLevel": {
+          "pass": 292,
+          "fail": 0,
+          "skip": 1
+        },
+        "subtest": {
+          "pass": 1341,
+          "fail": 0,
+          "skip": 0
+        }
+      },
+      "packageTerminal": [
+        {
+          "Time": "2026-10-20T22:08:52.666928-04:00",
+          "Action": "fail",
+          "Package": "github.com/jsquirrelz/tide/internal/stage",
+          "Elapsed": 1201.537
+        }
+      ],
+      "inventoryCount": 315,
+      "runTopLevelCount": 294,
+      "unstarted": [
+        "TestExportStageCPUFullFixture",
+        "TestOutcomeCapacityAuthoritativeReadFence",
+        "TestOutcomeSharedVerifierAncestorCapacity",
+        "TestPendingBatchStageTargetsOwnPlanRevision",
+        "TestVerificationLoopHoldsMissingOrLateAuthority",
+        "TestVerificationLoopNativeTaskProposalKeepsAcceptedDependencies",
+        "TestVerificationLoopOriginalZeroRepairLimitHoldsPlanner",
+        "TestVerificationLoopProjectsOnlyExactMemberCharge",
+        "TestVerificationLoopReadBoundsRepeatedObjects",
+        "TestVerificationLoopRecoversLostRetentionResponse",
+        "TestVerificationLoopRefencesNewMemberAfterAuthority",
+        "TestVerificationLoopRejectsLateRepairMembership",
+        "TestVerificationLoopRejectsMalformedRetainedEvents",
+        "TestVerificationLoopRepairMemberRetryPreservesChargedHistory",
+        "TestVerificationLoopRepairPlanRequiresExactNativeProposal",
+        "TestVerificationLoopRetainsFirstIndependentIntent",
+        "TestVerificationLoopTaskMembersRequireNativeExecutorInput",
+        "TestVerifyPendingBatchPreflightsIdentityAndCycles",
+        "TestVerifyPendingBatchRechecksAdmissionAfterReads",
+        "TestVerifyPendingBatchRejectsChangedIncarnations",
+        "TestVerifyPendingBatchRequiresFinalizedCompleteReadSet"
+      ],
+      "unexpectedTopLevelRuns": [],
+      "unterminated": [
+        "TestVerificationLoopRepairCohortHoldsEachMissingCharge",
+        "TestVerificationLoopRepairCohortHoldsEachMissingCharge/executor",
+        "TestVerificationLoopRepairCohortHoldsEachMissingCharge/first_outcome",
+        "TestVerificationLoopRepairCohortHoldsEachMissingCharge/planner",
+        "TestVerificationLoopRepairCohortHoldsEachMissingCharge/task-check"
+      ],
+      "failures": [],
+      "skips": {
+        "TestOutcomeOutputWorkerWireRoundTrip": "=== RUN   TestOutcomeOutputWorkerWireRoundTrip\n    outcome_output_test.go:402: optional actual Python worker output round trip\n--- SKIP: TestOutcomeOutputWorkerWireRoundTrip (1.59s)\n"
+      },
+      "detectorWarningCount": 0,
+      "detectorFailureCount": 0,
+      "watchdogTriggered": true,
+      "unparsedLogLines": [],
+      "peakNewAllocatedBytes": 2450485248,
+      "remainingOwnedProcesses": [],
+      "rawLog": {
+        "path": "/tmp/tide-outcome-admission-20261020-ssx/stage-full-race.log",
+        "sha256": "49afd8551ccc35d477a7dd05f1f6d22f31bf461b94b78f8108466042e07857cf",
+        "bytes": 1616442,
+        "mode": "0o600",
+        "mtimeNS": 1792548532666945145,
+        "symlinkTarget": null
+      },
+      "coverage": {
+        "Outcome": {
+          "inventory": 45,
+          "started": 43,
+          "unstarted": [
+            "TestOutcomeCapacityAuthoritativeReadFence",
+            "TestOutcomeSharedVerifierAncestorCapacity"
+          ],
+          "terminal": {
+            "pass": 42,
+            "fail": 0,
+            "skip": 1
+          }
+        },
+        "Task": {
+          "inventory": 55,
+          "started": 53,
+          "unstarted": [
+            "TestVerificationLoopNativeTaskProposalKeepsAcceptedDependencies",
+            "TestVerificationLoopTaskMembersRequireNativeExecutorInput"
+          ],
+          "terminal": {
+            "pass": 53,
+            "fail": 0,
+            "skip": 0
+          }
+        },
+        "Native": {
+          "inventory": 18,
+          "started": 18,
+          "unstarted": [],
+          "terminal": {
+            "pass": 18,
+            "fail": 0,
+            "skip": 0
+          }
+        }
+      },
+      "completePass": false,
+      "sourceHead": "be544f8e5ec7e8d3c0212c8e75c5377f0f50f8e2",
+      "sourceDiffSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "controller": {
+      "label": "controller-full-race",
+      "actualWaitExit": 1,
+      "stopReason": null,
+      "seconds": 1222.4272992601618,
+      "counts": {
+        "topLevel": {
+          "pass": 47,
+          "fail": 0,
+          "skip": 0
+        },
+        "subtest": {
+          "pass": 154,
+          "fail": 0,
+          "skip": 0
+        }
+      },
+      "packageTerminal": [
+        {
+          "Time": "2026-10-20T22:30:22.931101-04:00",
+          "Action": "fail",
+          "Package": "github.com/jsquirrelz/tide/internal/controller",
+          "Elapsed": 1202.003
+        }
+      ],
+      "inventoryCount": 188,
+      "runTopLevelCount": 48,
+      "unstarted": [
+        "TestNativeStageAcceptanceWakesTaskDependents",
+        "TestNativeStageEvidenceWatchPredicate",
+        "TestNativeTaskAcceptanceWakesDependents",
+        "TestNativeTaskEvidenceWatchPredicate",
+        "TestNativeTaskLeaseContentionIsARecordedHold",
+        "TestStageMembersNotifyExactProjectIncarnation",
+        "TestStageOutcomeCompleteAdmissionPreservesNativeBoundaries",
+        "TestStageOutcomeCompletionAfterOriginalLoopExpiry",
+        "TestStageOutcomeCompletionFencesPodInventoryMembership",
+        "TestStageOutcomeCompletionFencesPodReclassification",
+        "TestStageOutcomeCompletionIgnoresUnrelatedPodVersionChange",
+        "TestStageOutcomeCompletionMissingAndUnbound",
+        "TestStageOutcomeCompletionPendingWaitsForRetainedInput",
+        "TestStageOutcomeCompletionRetainsApprovedEvidenceWithoutAcceptance",
+        "TestStageOutcomeCompletionSettlementReadObservation",
+        "TestStageOutcomeCompletionWaitsForStoppedWork",
+        "TestStageOutcomeCompletionWhileDispatchDisabled",
+        "TestStageOutcomeDispatchComposesOriginalAuthority",
+        "TestStageOutcomeDispatchComposesOriginalLoopCoverage",
+        "TestStageOutcomeDispatchFinancialAndWorkerGates",
+        "TestStageOutcomeDispatchHoldsOriginalLoopDeadline",
+        "TestStageOutcomeDispatchInputSharesOnlyReadOnlyObservation",
+        "TestStageOutcomeDispatchLostResponses",
+        "TestStageOutcomeDispatchObservationFencesGitChanges",
+        "TestStageOutcomeDispatchRechecksSuspensionStatus",
+        "TestStageOutcomeDispatchRecoversRetainedLoopBeforeReservation",
+        "TestStageOutcomeExistingIntentPreparationFences",
+        "TestStageOutcomeExistingIntentReadWork",
+        "TestStageOutcomeExistingIntentRecoversMissingLoop",
+        "TestStageOutcomeJobBindStartPreservesPlanner",
+        "TestStageOutcomeJobRejectsChangedTransport",
+        "TestStageOutcomeJobUsesOwnReservedReadonlyTransport",
+        "TestStageOutcomePreparationEstimateEquality",
+        "TestStageOutcomePreparationHoldsChangedAuthority",
+        "TestStageOutcomePreparationLeavesRoomForJobGrace",
+        "TestStageOutcomePreparationRuntimeDurationAllocation",
+        "TestStageOutcomePreparationUsesOriginalLeaseAndAcceptedChildren",
+        "TestStageOutcomeReconcileContinuesAfterSettledPlannerRecovery",
+        "TestStageOutcomeReconcileHoldsUnarchivedHistoricalPlanner",
+        "TestStageOutcomeReconcileSingleLease",
+        "TestStageOutcomeReconcileStartsOwnJob",
+        "TestStageOutcomeReconcileUsesOneProjectLease",
+        "TestStageOutcomeRuntimeResolution",
+        "TestStageOutcomeSettledAttemptDoesNotReadmit",
+        "TestStageOutcomeTerminalObservationLostResponse",
+        "TestStageOutcomeUnstartedDeletionArchivesZeroCharge",
+        "TestStageOutcomeUnstartedDeletionHoldsUncertainWork",
+        "TestStageOutcomeUnstartedDeletionWriteCuts",
+        "TestStageOutcomeUnstartedExpiryArchivesZeroCharge",
+        "TestStageOutcomeUnstartedExpiryHoldsUncertainWork",
+        "TestStageOutcomeUnstartedExpiryWriteCuts",
+        "TestStagePlannerCapacityUsesCurrentSubtreeAndDurableAttempts",
+        "TestStagePlannerRecoveryPreservesJoinedContentionFailure",
+        "TestStagePlannerRecoveryRetriesLeaseContention",
+        "TestStagePlanningAncestorHoldsAndBudgetHeadroom",
+        "TestStagePlanningBudgetBypass",
+        "TestStagePlanningCapabilityInheritance",
+        "TestStagePlanningCapabilityRequestsDoNotDisappear",
+        "TestStagePlanningDoesNotReserveCurrentAttemptTwice",
+        "TestStagePlanningRequiresContainingApproval",
+        "TestStagePlanningRetainsClaimedAttemptBypass",
+        "TestStageProjectBootstrapsWorkspaceWithoutLegacyHierarchy",
+        "TestStageProjectDeletionHoldsUnprotectedCheck",
+        "TestStageProjectDeletionWaitsForTaskAndPods",
+        "TestStageProjectDeletionWaitsForTasksAfterParentRemoval",
+        "TestStageProjectTaskDeletionPreflight",
+        "TestStageProjectTaskDeletionRecoversLostResponse",
+        "TestStageProviderEndpointAndFallback",
+        "TestStageProviderUsesDedicatedConfiguration",
+        "TestStageTaskActivationExpiryBoundary",
+        "TestStageTaskActivationExpiryLateOutputCannotRevokeUnknown",
+        "TestStageTaskActivationExpiryLostWrites",
+        "TestStageTaskActivationExpiryPreservesOtherAuthority",
+        "TestStageTaskActivationExpiryRoutesBeforeNewAdmission",
+        "TestStageTaskActivationExpirySettlesOriginalOnce",
+        "TestStageTaskActivationExpiryWaitsForStoppingAndLatePod",
+        "TestStageTaskAdmissionRetriesSuspendedLeaseContention",
+        "TestStageTaskCheckArchivedCleanupFences",
+        "TestStageTaskCheckArchivedUnknownCleanupAfterReplacement",
+        "TestStageTaskCheckCompleteAdmissionNativeWork",
+        "TestStageTaskCheckDeletionClearsArchivedStoppedReceipts",
+        "TestStageTaskCheckDeletionFencesTerminalWrite",
+        "TestStageTaskCheckDeletionOutputRetentionRequiresCleanupAuthority",
+        "TestStageTaskCheckDeletionRecoversCommittedCharge",
+        "TestStageTaskCheckDeletionRetainsAccounting",
+        "TestStageTaskCheckDeletionSettlesIndependentAttempt",
+        "TestStageTaskCheckDeletionStopsLateWorkBeforeReleasingOwner",
+        "TestStageTaskCheckExpiredDeletionLostResponse",
+        "TestStageTaskCheckExpiredSuspendedAttemptRecoversOriginalCharge",
+        "TestStageTaskCheckExpiryPreservesConflictingOrActivatedWork",
+        "TestStageTaskCheckExpiryUnknownWriteLostResponse",
+        "TestStageTaskCheckExpiryWaitsForDeletingWorkBeforeCharging",
+        "TestStageTaskCheckJobBindFencesObservedJob",
+        "TestStageTaskCheckJobBindLostResponses",
+        "TestStageTaskCheckJobBindMissingUnboundJobNeverRecreates",
+        "TestStageTaskCheckJobBindNeverReplacesBoundJob",
+        "TestStageTaskCheckJobBindRecoversActivatedJob",
+        "TestStageTaskCheckJobBindRejectsUnsafeCreation",
+        "TestStageTaskCheckJobBindingKeepsExecutor",
+        "TestStageTaskCheckJobStartDoesNotResumeStartedJob",
+        "TestStageTaskCheckJobStartLostResponseAndDeletionFence",
+        "TestStageTaskCheckJobStartRejectsUnboundAndStaleWork",
+        "TestStageTaskCheckOriginalWindowBounds",
+        "TestStageTaskCheckOutputRequiresStoppedExecution",
+        "TestStageTaskCheckRuntimeResolution",
+        "TestStageTaskCheckStartRejectsExpiredActivationWindow",
+        "TestStageTaskCheckTwelveMinuteCaps",
+        "TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection",
+        "TestStageTaskCompleteAdmissionNativeWork",
+        "TestStageTaskDeletionSettlesBeforeRemovingProtection",
+        "TestStageTaskExecutorAdmissionCapturedDiagnostic",
+        "TestStageTaskHeldConditionChurn",
+        "TestStageTaskJobBindFencesObservedJob",
+        "TestStageTaskJobBindLostResponses",
+        "TestStageTaskJobBindMissingUnboundJobNeverRecreates",
+        "TestStageTaskJobBindNativeRetryRejectsChangedAuthority",
+        "TestStageTaskJobBindNeverReplacesBoundJob",
+        "TestStageTaskJobBindRecoversActivatedJob",
+        "TestStageTaskJobBindRejectsUnsafeCreation",
+        "TestStageTaskJobBindRetriesNativeReferenceChangeBeforeCreate",
+        "TestStageTaskJobRecoveryIdentity",
+        "TestStageTaskJobStartDoesNotResumeStartedJob",
+        "TestStageTaskJobStartLostResponseAndDeletionFence",
+        "TestStageTaskJobStartOriginalActivationDeadline",
+        "TestStageTaskJobStartRejectsUnboundAndStaleWork",
+        "TestStageTaskMissingExactChargeHoldsRecovery",
+        "TestStageTaskNotificationTargetsOriginalContainingStage",
+        "TestStageTaskOutputRequiresStoppedExecution",
+        "TestStageTaskPrerequisiteHoldPreservesFailures",
+        "TestStageTaskProposalConfiguration",
+        "TestStageTaskReservationAncestorCosts",
+        "TestStageTaskRuntimeCompletionOutput",
+        "TestStageTaskRuntimeResolution",
+        "TestStageTaskUnboundAbsence",
+        "TestStageTaskUnknownWorkDeleteRecovery",
+        "TestStageTaskUnknownWorkDeletingOwner",
+        "TestStageTaskUnknownWorkIdentity",
+        "TestStageTaskUnknownWorkRequiresCleanupAuthority",
+        "TestStageWorkspaceHoldsPreventBootstrapJobs",
+        "TestStageWorkspaceRefusesForeignBootstrapJobs"
+      ],
+      "unexpectedTopLevelRuns": [],
+      "unterminated": [
+        "TestStageOutcomeCompletionWriteCuts",
+        "TestStageOutcomeCompletionWriteCuts/output_after=false",
+        "TestStageOutcomeCompletionWriteCuts/output_after=true",
+        "TestStageOutcomeCompletionWriteCuts/pending_after=false",
+        "TestStageOutcomeCompletionWriteCuts/pending_after=true",
+        "TestStageOutcomeCompletionWriteCuts/settlement_after=false",
+        "TestStageOutcomeCompletionWriteCuts/settlement_after=true"
+      ],
+      "failures": [],
+      "skips": {},
+      "detectorWarningCount": 0,
+      "detectorFailureCount": 0,
+      "watchdogTriggered": true,
+      "unparsedLogLines": [],
+      "peakNewAllocatedBytes": 2515456000,
+      "remainingOwnedProcesses": [],
+      "rawLog": {
+        "path": "/tmp/tide-outcome-admission-20261020-ssx/controller-full-race.log",
+        "sha256": "de0443b7d14c14d2850c2a3dff47a6e214e1ae253bf488f114827de2193aa067",
+        "bytes": 339587,
+        "mode": "0o600",
+        "mtimeNS": 1792549822931113892,
+        "symlinkTarget": null
+      },
+      "coverage": {
+        "Outcome": {
+          "inventory": 56,
+          "started": 11,
+          "unstarted": [
+            "TestStageOutcomeCompleteAdmissionPreservesNativeBoundaries",
+            "TestStageOutcomeCompletionAfterOriginalLoopExpiry",
+            "TestStageOutcomeCompletionFencesPodInventoryMembership",
+            "TestStageOutcomeCompletionFencesPodReclassification",
+            "TestStageOutcomeCompletionIgnoresUnrelatedPodVersionChange",
+            "TestStageOutcomeCompletionMissingAndUnbound",
+            "TestStageOutcomeCompletionPendingWaitsForRetainedInput",
+            "TestStageOutcomeCompletionRetainsApprovedEvidenceWithoutAcceptance",
+            "TestStageOutcomeCompletionSettlementReadObservation",
+            "TestStageOutcomeCompletionWaitsForStoppedWork",
+            "TestStageOutcomeCompletionWhileDispatchDisabled",
+            "TestStageOutcomeDispatchComposesOriginalAuthority",
+            "TestStageOutcomeDispatchComposesOriginalLoopCoverage",
+            "TestStageOutcomeDispatchFinancialAndWorkerGates",
+            "TestStageOutcomeDispatchHoldsOriginalLoopDeadline",
+            "TestStageOutcomeDispatchInputSharesOnlyReadOnlyObservation",
+            "TestStageOutcomeDispatchLostResponses",
+            "TestStageOutcomeDispatchObservationFencesGitChanges",
+            "TestStageOutcomeDispatchRechecksSuspensionStatus",
+            "TestStageOutcomeDispatchRecoversRetainedLoopBeforeReservation",
+            "TestStageOutcomeExistingIntentPreparationFences",
+            "TestStageOutcomeExistingIntentReadWork",
+            "TestStageOutcomeExistingIntentRecoversMissingLoop",
+            "TestStageOutcomeJobBindStartPreservesPlanner",
+            "TestStageOutcomeJobRejectsChangedTransport",
+            "TestStageOutcomeJobUsesOwnReservedReadonlyTransport",
+            "TestStageOutcomePreparationEstimateEquality",
+            "TestStageOutcomePreparationHoldsChangedAuthority",
+            "TestStageOutcomePreparationLeavesRoomForJobGrace",
+            "TestStageOutcomePreparationRuntimeDurationAllocation",
+            "TestStageOutcomePreparationUsesOriginalLeaseAndAcceptedChildren",
+            "TestStageOutcomeReconcileContinuesAfterSettledPlannerRecovery",
+            "TestStageOutcomeReconcileHoldsUnarchivedHistoricalPlanner",
+            "TestStageOutcomeReconcileSingleLease",
+            "TestStageOutcomeReconcileStartsOwnJob",
+            "TestStageOutcomeReconcileUsesOneProjectLease",
+            "TestStageOutcomeRuntimeResolution",
+            "TestStageOutcomeSettledAttemptDoesNotReadmit",
+            "TestStageOutcomeTerminalObservationLostResponse",
+            "TestStageOutcomeUnstartedDeletionArchivesZeroCharge",
+            "TestStageOutcomeUnstartedDeletionHoldsUncertainWork",
+            "TestStageOutcomeUnstartedDeletionWriteCuts",
+            "TestStageOutcomeUnstartedExpiryArchivesZeroCharge",
+            "TestStageOutcomeUnstartedExpiryHoldsUncertainWork",
+            "TestStageOutcomeUnstartedExpiryWriteCuts"
+          ],
+          "terminal": {
+            "pass": 10,
+            "fail": 0,
+            "skip": 0
+          }
+        },
+        "Task": {
+          "inventory": 78,
+          "started": 1,
+          "unstarted": [
+            "TestNativeStageAcceptanceWakesTaskDependents",
+            "TestNativeTaskAcceptanceWakesDependents",
+            "TestNativeTaskEvidenceWatchPredicate",
+            "TestNativeTaskLeaseContentionIsARecordedHold",
+            "TestStageProjectDeletionWaitsForTaskAndPods",
+            "TestStageProjectDeletionWaitsForTasksAfterParentRemoval",
+            "TestStageProjectTaskDeletionPreflight",
+            "TestStageProjectTaskDeletionRecoversLostResponse",
+            "TestStageTaskActivationExpiryBoundary",
+            "TestStageTaskActivationExpiryLateOutputCannotRevokeUnknown",
+            "TestStageTaskActivationExpiryLostWrites",
+            "TestStageTaskActivationExpiryPreservesOtherAuthority",
+            "TestStageTaskActivationExpiryRoutesBeforeNewAdmission",
+            "TestStageTaskActivationExpirySettlesOriginalOnce",
+            "TestStageTaskActivationExpiryWaitsForStoppingAndLatePod",
+            "TestStageTaskAdmissionRetriesSuspendedLeaseContention",
+            "TestStageTaskCheckArchivedCleanupFences",
+            "TestStageTaskCheckArchivedUnknownCleanupAfterReplacement",
+            "TestStageTaskCheckCompleteAdmissionNativeWork",
+            "TestStageTaskCheckDeletionClearsArchivedStoppedReceipts",
+            "TestStageTaskCheckDeletionFencesTerminalWrite",
+            "TestStageTaskCheckDeletionOutputRetentionRequiresCleanupAuthority",
+            "TestStageTaskCheckDeletionRecoversCommittedCharge",
+            "TestStageTaskCheckDeletionRetainsAccounting",
+            "TestStageTaskCheckDeletionSettlesIndependentAttempt",
+            "TestStageTaskCheckDeletionStopsLateWorkBeforeReleasingOwner",
+            "TestStageTaskCheckExpiredDeletionLostResponse",
+            "TestStageTaskCheckExpiredSuspendedAttemptRecoversOriginalCharge",
+            "TestStageTaskCheckExpiryPreservesConflictingOrActivatedWork",
+            "TestStageTaskCheckExpiryUnknownWriteLostResponse",
+            "TestStageTaskCheckExpiryWaitsForDeletingWorkBeforeCharging",
+            "TestStageTaskCheckJobBindFencesObservedJob",
+            "TestStageTaskCheckJobBindLostResponses",
+            "TestStageTaskCheckJobBindMissingUnboundJobNeverRecreates",
+            "TestStageTaskCheckJobBindNeverReplacesBoundJob",
+            "TestStageTaskCheckJobBindRecoversActivatedJob",
+            "TestStageTaskCheckJobBindRejectsUnsafeCreation",
+            "TestStageTaskCheckJobBindingKeepsExecutor",
+            "TestStageTaskCheckJobStartDoesNotResumeStartedJob",
+            "TestStageTaskCheckJobStartLostResponseAndDeletionFence",
+            "TestStageTaskCheckJobStartRejectsUnboundAndStaleWork",
+            "TestStageTaskCheckOriginalWindowBounds",
+            "TestStageTaskCheckOutputRequiresStoppedExecution",
+            "TestStageTaskCheckRuntimeResolution",
+            "TestStageTaskCheckStartRejectsExpiredActivationWindow",
+            "TestStageTaskCheckTwelveMinuteCaps",
+            "TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection",
+            "TestStageTaskCompleteAdmissionNativeWork",
+            "TestStageTaskDeletionSettlesBeforeRemovingProtection",
+            "TestStageTaskExecutorAdmissionCapturedDiagnostic",
+            "TestStageTaskHeldConditionChurn",
+            "TestStageTaskJobBindFencesObservedJob",
+            "TestStageTaskJobBindLostResponses",
+            "TestStageTaskJobBindMissingUnboundJobNeverRecreates",
+            "TestStageTaskJobBindNativeRetryRejectsChangedAuthority",
+            "TestStageTaskJobBindNeverReplacesBoundJob",
+            "TestStageTaskJobBindRecoversActivatedJob",
+            "TestStageTaskJobBindRejectsUnsafeCreation",
+            "TestStageTaskJobBindRetriesNativeReferenceChangeBeforeCreate",
+            "TestStageTaskJobRecoveryIdentity",
+            "TestStageTaskJobStartDoesNotResumeStartedJob",
+            "TestStageTaskJobStartLostResponseAndDeletionFence",
+            "TestStageTaskJobStartOriginalActivationDeadline",
+            "TestStageTaskJobStartRejectsUnboundAndStaleWork",
+            "TestStageTaskMissingExactChargeHoldsRecovery",
+            "TestStageTaskNotificationTargetsOriginalContainingStage",
+            "TestStageTaskOutputRequiresStoppedExecution",
+            "TestStageTaskPrerequisiteHoldPreservesFailures",
+            "TestStageTaskProposalConfiguration",
+            "TestStageTaskReservationAncestorCosts",
+            "TestStageTaskRuntimeCompletionOutput",
+            "TestStageTaskRuntimeResolution",
+            "TestStageTaskUnboundAbsence",
+            "TestStageTaskUnknownWorkDeleteRecovery",
+            "TestStageTaskUnknownWorkDeletingOwner",
+            "TestStageTaskUnknownWorkIdentity",
+            "TestStageTaskUnknownWorkRequiresCleanupAuthority"
+          ],
+          "terminal": {
+            "pass": 1,
+            "fail": 0,
+            "skip": 0
+          }
+        },
+        "Native": {
+          "inventory": 6,
+          "started": 1,
+          "unstarted": [
+            "TestNativeStageAcceptanceWakesTaskDependents",
+            "TestNativeStageEvidenceWatchPredicate",
+            "TestNativeTaskAcceptanceWakesDependents",
+            "TestNativeTaskEvidenceWatchPredicate",
+            "TestNativeTaskLeaseContentionIsARecordedHold"
+          ],
+          "terminal": {
+            "pass": 1,
+            "fail": 0,
+            "skip": 0
+          }
+        }
+      },
+      "completePass": false,
+      "sourceHead": "be544f8e5ec7e8d3c0212c8e75c5377f0f50f8e2",
+      "sourceDiffSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "fullRaceProcesses": {
+    "stage-full-race": {
+      "argv": [
+        "/usr/local/bin/go",
+        "test",
+        "-race",
+        "-count=1",
+        "-v",
+        "-json",
+        "-timeout=20m",
+        "./internal/stage/..."
+      ],
+      "actualWaitExit": 1,
+      "stopReason": null,
+      "seconds": 1207.0834361789748,
+      "startUTC": "2026-10-21T01:44:24.487343+00:00",
+      "endUTC": "2026-10-21T02:08:55.339988+00:00",
+      "peakNewAllocatedBytes": 2450485248,
+      "remainingOwnedProcesses": [],
+      "log": {
+        "path": "/tmp/tide-outcome-admission-20261020-ssx/stage-full-race.log",
+        "sha256": "49afd8551ccc35d477a7dd05f1f6d22f31bf461b94b78f8108466042e07857cf",
+        "bytes": 1616442,
+        "mode": "0o600",
+        "mtimeNS": 1792548532666945145,
+        "symlinkTarget": null
+      },
+      "head": "be544f8e5ec7e8d3c0212c8e75c5377f0f50f8e2",
+      "diffSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sourceInputCount": 604,
+      "sourceInputsSHA256": "593912ccb6703af342fdb1719ae7c9cd894398cb1accce862f368d9e5d050add",
+      "minimumHostFreeBytes": 23089823744,
+      "protectedMismatches": []
+    },
+    "controller-full-race": {
+      "argv": [
+        "/usr/local/bin/go",
+        "test",
+        "-race",
+        "-count=1",
+        "-v",
+        "-json",
+        "-timeout=20m",
+        "./internal/controller/...",
+        "-run",
+        "^Test(Stage|Native)"
+      ],
+      "actualWaitExit": 1,
+      "stopReason": null,
+      "seconds": 1222.4272992601618,
+      "startUTC": "2026-10-21T02:10:04.771179+00:00",
+      "endUTC": "2026-10-21T02:30:27.243104+00:00",
+      "peakNewAllocatedBytes": 2515456000,
+      "remainingOwnedProcesses": [],
+      "log": {
+        "path": "/tmp/tide-outcome-admission-20261020-ssx/controller-full-race.log",
+        "sha256": "de0443b7d14c14d2850c2a3dff47a6e214e1ae253bf488f114827de2193aa067",
+        "bytes": 339587,
+        "mode": "0o600",
+        "mtimeNS": 1792549822931113892,
+        "symlinkTarget": null
+      },
+      "head": "be544f8e5ec7e8d3c0212c8e75c5377f0f50f8e2",
+      "diffSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sourceInputCount": 604,
+      "sourceInputsSHA256": "593912ccb6703af342fdb1719ae7c9cd894398cb1accce862f368d9e5d050add",
+      "minimumHostFreeBytes": 23329222656,
+      "protectedMismatches": []
+    }
+  },
+  "historicalFailuresPreserved": [
+    "Darwin full-group timeouts and admission assertions at7d83fa3b",
+    "Linux original acceptance failure at8288821f",
+    "Initial memo-only implementation did not improve admission and remains measured separately",
+    "Initial lint invocation failed on missing generated embed fixture; prepared invocation passed without an installed-tool replacement"
+  ],
+  "independentReview": {
+    "schema": "tide.outcome-admission.resume-review.v1",
+    "reviewedAt": "2026-10-21T02:11:58.840871+00:00",
+    "resumedInterruptedExecutor": true,
+    "newAgentsStarted": 0,
+    "manifest": {
+      "path": "/tmp/tide-outcome-admission-20261020-ssx-manifest.json",
+      "sha256": "56f2a92e08956b34e80be815f3e5cdd7a499861c44ab8871e0c443df1b326aa7",
+      "bytes": 282,
+      "mode": "0o600",
+      "mtimeNS": 1792543677467905158,
+      "symlinkTarget": null
+    },
+    "parentHead": "4532983c3439f2d12b24c159b12d0c907b662502",
+    "sourceHead": "be544f8e5ec7e8d3c0212c8e75c5377f0f50f8e2",
+    "changedPaths": [
+      "internal/controller/stage_outcome_admission_profile_test.go",
+      "internal/controller/stage_outcome_preparation.go",
+      "internal/stage/admission_timing.go",
+      "internal/stage/admission_timing_test.go",
+      "internal/stage/native_observation.go",
+      "internal/stage/native_observation_test.go",
+      "internal/stage/outcome_input_artifact.go",
+      "internal/stage/task_acceptance.go",
+      "internal/stage/task_acceptance_artifact.go"
+    ],
+    "originalAcceptanceSHA256": "9f9fc053c8286546aaf2cb71df74ff62ede7671febaa938459040c50d85e28fd",
+    "sourceComparisons": {
+      "shared-profile": {
+        "actualWaitExit": 0,
+        "stopReason": null,
+        "sourceHead": "22c48b3a0bd085c60d857b36b5f314bf51e4511c",
+        "sourceInputDifferences": [
+          "internal/stage/native_observation_test.go"
+        ],
+        "productionInputsMatch": true
+      },
+      "controller-shared-final": {
+        "actualWaitExit": 0,
+        "stopReason": null,
+        "sourceHead": "22c48b3a0bd085c60d857b36b5f314bf51e4511c",
+        "sourceInputDifferences": [
+          "internal/stage/native_observation_test.go"
+        ],
+        "productionInputsMatch": true
+      },
+      "native-shared-final": {
+        "actualWaitExit": 0,
+        "stopReason": null,
+        "sourceHead": "22c48b3a0bd085c60d857b36b5f314bf51e4511c",
+        "sourceInputDifferences": [
+          "internal/stage/native_observation_test.go"
+        ],
+        "productionInputsMatch": true
+      },
+      "normal-test": {
+        "actualWaitExit": 0,
+        "stopReason": null,
+        "sourceHead": "be544f8e5ec7e8d3c0212c8e75c5377f0f50f8e2",
+        "sourceInputDifferences": [],
+        "productionInputsMatch": true
+      },
+      "lint-regression": {
+        "actualWaitExit": 0,
+        "stopReason": null,
+        "sourceHead": "be544f8e5ec7e8d3c0212c8e75c5377f0f50f8e2",
+        "sourceInputDifferences": [],
+        "productionInputsMatch": true
+      },
+      "stage-full-race": {
+        "actualWaitExit": 1,
+        "stopReason": null,
+        "sourceHead": "be544f8e5ec7e8d3c0212c8e75c5377f0f50f8e2",
+        "sourceInputDifferences": [],
+        "productionInputsMatch": true
+      }
+    },
+    "protectedState": {
+      "files": {
+        ".planning/.continue-here.md": {
+          "path": "/Users/justinsearles/Projects/tide/.planning/.continue-here.md",
+          "sha256": "43d2cff1c8b17e387ab0a1d41626ddc4953aec8111fff641d255884a2f1c8535",
+          "bytes": 35515,
+          "mode": "0o600",
+          "mtimeNS": 1792544099991667721,
+          "symlinkTarget": null
+        },
+        ".planning/debug/chaos-release-writer.md": {
+          "path": "/Users/justinsearles/Projects/tide/.planning/debug/chaos-release-writer.md",
+          "sha256": "fa1521144a9b4a62389261fa49d8db09a9c02ddc0249bc1da899b27ca69ecf06",
+          "bytes": 6693,
+          "mode": "0o600",
+          "mtimeNS": 1792544099991916115,
+          "symlinkTarget": null
+        },
+        ".planning/debug/verifier-cap-race.md": {
+          "path": "/Users/justinsearles/Projects/tide/.planning/debug/verifier-cap-race.md",
+          "sha256": "9f7ac7a0069d9ca1b2ffee063cdc24fe0ae38a240c355243e712e9e211c5b22d",
+          "bytes": 4259,
+          "mode": "0o600",
+          "mtimeNS": 1792544099992108989,
+          "symlinkTarget": null
+        },
+        "/Users/justinsearles/.kube/config": {
+          "path": "/Users/justinsearles/.kube/config",
+          "sha256": "cbbad86eb6a40699769f724ca8fed7673d8f31c3bef0505c06dc1c3fb954e7d4",
+          "bytes": 5599,
+          "mode": "0o600",
+          "mtimeNS": 1789373089977642938,
+          "symlinkTarget": null
+        },
+        "/Users/justinsearles/Library/Group Containers/group.com.docker/settings-store.json": {
+          "path": "/Users/justinsearles/Library/Group Containers/group.com.docker/settings-store.json",
+          "sha256": "02dadb5b0b4f70e7f53ce1ae693a5e0a5fd6b98d385af1dc76269f30f9d6c3e2",
+          "bytes": 4016,
+          "mode": "0o644",
+          "mtimeNS": 1791808335928672146,
+          "symlinkTarget": null
+        },
+        "bin/controller-gen": {
+          "path": "/Users/justinsearles/Projects/tide/bin/controller-gen",
+          "sha256": "d4e0fa5f938e9290fb00bf600bc818018eb745ff2ccb42a2359638813985513b",
+          "bytes": 35757360,
+          "mode": "0o755",
+          "mtimeNS": 1790851370767812107,
+          "symlinkTarget": "/Users/justinsearles/Projects/tide/bin/controller-gen-v0.20.1"
+        },
+        "bin/golangci-lint": {
+          "path": "/Users/justinsearles/Projects/tide/bin/golangci-lint",
+          "sha256": "cf399063e5ecd0e0b7177037fe2f8a156d960ed2a9522d7e9bd9efd69838a89f",
+          "bytes": 46735568,
+          "mode": "0o700",
+          "mtimeNS": 1792413608346449000,
+          "symlinkTarget": null
+        },
+        "bin/golangci-lint-v2.11.4": {
+          "path": "/Users/justinsearles/Projects/tide/bin/golangci-lint-v2.11.4",
+          "sha256": "46b5036696375421bb45c5c05d89d19479ad8f253e6243e21cdcb281e90fd1d6",
+          "bytes": 65407880,
+          "mode": "0o700",
+          "mtimeNS": 1791834393094610513,
+          "symlinkTarget": null
+        },
+        "bin/setup-envtest": {
+          "path": "/Users/justinsearles/Projects/tide/bin/setup-envtest",
+          "sha256": "59dcb0a0df49c2afd6ec060cb497634008d37f96efc7cd719fe09e54601f0fb9",
+          "bytes": 11216176,
+          "mode": "0o755",
+          "mtimeNS": 1790850542423697394,
+          "symlinkTarget": "/Users/justinsearles/Projects/tide/bin/setup-envtest-release-0.24"
+        }
+      },
+      "unrelatedHeads": {
+        ".claude/worktrees/agent-ad4d8739e7daff291": "2b718f1f2a34c650c8dc437015db159519e8b629",
+        ".claude/worktrees/phase-43-discuss": "f6fbda6de178a5932144541698ccf6b2bf029dc7",
+        ".worktrees/pr3-debug": "03568938b0de8876b1e750fee520c4cb704b398e"
+      },
+      "mismatches": []
+    },
+    "reviewFindings": [],
+    "reviewScope": "Bounded canonical immutable receipt reuse; inventory/path contexts; independent and forwarding-wrapper boundaries; returned-input ownership; cancellation; fresh uncached Git object/reference fences; unchanged API/Lease/financial/writer checks",
+    "limitations": [
+      "Single measured baseline/after pair with instrumentation overhead",
+      "Only test method promotion differs after final lint; focused post-lint regression and complete Stage group execute final bytes",
+      "Complete Stage group timed out; no full race qualification claim"
+    ]
+  },
+  "protectedState": {
+    "files": {
+      ".planning/.continue-here.md": {
+        "path": "/Users/justinsearles/Projects/tide/.planning/.continue-here.md",
+        "sha256": "43d2cff1c8b17e387ab0a1d41626ddc4953aec8111fff641d255884a2f1c8535",
+        "bytes": 35515,
+        "mode": "0o600",
+        "mtimeNS": 1792544099991667721,
+        "symlinkTarget": null
+      },
+      ".planning/debug/chaos-release-writer.md": {
+        "path": "/Users/justinsearles/Projects/tide/.planning/debug/chaos-release-writer.md",
+        "sha256": "fa1521144a9b4a62389261fa49d8db09a9c02ddc0249bc1da899b27ca69ecf06",
+        "bytes": 6693,
+        "mode": "0o600",
+        "mtimeNS": 1792544099991916115,
+        "symlinkTarget": null
+      },
+      ".planning/debug/verifier-cap-race.md": {
+        "path": "/Users/justinsearles/Projects/tide/.planning/debug/verifier-cap-race.md",
+        "sha256": "9f7ac7a0069d9ca1b2ffee063cdc24fe0ae38a240c355243e712e9e211c5b22d",
+        "bytes": 4259,
+        "mode": "0o600",
+        "mtimeNS": 1792544099992108989,
+        "symlinkTarget": null
+      },
+      "/Users/justinsearles/.kube/config": {
+        "path": "/Users/justinsearles/.kube/config",
+        "sha256": "cbbad86eb6a40699769f724ca8fed7673d8f31c3bef0505c06dc1c3fb954e7d4",
+        "bytes": 5599,
+        "mode": "0o600",
+        "mtimeNS": 1789373089977642938,
+        "symlinkTarget": null
+      },
+      "/Users/justinsearles/Library/Group Containers/group.com.docker/settings-store.json": {
+        "path": "/Users/justinsearles/Library/Group Containers/group.com.docker/settings-store.json",
+        "sha256": "02dadb5b0b4f70e7f53ce1ae693a5e0a5fd6b98d385af1dc76269f30f9d6c3e2",
+        "bytes": 4016,
+        "mode": "0o644",
+        "mtimeNS": 1791808335928672146,
+        "symlinkTarget": null
+      },
+      "bin/controller-gen": {
+        "path": "/Users/justinsearles/Projects/tide/bin/controller-gen",
+        "sha256": "d4e0fa5f938e9290fb00bf600bc818018eb745ff2ccb42a2359638813985513b",
+        "bytes": 35757360,
+        "mode": "0o755",
+        "mtimeNS": 1790851370767812107,
+        "symlinkTarget": "/Users/justinsearles/Projects/tide/bin/controller-gen-v0.20.1"
+      },
+      "bin/golangci-lint": {
+        "path": "/Users/justinsearles/Projects/tide/bin/golangci-lint",
+        "sha256": "cf399063e5ecd0e0b7177037fe2f8a156d960ed2a9522d7e9bd9efd69838a89f",
+        "bytes": 46735568,
+        "mode": "0o700",
+        "mtimeNS": 1792413608346449000,
+        "symlinkTarget": null
+      },
+      "bin/golangci-lint-v2.11.4": {
+        "path": "/Users/justinsearles/Projects/tide/bin/golangci-lint-v2.11.4",
+        "sha256": "46b5036696375421bb45c5c05d89d19479ad8f253e6243e21cdcb281e90fd1d6",
+        "bytes": 65407880,
+        "mode": "0o700",
+        "mtimeNS": 1791834393094610513,
+        "symlinkTarget": null
+      },
+      "bin/setup-envtest": {
+        "path": "/Users/justinsearles/Projects/tide/bin/setup-envtest",
+        "sha256": "59dcb0a0df49c2afd6ec060cb497634008d37f96efc7cd719fe09e54601f0fb9",
+        "bytes": 11216176,
+        "mode": "0o755",
+        "mtimeNS": 1790850542423697394,
+        "symlinkTarget": "/Users/justinsearles/Projects/tide/bin/setup-envtest-release-0.24"
+      }
+    },
+    "unrelatedHeads": {
+      ".claude/worktrees/agent-ad4d8739e7daff291": "2b718f1f2a34c650c8dc437015db159519e8b629",
+      ".claude/worktrees/phase-43-discuss": "f6fbda6de178a5932144541698ccf6b2bf029dc7",
+      ".worktrees/pr3-debug": "03568938b0de8876b1e750fee520c4cb704b398e"
+    },
+    "mismatches": []
+  },
+  "closure": {
+    "stageProcessesClosed": true,
+    "controllerProcessesClosed": true,
+    "resourceStops": [
+      null,
+      null
+    ],
+    "runtimeChangesThisResumption": false,
+    "newAgentsStarted": 0
+  },
+  "durableRawLogs": {
+    "baseline": {
+      "path": "docs/design/tide-reimagined/evidence/outcome-admission-ssx-baseline-20261020.log.gz",
+      "sha256": "bf1c93f78bff6f00678386cc56194aac874a528fef40cd8d6dee0b2a8e84d670",
+      "bytes": 4688,
+      "rawSHA256": "1611f77fd8c1d00007a48bc49a08dcb0c8d12156a38474a4a3212dc2a8b6805a",
+      "rawBytes": 39791
+    },
+    "shared-profile": {
+      "path": "docs/design/tide-reimagined/evidence/outcome-admission-ssx-shared-profile-20261020.log.gz",
+      "sha256": "722316f5c0e4e9c6ec82cb5100d9f46f919a7880e22330463dc4c6eee77bfd2c",
+      "bytes": 8579,
+      "rawSHA256": "d29bc4ff83e5f4a26bd1314816757fc5f9b4e6b08238a8def2c72285a8411d5f",
+      "rawBytes": 78857
+    },
+    "controller-shared-final": {
+      "path": "docs/design/tide-reimagined/evidence/outcome-admission-ssx-controller-shared-final-20261020.log.gz",
+      "sha256": "35577e6de1bb282de988e102b3c2abb741255c432742f5faa45eab7fd349682c",
+      "bytes": 1698,
+      "rawSHA256": "5585e26130e6e9bfba1b152b6f95d745f085e32bb3492acdfefb7de3ee05c1e0",
+      "rawBytes": 21485
+    },
+    "native-shared-final": {
+      "path": "docs/design/tide-reimagined/evidence/outcome-admission-ssx-native-shared-final-20261020.log.gz",
+      "sha256": "cec71cf8ef8faac6fe8a7951d9b8a50e09a656ef53f160136852889c2d1ef7f5",
+      "bytes": 4548,
+      "rawSHA256": "9b3001ef083c920935a71e51176ebf49083f7c74e121bc0ee84679b2b6c42d91",
+      "rawBytes": 65955
+    },
+    "normal-test": {
+      "path": "docs/design/tide-reimagined/evidence/outcome-admission-ssx-normal-test-20261020.log.gz",
+      "sha256": "af5f78b1eac2820c2907a24c4bfe26f56e1edb8a5950069b99ccbccbf8bf7dbf",
+      "bytes": 1945,
+      "rawSHA256": "b1171be67a79be77a74374de4d18baed6c0a098e3c29ff41821ac07127a1afb6",
+      "rawBytes": 7502
+    },
+    "stage-full-race": {
+      "path": "docs/design/tide-reimagined/evidence/outcome-admission-ssx-stage-full-race-20261020.log.gz",
+      "sha256": "888f5b8709775b1f49ccf94336e289b1a812edcc9e83e295745084a11997c897",
+      "bytes": 91350,
+      "rawSHA256": "49afd8551ccc35d477a7dd05f1f6d22f31bf461b94b78f8108466042e07857cf",
+      "rawBytes": 1616442
+    },
+    "controller-full-race": {
+      "path": "docs/design/tide-reimagined/evidence/outcome-admission-ssx-controller-full-race-20261020.log.gz",
+      "sha256": "f8c60f822907f8a88534892059239fb7abcfe9f6404aa58137aeac7e816aaf43",
+      "bytes": 25534,
+      "rawSHA256": "de0443b7d14c14d2850c2a3dff47a6e214e1ae253bf488f114827de2193aa067",
+      "rawBytes": 339587
+    },
+    "task-proof-red-corrected": {
+      "path": "docs/design/tide-reimagined/evidence/outcome-admission-ssx-task-proof-red-corrected-20261020.log.gz",
+      "sha256": "0a709513503fab460e2e69da6e7e915be8a2d0caf20bb8e5626f1b758a498e22",
+      "bytes": 501,
+      "rawSHA256": "e3f8a5d9fa353dcc8feb4e81e686ed5d254bd2542e1a71d5c1c50b8e48361d51",
+      "rawBytes": 2774
+    },
+    "timestamp-red": {
+      "path": "docs/design/tide-reimagined/evidence/outcome-admission-ssx-timestamp-red-20261020.log.gz",
+      "sha256": "2fd500cd8b12c13b8d55dd12106cdfe2850de8a710de2653628bf2fadc72b244",
+      "bytes": 430,
+      "rawSHA256": "38bf7d6268ecfde9c5b1e0fa01e3026bb17f184be4d5740b7bc992348c2ea5fe",
+      "rawBytes": 1886
+    },
+    "background-red": {
+      "path": "docs/design/tide-reimagined/evidence/outcome-admission-ssx-background-red-20261020.log.gz",
+      "sha256": "e07393b0d51550790ae77f0dc09270a1af6d117fe8c201441de673ae0dcd1856",
+      "bytes": 449,
+      "rawSHA256": "a5221a41892bd75abc03712fff43b85d9ff714dbfa22ff6285e5e6cc2cca4a7d",
+      "rawBytes": 2062
+    }
+  },
+  "requirementsCompleted": [],
+  "remainingScope": [
+    "Complete unchanged Stage and controller race qualification",
+    "Different-depth accepted concurrency",
+    "Workbench accepted sessions, growing streams and accessibility",
+    "Representative coding and remaining A01-A19 adoption requirements"
+  ]
+}

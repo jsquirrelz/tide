@@ -7,7 +7,7 @@
 # double-span emission ahead of the vendor "langgraph" sentinel landing
 # (Phase 51). That deferral closes THIS phase (OBS-05, Phase 54): the four
 # instrumentation pins below register LangChainInstrumentor + an OTLP gRPC
-# exporter (verifier/tracing.py). The reporter-side double-emission guard
+# exporter (verifier/tracing.py). The manager-side double-emission guard
 # (pkg/dispatch.SelfInstruments routing) is unchanged by this addition —
 # instrumentation here does not touch that routing decision.
 langgraph==1.2.9

@@ -18,7 +18,7 @@ That installs:
 - `Deployment/tide-dashboard` — stateless read-only Go binary, single replica
 - `Service/tide-dashboard` — `ClusterIP`, port `80` → `targetPort 8080`
 - `ServiceAccount/tide-dashboard` + read-only `ClusterRole`
-  + `ClusterRoleBinding` (RBAC scope: `{get, list, watch}` on the six TIDE CRDs
+  + `ClusterRoleBinding` (RBAC scope: `{get, list, watch}` on the TIDE CRDs
   + `pods`, plus `get` on `pods/log` — enforced read-only by
   `make helm-rbac-assert`)
 
@@ -91,11 +91,11 @@ See `charts/tide/values.yaml` for the full inline-documented value block.
 
 ## Telemetry
 
-The dashboard exposes a **Telemetry** tab that surfaces token spend, wall-clock
-duration, dispatch counts, and failure rates at project, phase, and wave
-granularity. A **cost-over-time chart** (24 h / 7 d / 30 d selector) spans
-multi-day runs so operators can track spend trends across a full analytics
-pipeline.
+The workbench **Telemetry** pane reports, for the selected Project, Stage or
+Task, whether metrics collection is enabled, the configured trace destination
+and the scope's recorded span, with a trace link when both are present. It
+does not chart metrics attributed to a single Project UID. Configuration and
+trace links are not execution, cost or acceptance evidence.
 
 Data has two sources:
 
@@ -136,14 +136,14 @@ to the operator:
 | Endpoint configured, Prometheus non-2xx | HTTP `502` with `{"status":"error"}` sentinel             | Renders an error notice distinguishing unreachable from unconfigured |
 | Endpoint configured, Prometheus healthy | HTTP `200` with query result payload                       | Full Telemetry tab renders                                 |
 
-The live CRD `.status` budget views (token spend totals, phase progress) always
+The live CRD `.status` budget views (token spend totals) always
 render regardless of which proxy state is active.
 
 ## What's coming
 
 Phase 5 expands this doc with:
 
-- Screenshots of the side-by-side Planning/Execution DAG view
+- Screenshots of the Stage workbench
 - TaskDetailDrawer + log-stream walkthrough
 - Multi-cluster ingress patterns
 - Auth delegation recipes (OIDC, OAuth2 Proxy, dex)

@@ -1,0 +1,227 @@
+{
+  "date": "2026-12-16",
+  "kind": "Scoped diagnostic evidence on macOS amd64 with Go 1.26.3 and Kubernetes envtest 1.36.2. The worker used isolated Git repositories and a local inference stub. No external spend, kubelet run or shipping image acceptance.",
+  "plan": {
+    "source": "cb2774c87c48fabd6161f20550451b2a5be33a8b",
+    "case": "TestPlanDispatchPreservesConcurrentSuccess",
+    "logs": [
+      {
+        "file": "recovery-stale-before.log",
+        "sha256": "401f0d5eaaf9f981987e77e0017422fc469bd01277c607b9e1f780eb281617b9",
+        "observation": "A stale planner dispatch changed Succeeded back to Running.",
+        "packageSeconds": 5.679
+      },
+      {
+        "file": "recovery-stale-after.log",
+        "sha256": "c9e54258408009e9257c853c2d84ebdab749d8aeb02c80139d3fb48bebf6430e",
+        "observation": "The stale status patch returned Conflict. The successful Plan and conditions survived.",
+        "packageSeconds": 3.98
+      },
+      {
+        "file": "recovery-envtest-1797425315.log",
+        "sha256": "fd6e3737e6bd382dfb293514d1fc0e16c55f8d7e9e31fc3f584152572e762e19",
+        "observation": "Original failing seed, all 80 API cases including the legacy Phase push, under the original 10 minute watchdog.",
+        "seed": 1797425315,
+        "specsRun": 80,
+        "specsInSuite": 80,
+        "specSeconds": 519.005,
+        "packageSeconds": 522.581
+      }
+    ]
+  },
+  "rescope": [
+    {
+      "file": "recovery-nested-red.log",
+      "sha256": "e6db76637be6a1c85345602b0ef6496722b006c7c385a721409211c72302e71f",
+      "observation": "The parent could not verify its member after a completed child replacement.",
+      "seed": 1797426734,
+      "specsRun": 1,
+      "specsInSuite": 80,
+      "specSeconds": 57.271,
+      "packageSeconds": 58.488
+    },
+    {
+      "file": "recovery-nested-green.log",
+      "sha256": "ee892d2425f6583ea77ab3449ccbeb3f67f95e7c150b0aa5bbe95375f76314fb",
+      "observation": "The first correction distinguished absent and empty dependency lists.",
+      "seed": 1797426850,
+      "specsRun": 1,
+      "specsInSuite": 80,
+      "specSeconds": 47.643,
+      "packageSeconds": 48.869
+    },
+    {
+      "file": "recovery-nested-deps.log",
+      "sha256": "b3dd52430debc5343d1f226a90bc271cc421540d9976280708869f083eaebb65",
+      "observation": "Nested drain retained the parent seal, reported revision 2 for the replaced child and revision 1 for both siblings. The join held its original pins.",
+      "seed": 1797426928,
+      "specsRun": 1,
+      "specsInSuite": 80,
+      "specSeconds": 49.916,
+      "packageSeconds": 51.041
+    },
+    {
+      "file": "recovery-join-red.log",
+      "sha256": "3e2a8eec3bea2d7fb3ed043857b3fbdb234f80da0bcb30efd7415185688f99c5",
+      "observation": "The webhook refused the reviewed proposal even after it reached the integration branch.",
+      "seed": 1797427747,
+      "specsRun": 1,
+      "specsInSuite": 82,
+      "specSeconds": 66.636,
+      "packageSeconds": 68.924
+    },
+    {
+      "file": "recovery-join-tip.log",
+      "sha256": "d739fa0ba87d2c1ee719013987ff69382c9a34649069ab5cc6f836e3446a76fc",
+      "observation": "Recreated the Stage reconciler at each transition. Rejected an unpublished proposal and a stale pin. The third join revision explicitly pins left 2 and right 1, preserves two superseded admissions and waits for independent acceptance.",
+      "seed": 1797427889,
+      "specsRun": 1,
+      "specsInSuite": 82,
+      "specSeconds": 56.617,
+      "packageSeconds": 58.136
+    }
+  ],
+  "outcome": [
+    {
+      "file": "recovery-retained-red.log",
+      "sha256": "325b21269e3b4b751841f338c36e234da924caba7cf0692e99b90eeab5420886",
+      "observation": "Retained child acceptance could only be checked against the first proposal.",
+      "packageSeconds": 0.883
+    },
+    {
+      "file": "recovery-authored-red.log",
+      "sha256": "9b5c35cfe60ec11a5685dce2b309ee2af12e0fc159fd6e10c2ddd5e0d5282baa",
+      "observation": "Supplied plan provenance incorrectly required a planner-owned artifact.",
+      "packageSeconds": 0.958
+    },
+    {
+      "file": "recovery-authored-green.log",
+      "sha256": "f4518cd534a56e0dae00e91035c035d6377b99c51c956b29229b158922b33932",
+      "observation": "Twelve top-level Go tests passed, including malformed or mismatched replacement references, policy, dependency and lineage checks.",
+      "packageSeconds": 15.567
+    },
+    {
+      "file": "recovery-proof-red.log",
+      "sha256": "0d079648b3f3f9b102bbca65ffa94e99b7450c70c5cb29a97233588db35e0ee7",
+      "observation": "An earlier evidence commit could not refer to the future Project base.",
+      "seed": 1797427414,
+      "specsRun": 1,
+      "specsInSuite": 81,
+      "specSeconds": 11.937,
+      "packageSeconds": 13.179
+    },
+    {
+      "file": "recovery-proof-first.log",
+      "sha256": "0dbd124373ebb2ca6e5389a55d83156464d68a3ae05fc28830e07429240f4059",
+      "observation": "A real admission prepared a no-work subject with exact evidence bytes, zero Tasks, zero planner attempts and no automatic acceptance.",
+      "seed": 1797427489,
+      "specsRun": 1,
+      "specsInSuite": 81,
+      "specSeconds": 10.889,
+      "packageSeconds": 12.147
+    },
+    {
+      "file": "recovery-worker-red.log",
+      "sha256": "0162463e5e4b512e6741fba8520566c5a94ea2e498e1b3ab7b0c6a5e5ba43f9c",
+      "observation": "Worker refused even valid replacement metadata."
+    },
+    {
+      "file": "recovery-worker-green.log",
+      "sha256": "f9b84fc5b45c25206a4683e3974d475115802564019c8ca211cfc835a512a7f4",
+      "observation": "Worker refused reuse of earlier Task receipts under a changed revision. Preserved as a negative control."
+    },
+    {
+      "file": "recovery-worker-nowork.log",
+      "sha256": "8b243fc6c96042d7fe7254c2303316cf3c45c2b9af6ac358f949c3a944332a91",
+      "observation": "Worker verified the reviewed proposal in Git. Independent no-work judgment was required. Changed goal, ownership, commit history, proof and stale Task receipts blocked inference."
+    }
+  ],
+  "reviewedSource": {
+    "base": "cb2774c87c48fabd6161f20550451b2a5be33a8b",
+    "files": {
+      "cmd/tide-langgraph-verifier/verifier/stage_outcome_check.py": "7b169bdc2981be0815c0531b87c2ecbd53fc04ce17a05f68c5a5ae2dbc097e85",
+      "cmd/tide-langgraph-verifier/verifier/tests/test_stage_outcome_check.py": "d3979b55203a8210fd28b6325ace15795188f6fe8362555f111fabe3f6069aac",
+      "docs/design/tide-reimagined/stage-schema.md": "5f4809d57a977f2d4811b4ed44c69caea4128a0384741df0a9781024d6b9e79e",
+      "internal/controller/stage_planning_evidence.go": "98b2fab58465fe2d0b0d25f76a4ad862795c2289f492068c3936a34af264260c",
+      "internal/controller/stage_planning_test.go": "6f799be03650e3e5eea3e4263222d93a2d05583de5552417f4013eb886e3a520",
+      "internal/controller/stage_proposal_evidence.go": "e95135c2a613785a2d29c209c65a8601c1a20321d8ceec01d322352e86b848e5",
+      "internal/stage/materialized_plan.go": "22fb64d456427e9da03cde0fe3b5d07377ea7b51a029ff8f4de816c9bfffe46c",
+      "internal/stage/outcome_child.go": "f5606a30606fd6f905b3bccda6b59fc047f8c3e0f47ee148917ff00b6cc47e9a",
+      "internal/stage/outcome_input.go": "74fea238288a438715f74b1eec602cc87e286bfb195da0fe5232a3de89fb8b91",
+      "internal/stage/outcome_input_artifact.go": "4f0e95287daf00dc452696ad388e0fe6c1e4d8d4d6bf594f9e8c124a55ba1501",
+      "internal/stage/outcome_input_test.go": "abaab4e72713ccbef7754851d37a8236b612c008fbe1fbdfc55f8034bf5d5ce4",
+      "internal/stage/outcome_nested_test.go": "da1098137c6f6f473bcb04c23e0333e84536f44205b2c315ea4a7fdd3a98adbf",
+      "internal/stage/outcome_subject.go": "138ed398639418b6ac296636672027ad506de94d35447a420e73345fc3b89dc9",
+      "internal/stage/pending_plan.go": "36343116d35586c8ce3495763f7dcf62a96192d6aa1707eae51613fe6e3bf334",
+      "internal/stage/pending_plan_test.go": "de9f1ab5a0aa839397712875cf397aad1485bda00a9fcd29ed8da9fc7ac58b04",
+      "internal/stage/rescope.go": "9630cbcd66e570cee48d48ff20e699e4192aae5f24fce41a13481eb0a8c0acc2",
+      "test/integration/envtest/stage_join_rescope_test.go": "d1aa4f79d3fc8b12bb575dcd1eecc24f3cef9a1a2f2990ed118e3767887eb2c2",
+      "test/integration/envtest/stage_rescope_test.go": "d882692855c14e00aafa8f92b2ae40c9418ddb9e4c77c97065bc69d63951dfdb",
+      "test/integration/envtest/stage_topology_test.go": "cab875ea13da2f81fc11c12805f834afcc693715e3897070c071680bbd1a464f"
+    }
+  },
+  "scopeNote": "The 81-case snapshot predates the join overlay and Tidepool changes. The 82nd case ran separately through a Go source overlay covering the Stage join test, rescope and outcome subject files. Inference was stubbed in worker tests and no provider ran in envtest.",
+  "preJoinSnapshotAndPlanningFixtureReplay": [
+    {
+      "file": "rescope-parent-lint-fix.log",
+      "sha256": "12338f6fe628d1f97cf09dfe657bf15b0251145e9fd1e162c5f7587c34030dab",
+      "observation": "Duplicate completion state and excessive complexity."
+    },
+    {
+      "file": "rescope-proof-lint-fix.log",
+      "sha256": "16af4177568807ce79ff213dea93f2c93a69ccfcd0f7855c0f3e15b5132cdaea",
+      "observation": "Lint fixes passed."
+    },
+    {
+      "file": "rescope-proof-lint.log",
+      "sha256": "8c0dfb1117ec11f8a26edd5cedd0a3cd864e4fa7ef933ca01df86c21e1611ec4",
+      "observation": "Lint passed."
+    },
+    {
+      "file": "rescope-proof-test.log",
+      "sha256": "fcd98aa75a5b5b1e6e467d2d95aae091b95bdf454af96353a689baaf0b3065e5",
+      "observation": "Unit checks passed across 47 package results."
+    },
+    {
+      "file": "rescope-proof-test-int-fast.log",
+      "sha256": "0825b5be8d08c98e2737c3c07c23b7e46bad54439170ff92ba3c2ed09e95a196",
+      "observation": "API, Stage, Git and accounting passed. Controller protocol failed because two prerequisite fixtures lacked a requesting Stage in the graph. No retry inside the gate.",
+      "seed": 1797427944,
+      "specsRun": 81,
+      "specsInSuite": 81,
+      "specSeconds": 352.177,
+      "packageSeconds": 353.852
+    },
+    {
+      "file": "recovery-graph-fixture.log",
+      "sha256": "006e4b6b0a71f21d59e384f068f91965bd9635ce30647c57ba6fb82a8f70c01b",
+      "observation": "Both failing planning tests passed with an actual graph member. The new unknown consumer check held dispatch.",
+      "packageSeconds": 9.041
+    },
+    {
+      "seed": 1797427944,
+      "envtest": {
+        "passed": 81,
+        "failed": 0,
+        "skipped": 0,
+        "pending": 0,
+        "seconds": 353.852
+      },
+      "stageProtocolSeconds": 217.067,
+      "gitProtocolSeconds": 83.5
+    }
+  ],
+  "integratedChecks": [
+    {
+      "file": "rescope-revalidate-lint-fix.log",
+      "sha256": "4e7dfd4feaaabce44a6a50e728db13af2bf30c61afb0dadc9eeb332e3335f971",
+      "observation": "Three capitalized errors failed staticcheck on the combined join and expansion snapshot. The linter also grouped the new envtest imports."
+    },
+    {
+      "file": "rescope-review2-lint-fix.log",
+      "sha256": "ac1b4a25200b0c153edeb4ad33dc7cfb40614cfad3adbb6d00342e71e530c3c8",
+      "observation": "Stopped the linter after host storage exhaustion during temporary cleanup. No lint result."
+    }
+  ],
+  "sourceCheckpoint": "5f5868d1a2890ba1a9b0f8368fc89d3a6ffcc93f"
+}

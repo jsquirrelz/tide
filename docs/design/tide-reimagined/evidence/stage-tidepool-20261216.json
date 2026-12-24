@@ -1,0 +1,342 @@
+{
+  "date": "2026-12-16",
+  "base": "cb2774c87c48fabd6161f20550451b2a5be33a8b",
+  "scope": "Incremental local diagnostics with synthetic execution, local Git, fake clients, an isolated Kubernetes API server and independent worker tests. No paid calls or shipping evidence. Each result applies to the snapshot at that step.",
+  "checks": [
+    {
+      "file": "recovery-pool-red.log",
+      "sha256": "05b17ca01263920a9f4d8c9e7887638ea3a921c2fbc6507f9c170c5a8ae84175",
+      "observation": "The first fixture omitted required file declarations. It failed before expansion."
+    },
+    {
+      "file": "recovery-pool-graph-red.log",
+      "sha256": "6fd9b8b7cb21eda0d09cf95f3e5f1f5aa3bffc8fe55c4c3496b527bbffad57c5",
+      "observation": "The complete fixture produced only three Tasks instead of the required five."
+    },
+    {
+      "file": "recovery-pool-expanded.log",
+      "sha256": "0f7f26817d3e809edcb19834c908a62d029ac861132e4ac166f5e7dce11d97bb",
+      "observation": "The long-key control left the dependent pointing to work. The new graph correctly rejected that unresolved key."
+    },
+    {
+      "file": "recovery-pool-bounded.log",
+      "sha256": "2781808161d4b1fde91ff3a840245a224288f7697cffea9215b1097a1ee730e9",
+      "observation": "Expansion, fanout bounds, declared keys, dependency membership and physical seal cases passed."
+    },
+    {
+      "file": "recovery-pool-identity-red.log",
+      "sha256": "4bd11a66748f0b49db4bc24dd77c3631b053fc7a264a7127ade28d9a6ba9890c",
+      "observation": "Spoofed Tidepool role and forged caller membership passed admission."
+    },
+    {
+      "file": "recovery-pool-identity-green.log",
+      "sha256": "461a7d32457aaf809fee57c51150173706bbd38555f064b6720a5861e5e1ede5",
+      "observation": "Forged observations now failed admission. The fixture also expected an intact independently observed batch to fail. Corrected that expectation."
+    },
+    {
+      "file": "recovery-pool-labels.log",
+      "sha256": "3bd9454b21eafa907617426202f1315923bbf40d79a2056c5b3aa571dde3ee4a",
+      "observation": "All six admission cases passed, including missing sibling, changed override, altered reducer, role tamper and forged observation."
+    },
+    {
+      "file": "recovery-quorum-first.log",
+      "sha256": "19e1b7ef8ac9dd14d3b24de5afe62abddcc9c4941cbc74694128837cd3356b0b",
+      "observation": "Threshold, tie, incomplete votes, role and Job identity controls passed with the existing containing admission suite."
+    },
+    {
+      "file": "recovery-quorum-publish.log",
+      "sha256": "ebb6c8dd23c1d7f2460291fb4c7c4ea2524c9e8d60555286771d704ffbb29431",
+      "observation": "Missing group proof and loser publication held the branch unchanged. Winner publication and replay pinned one commit and rejected changed ballot evidence."
+    },
+    {
+      "file": "recovery-quorum-dependent-red.log",
+      "sha256": "62fb4092e767c53f551ff2efb786bd1ea48904dce7c2bfb3f6ece1d20c978bc8",
+      "observation": "The dependent still required an executor receipt on the logical reducer."
+    },
+    {
+      "file": "recovery-quorum-dependent-parent.log",
+      "sha256": "e3bf2d1c86a335de4c8cfbc3601a8c62647f10799bb0d81c35eaa9d3014edb0e",
+      "observation": "The dependent bound the elected receipt and published its join. The outcome still required a direct acceptance for a losing sibling."
+    },
+    {
+      "file": "recovery-pool-outcome-red.log",
+      "sha256": "c996c9787438f2a7342ffe6255a9cda9c8756aa982f7a932980fb49e4e6ff4cc",
+      "observation": "The independent worker lacked vote authentication."
+    },
+    {
+      "file": "recovery-pool-outcome-initial.log",
+      "sha256": "fae67eab5e6cf31943ac6f18e09252910e625b116ca7f361eab77e93213408c4",
+      "observation": "All 75 independent worker tests passed in 441.67 seconds, including eleven mocked quorum cases."
+    },
+    {
+      "file": "recovery-quorum-parent-proof.log",
+      "sha256": "d64d8b8d840bacd04b01c6b6a403386bf07d5933f5bbb45a6ed06c1e81901f53",
+      "observation": "Git-backed candidate receipt test passed in 91.998 seconds. Both candidates settled. Only the winner published. The dependent consumed that receipt through the reducer. The Stage authenticated the complete seal, rejected a changed ballot and recognized both verifier Job UIDs."
+    },
+    {
+      "file": "recovery-quorum-python-first.log",
+      "sha256": "0eef656127f01e0f683abe25bb699cec7d0f7784c75b632fe5b11825275a315f",
+      "observation": "The Python worker read the native Go archive and rejected reuse of the losing check Job."
+    },
+    {
+      "file": "recovery-pool-outcome-cross.log",
+      "sha256": "c5a3ec5ced5df4f095de1844d2853f112e7b347ca41743f81196ebece4b3595d",
+      "observation": "All 12 Tidepool cases, including the retained Go archive and dependent, passed in 54.78 seconds."
+    },
+    {
+      "file": "recovery-quorum-api-first.log",
+      "sha256": "e0921f9e36e5ea676dbb5e7b549d148cde914eb2f51603629b0b312f4092176a",
+      "observation": "The new API test initially failed to compile due to a missing metav1 import."
+    },
+    {
+      "file": "recovery-quorum-api-run.log",
+      "sha256": "087adeb7150494a59ab985e873c8efab5542a3825fd33d53e3f22500c7b2f5f9",
+      "observation": "The stage-tidepool case passed in 150.623 seconds (package 157.928). Kubernetes stored four Tasks, admitted two executor Jobs with distinct model overrides and held the reducer and dependent. Reconciler recreated on each poll. No Pod execution."
+    }
+  ],
+  "syntheticGitFixture": {
+    "internal/stage/testdata/tidepool-outcome/repo.tar.gz": "a652a14a8dab385377ad6b480c5d3b43c2afd195a41d68c0817d143f5023e6c0",
+    "internal/stage/testdata/tidepool-outcome/subject.json": "ad6f3b06a34f50e430e6ef1de10f76b553abad3563ec0d29b6355b314ac67d8f"
+  },
+  "admissionTimes": {
+    "source": "recovery-quorum-api-run.log",
+    "format": "Task UID, operation, [count, total seconds]. Inclusive measurements overlap. Do not add times across operations.",
+    "operations": {
+      "ccdafe30-0e05-407e-89e3-ab6f65e33d68": {
+        "dispatch": [
+          6,
+          3.318
+        ],
+        "lease-session": [
+          2,
+          1.821
+        ],
+        "lease-work": [
+          2,
+          1.709
+        ],
+        "prepare": [
+          2,
+          1.707
+        ],
+        "ancestry-read": [
+          6,
+          0.787
+        ],
+        "lease-acquire": [
+          6,
+          0.451
+        ],
+        "current-read": [
+          6,
+          0.256
+        ],
+        "lease-release": [
+          2,
+          0.051
+        ],
+        "lease-initial-refresh": [
+          2,
+          0.039
+        ],
+        "lease-initial-read": [
+          2,
+          0.021
+        ],
+        "repository-open": [
+          2,
+          0.002
+        ]
+      },
+      "df434a76-d21f-45d7-acbf-760fad1b21ab": {
+        "dispatch": [
+          4,
+          46.612
+        ],
+        "lease-session": [
+          1,
+          46.059
+        ],
+        "lease-work": [
+          1,
+          46.02
+        ],
+        "verify-input": [
+          14,
+          32.874
+        ],
+        "job-bind": [
+          1,
+          26.491
+        ],
+        "job-check": [
+          10,
+          26.358
+        ],
+        "job-create": [
+          1,
+          9.958
+        ],
+        "prepare": [
+          1,
+          8.289
+        ],
+        "reservation-check": [
+          3,
+          7.799
+        ],
+        "reserve": [
+          1,
+          7.016
+        ],
+        "activate": [
+          1,
+          2.691
+        ],
+        "job-build": [
+          1,
+          1.757
+        ],
+        "claim": [
+          1,
+          1.513
+        ],
+        "native-revalidation": [
+          22,
+          0.421
+        ],
+        "ancestry-read": [
+          4,
+          0.315
+        ],
+        "lease-renew": [
+          4,
+          0.22
+        ],
+        "lease-acquire": [
+          4,
+          0.18
+        ],
+        "current-read": [
+          4,
+          0.056
+        ],
+        "lease-release": [
+          1,
+          0.022
+        ],
+        "input-read": [
+          1,
+          0.018
+        ],
+        "lease-initial-refresh": [
+          1,
+          0.01
+        ],
+        "lease-initial-read": [
+          1,
+          0.006
+        ],
+        "repository-open": [
+          1,
+          0.001
+        ]
+      },
+      "984baf0f-d286-479a-9b1e-349e23a58e86": {
+        "dispatch": [
+          4,
+          48.425
+        ],
+        "lease-session": [
+          1,
+          47.88
+        ],
+        "lease-work": [
+          1,
+          47.832
+        ],
+        "verify-input": [
+          14,
+          34.965
+        ],
+        "job-check": [
+          10,
+          26.819
+        ],
+        "job-bind": [
+          1,
+          26.597
+        ],
+        "job-create": [
+          1,
+          10.04
+        ],
+        "prepare": [
+          1,
+          9.117
+        ],
+        "reservation-check": [
+          3,
+          8.205
+        ],
+        "reserve": [
+          1,
+          6.638
+        ],
+        "activate": [
+          1,
+          3.158
+        ],
+        "claim": [
+          1,
+          2.314
+        ],
+        "job-build": [
+          1,
+          2.307
+        ],
+        "native-revalidation": [
+          22,
+          0.416
+        ],
+        "ancestry-read": [
+          4,
+          0.265
+        ],
+        "lease-acquire": [
+          4,
+          0.217
+        ],
+        "lease-renew": [
+          4,
+          0.135
+        ],
+        "current-read": [
+          4,
+          0.061
+        ],
+        "lease-release": [
+          1,
+          0.023
+        ],
+        "lease-initial-refresh": [
+          1,
+          0.021
+        ],
+        "input-read": [
+          1,
+          0.007
+        ],
+        "lease-initial-read": [
+          1,
+          0.003
+        ],
+        "repository-open": [
+          1,
+          0.001
+        ]
+      }
+    }
+  },
+  "sourceCheckpoint": "5f5868d1a2890ba1a9b0f8368fc89d3a6ffcc93f"
+}

@@ -1,0 +1,1517 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-10-13",
+  "quickTask": "261013-4gw",
+  "status": "PREPARATION_GAPS_DELIVERED_NOT_LAUNCH_READY",
+  "execution": "NOT_RUN",
+  "full_goal_complete": false,
+  "requirements_completed": [],
+  "approval_request_ready": false,
+  "quota_mutation_performed": false,
+  "source": {
+    "head": "38a073cd447e29020a7eb1376b59c528a73e4f51",
+    "canonicalImageSource": "5b972c981429de8b5cb904f9347d212550d7b624",
+    "productionGoFilesUnchanged": 568,
+    "sourceChanged": false,
+    "sourceCommit": null
+  },
+  "capacityContract": {
+    "status": "BLOCKED_FINITE_RECEIVING_FOOTPRINT_UNPROVEN",
+    "availableBytes": {
+      "vm": 4524376064,
+      "node": 7646478336,
+      "host": 14158217216
+    },
+    "floorBytes": {
+      "host": 7516192768,
+      "vm": 625229824,
+      "node": 625229824,
+      "cache": 625229824
+    },
+    "explicitOperationMarginBytesPerDistinctSurface": 625229824,
+    "additionalFootprintBytes": null,
+    "boundUnavailableIsNotZero": true,
+    "bareFloorAndMarginHeadroomBytes": {
+      "vm": 3273916416,
+      "node": 6396018688,
+      "host": 6016794624
+    },
+    "gates": {
+      "host": {
+        "formula": "available - incrementalFootprint - explicitMargin >= unchangedFloor",
+        "footprintKnown": false,
+        "qualified": false
+      },
+      "vm": {
+        "formula": "available - incrementalFootprint - explicitMargin >= unchangedFloor",
+        "footprintKnown": false,
+        "qualified": false
+      },
+      "node": {
+        "formula": "available - incrementalFootprint - explicitMargin >= unchangedFloor",
+        "footprintKnown": false,
+        "qualified": false
+      },
+      "cache": {
+        "formula": "available - incrementalFootprint - explicitMargin >= unchangedFloor",
+        "footprintKnown": false,
+        "qualified": false
+      }
+    },
+    "permissiveOriginalPhaseExportArchiveCountPerWindow": 128,
+    "permissivePostWriteArchiveLimitBytes": 2147483648,
+    "twoRetainedWindowsPermissiveArchiveBudgetBytes": 549755813888,
+    "permissiveBudgetIsProvenFixtureGenerativeUpperBound": false,
+    "permissiveBudgetDoesNotInclude": [
+      "expanded native audit extraction",
+      "unbounded per-call original snapshots/logs",
+      "observer and helper receipts",
+      "new Pod writable layers and two retained PVCs"
+    ],
+    "postWriteBoundPreventsOvershoot": false,
+    "retainedS7ONativeBytesObserved": 1355776,
+    "retainedObservedSizeIsFutureBound": false,
+    "cacheFreeBytes": null,
+    "cacheUnavailableReason": "Paused builder process is outside node PID namespace; no paused builder exec/unpause allowed. Missing cache measurement is not zero. No cache receiving operation planned with resident reuse.",
+    "sharedMountAccounting": "/var and /var/local-path-provisioner are the same loop0 receiving surface, counted once. Host private packet and VM overlay are distinct. Cache has no new build/import footprint planned but original floor remains unverifiable.",
+    "images": "Seven resident images authenticated, no image import/build required; existing bytes are not charged again as incremental content. Writable layers and metadata still require a finite bound.",
+    "recheck": "Before each future namespace/PVC/setup/export/snapshot/receipt receiving operation, recheck exact surface mapping, free >= floor+remaining full retained footprint+margin. No operation starts merely above bare floor.",
+    "preparationCanExecute": false
+  },
+  "comparisonContract": {
+    "status": "BLOCKED_NOT_LAUNCH_READY",
+    "execution": "NOT_RUN",
+    "fullGoalComplete": false,
+    "requirementsCompleted": [],
+    "exactWindows": [
+      {
+        "role": "baseline",
+        "namespace": "stage-cpu-baseline-4gw-20261013",
+        "project": "repository-a02-cpu-baseline-4gw-20261013",
+        "cpu": 2,
+        "manifestPath": "/tmp/tide-cpu-comparison-preparation-20261013/prepared/baseline-manifest.json",
+        "specDiffPaths": [
+          "/git/repoURL",
+          "/subagent/image",
+          "/targetRepo"
+        ]
+      },
+      {
+        "role": "comparison",
+        "namespace": "stage-cpu-comparison-4gw-20261013",
+        "project": "repository-a02-cpu-comparison-4gw-20261013",
+        "cpu": 4,
+        "manifestPath": "/tmp/tide-cpu-comparison-preparation-20261013/prepared/comparison-manifest.json",
+        "specDiffPaths": [
+          "/git/repoURL",
+          "/subagent/image",
+          "/targetRepo"
+        ]
+      }
+    ],
+    "windowCount": 2,
+    "serial": true,
+    "originalObserverSecondsEach": 2400,
+    "exactOneAdmitEach": true,
+    "noResetReapplyRetry": true,
+    "sourceCommit": "5b972c981429de8b5cb904f9347d212550d7b624",
+    "currentHead": "38a073cd447e29020a7eb1376b59c528a73e4f51",
+    "allSevenImagesResidentAuthenticated": true,
+    "originalSpecSHA256": "b15174d9ec752f04f1d5e0473efb8cd50e91fe99f0c3badc22f8e20869cff819",
+    "inferenceSHA256": "f8714592871e1fa85f5211c613a3ee1e4950a7547001856e2381d0fbeef6fbe4",
+    "invariants": {
+      "sourceSpecAllOtherPathsExact": true,
+      "plannerConcurrency": 1,
+      "executorConcurrency": 2,
+      "maxConcurrent": 3,
+      "ProjectCapCents": 200,
+      "reserveCents": 10,
+      "verificationCapCents": 20,
+      "verificationWindow": "12m",
+      "workerWindowSeconds": 480,
+      "workerGraceSeconds": 60,
+      "executorWindowSeconds": 1200,
+      "executorGraceSeconds": 60,
+      "stageWindowSeconds": 720,
+      "executorSleepSeconds": 12,
+      "otherRoleSleepSeconds": 2,
+      "tokenAndAuthorityRules": "Preserve all actual authenticated source predicates and full original \u226514-role/native authority/history/accounting; no proposed rule alteration",
+      "invariantValueProofScope": "Project spec/inference/observer sources and prior authenticated fixture-equivalence receipt; effective current inherited admission defaults not newly executed or runtime verified"
+    },
+    "requiredPredicates": [
+      "completeOriginalTopology",
+      "allTasksAccepted",
+      "allStagesAccepted",
+      "projectAccepted",
+      "nativeAuthorityPass",
+      "noUnknown",
+      "noPendingUsage",
+      "noUnacknowledgedReservationOrIntent",
+      "noActiveRuntimeJobs",
+      "noActiveRuntimePods",
+      "positiveActualIndependentExecutorOverlap",
+      "joinPreacceptanceAbsence",
+      "exactEveryRoleAccounting",
+      "completeOriginalJobPodAuthority"
+    ],
+    "fullRolesMinimum": 14,
+    "fullRolesMaximum": null,
+    "quotaProposal": {
+      "node": "tide-host-backed-20261007-control-plane",
+      "nodeUID": "f0dd12c1-4bfb-4e5a-b1d2-044371ca72fa",
+      "beforeCPUs": 2,
+      "comparisonCPUs": 4,
+      "memoryBytesUnchanged": 3221225472,
+      "futureCommand": [
+        "docker",
+        "update",
+        "--cpus",
+        "4",
+        "tide-host-backed-20261007-control-plane"
+      ],
+      "rollbackCommand": [
+        "docker",
+        "update",
+        "--cpus",
+        "2",
+        "tide-host-backed-20261007-control-plane"
+      ],
+      "approvalGranted": false,
+      "executeBeforeResolvedGatesAndExplicitApproval": false,
+      "restartAllowed": false,
+      "rollbackTriggers": [
+        "comparison success",
+        "failure",
+        "interrupt"
+      ],
+      "failedRollback": "Halt further action; report exact state; never infer restoration",
+      "verify": "Compare exact Docker container/node UID, actual cgroup cpu.max, unchanged memory, same node/container restart/start identity and protected settings before/after update and rollback"
+    },
+    "operationBounds": {
+      "setupWholeSeconds": 300,
+      "directReadSeconds": 59,
+      "admissionSeconds": 30,
+      "observerEachSeconds": 2400,
+      "phaseCaptureSeconds": 20,
+      "nativeAuditWholeSeconds": 240,
+      "nativeAuditWithinOriginalWindow": true,
+      "ownedProcessClosureSeconds": 30,
+      "quotaUpdateAndVerifySeconds": 60,
+      "rollbackAndVerifySeconds": 60,
+      "originalBoundsEvidence": "Existing install-run loop uses300s; parent admission30s; observer2400s; native export20/30s and original-window audit240s. Proposed owned closure/update/rollback bounds are finite but not execution qualified."
+    },
+    "phaseMeasurement": {
+      "schedule": "Identical existing API/manager observations and cgroup/API metadata schedule in each original window; no extra windows/profiling/source instrumentation",
+      "identity": "New namespace/Project/Stage/Task executionID/JobUID/PodUID, requested/reserved/dispatch/create/suspend/activate/start/end/accepted timestamps; retain ambiguous/missing values",
+      "limits": [
+        "No callback entry/exit instrumentation",
+        "Aggregate counters nonisolated",
+        "Cache/order/background load confounds serial comparison",
+        "Lower pressure alone proves neither acceptance nor original cause"
+      ]
+    },
+    "gaps": [
+      "Finite full retained receiving footprint under original policies, logs/snapshots/native growth and writable Pod layers is unproven",
+      "Original exporter checks size after write and permits128\u00d72GiB archives per window; current free space cannot qualify that permissive budget",
+      "Cache floor unmeasured without paused builder access",
+      "No exact inert-to-operational helper equivalence or complete infrastructure/credential setup manifests prepared",
+      "Fixed source fixture proves same-leaf overlap only; different-depth full adoption remains independently unproven",
+      "Complete effective configured pool/window/reserve/token invariant extraction is not yet independently proven for an executable fresh setup adapter"
+    ],
+    "nextAuthorizedAction": "Separate GSD storage/export preparation correction: pre-write/streaming capacity enforcement and lossless content-addressed or incremental retained native phase evidence, preserving every phase identity, original bytes/catalog SHA and full audit assertions. Derive a finite source/policy attempt/log/snapshot/native/writable-layer bound or precise blocked bound before building any executable comparison launcher. Do not raise disk/quota, lower caps/assertions or rerun unchanged runtime to bypass this gate.",
+    "approvalRequestReady": false,
+    "invariantsIndependentlyVerifiedHere": [
+      "Project200c",
+      "verification20c/12m/maxRepairAttempts0",
+      "sourceSpecAllOtherPathsExact",
+      "inference12s/2s sleep source exact",
+      "observer2400s/full14 predicates",
+      "native minimum>=14 roles",
+      "actual node2CPU/3GiB"
+    ],
+    "invariantsStillRequireEffectiveConfigExtraction": [
+      "planner1/executor2/maxConcurrent3",
+      "reserve10c",
+      "worker480+60/executor1200+60/Stage720 effective windows",
+      "original configured token minima and inherited source authority rule census"
+    ]
+  },
+  "parentReview": {
+    "counts": {
+      "handoff": 11,
+      "proof": 82,
+      "originalInputs": 20,
+      "tools": 6,
+      "prior3cm": 3,
+      "prepared": 7,
+      "currentTrackedWorkingGit": 4157,
+      "actualDirectWaits": 26,
+      "archives": 7,
+      "residentRawBlobHashRows": 56
+    },
+    "allSelectedChecksPassed": true,
+    "capacityMathExact": true,
+    "capacityQualified": false,
+    "specDiffPathsExact": true,
+    "inertRefusalsVerified": true,
+    "effectiveInvariantsAndOperationalEquivalenceUnproven": true,
+    "imagesIndependentlyAuthenticated": true,
+    "protectedFieldsExact": true,
+    "originalResultExact": true,
+    "summaryRescuedSHA256": "18733d8eb9d274b000c6fc78494c5c8637bd789437c324af455aa1f3afcb219b",
+    "fullGoalComplete": false,
+    "requirementsCompleted": [],
+    "limits": [
+      "Resident hash rows authenticate the recorded direct read, no parent repeat node probe",
+      "Full installed compiler/dependency closures not rehashed; receipt bytes authenticated",
+      "No descendant census; nonwaitable guest/transient exits UNKNOWN",
+      "Permissive export budget is not a proven generative fixture bound"
+    ]
+  },
+  "parentImageBinaryReview": {
+    "sevenConfigDiffIDVectorsExact": true,
+    "selectedBinariesExact": [
+      "manager",
+      "dashboard"
+    ],
+    "execution": "OFFLINE_READ_ONLY"
+  },
+  "imageClosure": {
+    "images": [
+      {
+        "role": "manager",
+        "archivePath": "/tmp/tide-condition-candidate-20261013/manager.oci.tar",
+        "archiveSHA256": "8e9c78d685b4b97976aebdbaa68e3d3c4aab0143280b995a54d68b02c7bc2f21",
+        "archiveBytes": 45929472,
+        "manifest": "sha256:8b2a46ccb019cccb7521cfd367c2be26582c99987f9ad2761055d6955ba72a09",
+        "config": "sha256:ee06f1b8ce8016e53b907b1f7ba4c9873aaefca1991d8fcbc6fc364c0c8d332d",
+        "binarySHA256": "18076d2caac1412f64e3023be63dfda65b7eadf663195f0bb9db6ba693b10be5",
+        "layers": [
+          {
+            "digest": "sha256:897d797d2723cf0e318402f4d6f37d51b011517e5cf09246b22155f0fa90dc81",
+            "diffID": "sha256:7211d01aba8fa2e9eb71ad34395cd313df5fc51a6b69b92d2dfad32cc37759cb",
+            "compressedBytes": 3646875,
+            "uncompressedBytes": 8120320,
+            "regularBytes": 7828692
+          },
+          {
+            "digest": "sha256:854e151c66ee37ae47184db06bd39ab1b2685058adb952e99a611f60f48a2dab",
+            "diffID": "sha256:40997920e2657cd411aaa46b2d17e14b9e7e20f4dccdbda1038a8351de8f9c5e",
+            "compressedBytes": 6274902,
+            "uncompressedBytes": 13055488,
+            "regularBytes": 12681237
+          },
+          {
+            "digest": "sha256:4a96bc879cf6af88960aaa53500a0a2e7494ae9103a374fc85e5e6f0d04f8c34",
+            "diffID": "sha256:152a15ad29f7bed9f90d99077d254dff731c303d0d4ab4d7400fdec1626de08c",
+            "compressedBytes": 35997686,
+            "uncompressedBytes": 78871040,
+            "regularBytes": 78869090
+          }
+        ],
+        "currentCRIConfigDigestManifestPlatformDiffIDsExact": true,
+        "currentCRICompressedContentIndependentlyRead": false,
+        "elapsedSeconds": 3.697132161
+      },
+      {
+        "role": "dashboard",
+        "archivePath": "/tmp/tide-condition-candidate-20261013/dashboard.oci.tar",
+        "archiveSHA256": "49c24066de130fb2992d2b0f00a1266a64985b7bd50581d64c757079e4ed08a0",
+        "archiveBytes": 36922880,
+        "manifest": "sha256:6f6e62cac610f49cb849ab0765bfd528c05af0da62b8eb35e87faafd3ec89d8e",
+        "config": "sha256:57a20e07cb51d7e0a9a12bc054f17f77470b2b78ed959af98e62289848209de3",
+        "binarySHA256": "e72f2dd2af0da09737d1cf5639b8a30ad1af7f2a16f0c0cc7e1cf431f6efdce6",
+        "layers": [
+          {
+            "digest": "sha256:47de5dd0b812c573630914955e26abda537e09b5286a824c96e22e3854d4dd53",
+            "diffID": "sha256:92cb9c37b7d3957ac56645a979418f65e6c5bdba00eb99622affae5fc124ac07",
+            "compressedBytes": 85845,
+            "uncompressedBytes": 337920,
+            "regularBytes": 273026
+          },
+          {
+            "digest": "sha256:c172f21841dff4c8cf45cde46589c1c2616cefe7e819965e92e6d3475c428aa0",
+            "diffID": "sha256:621c35e751a51a9a9dc3e80aa0b7fe8be2a93402ea6ccd307d30852cd7776cda",
+            "compressedBytes": 12675,
+            "uncompressedBytes": 40960,
+            "regularBytes": 23235
+          },
+          {
+            "digest": "sha256:99515e7b4d35e0652d3b0fde571b6ec269222ecacc506f026e1758d6261e9109",
+            "diffID": "sha256:c8b007d0206e4b10ed4d3b3d99dfeab47c2648e82011989fd78a5731baf33fc3",
+            "compressedBytes": 288536,
+            "uncompressedBytes": 1167360,
+            "regularBytes": 758258
+          },
+          {
+            "digest": "sha256:99ba982a9142213c751a1709dcf088e63d8601f03b3f211bae037be698fef270",
+            "diffID": "sha256:bec7e6bb35e05d1284f28b10d2150c259717d91c658c4c10c08424bb9466caba",
+            "compressedBytes": 254453,
+            "uncompressedBytes": 1331200,
+            "regularBytes": 820316
+          },
+          {
+            "digest": "sha256:d6b1b89eccacc15c2420b2776d72c1dae334a00805ed9af54bf2f71e4d536f28",
+            "diffID": "sha256:275a30dd8ce958b21daa9ad962c6fbc09f98306ee2f486b65c9075dc257b1412",
+            "compressedBytes": 32093,
+            "uncompressedBytes": 102400,
+            "regularBytes": 88832
+          },
+          {
+            "digest": "sha256:2780920e5dbfbe103d03a583ed75345306e572ec5a48cb10361f046767d9f29a",
+            "diffID": "sha256:4d049f83d9cf21d1f5cc0e11deaf36df02790d0e60c1a3829538fb4b61685368",
+            "compressedBytes": 67,
+            "uncompressedBytes": 1536,
+            "regularBytes": 0
+          },
+          {
+            "digest": "sha256:7c12895b777bcaa8ccae0605b4de635b68fc32d60fa08f421dc3818bf55ee212",
+            "diffID": "sha256:af5aa97ebe6ce1604747ec1e21af7136ded391bcabe4acef882e718a87c86bcc",
+            "compressedBytes": 188,
+            "uncompressedBytes": 2560,
+            "regularBytes": 149
+          },
+          {
+            "digest": "sha256:3214acf345c0cc6bbdb56b698a41ccdefc624a09d6beb0d38b5de0b2303ecaf4",
+            "diffID": "sha256:6f1cdceb6a3146f0ccb986521156bef8a422cdbb0863396f7f751f575ba308f4",
+            "compressedBytes": 123,
+            "uncompressedBytes": 2560,
+            "regularBytes": 0
+          },
+          {
+            "digest": "sha256:52630fc75a18675c530ed9eba5f55eca09b03e91bd5bc15307918bbc1a7e7296",
+            "diffID": "sha256:bd3cdfae1d3fdd83a2231d608969b38b82349777c2fff9a7c12d54f8ac5c9b38",
+            "compressedBytes": 162,
+            "uncompressedBytes": 2560,
+            "regularBytes": 64
+          },
+          {
+            "digest": "sha256:dd64bf2dd177757451a98fcdc999a339c35dee5d9872d8f4dc69c8f3c4dd0112",
+            "diffID": "sha256:4cde6b0bb6f50a5f255eef7b2a42162c661cf776b803225dcac9a659e396bb6b",
+            "compressedBytes": 80,
+            "uncompressedBytes": 1536,
+            "regularBytes": 0
+          },
+          {
+            "digest": "sha256:b839dfae01f66e15c6a8b63520557ed315bdfe036342fa7a0c537259f10d7a9a",
+            "diffID": "sha256:ad51d0769d16ba578106a177987dfe3d2e02c1668c852b795b2f6b024068242a",
+            "compressedBytes": 351,
+            "uncompressedBytes": 2048,
+            "regularBytes": 497
+          },
+          {
+            "digest": "sha256:ebddc55facdc6b1f7e0f30816a5fc7cc62f38abdf76c0a8b0a0ce52085754795",
+            "diffID": "sha256:187cfc6d1e3e8a40a5e64653bcd3239c140807dcf1c09e48021178705a5a6139",
+            "compressedBytes": 311,
+            "uncompressedBytes": 3072,
+            "regularBytes": 344
+          },
+          {
+            "digest": "sha256:bdfd7f7e5bf6fc27e70b59101db21c3d8284d283884419dd5fe7020583bb79ca",
+            "diffID": "sha256:5fd2536c39c0700be8b7b4344e375196da2f126842fd8ede66996a18860a3890",
+            "compressedBytes": 136993,
+            "uncompressedBytes": 249344,
+            "regularBytes": 243389
+          },
+          {
+            "digest": "sha256:7108d6d0fb2872359f7107166547ec00d90aa142054074c8074286a5dc2e8c72",
+            "diffID": "sha256:5d1f6bdf8e11437fa936e4186cba08ad4987e0decc88568f5e6ceae7e45d35b9",
+            "compressedBytes": 36088871,
+            "uncompressedBytes": 86327808,
+            "regularBytes": 86216655
+          }
+        ],
+        "currentCRIConfigDigestManifestPlatformDiffIDsExact": true,
+        "currentCRICompressedContentIndependentlyRead": false,
+        "elapsedSeconds": 3.087251924
+      },
+      {
+        "role": "worker",
+        "archivePath": "/tmp/tide-condition-candidate-20261013/worker.oci.tar",
+        "archiveSHA256": "96525005d043bc91992803e677dbcb4cb9425c86464c549e1a6f831d79a324f2",
+        "archiveBytes": 190944256,
+        "manifest": "sha256:91dae2f6488428bc0261a792620637e75026bd7922d4c725fa8d5cb6918ea481",
+        "config": "sha256:9ccf1a7630b5d1e16c4073c149b6f7cc2a2cc410fa9bb6e1055c959ac9eda60b",
+        "binarySHA256": null,
+        "layers": [
+          {
+            "digest": "sha256:597c6c618d36213af657a6a8444a5d87801f9a219682b206ad21ccb8f3e57bbd",
+            "diffID": "sha256:81f823b9617547261c907396f63f770deaa554748ff739bedfa650e3bb74595a",
+            "compressedBytes": 28232643,
+            "uncompressedBytes": 77895680,
+            "regularBytes": 74822940
+          },
+          {
+            "digest": "sha256:b4558791a7f73b5ec27f2ce53c863264be012b6795789cfdcc6508df8ffe1017",
+            "diffID": "sha256:86b368a1bd7865e61ab7b09e423c3ea5edac3b0197dfd7ed06fc7175144e03f2",
+            "compressedBytes": 3520819,
+            "uncompressedBytes": 9570304,
+            "regularBytes": 9241540
+          },
+          {
+            "digest": "sha256:2941ee8edc00910c3131427c7417a0c02996cf042e94d8bd3d4deaa5de06e7e5",
+            "diffID": "sha256:0e366994f237519d679787bc7290744049a0a8f675509bdd15a0fcf4c1f71fed",
+            "compressedBytes": 12570924,
+            "uncompressedBytes": 38061056,
+            "regularBytes": 36722769
+          },
+          {
+            "digest": "sha256:34aa232ecaaac16361c5aa2528fdbfa952668e065ae4fc0c8ccc90e7512e2073",
+            "diffID": "sha256:38ec7bef5348a9c0482896944cc91238377673a5ee8b97befef2aee5ce3e9b9a",
+            "compressedBytes": 249,
+            "uncompressedBytes": 5120,
+            "regularBytes": 0
+          },
+          {
+            "digest": "sha256:2edb95e770bd6f24bf99e57219d7d57cc27ab7c65b4c1837ecbbc7ab64928046",
+            "diffID": "sha256:24594ba0cc9c5a63123740da24d5af4138f17e8d4803a6915b766ec2eefc9793",
+            "compressedBytes": 32436361,
+            "uncompressedBytes": 95124992,
+            "regularBytes": 92761273
+          },
+          {
+            "digest": "sha256:c6c3d6cd67610b50a49b183fad78ff3798808908842bbc0abf1af5f73a05188b",
+            "diffID": "sha256:ced5fb79b6e72b3aaca00789f15742e3e1b11e9af8ddb879dabd87e4920ba296",
+            "compressedBytes": 67288326,
+            "uncompressedBytes": 244700672,
+            "regularBytes": 232413581
+          },
+          {
+            "digest": "sha256:6d8d78ed7f8f5510fb6f374a0acc9e7b868a9b9955bb1d73cf6b8f35dbddafed",
+            "diffID": "sha256:d31077afbda1ac6f293dc8bd1dc4efe400c1143a8d24938d2d6267f9a9ffc099",
+            "compressedBytes": 93,
+            "uncompressedBytes": 1536,
+            "regularBytes": 0
+          },
+          {
+            "digest": "sha256:2eb1eef2b8c73fdd593eb7f503832e26a9208eacce65859f142ba20321699d2a",
+            "diffID": "sha256:40075093dbcaea72c7626bcebce36cd0ae15160e715d0725053cc00c35d2175a",
+            "compressedBytes": 61765,
+            "uncompressedBytes": 150016,
+            "regularBytes": 147727
+          },
+          {
+            "digest": "sha256:cbd1cc69d9105bc875d670fbeec8ac85d616e2030d4cbf35a1a882de674ff87b",
+            "diffID": "sha256:a302b1972bad22a134f3384b11c41130a631332ad18bb553c8cb8a1215e85ade",
+            "compressedBytes": 46669990,
+            "uncompressedBytes": 161928192,
+            "regularBytes": 153062708
+          },
+          {
+            "digest": "sha256:fb5092caa735d1ec80a1665e1bc1a264138650de45ba6a9818405eea4ca5c846",
+            "diffID": "sha256:3ae4b3da1aed7b79b084d4555e279b33f2092d259da93bf88b022e04e19ae46c",
+            "compressedBytes": 1971,
+            "uncompressedBytes": 7168,
+            "regularBytes": 4563
+          },
+          {
+            "digest": "sha256:7562a6cb8e2e0e3080acfcf9fc09b8294ceabc9e124dc609702e93ce7b897295",
+            "diffID": "sha256:dbe14d73f05bd04555466ae180462d48ae67a3b09f96ddbdf70d9635c9e20ae2",
+            "compressedBytes": 5945,
+            "uncompressedBytes": 22016,
+            "regularBytes": 19022
+          },
+          {
+            "digest": "sha256:c905ba667b57b740a8a8bff52d766f9f0be19af2f7a0236594ab1f76a903fdca",
+            "diffID": "sha256:fc611d8436bf8208171122659c72ce1a9fc99164008d888692642ff1ea9da396",
+            "compressedBytes": 1497,
+            "uncompressedBytes": 6144,
+            "regularBytes": 3142
+          },
+          {
+            "digest": "sha256:2a0e4c13daf240056fd1655d0550d6080855cfa72e76be5315c08bef7eb08954",
+            "diffID": "sha256:d51678c291775c571bd4d65d76b9cca99ab80cf103264e9da9f825cf3e3521a6",
+            "compressedBytes": 2919,
+            "uncompressedBytes": 11264,
+            "regularBytes": 8319
+          },
+          {
+            "digest": "sha256:fdeef0d114b5b3a8afe81ce8d64f7a14380657b691a12f287e158b4702e3ec02",
+            "diffID": "sha256:b3b84683a3ed7e3644a74806ca0587966ea0931b5fe5ab6f12d572cafc9dc293",
+            "compressedBytes": 6578,
+            "uncompressedBytes": 28672,
+            "regularBytes": 26034
+          },
+          {
+            "digest": "sha256:e057ed2080605dd555be29759905b615db3470c81b8268904c2eeb42a8405e05",
+            "diffID": "sha256:c6d22839b40eafe99fda5a917d0ea4da23c0295371f262d20624863e6f538804",
+            "compressedBytes": 2532,
+            "uncompressedBytes": 9216,
+            "regularBytes": 6521
+          },
+          {
+            "digest": "sha256:16f0873dc9691c7355683454be0b98c9a5e7ec7baeddab4ce1cde8ce17f24ead",
+            "diffID": "sha256:e403295dc46c2c707191b886cb2281413811eb12a4a83747cd2bdf2ff506346f",
+            "compressedBytes": 91242,
+            "uncompressedBytes": 301056,
+            "regularBytes": 284321
+          },
+          {
+            "digest": "sha256:63976f45fcc1594e33139e9499762a2e6447edc3a546b180b95b1c9db1b54eab",
+            "diffID": "sha256:1ed04a5bc9f6681e7005224ccb6e710ed982e13e4ff6c90c4032a262e5a0a6d3",
+            "compressedBytes": 13354,
+            "uncompressedBytes": 86528,
+            "regularBytes": 78940
+          },
+          {
+            "digest": "sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1",
+            "diffID": "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+            "compressedBytes": 32,
+            "uncompressedBytes": 1024,
+            "regularBytes": 0
+          }
+        ],
+        "currentCRIConfigDigestManifestPlatformDiffIDsExact": true,
+        "currentCRICompressedContentIndependentlyRead": false,
+        "elapsedSeconds": 19.877488493
+      },
+      {
+        "role": "credproxy",
+        "archivePath": "/tmp/tide-condition-candidate-20261013/credproxy.oci.tar",
+        "archiveSHA256": "c75947366d7c306d66e640aa87a2a535fda42d168823d6620263111d00a7a389",
+        "archiveBytes": 4626432,
+        "manifest": "sha256:20468c7be588561366bca7added7fb98e367608a2194987ede08e006f99ed404",
+        "config": "sha256:4d902e7bb217a72880bfc21024a6436c455cb3e5fdc0c98652d4660dd3294faf",
+        "binarySHA256": null,
+        "layers": [
+          {
+            "digest": "sha256:47de5dd0b812c573630914955e26abda537e09b5286a824c96e22e3854d4dd53",
+            "diffID": "sha256:92cb9c37b7d3957ac56645a979418f65e6c5bdba00eb99622affae5fc124ac07",
+            "compressedBytes": 85845,
+            "uncompressedBytes": 337920,
+            "regularBytes": 273026
+          },
+          {
+            "digest": "sha256:c172f21841dff4c8cf45cde46589c1c2616cefe7e819965e92e6d3475c428aa0",
+            "diffID": "sha256:621c35e751a51a9a9dc3e80aa0b7fe8be2a93402ea6ccd307d30852cd7776cda",
+            "compressedBytes": 12675,
+            "uncompressedBytes": 40960,
+            "regularBytes": 23235
+          },
+          {
+            "digest": "sha256:99515e7b4d35e0652d3b0fde571b6ec269222ecacc506f026e1758d6261e9109",
+            "diffID": "sha256:c8b007d0206e4b10ed4d3b3d99dfeab47c2648e82011989fd78a5731baf33fc3",
+            "compressedBytes": 288536,
+            "uncompressedBytes": 1167360,
+            "regularBytes": 758258
+          },
+          {
+            "digest": "sha256:99ba982a9142213c751a1709dcf088e63d8601f03b3f211bae037be698fef270",
+            "diffID": "sha256:bec7e6bb35e05d1284f28b10d2150c259717d91c658c4c10c08424bb9466caba",
+            "compressedBytes": 254453,
+            "uncompressedBytes": 1331200,
+            "regularBytes": 820316
+          },
+          {
+            "digest": "sha256:d6b1b89eccacc15c2420b2776d72c1dae334a00805ed9af54bf2f71e4d536f28",
+            "diffID": "sha256:275a30dd8ce958b21daa9ad962c6fbc09f98306ee2f486b65c9075dc257b1412",
+            "compressedBytes": 32093,
+            "uncompressedBytes": 102400,
+            "regularBytes": 88832
+          },
+          {
+            "digest": "sha256:2780920e5dbfbe103d03a583ed75345306e572ec5a48cb10361f046767d9f29a",
+            "diffID": "sha256:4d049f83d9cf21d1f5cc0e11deaf36df02790d0e60c1a3829538fb4b61685368",
+            "compressedBytes": 67,
+            "uncompressedBytes": 1536,
+            "regularBytes": 0
+          },
+          {
+            "digest": "sha256:7c12895b777bcaa8ccae0605b4de635b68fc32d60fa08f421dc3818bf55ee212",
+            "diffID": "sha256:af5aa97ebe6ce1604747ec1e21af7136ded391bcabe4acef882e718a87c86bcc",
+            "compressedBytes": 188,
+            "uncompressedBytes": 2560,
+            "regularBytes": 149
+          },
+          {
+            "digest": "sha256:3214acf345c0cc6bbdb56b698a41ccdefc624a09d6beb0d38b5de0b2303ecaf4",
+            "diffID": "sha256:6f1cdceb6a3146f0ccb986521156bef8a422cdbb0863396f7f751f575ba308f4",
+            "compressedBytes": 123,
+            "uncompressedBytes": 2560,
+            "regularBytes": 0
+          },
+          {
+            "digest": "sha256:52630fc75a18675c530ed9eba5f55eca09b03e91bd5bc15307918bbc1a7e7296",
+            "diffID": "sha256:bd3cdfae1d3fdd83a2231d608969b38b82349777c2fff9a7c12d54f8ac5c9b38",
+            "compressedBytes": 162,
+            "uncompressedBytes": 2560,
+            "regularBytes": 64
+          },
+          {
+            "digest": "sha256:dd64bf2dd177757451a98fcdc999a339c35dee5d9872d8f4dc69c8f3c4dd0112",
+            "diffID": "sha256:4cde6b0bb6f50a5f255eef7b2a42162c661cf776b803225dcac9a659e396bb6b",
+            "compressedBytes": 80,
+            "uncompressedBytes": 1536,
+            "regularBytes": 0
+          },
+          {
+            "digest": "sha256:b839dfae01f66e15c6a8b63520557ed315bdfe036342fa7a0c537259f10d7a9a",
+            "diffID": "sha256:ad51d0769d16ba578106a177987dfe3d2e02c1668c852b795b2f6b024068242a",
+            "compressedBytes": 351,
+            "uncompressedBytes": 2048,
+            "regularBytes": 497
+          },
+          {
+            "digest": "sha256:ebddc55facdc6b1f7e0f30816a5fc7cc62f38abdf76c0a8b0a0ce52085754795",
+            "diffID": "sha256:187cfc6d1e3e8a40a5e64653bcd3239c140807dcf1c09e48021178705a5a6139",
+            "compressedBytes": 311,
+            "uncompressedBytes": 3072,
+            "regularBytes": 344
+          },
+          {
+            "digest": "sha256:bdfd7f7e5bf6fc27e70b59101db21c3d8284d283884419dd5fe7020583bb79ca",
+            "diffID": "sha256:5fd2536c39c0700be8b7b4344e375196da2f126842fd8ede66996a18860a3890",
+            "compressedBytes": 136993,
+            "uncompressedBytes": 249344,
+            "regularBytes": 243389
+          },
+          {
+            "digest": "sha256:48559d7c0aaa4af9b2c35cf270bbc4aba38e7d070f26bc29f416e426cfcb6f9a",
+            "diffID": "sha256:10d5429e17dacda7f2911e2542daab43011a8c692513d77b132444a19f1ab4b1",
+            "compressedBytes": 3790356,
+            "uncompressedBytes": 9195008,
+            "regularBytes": 9191586
+          }
+        ],
+        "currentCRIConfigDigestManifestPlatformDiffIDsExact": true,
+        "currentCRICompressedContentIndependentlyRead": false,
+        "elapsedSeconds": 0.5147749399999988
+      },
+      {
+        "role": "push",
+        "archivePath": "/tmp/tide-condition-candidate-20261013/push.oci.tar",
+        "archiveSHA256": "15d9cc943cfa86cbfa0616f7a0bb9a9d567018c163486a044d794df2e6399ec9",
+        "archiveBytes": 15230464,
+        "manifest": "sha256:b77b811a61144db216cf32ae2ff17ab26f1e35552b1f38ba15a9dba737d643dc",
+        "config": "sha256:20c6141dc135da24ecfd63a35585fbe10e742ae8e100a7d2b9418ca283a5209f",
+        "binarySHA256": null,
+        "layers": [
+          {
+            "digest": "sha256:897d797d2723cf0e318402f4d6f37d51b011517e5cf09246b22155f0fa90dc81",
+            "diffID": "sha256:7211d01aba8fa2e9eb71ad34395cd313df5fc51a6b69b92d2dfad32cc37759cb",
+            "compressedBytes": 3646875,
+            "uncompressedBytes": 8120320,
+            "regularBytes": 7828692
+          },
+          {
+            "digest": "sha256:f65b69c2314e17839417f015432df2ff88ebd5e966c00300eb60f48d2f1cac97",
+            "diffID": "sha256:c7b4d6b19d2da5a236917cb33bc7aeb44950c025a3c397bfead76557029e971f",
+            "compressedBytes": 6035324,
+            "uncompressedBytes": 12424192,
+            "regularBytes": 12272881
+          },
+          {
+            "digest": "sha256:fe22666ff9f8940d5e7c010fe113c60a1b42dde7c0a9538c0563535f2d079b6c",
+            "diffID": "sha256:9374f0826cfc451d6eb4e379e68167f1c4a94bdef27a9e58cb8f75d477ecd2fe",
+            "compressedBytes": 5537643,
+            "uncompressedBytes": 13360640,
+            "regularBytes": 13357218
+          }
+        ],
+        "currentCRIConfigDigestManifestPlatformDiffIDsExact": true,
+        "currentCRICompressedContentIndependentlyRead": false,
+        "elapsedSeconds": 0.9402870539999988
+      },
+      {
+        "role": "reporter",
+        "archivePath": "/tmp/tide-condition-candidate-20261013/reporter.oci.tar",
+        "archiveSHA256": "8fddf3f0f17953b19f1b2501f80b62bc16c64bd9bd10c4225867b3966ee33daf",
+        "archiveBytes": 13845504,
+        "manifest": "sha256:ad4f4dd493baace87ac0096c25329c261c1771bdaa33436f5d217e761fb1eebd",
+        "config": "sha256:a0817585f7b200be2a5814068e7ab2f352d37a9e052ee5446e56fbab2125b959",
+        "binarySHA256": null,
+        "layers": [
+          {
+            "digest": "sha256:47de5dd0b812c573630914955e26abda537e09b5286a824c96e22e3854d4dd53",
+            "diffID": "sha256:92cb9c37b7d3957ac56645a979418f65e6c5bdba00eb99622affae5fc124ac07",
+            "compressedBytes": 85845,
+            "uncompressedBytes": 337920,
+            "regularBytes": 273026
+          },
+          {
+            "digest": "sha256:c172f21841dff4c8cf45cde46589c1c2616cefe7e819965e92e6d3475c428aa0",
+            "diffID": "sha256:621c35e751a51a9a9dc3e80aa0b7fe8be2a93402ea6ccd307d30852cd7776cda",
+            "compressedBytes": 12675,
+            "uncompressedBytes": 40960,
+            "regularBytes": 23235
+          },
+          {
+            "digest": "sha256:99515e7b4d35e0652d3b0fde571b6ec269222ecacc506f026e1758d6261e9109",
+            "diffID": "sha256:c8b007d0206e4b10ed4d3b3d99dfeab47c2648e82011989fd78a5731baf33fc3",
+            "compressedBytes": 288536,
+            "uncompressedBytes": 1167360,
+            "regularBytes": 758258
+          },
+          {
+            "digest": "sha256:99ba982a9142213c751a1709dcf088e63d8601f03b3f211bae037be698fef270",
+            "diffID": "sha256:bec7e6bb35e05d1284f28b10d2150c259717d91c658c4c10c08424bb9466caba",
+            "compressedBytes": 254453,
+            "uncompressedBytes": 1331200,
+            "regularBytes": 820316
+          },
+          {
+            "digest": "sha256:d6b1b89eccacc15c2420b2776d72c1dae334a00805ed9af54bf2f71e4d536f28",
+            "diffID": "sha256:275a30dd8ce958b21daa9ad962c6fbc09f98306ee2f486b65c9075dc257b1412",
+            "compressedBytes": 32093,
+            "uncompressedBytes": 102400,
+            "regularBytes": 88832
+          },
+          {
+            "digest": "sha256:2780920e5dbfbe103d03a583ed75345306e572ec5a48cb10361f046767d9f29a",
+            "diffID": "sha256:4d049f83d9cf21d1f5cc0e11deaf36df02790d0e60c1a3829538fb4b61685368",
+            "compressedBytes": 67,
+            "uncompressedBytes": 1536,
+            "regularBytes": 0
+          },
+          {
+            "digest": "sha256:7c12895b777bcaa8ccae0605b4de635b68fc32d60fa08f421dc3818bf55ee212",
+            "diffID": "sha256:af5aa97ebe6ce1604747ec1e21af7136ded391bcabe4acef882e718a87c86bcc",
+            "compressedBytes": 188,
+            "uncompressedBytes": 2560,
+            "regularBytes": 149
+          },
+          {
+            "digest": "sha256:3214acf345c0cc6bbdb56b698a41ccdefc624a09d6beb0d38b5de0b2303ecaf4",
+            "diffID": "sha256:6f1cdceb6a3146f0ccb986521156bef8a422cdbb0863396f7f751f575ba308f4",
+            "compressedBytes": 123,
+            "uncompressedBytes": 2560,
+            "regularBytes": 0
+          },
+          {
+            "digest": "sha256:52630fc75a18675c530ed9eba5f55eca09b03e91bd5bc15307918bbc1a7e7296",
+            "diffID": "sha256:bd3cdfae1d3fdd83a2231d608969b38b82349777c2fff9a7c12d54f8ac5c9b38",
+            "compressedBytes": 162,
+            "uncompressedBytes": 2560,
+            "regularBytes": 64
+          },
+          {
+            "digest": "sha256:dd64bf2dd177757451a98fcdc999a339c35dee5d9872d8f4dc69c8f3c4dd0112",
+            "diffID": "sha256:4cde6b0bb6f50a5f255eef7b2a42162c661cf776b803225dcac9a659e396bb6b",
+            "compressedBytes": 80,
+            "uncompressedBytes": 1536,
+            "regularBytes": 0
+          },
+          {
+            "digest": "sha256:b839dfae01f66e15c6a8b63520557ed315bdfe036342fa7a0c537259f10d7a9a",
+            "diffID": "sha256:ad51d0769d16ba578106a177987dfe3d2e02c1668c852b795b2f6b024068242a",
+            "compressedBytes": 351,
+            "uncompressedBytes": 2048,
+            "regularBytes": 497
+          },
+          {
+            "digest": "sha256:ebddc55facdc6b1f7e0f30816a5fc7cc62f38abdf76c0a8b0a0ce52085754795",
+            "diffID": "sha256:187cfc6d1e3e8a40a5e64653bcd3239c140807dcf1c09e48021178705a5a6139",
+            "compressedBytes": 311,
+            "uncompressedBytes": 3072,
+            "regularBytes": 344
+          },
+          {
+            "digest": "sha256:bdfd7f7e5bf6fc27e70b59101db21c3d8284d283884419dd5fe7020583bb79ca",
+            "diffID": "sha256:5fd2536c39c0700be8b7b4344e375196da2f126842fd8ede66996a18860a3890",
+            "compressedBytes": 136993,
+            "uncompressedBytes": 249344,
+            "regularBytes": 243389
+          },
+          {
+            "digest": "sha256:032dab47fc9b83be37134f58c62354290eaff8599cb1bb52efdd7379c51a0d27",
+            "diffID": "sha256:48a5a308b60933d5bb2805c66d4060fe2fb7c49687b01dd3726a3ca05d66d61b",
+            "compressedBytes": 13009453,
+            "uncompressedBytes": 39276032,
+            "regularBytes": 39272610
+          }
+        ],
+        "currentCRIConfigDigestManifestPlatformDiffIDsExact": true,
+        "currentCRICompressedContentIndependentlyRead": false,
+        "elapsedSeconds": 1.3429270670000015
+      },
+      {
+        "role": "git-http",
+        "archivePath": "/tmp/tide-condition-candidate-20261013/git-http.oci.tar",
+        "archiveSHA256": "c195698a50d5093da38a0cecc5c0efc3766fed323f400366b1bb0d81c6e1d01f",
+        "archiveBytes": 11004416,
+        "manifest": "sha256:c5acdc66e776381ee47a7fde7c92e14a1a6db86c597d841768db6dd66fecad22",
+        "config": "sha256:989ac64eba1ff4e6558480c8590d31f65b6c92ebb112680766696550170aeb79",
+        "binarySHA256": null,
+        "layers": [
+          {
+            "digest": "sha256:897d797d2723cf0e318402f4d6f37d51b011517e5cf09246b22155f0fa90dc81",
+            "diffID": "sha256:7211d01aba8fa2e9eb71ad34395cd313df5fc51a6b69b92d2dfad32cc37759cb",
+            "compressedBytes": 3646875,
+            "uncompressedBytes": 8120320,
+            "regularBytes": 7828692
+          },
+          {
+            "digest": "sha256:4f52afa78b2a9fb6d65e3ad1b4a7db659c57f3a0e43ae3efc53aff83d43cc1c4",
+            "diffID": "sha256:62b00e994c1706749580c69ea9b0163d984468771ec7923a504b50a4d2e86934",
+            "compressedBytes": 7339583,
+            "uncompressedBytes": 15227392,
+            "regularBytes": 15044453
+          },
+          {
+            "digest": "sha256:2ecc96c5b45379934195518548c7d72a64fb7c1550c05f258b271e94675e9429",
+            "diffID": "sha256:12259faea0edbc29f32ae608a8d1f7baba60391e4261900128d93cef436df129",
+            "compressedBytes": 2291,
+            "uncompressedBytes": 7680,
+            "regularBytes": 4945
+          },
+          {
+            "digest": "sha256:6c4cf985bf10e1b52263ad7fef9242709851ff02345b132870a8b893977f9a36",
+            "diffID": "sha256:72fbd3ac116c2069ae6f9d2243d20606f3a71670e5e157b1a3c55dd9e644140f",
+            "compressedBytes": 1677,
+            "uncompressedBytes": 6656,
+            "regularBytes": 3320
+          }
+        ],
+        "currentCRIConfigDigestManifestPlatformDiffIDsExact": true,
+        "currentCRICompressedContentIndependentlyRead": false,
+        "elapsedSeconds": 0.8565953519999994
+      }
+    ],
+    "allSevenOCIHashesConfigsLayersDiffIDsAndSelectedBinariesExact": true,
+    "currentCRIConfigDigestManifestPlatformDiffIDsExact": true,
+    "liveCompressedBlobBytesRehashed": false,
+    "originalSupportBuildLogsAvailable": false,
+    "reusedResidentImagesNoImportPerformed": true,
+    "launchHelperSHA256": "7751ad22c74b9a3d41879bd2fd84bc46a11ba2ab3e4df75133befea478a8a86c",
+    "helperPID": 70533,
+    "elapsedSeconds": 30.341636896133423,
+    "limits": [
+      "Current CRI metadata content-addressed identity/rootfs matches; live compressed blob bytes not separately streamed",
+      "Original support image build logs absent; reuse proof is not a fresh build",
+      "No full deployed worker stdlib or canonical compiler reread from paused builder; authenticate supplied closure receipts separately"
+    ]
+  },
+  "residentImageContentClosure": {
+    "capturedUTC": 1791876551.330625,
+    "launcherSHA256": "721365a9ed85e64e039a2c2e1ccd56570476c84e14454756273f4dddc738eb93",
+    "contentBlobsRequested": 56,
+    "currentCRIManifestConfigCompressedLayersExact": true,
+    "directProbeActualExit": 0,
+    "pathVerifiedBySuccessfulHashRead": "/var/lib/containerd/io.containerd.content.v1.content/blobs/sha256/",
+    "missingContentIsGateGap": false,
+    "mutationPerformed": false
+  },
+  "helperEquivalence": {
+    "status": "UNPROVEN_NOT_LAUNCH_READY",
+    "originalExecutedS7OSourcesAuthenticated": [
+      {
+        "source": "/tmp/tide-condition-candidate-20261013/prepare-deployment.py",
+        "sha256": "970789c285b1d0d54d7636546d74bb67d9a810401458004eceee9d8f7886cb52",
+        "literalIdentityPathsNeedingReview": [
+          {
+            "line": 2,
+            "column": 107,
+            "type": "Constant",
+            "value": "stage-condition-candidate-s7o-20261013"
+          },
+          {
+            "line": 2,
+            "column": 15,
+            "type": "Constant",
+            "value": "/tmp/tide-condition-candidate-20261013"
+          },
+          {
+            "line": 57,
+            "column": 147,
+            "type": "Constant",
+            "value": "repository-a02-candidate-s7o-20261013"
+          }
+        ],
+        "assertCount": 1,
+        "executedOrImported": false
+      },
+      {
+        "source": "/tmp/tide-condition-candidate-20261013/parent-original-runtime.py",
+        "sha256": "1f65005b2743ca8376a3054a910fd8843962fc67b7511edcc21a6c9a261243dc",
+        "literalIdentityPathsNeedingReview": [
+          {
+            "line": 2,
+            "column": 31,
+            "type": "Constant",
+            "value": "/tmp/tide-condition-candidate-20261013"
+          }
+        ],
+        "assertCount": 7,
+        "executedOrImported": false
+      },
+      {
+        "source": "/tmp/tide-condition-candidate-20261013/observe.py",
+        "sha256": "13aecbb6aec463ca6ff8d61a5e37bc6adacbf429f96438bf11a4eed6d4bcaee9",
+        "literalIdentityPathsNeedingReview": [
+          {
+            "line": 2,
+            "column": 76,
+            "type": "Constant",
+            "value": "stage-condition-candidate-s7o-20261013"
+          },
+          {
+            "line": 2,
+            "column": 129,
+            "type": "Constant",
+            "value": "repository-a02-candidate-s7o-20261013"
+          },
+          {
+            "line": 4,
+            "column": 10,
+            "type": "Constant",
+            "value": "/tmp/tide-stage-candidate-8ld-20261008/native-authority-auditor"
+          },
+          {
+            "line": 5,
+            "column": 11,
+            "type": "Constant",
+            "value": "/tmp/tide-stage-candidate-8ld-20261008/native-accounting-auditor"
+          },
+          {
+            "line": 2,
+            "column": 15,
+            "type": "Constant",
+            "value": "/tmp/tide-condition-candidate-20261013"
+          },
+          {
+            "line": 54,
+            "column": 9,
+            "type": "Constant",
+            "value": "/tmp/tide-stage-candidate-8ld-20261008/native-history-auditor"
+          },
+          {
+            "line": 66,
+            "column": 43,
+            "type": "Constant",
+            "value": "/tmp/tide-condition-candidate-20261013/actual-retained-native-api.stdout"
+          }
+        ],
+        "assertCount": 23,
+        "executedOrImported": false
+      },
+      {
+        "source": "/tmp/tide-condition-candidate-20261013/observer_support.py",
+        "sha256": "7a412393e18563db823d920be41f7db7f46a262f006e70ab33b731858a9fe60e",
+        "literalIdentityPathsNeedingReview": [],
+        "assertCount": 8,
+        "executedOrImported": false
+      },
+      {
+        "source": "/tmp/tide-condition-candidate-20261013/parent-live-native-phases.py",
+        "sha256": "f6062da4d47b32205a348a79e1b96b96400834a129cd3c1e107579e35ffc196a",
+        "literalIdentityPathsNeedingReview": [
+          {
+            "line": 3,
+            "column": 31,
+            "type": "Constant",
+            "value": "/tmp/tide-condition-candidate-20261013"
+          }
+        ],
+        "assertCount": 4,
+        "executedOrImported": false
+      },
+      {
+        "source": "/tmp/tide-condition-candidate-20261013/parent-original-window-native-audit.py",
+        "sha256": "d9e119b2750b35a31922a32f26c9cc9e2563c4160a8254c4d4bed891382ffe7c",
+        "literalIdentityPathsNeedingReview": [
+          {
+            "line": 2,
+            "column": 60,
+            "type": "Constant",
+            "value": "/tmp/tide-condition-candidate-20261013"
+          }
+        ],
+        "assertCount": 4,
+        "executedOrImported": false
+      },
+      {
+        "source": "/tmp/tide-condition-candidate-20261013/inference-launcher.py",
+        "sha256": "64f8a433befa9920e595ee1a40f4cc544d82bc20151d7b84046269300fde935e",
+        "literalIdentityPathsNeedingReview": [],
+        "assertCount": 1,
+        "executedOrImported": false
+      },
+      {
+        "source": "/tmp/tide-condition-candidate-20261013/recovered-inference-source.py",
+        "sha256": "f8714592871e1fa85f5211c613a3ee1e4950a7547001856e2381d0fbeef6fbe4",
+        "literalIdentityPathsNeedingReview": [],
+        "assertCount": 0,
+        "executedOrImported": false
+      },
+      {
+        "source": "/tmp/tide-condition-candidate-20261013/install-run.py",
+        "sha256": "0384661206d8d714fb171d04b994599ed60a31a032acef5149067875a56d597d",
+        "literalIdentityPathsNeedingReview": [
+          {
+            "line": 2,
+            "column": 107,
+            "type": "Constant",
+            "value": "stage-condition-candidate-s7o-20261013"
+          },
+          {
+            "line": 2,
+            "column": 15,
+            "type": "Constant",
+            "value": "/tmp/tide-condition-candidate-20261013"
+          }
+        ],
+        "assertCount": 4,
+        "executedOrImported": false
+      }
+    ],
+    "historicalOriginalObserverAuditorSourceRecovered": false,
+    "originalRequiredPredicates": [
+      "completeOriginalTopology",
+      "allTasksAccepted",
+      "allStagesAccepted",
+      "projectAccepted",
+      "nativeAuthorityPass",
+      "noUnknown",
+      "noPendingUsage",
+      "noUnacknowledgedReservationOrIntent",
+      "noActiveRuntimeJobs",
+      "noActiveRuntimePods",
+      "positiveActualIndependentExecutorOverlap",
+      "joinPreacceptanceAbsence",
+      "exactEveryRoleAccounting",
+      "completeOriginalJobPodAuthority"
+    ],
+    "minimumRoleCount": 14,
+    "roleMaximumDerived": false,
+    "differentDepthConcurrencySupportedByFixedFixture": false,
+    "structuredProjectDiff": [
+      {
+        "role": "baseline",
+        "namespace": "stage-cpu-baseline-4gw-20261013",
+        "project": "repository-a02-cpu-baseline-4gw-20261013",
+        "cpu": 2,
+        "manifestPath": "/tmp/tide-cpu-comparison-preparation-20261013/prepared/baseline-manifest.json",
+        "specDiffPaths": [
+          "/git/repoURL",
+          "/subagent/image",
+          "/targetRepo"
+        ]
+      },
+      {
+        "role": "comparison",
+        "namespace": "stage-cpu-comparison-4gw-20261013",
+        "project": "repository-a02-cpu-comparison-4gw-20261013",
+        "cpu": 4,
+        "manifestPath": "/tmp/tide-cpu-comparison-preparation-20261013/prepared/comparison-manifest.json",
+        "specDiffPaths": [
+          "/git/repoURL",
+          "/subagent/image",
+          "/targetRepo"
+        ]
+      }
+    ],
+    "ASTHelperVariantDiffPerformed": false,
+    "reason": "No executable helper variants claimed; preparation stopped at finite receiving-footprint and fresh native identity gates. Preserving old predicates is not proof of parameterized operational equivalence."
+  },
+  "preparedArtifacts": {
+    "status": "BLOCKED_REVIEW_ARTIFACTS_ONLY",
+    "readyForLaunch": false,
+    "execution": "NOT_RUN",
+    "artifacts": [
+      {
+        "path": "/tmp/tide-cpu-comparison-preparation-20261013/prepared/baseline-manifest.json",
+        "sha256": "9973f59b09077977ccfb810833b5b6aeb308a5ea79e4ddd992ddae21619db079",
+        "bytes": 2409
+      },
+      {
+        "path": "/tmp/tide-cpu-comparison-preparation-20261013/prepared/comparison-manifest.json",
+        "sha256": "6d3a4e6fa85fcd112f6c9807af0e02f5199acbfe9ef787c5bf5323baf358be31",
+        "bytes": 2421
+      },
+      {
+        "path": "/tmp/tide-cpu-comparison-preparation-20261013/prepared/launch.py",
+        "sha256": "55a59e022a308538ad6bd0dcbe0c086f6587951893f40d0c8c5d1e9056bacb61",
+        "bytes": 539
+      },
+      {
+        "path": "/tmp/tide-cpu-comparison-preparation-20261013/prepared/native-audits.py",
+        "sha256": "fbbf8d4b0e08ccb71f2421240b10edbcbf4f38347f3773d2c6dcc807f5fef6ab",
+        "bytes": 546
+      },
+      {
+        "path": "/tmp/tide-cpu-comparison-preparation-20261013/prepared/observer.py",
+        "sha256": "da12d5dcf36ce1e3bc564ff9b1af2ef248625d06a595b56a65b7f53f3d419c0e",
+        "bytes": 541
+      },
+      {
+        "path": "/tmp/tide-cpu-comparison-preparation-20261013/prepared/phase-measurement.py",
+        "sha256": "f41c63d1101e469071966b16b04c8705a1db4388f57e8151163fdbd92d9e69ef",
+        "bytes": 550
+      },
+      {
+        "path": "/tmp/tide-cpu-comparison-preparation-20261013/prepared/rollback.py",
+        "sha256": "904dabf9ebdae764a15e6f833e46fe4441edcad697eeddd2fb7571eeb1e74631",
+        "bytes": 541
+      }
+    ],
+    "offlineASTCompilePass": true,
+    "oldHelpersImportedOrExecuted": false,
+    "noPreparedTopLevelProcessNetworkMutation": true,
+    "operationalHelperEquivalenceProven": false,
+    "knownStubs": "Five deliberately inert refusal scripts document unresolved preparation gates; they are not executable launch/observer/auditor/rollback adapters. Complete infrastructure is not prepared; no launch-ready or approval-ready claim."
+  },
+  "processes": {
+    "recordedDirectPreflightProcesses": [
+      {
+        "name": "cri-dashboard",
+        "pid": 70213,
+        "actualWaitExit": 0,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "retained-namespace",
+        "pid": 70186,
+        "actualWaitExit": 0,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "absent-comparison-project",
+        "pid": 70198,
+        "actualWaitExit": 1,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "cri-worker",
+        "pid": 70214,
+        "actualWaitExit": 0,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "owned-source-diff",
+        "pid": 70224,
+        "actualWaitExit": 0,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "source-delta",
+        "pid": 70223,
+        "actualWaitExit": 0,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "retained-project",
+        "pid": 70188,
+        "actualWaitExit": 0,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "cri-credproxy",
+        "pid": 70217,
+        "actualWaitExit": 0,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "versions",
+        "pid": 70168,
+        "actualWaitExit": 0,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "cri-push",
+        "pid": 70220,
+        "actualWaitExit": 0,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "node-container",
+        "pid": 70173,
+        "actualWaitExit": 0,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "absent-baseline-project",
+        "pid": 70194,
+        "actualWaitExit": 1,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "retained-pvc",
+        "pid": 70189,
+        "actualWaitExit": 0,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "cri-manager",
+        "pid": 70200,
+        "actualWaitExit": 0,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "unrelated-agent-ad4d8739e7daff291",
+        "pid": 71361,
+        "actualWaitExit": 0,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "cri-reporter",
+        "pid": 70221,
+        "actualWaitExit": 0,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "node-capacity",
+        "pid": 70177,
+        "actualWaitExit": 1,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "retained-node",
+        "pid": 70185,
+        "actualWaitExit": 0,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "unrelated-phase-43-discuss",
+        "pid": 71362,
+        "actualWaitExit": 0,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "retained-native-size",
+        "pid": 70199,
+        "actualWaitExit": 0,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "unrelated-pr3-debug",
+        "pid": 71364,
+        "actualWaitExit": 0,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "builder-container",
+        "pid": 70175,
+        "actualWaitExit": 0,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "cri-git-http",
+        "pid": 70222,
+        "actualWaitExit": 0,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "absent-comparison-namespace",
+        "pid": 70196,
+        "actualWaitExit": 1,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "absent-baseline-namespace",
+        "pid": 70192,
+        "actualWaitExit": 1,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      },
+      {
+        "name": "live-cri-content-hashes",
+        "pid": 70780,
+        "actualWaitExit": 0,
+        "timeout": false,
+        "launchHelperSHA256": "c2120ad798b8e4d343a536e034a8d7c3b93b25cab15009c4ba19311e07d858ca"
+      }
+    ],
+    "everyRecordedDirectProcessActuallyWaited": true,
+    "waitedToolSessions": [
+      {
+        "session": 58557,
+        "actualExit": 0
+      },
+      {
+        "session": 78953,
+        "actualExit": 0
+      },
+      {
+        "session": 49061,
+        "actualExit": 0
+      },
+      {
+        "session": 32619,
+        "actualExit": 0
+      }
+    ],
+    "knownLiveOwnedDirectProcesses": 0,
+    "nonwaitableGuestTransientChildExits": "UNKNOWN",
+    "descendantCensusCaptured": false,
+    "veryShortToolShellPIDsNotExposed": true,
+    "noProxyForwardBrowserRuntimeOrBuilderExecution": true,
+    "archiveClosureHelperPID": 70533,
+    "archiveClosureActualToolWaitExit": 0
+  },
+  "issues": {
+    "transcribedToolResults": true,
+    "offlineInitialInspectionSyntaxError": {
+      "actualExit": 1,
+      "error": "SyntaxError: unmatched closing bracket in one-line local receipt inspection; no subprocess/cluster probe ran"
+    },
+    "nodeCapacityProbeActualExit": 1,
+    "nodeCapacityPartialObservedFieldsValid": true,
+    "nodeCapacityError": "df: /proc/108572/root/builder-cache: No such file or directory; paused builder not executed",
+    "offlineSetupBoundCorrection": {
+      "initial": 900,
+      "actualOriginal": 300,
+      "firstArtifactRetained": "/tmp/tide-cpu-comparison-preparation-20261013/comparison-contract-first-setup-bound-unqualified.json",
+      "runtimeExecuted": false
+    },
+    "waitedToolSessions": [
+      {
+        "session": 58557,
+        "actualExit": 0
+      },
+      {
+        "session": 78953,
+        "actualExit": 0
+      },
+      {
+        "session": 49061,
+        "actualExit": 0
+      },
+      {
+        "session": 32619,
+        "actualExit": 0
+      }
+    ]
+  },
+  "ownedCleanup": {
+    "actualExit": 0,
+    "elapsedSeconds": 4.275868598,
+    "payload": {
+      "ok": true,
+      "plan": {
+        "action": "cleanup_wave",
+        "discovery": "manifest",
+        "reason": "manifest_entries_present",
+        "entries": 1
+      },
+      "result": {
+        "ok": true,
+        "action": "cleanup_wave",
+        "reason": "ok",
+        "entries": [
+          {
+            "agent_id": "/root/gsd_3cm_executor",
+            "worktree_path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261013-4gw-executor",
+            "branch": "worktree-agent-261013-4gw-executor",
+            "expected_base": "38a073cd447e29020a7eb1376b59c528a73e4f51",
+            "status": "merged_removed",
+            "reason": "ok",
+            "stderr": ""
+          }
+        ],
+        "pending": []
+      }
+    },
+    "headBefore": "38a073cd447e29020a7eb1376b59c528a73e4f51",
+    "headAfter": "38a073cd447e29020a7eb1376b59c528a73e4f51",
+    "newCommit": false,
+    "sourceMergeCommit": null,
+    "manifestSHA256": "faa79734ac51acdf4ada3f960b8d4635e787f16d6b78c0742372f810f43756b1",
+    "rescuedSummarySHA256": "18733d8eb9d274b000c6fc78494c5c8637bd789437c324af455aa1f3afcb219b",
+    "ownedPathBranchRegistrationAbsent": true,
+    "threeUnrelatedHeadsExact": true
+  },
+  "executorArtifactHashes": [
+    {
+      "path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261013-4gw-executor/.planning/quick/261013-4gw-prepare-exact-two-fresh-serial-2cpu-vers/261013-4gw-SUMMARY.md",
+      "sha256": "18733d8eb9d274b000c6fc78494c5c8637bd789437c324af455aa1f3afcb219b",
+      "bytes": 9932
+    },
+    {
+      "path": "/tmp/tide-cpu-comparison-preparation-20261013/executor-proof-manifest.json",
+      "sha256": "95e700f0410e26f91c37e81ea3a6c97dc4878ca47915688fa42f85d6b0846984",
+      "bytes": 17190
+    },
+    {
+      "path": "/tmp/tide-cpu-comparison-preparation-20261013/executor-input-manifest.json",
+      "sha256": "bc53a76d344a8e3d3478ae99a7f8b29c34a425e7f001f6ea424d1fbd24c4d3bc",
+      "bytes": 867307
+    },
+    {
+      "path": "/tmp/tide-cpu-comparison-preparation-20261013/executor-process-manifest.json",
+      "sha256": "698d16969537b1a751e69e1d226ffe3b0095566d3fd9da8b402c02b726c6289c",
+      "bytes": 6233
+    },
+    {
+      "path": "/tmp/tide-cpu-comparison-preparation-20261013/executor-preflight.json",
+      "sha256": "2de480ea4c49cb140f946e4bb7deca37bde486a04b6276f96a0301a3a710824e",
+      "bytes": 1799
+    },
+    {
+      "path": "/tmp/tide-cpu-comparison-preparation-20261013/capacity-contract.json",
+      "sha256": "03e7b2ceb1802f383b452fdb0c292c9a105b1509e3dc9c7533f93ac8e2dc0c52",
+      "bytes": 2774
+    },
+    {
+      "path": "/tmp/tide-cpu-comparison-preparation-20261013/comparison-contract.json",
+      "sha256": "001b3f0a0f67a16713b9a430a74e958af6870479a3bf0145952767ebde0ad580",
+      "bytes": 6933
+    },
+    {
+      "path": "/tmp/tide-cpu-comparison-preparation-20261013/prepared-artifacts-manifest.json",
+      "sha256": "5c7cda9cde2a865ad7031e2dc9c39adc990616627fdfe87184e1c949213ace66",
+      "bytes": 1980
+    },
+    {
+      "path": "/tmp/tide-cpu-comparison-preparation-20261013/executor-image-closure.json",
+      "sha256": "18a2af92f3a9e96cb18e01186554c29a019d3a57eaed13511378f40bbd5f47cc",
+      "bytes": 27653
+    },
+    {
+      "path": "/tmp/tide-cpu-comparison-preparation-20261013/executor-live-content-closure.json",
+      "sha256": "e1f5dc61d0d31fd91e1f6b2f2df73022b31419bdcd39b7a1eb7d2bb316f906bd",
+      "bytes": 419
+    },
+    {
+      "path": "/tmp/tide-cpu-comparison-preparation-20261013/owned-worktree-manifest.json",
+      "sha256": "faa79734ac51acdf4ada3f960b8d4635e787f16d6b78c0742372f810f43756b1",
+      "bytes": 299
+    }
+  ],
+  "proofSHA256": "95e700f0410e26f91c37e81ea3a6c97dc4878ca47915688fa42f85d6b0846984",
+  "inputSHA256": "bc53a76d344a8e3d3478ae99a7f8b29c34a425e7f001f6ea424d1fbd24c4d3bc",
+  "rescuedSummarySHA256": "18733d8eb9d274b000c6fc78494c5c8637bd789437c324af455aa1f3afcb219b",
+  "limits": [
+    "Supplied compiler/dependency closure receipts authenticated as bytes; their entire installed file sets are not reread in this bounded preparation. No fresh build claim.",
+    "No descendant census or nonwaitable guest/transient exit proof",
+    "Fresh Projects are exact three-leaf variants only; infrastructure and fresh credential setup not prepared",
+    "Full finite writable/log/snapshot/native/export receiving growth and cache floor remain unproven",
+    "Initial reading timestamp unavailable; recorded preflight/preparation duration758.806s plus prior reads"
+  ],
+  "originalRuntime": {
+    "sha256": "39df0b76dce16599237b227b8f8abd3e37bf90e1f2c493d4fb9cf5f66590d96b",
+    "result": "FAIL",
+    "unchanged": true
+  },
+  "nextAuthorizedAction": "Separate GSD pre-write export-capacity/lossless retained phase evidence and operational observer preparation correction, with genuine different-depth qualification separate; no quota/disk request until preparation gates resolve",
+  "outstanding": [
+    "A01\u2013A19 and different-depth accepted overlap/join/root/Project",
+    "Exact complete native finance/history",
+    "Accepted browser/session/growing streams",
+    "Representative coding",
+    "Required StageOutcome3top5sub and Stage8top8sub race FAIL"
+  ]
+}

@@ -44,6 +44,44 @@ func TestReservationStore_ReserveAndTotal(t *testing.T) {
 	}
 }
 
+// Every reservation change moves Version; reads do not.
+func TestReservationStore_VersionMovesOnEveryChange(t *testing.T) {
+	s := NewReservationStore()
+	project := &tidev1alpha3.Project{ObjectMeta: metav1.ObjectMeta{UID: "project-uid"}}
+	if (*ReservationStore)(nil).Version() != 0 {
+		t.Fatal("nil store has a version")
+	}
+	seen := map[uint64]bool{s.Version(): true}
+	for _, change := range []struct {
+		name string
+		do   func()
+	}{
+		{"reserve", func() { s.Reserve("a", 1) }},
+		{"reserve for project", func() { s.ReserveForProject(project, "b", 2) }},
+		{"non-executor", func() { s.ReserveNonExecutorForProject(project, "c", 3) }},
+		{"group", func() { s.ReserveGroupForProject(project, map[string]int64{"d": 4}) }},
+		{"retain", func() {
+			if err := s.retainScopedLane(reservationProjectScope(project), "e", 5, false); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"settle", func() { s.Settle("a") }},
+		{"release", func() { s.Release("b") }},
+		{"release derived", func() { s.ReleaseDerived("d") }},
+	} {
+		change.do()
+		version := s.Version()
+		if seen[version] {
+			t.Fatalf("%s left Version at %d", change.name, version)
+		}
+		seen[version] = true
+		_ = s.TotalReservedForProject(project)
+		if s.Version() != version {
+			t.Fatalf("a read after %s moved Version", change.name)
+		}
+	}
+}
+
 func TestReservationStore_Settle(t *testing.T) {
 	s := NewReservationStore()
 	s.Reserve("task-x", 500)
@@ -242,16 +280,14 @@ func TestRederiveReservations_TidepoolSiblingJobs(t *testing.T) {
 	siblingA := makeJobWithCostLabel("job-gen-s0", "task-uid-gen-s0", 100, 1)
 	siblingB := makeJobWithCostLabel("job-gen-s1", "task-uid-gen-s1", 100, 1)
 	reduceJob := makeJobWithCostLabel("job-gen-reduce", "task-uid-gen-reduce", 0, 1)
-	c := newBudgetFakeClient(t, siblingA, siblingB, reduceJob)
+	c := newReservationFakeClient(t, siblingA, siblingB, reduceJob)
 
 	store := NewReservationStore()
 	if err := RederiveReservations(context.Background(), c, store); err != nil {
 		t.Fatalf("RederiveReservations: %v", err)
 	}
 
-	// Note: reservedCostLabel of "0" fails RederiveReservations' cents<=0
-	// skip (conservative — matches every other zero/malformed-value case);
-	// only the two non-zero sibling reservations rederive.
+	// A known-zero reservation adds no cost; the two siblings retain 200 cents.
 	if got := store.TotalReserved(); got != 200 {
 		t.Errorf("TotalReserved after tidepool-group rederive: want 200, got %d", got)
 	}
@@ -522,7 +558,7 @@ func makeJobWithCostLabel(name, taskUID string, estimatedCents int64, active int
 
 func TestRederiveReservations_PopulatesFromLabel(t *testing.T) {
 	job := makeJobWithCostLabel("job-a", "task-uid-1", 250, 1)
-	c := newBudgetFakeClient(t, job)
+	c := newReservationFakeClient(t, job)
 
 	store := NewReservationStore()
 	if err := RederiveReservations(context.Background(), c, store); err != nil {
@@ -535,9 +571,9 @@ func TestRederiveReservations_PopulatesFromLabel(t *testing.T) {
 	}
 }
 
-func TestRederiveReservations_SkipsTerminated(t *testing.T) {
+func TestRederiveReservations_SkipsAcknowledged(t *testing.T) {
 	job := makeJobWithCostLabel("job-done", "task-uid-2", 500, 0) // Active=0
-	c := newBudgetFakeClient(t, job)
+	c := newReservationFakeClient(t, job)
 
 	store := NewReservationStore()
 	if err := RederiveReservations(context.Background(), c, store); err != nil {
@@ -546,7 +582,7 @@ func TestRederiveReservations_SkipsTerminated(t *testing.T) {
 
 	got := store.TotalReserved()
 	if got != 0 {
-		t.Errorf("terminated Job must not be rederived; TotalReserved: want 0, got %d", got)
+		t.Errorf("acknowledged Job must not be rederived; TotalReserved: want 0, got %d", got)
 	}
 }
 
@@ -563,7 +599,7 @@ func TestRederiveReservations_SkipsMissingLabel(t *testing.T) {
 		},
 		Status: batchv1.JobStatus{Active: 1},
 	}
-	c := newBudgetFakeClient(t, job)
+	c := newReservationFakeClient(t, job)
 
 	store := NewReservationStore()
 	// RederiveReservations uses client.HasLabels{reservedCostLabel} filter,
@@ -589,7 +625,7 @@ func TestRederiveReservations_SkipsSystemEvaluatorJobs(t *testing.T) {
 	evalJob.Labels[levelLabel] = systemLevel
 	prodJob := makeJobWithCostLabel("job-prod-verifier", "task-uid-3", 250, 1)
 	prodJob.Labels[levelLabel] = "task"
-	c := newBudgetFakeClient(t, evalJob, prodJob)
+	c := newReservationFakeClient(t, evalJob, prodJob)
 
 	store := NewReservationStore()
 	if err := RederiveReservations(context.Background(), c, store); err != nil {

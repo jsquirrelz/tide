@@ -1,8 +1,8 @@
 ---
 apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingWebhookConfiguration
+kind: MutatingWebhookConfiguration
 metadata:
-  name: validating-webhook-configuration
+  name: mutating-webhook-configuration
 webhooks:
 - admissionReviewVersions:
   - v1
@@ -10,9 +10,9 @@ webhooks:
     service:
       name: webhook-service
       namespace: system
-      path: /validate-tideproject-k8s-v1alpha3-plan
+      path: /mutate-tideproject-k8s-v1alpha3-stage
   failurePolicy: Fail
-  name: vplan-v1alpha3.kb.io
+  name: mstage-v1alpha3.kb.io
   rules:
   - apiGroups:
     - tideproject.k8s
@@ -22,8 +22,34 @@ webhooks:
     - CREATE
     - UPDATE
     resources:
-    - plans
+    - stages
   sideEffects: None
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: webhook-service
+      namespace: system
+      path: /mutate-tideproject-k8s-v1alpha3-task
+  failurePolicy: Fail
+  name: mtask-v1alpha3.kb.io
+  rules:
+  - apiGroups:
+    - tideproject.k8s
+    apiVersions:
+    - v1alpha3
+    operations:
+    - CREATE
+    - UPDATE
+    resources:
+    - tasks
+  sideEffects: None
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: validating-webhook-configuration
+webhooks:
 - admissionReviewVersions:
   - v1
   clientConfig:
@@ -43,6 +69,7 @@ webhooks:
     - UPDATE
     resources:
     - projects
+    - projects/status
   sideEffects: None
 - admissionReviewVersions:
   - v1
@@ -50,9 +77,9 @@ webhooks:
     service:
       name: webhook-service
       namespace: system
-      path: /validate-tideproject-k8s-v1alpha3-wave
+      path: /validate-tideproject-k8s-v1alpha3-stage
   failurePolicy: Fail
-  name: vwave-v1alpha3.kb.io
+  name: vstage-v1alpha3.kb.io
   rules:
   - apiGroups:
     - tideproject.k8s
@@ -62,5 +89,26 @@ webhooks:
     - CREATE
     - UPDATE
     resources:
-    - waves
+    - stages
+    - stages/status
+  sideEffects: None
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: webhook-service
+      namespace: system
+      path: /validate-tideproject-k8s-v1alpha3-task
+  failurePolicy: Fail
+  name: vtask-v1alpha3.kb.io
+  rules:
+  - apiGroups:
+    - tideproject.k8s
+    apiVersions:
+    - v1alpha3
+    operations:
+    - CREATE
+    - UPDATE
+    resources:
+    - tasks
   sideEffects: None

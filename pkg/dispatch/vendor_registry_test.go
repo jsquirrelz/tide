@@ -123,8 +123,8 @@ func conformanceRecordsDir(t *testing.T) string {
 // carry a RESULT: PASS line for (Phase 63 PROV-03): the Phase-49 golden
 // verdict fixture (verifier), the MIG-02 child-CRD emission round-trip
 // (planner), and the executor tool-loop + commit chokepoint (executor
-// smoke). Keys must match hack/scripts/conformance-provider.sh's own LEG
-// naming verbatim — the record format both the driver and this gate share.
+// smoke). Keys must match hack/scripts/conformance_provider.py's own LEGS
+// verbatim — the record format both the driver and this gate share.
 var conformanceLegs = []string{
 	"verifier-golden-verdict",
 	"planner-child-crd-roundtrip",

@@ -1,3 +1,19 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
 package podjob
 
 import (
@@ -84,7 +100,7 @@ func jobGrant(t *testing.T, job *batchv1.Job) (*dispatch.MCPGrant, string) {
 			if e.Name == mcpTokenEnv {
 				t.Fatal("credential leaked to init/sidecar")
 			}
-			if e.Name == "ENVELOPE_IN_B64" {
+			if e.Name == envelopeInBase64Env {
 				raw, err := base64.StdEncoding.DecodeString(e.Value)
 				if err != nil {
 					t.Fatal(err)
@@ -238,7 +254,7 @@ func TestMCPAdmissionFailureAndRevocation(t *testing.T) {
 			case "malformed envelope":
 				for i := range job.Spec.Template.Spec.InitContainers {
 					for j := range job.Spec.Template.Spec.InitContainers[i].Env {
-						if job.Spec.Template.Spec.InitContainers[i].Env[j].Name == "ENVELOPE_IN_B64" {
+						if job.Spec.Template.Spec.InitContainers[i].Env[j].Name == envelopeInBase64Env {
 							job.Spec.Template.Spec.InitContainers[i].Env[j].Value = "invalid"
 						}
 					}
@@ -299,5 +315,110 @@ func TestMCPConfigurationDefaultsAndPartialConfig(t *testing.T) {
 	}
 	if _, err := LoadMCPAdmission("private-path", "", "", "", ""); err == nil || strings.Contains(err.Error(), "private-path") {
 		t.Fatal("partial configuration accepted or exposed")
+	}
+}
+
+// TestMCPPlannerRungOnExecutorJobRefused pins that an executor Job never
+// grants MCP tools to an envelope claiming a planner rung: only the task rung
+// rides executor Jobs.
+func TestMCPPlannerRungOnExecutorJobRefused(t *testing.T) {
+	for _, permission := range []JobKind{JobKindExecutor, JobKindPlanner} {
+		t.Run(string(permission), func(t *testing.T) {
+			opts, a, c, _ := mcpFixture(t, permission)
+			opts.Kind = JobKindExecutor
+			opts.Task.Labels = map[string]string{"tideproject.k8s/project": opts.Project.Name}
+			if err := c.Create(context.Background(), opts.Task); err != nil {
+				t.Fatal(err)
+			}
+			opts.EnvelopeInJSON, _ = json.Marshal(dispatch.EnvelopeIn{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeIn,
+				TaskUID: string(opts.Task.UID), Role: "planner", Level: "plan", Rung: "plan",
+				Dispatch: &dispatch.DispatchMeta{ParentName: opts.Task.Name}, AttemptID: string(opts.Task.UID) + "-1"})
+			job, err := BuildJobSpecChecked(opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			job.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(opts.Task, tidev1.GroupVersion.WithKind("Task"))}
+			if err := a.Create(context.Background(), c, job); err == nil || !strings.Contains(err.Error(), "identity mismatch") {
+				t.Fatalf("planner rung on executor Job admitted: %v", err)
+			}
+			var grants tidev1.MCPGrantList
+			if err := c.List(context.Background(), &grants); err != nil {
+				t.Fatal(err)
+			}
+			if len(grants.Items) != 0 {
+				t.Fatal("refused dispatch minted an MCP grant")
+			}
+		})
+	}
+}
+
+func TestMCPPlannerRungRejectsUnboundIdentity(t *testing.T) {
+	for _, fault := range []string{"missing source", "recreated source", "other project", "changed rung", "reduce source", "missing owner", "owner kind", "owner UID", "parent name", "attempt", "level", "unknown rung", "executor impersonation", "reduce envelope"} {
+		t.Run(fault, func(t *testing.T) {
+			opts, a, c, _ := mcpFixture(t, JobKindPlanner)
+			opts.Kind = JobKindExecutor
+			opts.Task.Spec.Rung = "plan"
+			opts.Task.Labels = map[string]string{"tideproject.k8s/project": opts.Project.Name}
+			in := dispatch.EnvelopeIn{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeIn,
+				TaskUID: string(opts.Task.UID), Role: "planner", Level: "plan", Rung: "plan",
+				Dispatch: &dispatch.DispatchMeta{ParentName: opts.Task.Name}, AttemptID: string(opts.Task.UID) + "-1"}
+			source := opts.Task.DeepCopy()
+			switch fault {
+			case "recreated source":
+				source.UID = "replacement"
+			case "other project":
+				source.Labels["tideproject.k8s/project"] = "other"
+			case "changed rung":
+				source.Spec.Rung = "phase"
+			case "reduce source":
+				source.Spec.Tidepool = &tidev1.TidepoolSpec{Reduce: &tidev1.ReduceSpec{Strategy: "filter"}}
+			case "parent name":
+				in.Dispatch.ParentName = "other"
+			case "attempt":
+				in.AttemptID = string(opts.Task.UID) + "-2"
+			case "level":
+				in.Level = "phase"
+			case "unknown rung":
+				in.Rung = "unknown"
+				in.Level = "unknown"
+			case "executor impersonation":
+				in.Role = "executor"
+			case "reduce envelope":
+				in.Reduce = &dispatch.ReduceDispatchContext{}
+			}
+			if fault != "missing source" {
+				if err := c.Create(context.Background(), source); err != nil {
+					t.Fatal(err)
+				}
+			}
+			opts.EnvelopeInJSON, _ = json.Marshal(in)
+			job, err := BuildJobSpecChecked(opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			job.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(opts.Task, tidev1.GroupVersion.WithKind("Task"))}
+			switch fault {
+			case "missing owner":
+				job.OwnerReferences = nil
+			case "owner kind":
+				job.OwnerReferences[0].Kind = "Plan"
+			case "owner UID":
+				job.OwnerReferences[0].UID = "other"
+			}
+			if err := a.Create(context.Background(), c, job); err == nil {
+				t.Fatal("unbound planner admitted")
+			}
+			var grants tidev1.MCPGrantList
+			if err := c.List(context.Background(), &grants); err != nil {
+				t.Fatal(err)
+			}
+			if len(grants.Items) != 0 {
+				t.Fatal("rejected dispatch registered a grant")
+			}
+			var stored batchv1.Job
+			if err := c.Get(context.Background(), client.ObjectKeyFromObject(job), &stored); !apierrors.IsNotFound(err) {
+				t.Fatalf("rejected Job persisted: %v", err)
+			}
+		})
 	}
 }

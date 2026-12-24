@@ -40,18 +40,11 @@ type GenerateFilterLevelDefault struct {
 	N       int32 `json:"n"`
 }
 
-// generateFilterLevelKeys is the closed set of dispatch levels a
-// generate-filter-levels-json key may name. Deliberately NO "task" key:
-// the generate-and-filter round fans out PLANNER dispatches (plan
-// decomposition, phase brief authoring, milestone/project authoring) —
-// Task is execution, not planning, and is not a generate-filter level
-// (mirrors verifyLevelKeys' reject-don't-ignore doctrine for an
-// unrecognized/mistyped Helm value).
-var generateFilterLevelKeys = map[string]bool{
-	"plan":      true,
-	"phase":     true,
-	"milestone": true,
-	"project":   true,
+// plannerLevelKeys is the closed set of planner levels a generate-filter
+// or tournament levels key may name. Both multi-candidate strategies read
+// only the Stage planner slot; Task is an executor slot and is rejected.
+var plannerLevelKeys = map[string]bool{
+	"stage": true,
 }
 
 // generateFilterMinN is the CEL-floor-equivalent minimum candidate count —
@@ -61,9 +54,9 @@ var generateFilterLevelKeys = map[string]bool{
 const generateFilterMinN = 2
 
 // ParseGenerateFilterLevelDefaults unmarshals s (empty or "{}" -> empty
-// map, nil error) and validates: every key MUST be one of
-// plan|phase|milestone|project; N, when set, MUST be >= generateFilterMinN
-// (2) — a disabled level's N is inert but still must be well-formed.
+// map, nil error) and validates: every key MUST be stage; N, when set, MUST
+// be >= generateFilterMinN (2) — a disabled level's N is inert but still
+// must be well-formed.
 //
 // Validation per ASVS V5 / T-59-02-01: reject malformed JSON, unknown
 // level keys, and a below-floor N, with the level and offending value
@@ -83,9 +76,9 @@ func ParseGenerateFilterLevelDefaults(s string) (map[string]GenerateFilterLevelD
 	}
 
 	for level, d := range raw {
-		if !generateFilterLevelKeys[level] {
+		if !plannerLevelKeys[level] {
 			return nil, fmt.Errorf(
-				"generate-filter level defaults: unknown level %q (must be one of plan|phase|milestone|project)",
+				"generate-filter level defaults: unknown level %q (must be stage)",
 				level)
 		}
 		if d.N < generateFilterMinN {

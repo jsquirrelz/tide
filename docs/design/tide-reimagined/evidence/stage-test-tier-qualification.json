@@ -1,0 +1,791 @@
+{
+  "schemaVersion": 1,
+  "observedAt": "2026-10-04T17:15:11.609330+00:00",
+  "scope": "local complete/disjoint TEST-01 and TEST-02 routing and timing; not runtime adoption acceptance",
+  "status": "PASS",
+  "source": {
+    "sourceFiles": 1619,
+    "sourceManifestSHA256": "88913f229659d201ddab94375ad45b53432d5f450aeaecbee94b722b4d1fc33e",
+    "changed": [
+      "test/integration/envtest/spec_conformance_test.go"
+    ],
+    "testTreeInputsIncluded": 143,
+    "implementationInputsExactToPrecedingRoutingSource": true
+  },
+  "budgets": {
+    "unitPackageSeconds": 360,
+    "ciUnitWallSeconds": 300,
+    "envtestPackageSeconds": 600,
+    "protocolAndControllerAPIPackageSeconds": 1200,
+    "ciUnitJobMinutes": 10,
+    "ciIntegrationJobMinutes": 20
+  },
+  "inventory": {
+    "totalTopLevelEntries": 2628,
+    "counts": {
+      "test-controller-api": 1,
+      "test-controller-outcome-completion": 16,
+      "test-controller-outcome-protocol": 22,
+      "test-controller-stage-protocol": 58,
+      "test-controller-task-protocol": 49,
+      "test-envtest": 1,
+      "test-financial-protocol": 9,
+      "test-native-git-protocol": 76,
+      "test-stage-protocol": 282,
+      "unit": 2114
+    },
+    "completeAndDisjoint": true,
+    "auditExit": 0,
+    "auditSHA256": "c86691f1df852c6a10c44d206ea5a49185f2971c69b111ea84591167a567fdf4",
+    "negativeMutations": [
+      {
+        "case": "Git remains in unit",
+        "exit": 1,
+        "expectedRejection": true,
+        "reason": "test tier audit failed: missing or duplicate assignments:"
+      },
+      {
+        "case": "financial skip omitted",
+        "exit": 1,
+        "expectedRejection": true,
+        "reason": "test tier audit failed: unit invocation must route only native financial protocols by name"
+      },
+      {
+        "case": "financial zero match",
+        "exit": 1,
+        "expectedRejection": true,
+        "reason": "test tier audit failed: missing or duplicate assignments:"
+      },
+      {
+        "case": "native Git invocation omitted",
+        "exit": 1,
+        "expectedRejection": true,
+        "reason": "test tier audit failed: test-int-fast must invoke every TEST-02 group exactly once"
+      },
+      {
+        "case": "CI native Git omitted",
+        "exit": 1,
+        "expectedRejection": true,
+        "reason": "test tier audit failed: CI matrix must invoke every TEST-02 group exactly once"
+      },
+      {
+        "case": "CI matrix not executed",
+        "exit": 1,
+        "expectedRejection": true,
+        "reason": "test tier audit failed: CI must execute its test-tier matrix target"
+      },
+      {
+        "case": "duplicate CI financial",
+        "exit": 1,
+        "expectedRejection": true,
+        "reason": "test tier audit failed: CI matrix must invoke every TEST-02 group exactly once"
+      },
+      {
+        "case": "unsupported unit skip syntax",
+        "exit": 1,
+        "expectedRejection": true,
+        "reason": "test tier audit failed: unsupported skip flag syntax"
+      },
+      {
+        "case": "completion omitted from fast integration",
+        "exit": 1,
+        "expectedRejection": true,
+        "reason": "test tier audit failed: test-int-fast must invoke every TEST-02 group exactly once"
+      },
+      {
+        "case": "completion remains in admission",
+        "exit": 1,
+        "expectedRejection": true,
+        "reason": "test tier audit failed: missing or duplicate assignments:"
+      },
+      {
+        "case": "unfinished deletion test omitted",
+        "exit": 1,
+        "expectedRejection": true,
+        "reason": "test tier audit failed: missing or duplicate assignments:"
+      },
+      {
+        "case": "completion CI omitted",
+        "exit": 1,
+        "expectedRejection": true,
+        "reason": "test tier audit failed: CI matrix must invoke every TEST-02 group exactly once"
+      }
+    ],
+    "finalFreshAuditExit": 0,
+    "finalFreshAuditLogSHA256": "079046bfb7c3c39527943634da3d3ffa409394d0bd28e2117e3cd0fc49067b84"
+  },
+  "lint": {
+    "command": "make -o /Users/justinsearles/Projects/tide/bin/golangci-lint lint-fix",
+    "exit": 0,
+    "issues": 0,
+    "logSHA256": "bd13df1debef9449fd7ee290c9ed1d0d660c5951186e8069b82abee89025e391"
+  },
+  "checks": {
+    "test": {
+      "exit": 0,
+      "elapsedSeconds": 160.58751182537526,
+      "finishedAt": "2026-10-04T17:30:22.410348+00:00",
+      "topLevelPasses": 2114,
+      "subtestPasses": 2352,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 45,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 14.159 seconds\u001b[0m",
+        "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+        "Ran 9 of 9 Specs in 9.418 seconds\u001b[0m",
+        "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "70d915e8608e94f62c7fde779bd56b45d2910eb2d939ba3f5ebea893bdeda80c",
+      "ownedServers": 4,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 144.44005987234414,
+      "ci300sWallPassed": true
+    },
+    "test-native-git-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 133.42991374339908,
+      "finishedAt": "2026-10-04T16:51:17.924437+00:00",
+      "topLevelPasses": 76,
+      "subtestPasses": 97,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "e8c7e9e6a57813aadc200fa0410625725b57364be4cbdaa0b2e6beda303b31e2",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-financial-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 63.051913424395025,
+      "finishedAt": "2026-10-04T16:52:24.015654+00:00",
+      "topLevelPasses": 9,
+      "subtestPasses": 33,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "edec170ee5263778cc0b88f343513779d27e5e7439eb915047613aeaa9f0d1e8",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-stage-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 962.0832095127553,
+      "finishedAt": "2026-10-04T14:14:56.363802+00:00",
+      "topLevelPasses": 282,
+      "subtestPasses": 1064,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "681e608fc2b9795e5deb36803845ac65d5e2652257fa56fcc0c5c5b25aba2686",
+      "ownedServers": 0,
+      "ownedServersAbsent": true,
+      "sourceManifestSHA256": "cea772723b18388c98055b70041aecb359ba6be844bdd3f0428316c26f27d532",
+      "carriedSourceSubsetExact": true
+    },
+    "test-controller-api": {
+      "exit": 0,
+      "elapsedSeconds": 812.9436998106539,
+      "finishedAt": "2026-10-04T16:36:07.414469+00:00",
+      "topLevelPasses": 1,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 453 of 453 Specs in 787.017 seconds",
+        "453 Passed | 0 Failed | 0 Pending | 0 Skipped"
+      ],
+      "sourceExact": true,
+      "logSHA256": "c3784d1731d64aefa162fb1cdaf1ffe8595940473ffac0a800f79d0f89cb662c",
+      "ownedServers": 2,
+      "ownedServersAbsent": true,
+      "sourceManifestSHA256": "30c56fcc4cf24e1726774a35d246921348c7eb13b6f9410373b0ffac10baac10",
+      "carriedSourceSubsetExact": true
+    },
+    "test-controller-stage-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 374.83516139537096,
+      "finishedAt": "2026-10-04T16:58:41.475126+00:00",
+      "topLevelPasses": 58,
+      "subtestPasses": 152,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "4b047eeb5af431fbe281daf91962225409888259e3681f48659e5ee798238a34",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-controller-outcome-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 505.6087240818888,
+      "finishedAt": "2026-10-04T17:07:10.009197+00:00",
+      "topLevelPasses": 22,
+      "subtestPasses": 76,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "c1637d8484ff2f3ab131c86bdee77563faf4a278807607adf42509120c6b8aa9",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-controller-outcome-completion": {
+      "exit": 0,
+      "elapsedSeconds": 710.2510388195515,
+      "finishedAt": "2026-10-04T17:19:03.551254+00:00",
+      "topLevelPasses": 16,
+      "subtestPasses": 44,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "4cf4a9d2abc4a4dcda5b3d72a0434e40d53ac3bad33e900c2efbc20a5a0978c6",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-controller-task-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 63.17027286440134,
+      "finishedAt": "2026-10-04T17:20:09.976675+00:00",
+      "topLevelPasses": 49,
+      "subtestPasses": 216,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "c247e83ba776018b434de5655dee6acbea85b36e980ca8acb3271da0b16457df",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-envtest": {
+      "exit": 0,
+      "elapsedSeconds": 82.62422943208367,
+      "finishedAt": "2026-10-04T17:31:48.681711+00:00",
+      "topLevelPasses": 1,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 62 of 62 Specs in 68.496 seconds\u001b[0m",
+        "62 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "68fbc7e2d7c961ddc78026902ea553163e3d81dd13dd34731aed003ed2cb1d7f",
+      "ownedServers": 2,
+      "ownedServersAbsent": true
+    }
+  },
+  "commands": {
+    "freshSerialTargets": [
+      "test",
+      "test-native-git-protocol",
+      "test-financial-protocol",
+      "test-controller-stage-protocol",
+      "test-controller-outcome-protocol",
+      "test-controller-outcome-completion",
+      "test-controller-task-protocol",
+      "test-envtest"
+    ],
+    "carriedTargets": [
+      "test-stage-protocol",
+      "test-controller-api"
+    ],
+    "freshInventory": "python3 hack/scripts/check_test_tiers.py --output /tmp/tide-stage-native-test-routing-20261004/test-tier-assignment.json"
+  },
+  "remoteCIExecuted": false,
+  "allIntegrationGroupsQualified": true,
+  "runtimeImageOrConfigurationChanged": false,
+  "fullAdoptionQualified": false,
+  "productionQualified": false,
+  "privateEvidenceDirectory": "/tmp/tide-stage-test-tiers-20261004",
+  "controllerFamilyDurations": {
+    "Stage/Native": {
+      "tests": 58,
+      "summedReportedSeconds": 248.65
+    },
+    "Task": {
+      "tests": 49,
+      "summedReportedSeconds": 30.13
+    },
+    "Outcome": {
+      "tests": 36,
+      "summedReportedSeconds": 892.55
+    }
+  },
+  "remainingTimingConcern": "All nine local protocol/API integration groups and unit wall qualified for this checkpoint. Prior passes carry only unchanged relevant implementation/test inputs; Layer A freshly rerun with all 143 test-tree inputs in manifest. Remote CI and full adoption not qualified.",
+  "originalPartitionChecks": {
+    "test": {
+      "exit": 0,
+      "elapsedSeconds": 229.7295663524419,
+      "finishedAt": "2026-10-04T13:57:28.362317+00:00",
+      "topLevelPasses": 2199,
+      "subtestPasses": 2482,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 46,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 12.582 seconds",
+        "42 Passed | 0 Failed | 0 Pending | 0 Skipped",
+        "Ran 9 of 9 Specs in 8.348 seconds",
+        "9 Passed | 0 Failed | 0 Pending | 0 Skipped"
+      ],
+      "sourceExact": true,
+      "logSHA256": "93712ece47356791115bd4084488918f343e57ebda9f293b9e0e2b6920f01447",
+      "ownedServers": 4,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 216.47586835548282,
+      "ci300sWallPassed": true
+    },
+    "test-envtest": {
+      "exit": 0,
+      "elapsedSeconds": 80.84885219018906,
+      "finishedAt": "2026-10-04T13:58:51.794553+00:00",
+      "topLevelPasses": 1,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 62 of 62 Specs in 71.392 seconds",
+        "62 Passed | 0 Failed | 0 Pending | 0 Skipped"
+      ],
+      "sourceExact": true,
+      "logSHA256": "e7d44663f0e7540a82e135c487b06b2839fee8dae4efaaad89e76461bfd0fd2d",
+      "ownedServers": 2,
+      "ownedServersAbsent": true
+    },
+    "test-stage-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 962.0832095127553,
+      "finishedAt": "2026-10-04T14:14:56.363802+00:00",
+      "topLevelPasses": 282,
+      "subtestPasses": 1064,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "681e608fc2b9795e5deb36803845ac65d5e2652257fa56fcc0c5c5b25aba2686",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-controller-stage-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 1191.2485024891794,
+      "finishedAt": "2026-10-04T14:34:50.326731+00:00",
+      "topLevelPasses": 143,
+      "subtestPasses": 486,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "791d2daa13659a96102fddd94999837ea015eb6a9f3ec5b2e050142cf5f4d84e",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-controller-api": {
+      "exit": 0,
+      "elapsedSeconds": 714.6416252609342,
+      "finishedAt": "2026-10-04T14:46:47.968144+00:00",
+      "topLevelPasses": 1,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 453 of 453 Specs in 687.408 seconds",
+        "453 Passed | 0 Failed | 0 Pending | 0 Skipped"
+      ],
+      "sourceExact": true,
+      "logSHA256": "78f0f5485c738f2d6a5f6a3f33b1af896ded2d84d2e13a102f6c646ba346c997",
+      "ownedServers": 2,
+      "ownedServersAbsent": true
+    }
+  },
+  "originalPartitionSource": {
+    "sourceFiles": 1475,
+    "sourceManifestSHA256": "cea772723b18388c98055b70041aecb359ba6be844bdd3f0428316c26f27d532",
+    "newFiles": [
+      ".github/workflows/ci.yaml",
+      "CONTRIBUTING.md",
+      "README.md",
+      "docs/releasing.md",
+      "hack/scripts/check_test_tiers.py"
+    ],
+    "changed": [
+      "Makefile",
+      "internal/controller/suite_test.go"
+    ],
+    "removedGeneratedBundleFiles": []
+  },
+  "carriedQualificationProof": {
+    "currentSourceManifestSHA256": "d2624adebed0195113380330029bc5f69bea9d47b5b99120510de553fe3e49f7",
+    "allGoFilesExactToCurrentAPISource": 1040,
+    "currentAPISourceManifestSHA256": "30c56fcc4cf24e1726774a35d246921348c7eb13b6f9410373b0ffac10baac10",
+    "controllerAPIRecipeByteIdentical": true,
+    "controllerAPISpecsPassed": 453,
+    "controllerAPISkips": 0,
+    "controllerAPIExit": 0,
+    "controllerAPIRecord": "/tmp/tide-stage-outcome-read-observation-20261004/tier-results.json",
+    "stageGitGoInputsOutsideControllerExact": 676,
+    "stageGitPackageDoesNotImportController": true,
+    "stageGitModuleInputsExact": true,
+    "stageGitRecipeByteIdentical": true,
+    "stageGitTopTestsPassed": 282,
+    "stageGitSubtestsPassed": 1064,
+    "stageGitSourceManifestSHA256": "cea772723b18388c98055b70041aecb359ba6be844bdd3f0428316c26f27d532",
+    "remainingGroupsFreshlyExecuted": false
+  },
+  "privateRefinedEvidenceDirectory": "/tmp/tide-stage-test-tiers-refined-20261004",
+  "latestPerformanceCorrection": {
+    "evidence": "stage-outcome-read-observation.json",
+    "sourceManifestSHA256": "30c56fcc4cf24e1726774a35d246921348c7eb13b6f9410373b0ffac10baac10",
+    "unitExit": 0,
+    "unitTopLevelPasses": 2199,
+    "unitWallSeconds": 353.25970781967044,
+    "ci300sWallPassed": false,
+    "outcomeAndAPIPending": false,
+    "outcomeExit": 2,
+    "outcomeTopLevelPasses": 37,
+    "outcomeRequiredTopLevel": 38,
+    "outcomeTimeout": "20m0s",
+    "fullControllerAPIPending": false,
+    "allIntegrationGroupsQualified": false,
+    "fullControllerAPIExit": 0,
+    "fullControllerAPISpecsPassed": 453,
+    "fullControllerAPISkips": 0,
+    "fullControllerAPILogSHA256": "c3784d1731d64aefa162fb1cdaf1ffe8595940473ffac0a800f79d0f89cb662c"
+  },
+  "precedingRefinedQualification": {
+    "source": {
+      "sourceFiles": 1475,
+      "sourceManifestSHA256": "26df12714c08d0b1ce7825ca41f607c534ebded8e013d61940c5eb71c3b206d9",
+      "newFiles": [],
+      "changed": [
+        ".github/workflows/ci.yaml",
+        "CONTRIBUTING.md",
+        "Makefile",
+        "docs/releasing.md",
+        "hack/scripts/check_test_tiers.py"
+      ],
+      "removedGeneratedBundleFiles": []
+    },
+    "inventory": {
+      "totalTopLevelEntries": 2626,
+      "counts": {
+        "test-controller-api": 1,
+        "test-controller-outcome-protocol": 36,
+        "test-controller-stage-protocol": 58,
+        "test-controller-task-protocol": 49,
+        "test-envtest": 1,
+        "test-stage-protocol": 282,
+        "unit": 2199
+      },
+      "completeAndDisjoint": true,
+      "auditExit": 0,
+      "auditSHA256": "1285c4d6747cec91d1b28cff46f55f0e6bd4d54c7ac931a6944e518224a5ad4e",
+      "negativeMutations": {
+        "missing-controller-tests": {
+          "exit": 1,
+          "failedAsRequired": true,
+          "reason": "test tier audit failed: missing or duplicate assignments:"
+        },
+        "duplicate-controller-task": {
+          "exit": 1,
+          "failedAsRequired": true,
+          "reason": "test tier audit failed: missing or duplicate assignments:"
+        },
+        "zero-match-controller-task": {
+          "exit": 1,
+          "failedAsRequired": true,
+          "reason": "test tier audit failed: missing or duplicate assignments:"
+        },
+        "missing-integration-invocation": {
+          "exit": 1,
+          "failedAsRequired": true,
+          "reason": "test tier audit failed: test-int-fast must invoke every TEST-02 group exactly once"
+        },
+        "missing-CI-group": {
+          "exit": 1,
+          "failedAsRequired": true,
+          "reason": "test tier audit failed: CI matrix must invoke every TEST-02 group exactly once"
+        },
+        "unsupported-filter-syntax": {
+          "exit": 1,
+          "failedAsRequired": true,
+          "reason": "test tier audit failed: unsupported run flag syntax"
+        },
+        "missing-CI-execution": {
+          "redExit": 0,
+          "exit": 1,
+          "failedAsRequired": true,
+          "reason": "test tier audit failed: CI must execute its test-tier matrix target"
+        }
+      },
+      "finalFreshAuditExit": 0,
+      "finalFreshAuditLogSHA256": "c88f6b1f341061e18b914ad231a3c8966ad44c71ce04b4bc13e61e216ff8ca45"
+    },
+    "checks": {
+      "test": {
+        "exit": 0,
+        "elapsedSeconds": 229.7295663524419,
+        "finishedAt": "2026-10-04T13:57:28.362317+00:00",
+        "topLevelPasses": 2199,
+        "subtestPasses": 2482,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 46,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [
+          "Ran 42 of 42 Specs in 12.582 seconds",
+          "42 Passed | 0 Failed | 0 Pending | 0 Skipped",
+          "Ran 9 of 9 Specs in 8.348 seconds",
+          "9 Passed | 0 Failed | 0 Pending | 0 Skipped"
+        ],
+        "sourceExact": true,
+        "logSHA256": "93712ece47356791115bd4084488918f343e57ebda9f293b9e0e2b6920f01447",
+        "ownedServers": 4,
+        "ownedServersAbsent": true,
+        "unitWallSeconds": 216.47586835548282,
+        "ci300sWallPassed": true,
+        "sourceManifestSHA256": "cea772723b18388c98055b70041aecb359ba6be844bdd3f0428316c26f27d532",
+        "carriedSourceSubsetExact": true
+      },
+      "test-envtest": {
+        "exit": 0,
+        "elapsedSeconds": 80.84885219018906,
+        "finishedAt": "2026-10-04T13:58:51.794553+00:00",
+        "topLevelPasses": 1,
+        "subtestPasses": 0,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [
+          "Ran 62 of 62 Specs in 71.392 seconds",
+          "62 Passed | 0 Failed | 0 Pending | 0 Skipped"
+        ],
+        "sourceExact": true,
+        "logSHA256": "e7d44663f0e7540a82e135c487b06b2839fee8dae4efaaad89e76461bfd0fd2d",
+        "ownedServers": 2,
+        "ownedServersAbsent": true,
+        "sourceManifestSHA256": "cea772723b18388c98055b70041aecb359ba6be844bdd3f0428316c26f27d532",
+        "carriedSourceSubsetExact": true
+      },
+      "test-stage-protocol": {
+        "exit": 0,
+        "elapsedSeconds": 962.0832095127553,
+        "finishedAt": "2026-10-04T14:14:56.363802+00:00",
+        "topLevelPasses": 282,
+        "subtestPasses": 1064,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "681e608fc2b9795e5deb36803845ac65d5e2652257fa56fcc0c5c5b25aba2686",
+        "ownedServers": 0,
+        "ownedServersAbsent": true,
+        "sourceManifestSHA256": "cea772723b18388c98055b70041aecb359ba6be844bdd3f0428316c26f27d532",
+        "carriedSourceSubsetExact": true
+      },
+      "test-controller-api": {
+        "exit": 0,
+        "elapsedSeconds": 714.6416252609342,
+        "finishedAt": "2026-10-04T14:46:47.968144+00:00",
+        "topLevelPasses": 1,
+        "subtestPasses": 0,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [
+          "Ran 453 of 453 Specs in 687.408 seconds",
+          "453 Passed | 0 Failed | 0 Pending | 0 Skipped"
+        ],
+        "sourceExact": true,
+        "logSHA256": "78f0f5485c738f2d6a5f6a3f33b1af896ded2d84d2e13a102f6c646ba346c997",
+        "ownedServers": 2,
+        "ownedServersAbsent": true,
+        "sourceManifestSHA256": "cea772723b18388c98055b70041aecb359ba6be844bdd3f0428316c26f27d532",
+        "carriedSourceSubsetExact": true
+      },
+      "test-controller-stage-protocol": {
+        "exit": 0,
+        "elapsedSeconds": 422.42954790592194,
+        "finishedAt": "2026-10-04T15:01:37.404360+00:00",
+        "topLevelPasses": 58,
+        "subtestPasses": 152,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "b7e704a5b0bb26672138883743f657c3330f7c93dbd223eb222d44b03a1df5ae",
+        "ownedServers": 0,
+        "ownedServersAbsent": true,
+        "sourceManifestSHA256": "26df12714c08d0b1ce7825ca41f607c534ebded8e013d61940c5eb71c3b206d9"
+      },
+      "test-controller-outcome-protocol": {
+        "exit": 2,
+        "elapsedSeconds": 1223.0688337385654,
+        "finishedAt": "2026-10-04T15:22:03.994504+00:00",
+        "topLevelPasses": 32,
+        "subtestPasses": 103,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 0,
+        "failures": [
+          "FAIL\tgithub.com/jsquirrelz/tide/internal/controller\t1204.061s",
+          "FAIL\nmake: *** [test-controller-outcome-protocol] Error 1"
+        ],
+        "timeouts": [
+          "panic: test timed out after 20m0s"
+        ],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "6e82bf53d1b9a9bd42c49efdfee655c7e00a83f5638bf11499845839c3cec89a",
+        "ownedServers": 0,
+        "ownedServersAbsent": true,
+        "sourceManifestSHA256": "26df12714c08d0b1ce7825ca41f607c534ebded8e013d61940c5eb71c3b206d9"
+      },
+      "test-controller-task-protocol": {
+        "exit": 0,
+        "elapsedSeconds": 55.43075197376311,
+        "finishedAt": "2026-10-04T15:23:01.433770+00:00",
+        "topLevelPasses": 49,
+        "subtestPasses": 216,
+        "topLevelSkips": [],
+        "subtestSkips": [],
+        "packagePasses": 1,
+        "failures": [],
+        "timeouts": [],
+        "ginkgoSummaries": [],
+        "sourceExact": true,
+        "logSHA256": "7a739f8221a3facc9f08c81e3c3c357813013532625f06a1669c8f7213321ede",
+        "ownedServers": 0,
+        "ownedServersAbsent": true,
+        "sourceManifestSHA256": "26df12714c08d0b1ce7825ca41f607c534ebded8e013d61940c5eb71c3b206d9"
+      }
+    },
+    "commands": {
+      "unit": [
+        "make",
+        "test"
+      ],
+      "integration": [
+        "make test-envtest",
+        "make test-stage-protocol",
+        "make test-controller-stage-protocol",
+        "make test-controller-api"
+      ],
+      "environment": {
+        "GOFLAGS": "-count=1 -v",
+        "TIDE_IMPORT_OUTCOME_OUTPUT": "/tmp/tide-stage-outcome-output-20261002/worker-out.json"
+      },
+      "deadlineOrParallelismOverrides": false
+    },
+    "remainingTimingConcern": "Outcome family exceeded the unchanged 20m watchdog with 32/36 tests completed. Active stack traverses original Task acceptance/input and outcome input during dispatch validation; read-only observation composition is being investigated. Four tail tests remain unqualified."
+  },
+  "privateCurrentEvidenceDirectory": "/tmp/tide-stage-native-test-routing-20261004",
+  "reassignmentExecutionCounts": {
+    "precedingUnitTopLevelPasses": 2199,
+    "precedingUnitSubtestPasses": 2482,
+    "currentUnitTopLevelPasses": 2114,
+    "currentUnitSubtestPasses": 2352,
+    "reassignedTopLevelPasses": 85,
+    "reassignedSubtestPasses": 130,
+    "exactCountsPreserved": true
+  },
+  "precedingLayerAFailure": {
+    "exit": 2,
+    "elapsedSeconds": 96.1022888077423,
+    "finishedAt": "2026-10-04T17:21:49.451280+00:00",
+    "topLevelPasses": 0,
+    "subtestPasses": 0,
+    "topLevelSkips": [],
+    "subtestSkips": [],
+    "packagePasses": 0,
+    "failures": [
+      "--- FAIL: TestIntegrationEnvtest (80.48s)",
+      "FAIL\nFAIL\tgithub.com/jsquirrelz/tide/test/integration/envtest\t83.910s",
+      "FAIL\nmake: *** [test-envtest] Error 1"
+    ],
+    "timeouts": [],
+    "ginkgoSummaries": [
+      "Ran 62 of 62 Specs in 80.473 seconds\u001b[0m",
+      "61 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m1 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+    ],
+    "sourceExact": true,
+    "logSHA256": "037cfc0fa82637fed4f1c288288494440632573a73cef9ef22bdf16b1de68e6a",
+    "ownedServers": 2,
+    "ownedServersAbsent": true
+  },
+  "precedingRoutingSource": {
+    "sourceFiles": 1476,
+    "sourceManifestSHA256": "d2624adebed0195113380330029bc5f69bea9d47b5b99120510de553fe3e49f7",
+    "newFiles": [],
+    "changed": [
+      ".github/workflows/ci.yaml",
+      "CONTRIBUTING.md",
+      "Makefile",
+      "README.md",
+      "docs/releasing.md",
+      "hack/scripts/check_test_tiers.py"
+    ],
+    "removedGeneratedBundleFiles": []
+  },
+  "privateFixtureCorrectionEvidenceDirectory": "/tmp/tide-stage-ms03-fixture-20261004"
+}

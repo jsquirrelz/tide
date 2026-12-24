@@ -22,7 +22,7 @@ def _fake_run_agent(text: str):
     usage."""
 
     def _fn(
-        model, prompt, role: str = "verifier", level: str = "plan", *, usage_sink: dict | None = None
+        model, prompt, role: str = "verifier", level: str = "", *, usage_sink: dict | None = None
     ):  # noqa: ARG001
         return text
 
@@ -37,7 +37,7 @@ def _fake_run_agent_that_runs_commands(text: str, commands: list[str]):
     real, redacted, bounded trace rather than a hand-built dict."""
 
     def _fn(
-        model, prompt, role: str = "verifier", level: str = "plan", *, usage_sink: dict | None = None
+        model, prompt, role: str = "verifier", level: str = "", *, usage_sink: dict | None = None
     ):  # noqa: ARG001
         for command in commands:
             tools.run_command.invoke({"command": command})
@@ -61,7 +61,7 @@ def _fake_run_agent_with_usage(
     both out.json and the termination stub."""
 
     def _fn(
-        model, prompt, role: str = "verifier", level: str = "plan", *, usage_sink: dict | None = None
+        model, prompt, role: str = "verifier", level: str = "", *, usage_sink: dict | None = None
     ):  # noqa: ARG001
         if usage_sink is not None:
             usage_sink.update(
@@ -142,10 +142,8 @@ def _committed_tree(worktree: Path) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# Write-capable worktree gate: an ORDINARY executor (rung=="") is
-# unconditionally write-capable — the widened env.is_repo_write_capable()
-# gate must fire for it, unlike the narrower `role == "planner" and
-# env.rung` gate it replaces.
+# Write-capable worktree gate: an executor (rung=="") is unconditionally
+# write-capable — the env.is_repo_write_capable() gate must fire for it.
 # ---------------------------------------------------------------------------
 
 
@@ -782,9 +780,9 @@ def test_executor_never_takes_the_planner_branch(
     tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
 ) -> None:
     """An executor's structured-emission-shaped text (if the model happened
-    to produce one) must never be parsed as a child-CRD emission — role
-    alone gates the branch, mirroring the existing planner/verifier
-    regression pin."""
+    to produce one) must never be parsed as a Stage proposal — role alone
+    gates the branch, mirroring the existing planner/verifier regression
+    pin."""
     monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
     (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").write_text("authored content\n")
 

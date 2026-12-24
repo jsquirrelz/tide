@@ -1,0 +1,761 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-10-04T21:40:33.121409+00:00",
+  "status": "PASS: seven clean repository image builds, host CLI, scoped image probes and Kind digest resolution; fresh concurrent runtime acceptance remains unqualified",
+  "source": {
+    "sourceCommit": "014c27b334e326148feb0ab47ff716b39515ba42",
+    "sourceArchiveSHA256": "8fcb1abe1c040622f0a0527e2941ed91672414801ce3fb0635747b13a01807a9",
+    "qualifiedManifestSHA256": "90f5d477d2b03479180b167c296a81ddf992f9e56159ea04fdb47681abad4b6f",
+    "matchingArchiveEntries": 1639,
+    "developmentOverlayCount": 0
+  },
+  "platform": "linux/amd64",
+  "builds": {
+    "manager": {
+      "command": [
+        "make",
+        "docker-build",
+        "IMG=tide-stage-qualified-manager:014c27b3"
+      ],
+      "startedAt": "2026-10-04T21:19:33.095087+00:00",
+      "finishedAt": "2026-10-04T21:20:09.702485+00:00",
+      "elapsedSeconds": 36.606639380566776,
+      "exit": 0,
+      "logSHA256": "806cdf5dde0bf1f889ced9386fccaed927349d79fae2a9e8937887a7130173d5",
+      "tag": "tide-stage-qualified-manager:014c27b3",
+      "dockerfile": "Dockerfile",
+      "dockerfileSHA256": "31d70c033d314b9fd66da1d4d381355ed4008b0d5943eb52fdd23c6af7f23529",
+      "pinnedBases": [
+        "golang:1.26@sha256:11fd8f7f63db3b6fb198797042ba4c40a4a34dc83325d3328ca3bc4bb7726786",
+        "alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d"
+      ],
+      "image": {
+        "Id": "sha256:28e5c12978b08363b11c2e6f5b89721b76fa23ef0d27ae5de3aa55f7b0b20222"
+      }
+    },
+    "dashboard": {
+      "command": [
+        "docker",
+        "build",
+        "--platform",
+        "linux/amd64",
+        "-f",
+        "Dockerfile.dashboard",
+        "-t",
+        "tide-stage-qualified-dashboard:014c27b3",
+        "."
+      ],
+      "startedAt": "2026-10-04T21:21:26.304464+00:00",
+      "finishedAt": "2026-10-04T21:23:24.031660+00:00",
+      "elapsedSeconds": 117.72202131338418,
+      "exit": 0,
+      "logSHA256": "b133a1f6e5bda12610019cfd6f0decf8d2ddeb63efd1b99be0f4e3307444ab87",
+      "tag": "tide-stage-qualified-dashboard:014c27b3",
+      "dockerfile": "Dockerfile.dashboard",
+      "dockerfileSHA256": "25c40aebd998530883250a81b9b4f99dfb12158a9ab86e700aa634f71c0afd5c",
+      "pinnedBases": [
+        "node:22-alpine@sha256:e58326d0d441090181ac150dc2078d3e2cf6a0d42e809aebba3ef5880935ffdd",
+        "golang:1.26@sha256:11fd8f7f63db3b6fb198797042ba4c40a4a34dc83325d3328ca3bc4bb7726786",
+        "gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240"
+      ],
+      "image": {
+        "Id": "sha256:3268aca317ad9ce07865c47ca07a5fd9dcf58981893901eef771d9b4beee2efd",
+        "RepoDigests": [],
+        "Architecture": "amd64",
+        "Os": "linux",
+        "Size": 88339950,
+        "User": "65532:65532",
+        "Entrypoint": [
+          "/dashboard"
+        ]
+      }
+    },
+    "worker": {
+      "command": [
+        "docker",
+        "build",
+        "--platform",
+        "linux/amd64",
+        "-f",
+        "cmd/tide-langgraph-verifier/Dockerfile",
+        "-t",
+        "tide-stage-qualified-worker:014c27b3",
+        "."
+      ],
+      "startedAt": "2026-10-04T21:24:11.526772+00:00",
+      "finishedAt": "2026-10-04T21:24:13.423177+00:00",
+      "elapsedSeconds": 1.8957984345033765,
+      "exit": 0,
+      "logSHA256": "e20b6f9e6ca20b8d57f20be1f6d6c6c875448b9c7706affefa67a31082f61be9",
+      "tag": "tide-stage-qualified-worker:014c27b3",
+      "dockerfile": "cmd/tide-langgraph-verifier/Dockerfile",
+      "dockerfileSHA256": "31d2c517279724132329178793030799432a58702485ef47c0addd01c7d471e9",
+      "pinnedBases": [
+        "golang:1.26-bookworm@sha256:1ecb7edf62a0408027bd5729dfd6b1b8766e578e8df93995b225dfd0944eb651",
+        "python:3.13-slim-bookworm@sha256:9d7f287598e1a5a978c015ee176d8216435aaf335ed69ac3c38dd1bbb10e8d64"
+      ],
+      "image": {
+        "Id": "sha256:2f554232ffc010f5964a9a2236c8c73fe683d55534043143e2fea5bd9d01dff8",
+        "RepoDigests": [],
+        "Architecture": "amd64",
+        "Os": "linux",
+        "Size": 593047567,
+        "User": "1000",
+        "Entrypoint": [
+          "python",
+          "-m",
+          "verifier"
+        ]
+      }
+    },
+    "credproxy": {
+      "command": [
+        "docker",
+        "build",
+        "--platform",
+        "linux/amd64",
+        "-f",
+        "images/credproxy/Dockerfile",
+        "-t",
+        "tide-stage-qualified-credproxy:014c27b3",
+        "."
+      ],
+      "startedAt": "2026-10-04T21:25:49.071898+00:00",
+      "finishedAt": "2026-10-04T21:25:53.443622+00:00",
+      "elapsedSeconds": 4.3710084073245525,
+      "exit": 0,
+      "logSHA256": "09c31f87843245dae355aec6c777959d518ed83642efcd5389a895ccd9d78c63",
+      "tag": "tide-stage-qualified-credproxy:014c27b3",
+      "dockerfile": "images/credproxy/Dockerfile",
+      "dockerfileSHA256": "32b65449e5da07dcde84c3352912fd776bbc18744143365fb01aea346f0811ba",
+      "pinnedBases": [
+        "golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805",
+        "gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240"
+      ],
+      "image": {
+        "Id": "sha256:7598ff8406af4a4dcda067cf83b3a3a25ffd880e5df767a9b23112e9a0dab741",
+        "RepoDigests": [],
+        "Architecture": "amd64",
+        "Os": "linux",
+        "Size": 11403527,
+        "User": "1000",
+        "Entrypoint": [
+          "/usr/local/bin/credproxy"
+        ]
+      }
+    },
+    "push": {
+      "command": [
+        "docker",
+        "build",
+        "--platform",
+        "linux/amd64",
+        "-f",
+        "images/tide-push/Dockerfile",
+        "-t",
+        "tide-stage-qualified-push:014c27b3",
+        "."
+      ],
+      "startedAt": "2026-10-04T21:26:45.854739+00:00",
+      "finishedAt": "2026-10-04T21:27:02.765115+00:00",
+      "elapsedSeconds": 16.90895650163293,
+      "exit": 0,
+      "logSHA256": "2ae53acfe41f8aa5ea1c8e3c03669fc3a920ffffb7dd5ff616e4aa654a5c8378",
+      "tag": "tide-stage-qualified-push:014c27b3",
+      "dockerfile": "images/tide-push/Dockerfile",
+      "dockerfileSHA256": "bde48d5de2774df961628f46e72efdf0ad044eee50c098c8e7ac61520b69aa62",
+      "pinnedBases": [
+        "golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805",
+        "alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d"
+      ],
+      "image": {
+        "Id": "sha256:95ba2b7ed199d430ce57eb2a138da82394de171e7c11bb22a9c10253f99c12ed",
+        "RepoDigests": [],
+        "Architecture": "amd64",
+        "Os": "linux",
+        "Size": 33459591,
+        "User": "65532:65532",
+        "Entrypoint": [
+          "/usr/local/bin/tide-push"
+        ]
+      }
+    },
+    "reporter": {
+      "command": [
+        "docker",
+        "build",
+        "--platform",
+        "linux/amd64",
+        "-f",
+        "images/tide-reporter/Dockerfile",
+        "-t",
+        "tide-stage-qualified-reporter:014c27b3",
+        "."
+      ],
+      "startedAt": "2026-10-04T21:27:03.008253+00:00",
+      "finishedAt": "2026-10-04T21:27:10.178706+00:00",
+      "elapsedSeconds": 7.1698050163686275,
+      "exit": 0,
+      "logSHA256": "4ec4d47ca5142c88a54e868f3b7f84aac4bd9d6bb5c427db1b28957a7bf6c0ab",
+      "tag": "tide-stage-qualified-reporter:014c27b3",
+      "dockerfile": "images/tide-reporter/Dockerfile",
+      "dockerfileSHA256": "2395637d93479659feb5c90d318a281258bb55741a9ee10a18a96a075f2167c0",
+      "pinnedBases": [
+        "golang:1.26-alpine@sha256:a6a091eac01ceac4b97496fe2957a49b6cdd83365337d5f46f6f73710424e805",
+        "gcr.io/distroless/static:nonroot@sha256:963fa6c544fe5ce420f1f54fb88b6fb01479f054c8056d0f74cc2c6000df5240"
+      ],
+      "image": {
+        "Id": "sha256:6ef1b75b8e873072d8d7585b4e67a80f62e3ea2417d376c31b835b838c1b3b88",
+        "RepoDigests": [],
+        "Architecture": "amd64",
+        "Os": "linux",
+        "Size": 41484551,
+        "User": "65532",
+        "Entrypoint": [
+          "/usr/local/bin/tide-reporter"
+        ]
+      }
+    },
+    "git-http": {
+      "command": [
+        "docker",
+        "build",
+        "--platform",
+        "linux/amd64",
+        "-f",
+        "images/tide-git-http-server/Dockerfile",
+        "-t",
+        "tide-stage-qualified-git-http:014c27b3",
+        "."
+      ],
+      "startedAt": "2026-10-04T21:27:10.365824+00:00",
+      "finishedAt": "2026-10-04T21:27:11.173084+00:00",
+      "elapsedSeconds": 0.8067337311804295,
+      "exit": 0,
+      "logSHA256": "885a976289076ee32af878f12b2e119742aa8bd8c23b71e490a7527fcbf61cb7",
+      "tag": "tide-stage-qualified-git-http:014c27b3",
+      "dockerfile": "images/tide-git-http-server/Dockerfile",
+      "dockerfileSHA256": "3902f2a0bc4b5bdf4d98b7b05ce7255399f4e2e3e702406b134e318284d5209d",
+      "pinnedBases": [
+        "alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d"
+      ],
+      "image": {
+        "Id": "sha256:4713a41c9df856f9396fffda4c69d359b4772026f203aa33c79a19ea7f210625",
+        "RepoDigests": [],
+        "Architecture": "amd64",
+        "Os": "linux",
+        "Size": 22878050,
+        "User": "1000",
+        "Entrypoint": [
+          "/usr/local/bin/entrypoint.sh"
+        ]
+      }
+    }
+  },
+  "managerInitialFailedBuild": {
+    "command": [
+      "make",
+      "docker-build",
+      "IMG=tide-stage-qualified-manager:014c27b3"
+    ],
+    "startedAt": "2026-10-04T20:33:45.540932+00:00",
+    "finishedAt": "2026-10-04T20:41:26.634759+00:00",
+    "elapsedSeconds": 461.211463839747,
+    "exit": 2,
+    "logSHA256": "66c84f23f3086e1fe17a1a2c91276cb1ae21859e82cf38a6ece22e579db7dcec"
+  },
+  "managerEntrypointProbes": {
+    "sourceCommit": "014c27b334e326148feb0ab47ff716b39515ba42",
+    "image": {
+      "Id": "sha256:28e5c12978b08363b11c2e6f5b89721b76fa23ef0d27ae5de3aa55f7b0b20222",
+      "RepoDigests": [],
+      "Architecture": "amd64",
+      "Os": "linux",
+      "Size": 99241549,
+      "User": "65532:1000",
+      "Entrypoint": [
+        "/manager"
+      ]
+    },
+    "checks": [
+      {
+        "case": "help",
+        "exit": 0,
+        "expectedExit": 0,
+        "logSHA256": "3abd4b317a8b19ed45bd87bcf909deb699b9c1eec2ecdd47a922ab034202472c",
+        "matched": true,
+        "flagPresent": true
+      },
+      {
+        "case": "missing-namespace",
+        "exit": 1,
+        "expectedExit": 1,
+        "logSHA256": "1fd2bea2a29373445b5d45a61d3d0e8df302e8e4a02ec5999606e8f5937bf101",
+        "matched": true
+      },
+      {
+        "case": "invalid-namespace",
+        "exit": 1,
+        "expectedExit": 1,
+        "logSHA256": "1fd2bea2a29373445b5d45a61d3d0e8df302e8e4a02ec5999606e8f5937bf101",
+        "matched": true
+      }
+    ],
+    "runtimeAdmissionQualified": false,
+    "runtimeTools": {
+      "exit": 0,
+      "output": "uid=65532(nonroot) gid=1000 groups=1000\ngit version 2.47.3"
+    }
+  },
+  "managerCompiler": {
+    "compiler": "go1.26.4",
+    "binarySHA256": "4620c0748891d1bfa9e4f8062b6011d666dae1ecefdb0d34289f39556c81e5fd",
+    "buildSettings": [
+      "build\t-buildmode=exe",
+      "build\t-compiler=gc",
+      "build\tCGO_ENABLED=0",
+      "build\tGOARCH=amd64",
+      "build\tGOOS=linux",
+      "build\tGOAMD64=v1"
+    ],
+    "moduleDependencyCount": 90,
+    "buildInfoSHA256": "345fabf80eeb68d99bd2fcd5b3ef58af7951b3a39234fc6a2058ae413b45cc7d"
+  },
+  "workerRuntimeProbes": {
+    "exit": 0,
+    "network": "none",
+    "runtime": {
+      "git": "git version 2.39.5",
+      "go": "go version go1.26.5 linux/amd64",
+      "packages": {
+        "PyJWT": "2.13.0",
+        "PyYAML": "6.0.3",
+        "annotated-types": "0.7.0",
+        "anthropic": "0.117.0",
+        "anyio": "4.14.2",
+        "attrs": "26.1.0",
+        "certifi": "2026.6.17",
+        "cffi": "2.1.1",
+        "charset-normalizer": "3.4.9",
+        "click": "8.5.0",
+        "cryptography": "50.0.1",
+        "distro": "1.9.0",
+        "docstring_parser": "0.18.0",
+        "googleapis-common-protos": "1.75.0",
+        "grpcio": "1.82.1",
+        "h11": "0.16.0",
+        "httpcore": "1.0.9",
+        "httpcore2": "2.12.0",
+        "httpx": "0.28.1",
+        "httpx2": "2.12.0",
+        "idna": "3.18",
+        "jiter": "0.16.0",
+        "jsonpatch": "1.33",
+        "jsonpointer": "3.1.1",
+        "jsonschema": "4.26.0",
+        "jsonschema-specifications": "2025.9.1",
+        "langchain": "1.3.14",
+        "langchain-anthropic": "1.4.8",
+        "langchain-core": "1.4.9",
+        "langchain-openai": "1.3.5",
+        "langchain-protocol": "0.0.18",
+        "langgraph": "1.2.9",
+        "langgraph-checkpoint": "4.1.1",
+        "langgraph-prebuilt": "1.1.0",
+        "langgraph-sdk": "0.4.2",
+        "langsmith": "0.10.6",
+        "mcp": "2.2.0",
+        "mcp-types": "2.2.0",
+        "openai": "2.53.0",
+        "openinference-instrumentation": "0.1.54",
+        "openinference-instrumentation-langchain": "0.1.67",
+        "openinference-semantic-conventions": "0.1.30",
+        "opentelemetry-api": "1.44.0",
+        "opentelemetry-exporter-otlp-proto-common": "1.44.0",
+        "opentelemetry-exporter-otlp-proto-grpc": "1.44.0",
+        "opentelemetry-instrumentation": "0.65b0",
+        "opentelemetry-proto": "1.44.0",
+        "opentelemetry-sdk": "1.44.0",
+        "opentelemetry-semantic-conventions": "0.65b0",
+        "orjson": "3.11.9",
+        "ormsgpack": "1.12.2",
+        "packaging": "26.2",
+        "pip": "26.1.2",
+        "protobuf": "7.35.1",
+        "pycparser": "3.0",
+        "pydantic": "2.13.4",
+        "pydantic_core": "2.46.4",
+        "python-multipart": "0.0.32",
+        "referencing": "0.37.0",
+        "regex": "2026.7.19",
+        "requests": "2.34.2",
+        "requests-toolbelt": "1.0.0",
+        "rpds-py": "2026.6.3",
+        "sniffio": "1.3.1",
+        "sse-starlette": "3.4.11",
+        "starlette": "1.6.0",
+        "tenacity": "9.1.4",
+        "tiktoken": "0.13.0",
+        "tqdm": "4.70.0",
+        "truststore": "0.10.4",
+        "typing-inspection": "0.4.2",
+        "typing_extensions": "4.16.0",
+        "urllib3": "2.7.0",
+        "uuid_utils": "0.17.0",
+        "uvicorn": "0.52.4",
+        "websockets": "15.0.1",
+        "wrapt": "2.2.2",
+        "xxhash": "3.8.1",
+        "zstandard": "0.25.0"
+      },
+      "python": "3.13.14",
+      "stageModulesImported": true,
+      "uid": 1000
+    },
+    "logSHA256": "181ecab334cbee0e8fb9d9203b80fe618bad61b2e37062b9186d863483e9ef74",
+    "requirementsSHA256": "b966c853db5b108fdcf9eb4c4b70b6a7ecced7ff8e7fcb9bf235ca45f7fa107e",
+    "runtimeAcceptanceQualified": false
+  },
+  "capacityRepair": {
+    "action": {
+      "startedAt": "2026-10-04T21:09:10.885363+00:00",
+      "beforeMiB": 61035,
+      "targetMiB": 69227,
+      "increaseMiB": 8192,
+      "hostFreeBytesBefore": 20723441664,
+      "backupSHA256": "c333794d861bde4a19f7a1e3a26d97d37f16786ec6f4b2017203e1a37e95bd2b",
+      "diskShrinkPermitted": false,
+      "stopExit": 0,
+      "stopSeconds": 22.143819861114025,
+      "settingsChangedKeys": [
+        "DiskSizeMiB"
+      ],
+      "configuredMiB": 69227,
+      "startExit": 0,
+      "startSeconds": 10.447707124985754,
+      "finishedAt": "2026-10-04T21:09:43.570420+00:00"
+    },
+    "preservation": {
+      "docker": {
+        "images": {
+          "count": 152,
+          "identitiesPreserved": true
+        },
+        "containers": {
+          "count": 3,
+          "identitiesPreserved": true
+        },
+        "volumes": {
+          "count": 13,
+          "identitiesPreserved": true
+        }
+      },
+      "clusters": {
+        "tide-stage-check-20261001": {
+          "identitiesPreserved": true,
+          "objects": 97,
+          "changedObjects": [],
+          "jobUIDsPreserved": true,
+          "jobCount": 122,
+          "activeJobCount": 0
+        },
+        "tide-workbench-read": {
+          "identitiesPreserved": true,
+          "objects": 3,
+          "changedObjects": [],
+          "jobUIDsPreserved": true,
+          "jobCount": 5,
+          "activeJobCount": 0
+        }
+      },
+      "disk": {
+        "exit": 0,
+        "observation": "Filesystem       1B-blocks        Used  Available Use% Mounted on\noverlay        71126290432 62325825536 5154254848  93% /\n"
+      },
+      "configuredDiskMiB": 69227,
+      "allPreservationChecksPassed": true
+    },
+    "workbenchEtcdRecovery": {
+      "failure": "walpb: crc mismatch after controlled Docker restart",
+      "etcdVersion": "3.6.6",
+      "backendStatus": {
+        "hash": 2917960482,
+        "revision": 2156206,
+        "totalKey": 324,
+        "totalSize": 3891200,
+        "version": "3.6.0"
+      },
+      "originalBackendSHA256": "b139068a2dc4e345607fc7acfa4b1f70c24ce08a729322d4a16f951146fd2cda",
+      "fullOriginalDataRetainedInOriginalVolume": true,
+      "offlineCandidateValidation": {
+        "candidateEndpointHealthy": true,
+        "registryKeyCount": 323,
+        "tideObjects": [
+          {
+            "kind": "Project",
+            "uid": "9c35fb1c-bb99-404f-9708-83ac9db063db",
+            "identityMatches": true,
+            "specMatches": true,
+            "financialMatches": true,
+            "nativeRefsMatch": true
+          },
+          {
+            "kind": "Task",
+            "uid": "1d41c471-1a41-4ad7-aa31-ab6f45c9b1f2",
+            "identityMatches": true,
+            "specMatches": true,
+            "financialMatches": true,
+            "nativeRefsMatch": true
+          },
+          {
+            "kind": "Task",
+            "uid": "777b2956-5c0c-467a-8517-ed81fb1ab975",
+            "identityMatches": true,
+            "specMatches": true,
+            "financialMatches": true,
+            "nativeRefsMatch": true
+          }
+        ],
+        "jobs": [
+          {
+            "uid": "66c66f15-e2a1-4e85-8c46-b3bdf9ead6e6",
+            "identityPresent": true
+          },
+          {
+            "uid": "3af998f9-9df2-4297-972c-8c59df06725b",
+            "identityPresent": true
+          },
+          {
+            "uid": "00038534-fc6c-4c56-9f85-3927d8fa1aab",
+            "identityPresent": true
+          },
+          {
+            "uid": "06a30584-1ad9-4370-8499-272876ae2b92",
+            "identityPresent": true
+          },
+          {
+            "uid": "945a87c1-a58e-4e1c-929a-edaf9889f6da",
+            "identityPresent": true
+          }
+        ],
+        "allChecksPassed": true,
+        "originalDataReplaced": false
+      },
+      "activation": {
+        "activatedAt": "2026-10-04T21:18:08.606035+00:00",
+        "exit": 0,
+        "preservedOriginalData": true,
+        "manifestChanged": false,
+        "revisionBump": 1000000000,
+        "markCompacted": true,
+        "offlineChecksPassed": true
+      },
+      "scopeLimit": "Pre/post evidence proves retained TIDE identities/specs/financial state/native-reference hashes and Job UIDs; no blanket assertion of every Kubernetes key or unapplied WAL preservation"
+    }
+  },
+  "existingDevelopmentRuntime": {
+    "managerImageChanged": false,
+    "dashboardImageChanged": false,
+    "oldWebhookNamespaceSelectors": "stage-first only",
+    "ownedDashboardPortForwardRestored": true
+  },
+  "qualificationLimits": {
+    "currentConcurrentAcceptancePassed": false,
+    "fullStageProtocolPassed": false,
+    "productionQualified": false,
+    "representativeCodingWorkflowRun": false,
+    "byteIdenticalRebuildDemonstrated": false,
+    "buildCacheReusePermitted": true,
+    "operatingSystemPackageRepositoriesSnapshotPinned": false
+  },
+  "privateEvidenceDirectories": [
+    "/tmp/tide-stage-development-config-20261004",
+    "/tmp/tide-stage-capacity-20261004",
+    "/tmp/tide-stage-qualified-runtime-20261004"
+  ],
+  "kindImageLoading": {
+    "command": [
+      "kind",
+      "load",
+      "docker-image",
+      "tide-stage-qualified-manager:014c27b3",
+      "tide-stage-qualified-dashboard:014c27b3",
+      "tide-stage-qualified-worker:014c27b3",
+      "tide-stage-qualified-credproxy:014c27b3",
+      "tide-stage-qualified-push:014c27b3",
+      "tide-stage-qualified-reporter:014c27b3",
+      "tide-stage-qualified-git-http:014c27b3",
+      "--name",
+      "tide-stage-check-20261001"
+    ],
+    "startedAt": "2026-10-04T21:30:01.846818+00:00",
+    "finishedAt": "2026-10-04T21:31:52.567256+00:00",
+    "exit": 0,
+    "elapsedSeconds": 110.71754160523415,
+    "logSHA256": "37519ab9a956fee1b35a4bf4d711f48943706529278eb2ee2b8f23ff140c67b6"
+  },
+  "kindImageIdentities": {
+    "credproxy": {
+      "tag": "docker.io/library/tide-stage-qualified-credproxy:014c27b3",
+      "pinnedRuntimeImage": "docker.io/library/tide-stage-qualified-credproxy@sha256:c7356002ed7e64bed930c006bc31d5eb6d15df365783b013609a3b2b65673aa7",
+      "manifestDigest": "sha256:c7356002ed7e64bed930c006bc31d5eb6d15df365783b013609a3b2b65673aa7",
+      "configImageID": "sha256:7598ff8406af4a4dcda067cf83b3a3a25ffd880e5df767a9b23112e9a0dab741",
+      "expectedBuildConfigImageID": "sha256:7598ff8406af4a4dcda067cf83b3a3a25ffd880e5df767a9b23112e9a0dab741",
+      "configImageIDMatches": true,
+      "repoDigests": [
+        "docker.io/library/tide-stage-qualified-credproxy@sha256:c7356002ed7e64bed930c006bc31d5eb6d15df365783b013609a3b2b65673aa7"
+      ],
+      "digestReferenceResolvableByCRI": true,
+      "sizeBytes": 12445401
+    },
+    "dashboard": {
+      "tag": "docker.io/library/tide-stage-qualified-dashboard:014c27b3",
+      "pinnedRuntimeImage": "docker.io/library/tide-stage-qualified-dashboard@sha256:078da5f64eab53756ac926c8a44cccd40dc3c742ab5952279933913e5182d7e5",
+      "manifestDigest": "sha256:078da5f64eab53756ac926c8a44cccd40dc3c742ab5952279933913e5182d7e5",
+      "configImageID": "sha256:3268aca317ad9ce07865c47ca07a5fd9dcf58981893901eef771d9b4beee2efd",
+      "expectedBuildConfigImageID": "sha256:3268aca317ad9ce07865c47ca07a5fd9dcf58981893901eef771d9b4beee2efd",
+      "configImageIDMatches": true,
+      "repoDigests": [
+        "docker.io/library/tide-stage-qualified-dashboard@sha256:078da5f64eab53756ac926c8a44cccd40dc3c742ab5952279933913e5182d7e5"
+      ],
+      "digestReferenceResolvableByCRI": true,
+      "sizeBytes": 89488171
+    },
+    "git-http": {
+      "tag": "docker.io/library/tide-stage-qualified-git-http:014c27b3",
+      "pinnedRuntimeImage": "docker.io/library/tide-stage-qualified-git-http@sha256:ff003933ed887742837d6651c273ebf7011d8c73db9223773236f8517daa0e2d",
+      "manifestDigest": "sha256:ff003933ed887742837d6651c273ebf7011d8c73db9223773236f8517daa0e2d",
+      "configImageID": "sha256:4713a41c9df856f9396fffda4c69d359b4772026f203aa33c79a19ea7f210625",
+      "expectedBuildConfigImageID": "sha256:4713a41c9df856f9396fffda4c69d359b4772026f203aa33c79a19ea7f210625",
+      "configImageIDMatches": true,
+      "repoDigests": [
+        "docker.io/library/tide-stage-qualified-git-http@sha256:ff003933ed887742837d6651c273ebf7011d8c73db9223773236f8517daa0e2d"
+      ],
+      "digestReferenceResolvableByCRI": true,
+      "sizeBytes": 23357888
+    },
+    "manager": {
+      "tag": "docker.io/library/tide-stage-qualified-manager:014c27b3",
+      "pinnedRuntimeImage": "docker.io/library/tide-stage-qualified-manager@sha256:4596a59b8e4f117646b793d32a1a8b0e9915f673114d4c3814b7c41a6bd1b719",
+      "manifestDigest": "sha256:4596a59b8e4f117646b793d32a1a8b0e9915f673114d4c3814b7c41a6bd1b719",
+      "configImageID": "sha256:28e5c12978b08363b11c2e6f5b89721b76fa23ef0d27ae5de3aa55f7b0b20222",
+      "expectedBuildConfigImageID": "sha256:28e5c12978b08363b11c2e6f5b89721b76fa23ef0d27ae5de3aa55f7b0b20222",
+      "configImageIDMatches": true,
+      "repoDigests": [
+        "docker.io/library/tide-stage-qualified-manager@sha256:4596a59b8e4f117646b793d32a1a8b0e9915f673114d4c3814b7c41a6bd1b719"
+      ],
+      "digestReferenceResolvableByCRI": true,
+      "sizeBytes": 99907828
+    },
+    "push": {
+      "tag": "docker.io/library/tide-stage-qualified-push:014c27b3",
+      "pinnedRuntimeImage": "docker.io/library/tide-stage-qualified-push@sha256:26a5653c1e43c50bb1eb816119f7e88a69534e7281ae9bc1f5b9575e2a4a5ec0",
+      "manifestDigest": "sha256:26a5653c1e43c50bb1eb816119f7e88a69534e7281ae9bc1f5b9575e2a4a5ec0",
+      "configImageID": "sha256:95ba2b7ed199d430ce57eb2a138da82394de171e7c11bb22a9c10253f99c12ed",
+      "expectedBuildConfigImageID": "sha256:95ba2b7ed199d430ce57eb2a138da82394de171e7c11bb22a9c10253f99c12ed",
+      "configImageIDMatches": true,
+      "repoDigests": [
+        "docker.io/library/tide-stage-qualified-push@sha256:26a5653c1e43c50bb1eb816119f7e88a69534e7281ae9bc1f5b9575e2a4a5ec0"
+      ],
+      "digestReferenceResolvableByCRI": true,
+      "sizeBytes": 33904285
+    },
+    "reporter": {
+      "tag": "docker.io/library/tide-stage-qualified-reporter:014c27b3",
+      "pinnedRuntimeImage": "docker.io/library/tide-stage-qualified-reporter@sha256:a7a6c5ccbdf09c1d238c2602fc78b602fa26eef521eb4003abf54a510b42c9fa",
+      "manifestDigest": "sha256:a7a6c5ccbdf09c1d238c2602fc78b602fa26eef521eb4003abf54a510b42c9fa",
+      "configImageID": "sha256:6ef1b75b8e873072d8d7585b4e67a80f62e3ea2417d376c31b835b838c1b3b88",
+      "expectedBuildConfigImageID": "sha256:6ef1b75b8e873072d8d7585b4e67a80f62e3ea2417d376c31b835b838c1b3b88",
+      "configImageIDMatches": true,
+      "repoDigests": [
+        "docker.io/library/tide-stage-qualified-reporter@sha256:a7a6c5ccbdf09c1d238c2602fc78b602fa26eef521eb4003abf54a510b42c9fa"
+      ],
+      "digestReferenceResolvableByCRI": true,
+      "sizeBytes": 42526319
+    },
+    "worker": {
+      "tag": "docker.io/library/tide-stage-qualified-worker:014c27b3",
+      "pinnedRuntimeImage": "docker.io/library/tide-stage-qualified-worker@sha256:e196dc9e0c4962f478e172562e220e34663e9d6c7f56572876d206dde9da2cb9",
+      "manifestDigest": "sha256:e196dc9e0c4962f478e172562e220e34663e9d6c7f56572876d206dde9da2cb9",
+      "configImageID": "sha256:2f554232ffc010f5964a9a2236c8c73fe683d55534043143e2fea5bd9d01dff8",
+      "expectedBuildConfigImageID": "sha256:2f554232ffc010f5964a9a2236c8c73fe683d55534043143e2fea5bd9d01dff8",
+      "configImageIDMatches": true,
+      "repoDigests": [
+        "docker.io/library/tide-stage-nested-worker@sha256:e196dc9e0c4962f478e172562e220e34663e9d6c7f56572876d206dde9da2cb9",
+        "docker.io/library/tide-stage-qualified-worker@sha256:e196dc9e0c4962f478e172562e220e34663e9d6c7f56572876d206dde9da2cb9"
+      ],
+      "digestReferenceResolvableByCRI": true,
+      "sizeBytes": 620804803
+    }
+  },
+  "postImageLoadPreservation": {
+    "images": {
+      "before": 152,
+      "after": 157,
+      "allOriginalIDsRetained": true
+    },
+    "containersUnchanged": true,
+    "volumesUnchanged": true,
+    "clusters": {
+      "tide-stage-check-20261001": {
+        "allTIDEObjectsExact": true,
+        "allJobUIDsExact": true,
+        "activeJobs": 0
+      },
+      "tide-workbench-read": {
+        "allTIDEObjectsExact": true,
+        "allJobUIDsExact": true,
+        "activeJobs": 0
+      }
+    }
+  },
+  "hostCLI": {
+    "initialSandboxCacheAccessFailure": {
+      "command": [
+        "go",
+        "build",
+        "-mod=readonly",
+        "-trimpath",
+        "-buildvcs=false",
+        "-o",
+        "/tmp/tide-stage-qualified-runtime-20261004/tide",
+        "./cmd/tide"
+      ],
+      "sourceCommit": "014c27b334e326148feb0ab47ff716b39515ba42",
+      "developmentOverlayCount": 0,
+      "startedAt": "2026-10-04T21:37:32.390676+00:00",
+      "finishedAt": "2026-10-04T21:37:32.505496+00:00",
+      "elapsedSeconds": 0.1148544168099761,
+      "exit": 1,
+      "logSHA256": "ba9d1e7d2313a766ec3f9b39423385ddd94614ebace940faa2a2f86e9be0ab0f",
+      "toolchain": "go version go1.26.3 darwin/amd64"
+    },
+    "build": {
+      "command": [
+        "go",
+        "build",
+        "-mod=readonly",
+        "-trimpath",
+        "-buildvcs=false",
+        "-o",
+        "/tmp/tide-stage-qualified-runtime-20261004/tide",
+        "./cmd/tide"
+      ],
+      "sourceCommit": "014c27b334e326148feb0ab47ff716b39515ba42",
+      "developmentOverlayCount": 0,
+      "startedAt": "2026-10-04T21:38:21.392349+00:00",
+      "finishedAt": "2026-10-04T21:39:02.920834+00:00",
+      "elapsedSeconds": 41.529100039973855,
+      "exit": 0,
+      "logSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "toolchain": "go version go1.26.3 darwin/amd64",
+      "binarySHA256": "da67e4598005cfd4ae8185cb575d76fc18845ff9ae542416aab8174688ddcb2b"
+    },
+    "environment": {
+      "GOFLAGSEmpty": true,
+      "overlayFlagPresent": false,
+      "GOWORKDisabledOrAbsent": true,
+      "GOMODIsCleanArchive": true
+    }
+  }
+}

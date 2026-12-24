@@ -1,0 +1,465 @@
+{
+  "scope": "Post-resume reconciliation of the retained diagnostic Project. The admission fault and operator action were not repeated. This run used locally assembled images.",
+  "source": "aaa6a2865367e36470591c8f4bd66c29d87c5ceb",
+  "images": {
+    "manager": {
+      "configID": "sha256:e5a0889ead255da5cff7e16763853e6f182b0a02c123a5e8857dcd4582f6f8fc",
+      "image": "docker.io/library/tide-candidate-manager@sha256:fe6cc02d7213e918e9e220141e644b77f03d4aaa96a67227dad1078a703e7600"
+    },
+    "dashboard": {
+      "configID": "sha256:c3373967c0dc0bda966e29c1bcf2272cc472fe00dca665815c06ab1f3591c907",
+      "image": "docker.io/library/tide-candidate-dashboard@sha256:28e9354b4b106504ce7c93baca6dcb45a5f2e65167fe954d8d61eb289135b944"
+    }
+  },
+  "pods": {
+    "manager": {
+      "uid": "578cc896-6c94-4221-8c2d-3d75dcbe86f4",
+      "name": "manager-755b76bd8d-q4jx5",
+      "imageID": "docker.io/library/tide-candidate-manager@sha256:fe6cc02d7213e918e9e220141e644b77f03d4aaa96a67227dad1078a703e7600",
+      "binarySHA256": "9ca586ebf01622ee0e535bf21bd8addebf356224b99252fc9519d208eb1617c7"
+    },
+    "dashboard": {
+      "uid": "8dbcb4df-dfb5-40a7-8a9d-9965e07f9461",
+      "name": "dashboard-cf4bbd78b-lzvfq",
+      "imageID": "docker.io/library/tide-candidate-dashboard@sha256:28e9354b4b106504ce7c93baca6dcb45a5f2e65167fe954d8d61eb289135b944",
+      "binarySHA256": "479db3ea41830b1c84a3a0af5d213c5365a7968cd4a422a38e205cea4aece148"
+    }
+  },
+  "namespace": "tide-a06-b4a4b4bd",
+  "projectUID": "4e3db370-98a6-4c94-a2be-88863b24e2e9",
+  "sample": "2026-12-16T04:48:16.794045Z",
+  "jobUIDs": [
+    "066514d8-d655-46cf-ac74-70c4d7cd37b0",
+    "0bcdf639-925f-4119-98f5-80ef7d41f54b",
+    "0dfea357-bb8f-4e15-a8c8-9d77081f113a",
+    "0ec6f97d-be0d-49d8-8c50-10badcbe435c",
+    "1350dbdb-9c29-4bd3-85b9-3cc83dc72a6d",
+    "203c7579-bd95-4206-ae01-ac6059d42800",
+    "5fbdf1c2-4b6b-4458-9f34-a91019914794",
+    "747405e0-9a37-49c8-b51e-d6a592341c53",
+    "9108e566-71dd-4aee-bf87-557f3878dcdf",
+    "929e43b0-b3e9-4e4b-b13a-64ad7facd678",
+    "99722fb1-8d1e-4534-9edf-dfa20ded76cf",
+    "bf32bb24-447c-417b-acbc-c0ff804361ab",
+    "f598d4f8-009d-4558-a02a-1f57a8f89bf2"
+  ],
+  "identicalGitOutputs": 13,
+  "budget": {
+    "costSpentCents": 13,
+    "tokensSpent": 320,
+    "windowStart": "2026-12-16T04:04:44Z"
+  },
+  "startupErrors": [
+    {
+      "controller": null,
+      "error": "pool planner: list jobs matching \"tideproject.k8s/role=planner\": the cache is not started, can not read objects",
+      "name": null,
+      "reconcileID": null,
+      "ts": "2026-12-16T04:46:09Z"
+    },
+    {
+      "controller": null,
+      "error": "pool executor: list jobs matching \"tideproject.k8s/role=executor\": the cache is not started, can not read objects",
+      "name": null,
+      "reconcileID": null,
+      "ts": "2026-12-16T04:46:09Z"
+    },
+    {
+      "controller": "stage",
+      "error": "stage outcome child task-c84efc8300e775b100e431ef96b7dd1c8baef65360f2b2f3bc50 UID 9313156e-c585-4b78-8dd9-ed0d90bdd919 revision 1: task resourceVersion changed",
+      "name": "stage-b0098db6b4e1b90ae4d332d3cdca23356ab2c0ce3e8f26493589",
+      "reconcileID": "e27df0a4-6e2b-475b-9ef3-af14ade16dba",
+      "ts": "2026-12-16T04:46:29Z"
+    }
+  ],
+  "initialStatusComparison": "FAILED transiently during child version change. Later comparisons passed with unchanged executions, sealed admissions, approvals and Job UIDs.",
+  "recovered": {
+    "name": "stage-b0098db6b4e1b90ae4d332d3cdca23356ab2c0ce3e8f26493589",
+    "uid": "eac7e614-0258-4aeb-a39a-06528e49de94",
+    "goal": "PARALLEL_DEPTH_THIRD",
+    "parent": null,
+    "rv": "61374",
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-16T04:46:31Z",
+        "message": "Current sealed revision, accepted children, integration, independent outcome and exact charge are accepted",
+        "observedGeneration": 2,
+        "reason": "StageAccepted",
+        "status": "True",
+        "type": "Ready"
+      }
+    ]
+  },
+  "tasks": [
+    {
+      "key": "first",
+      "scope": {
+        "name": "task-8a85487922a44d7854c020e94319e9ced11bad1fbce47bc9edc0",
+        "uid": "4eec7fd9-3c75-4b60-94c2-b9cb34e60aa8",
+        "goal": null,
+        "parent": {
+          "childKey": "first",
+          "name": "stage-ac0faa703075e944ff4d7a1c0697cfa33350743a0d972e10677b",
+          "planDigest": "b803a59b31f33f447576ecc6e976d4adbaf85ecbd5af46c35cd77cd282c02a35",
+          "revision": 1,
+          "uid": "b85e2a77-a4b9-4a0b-a32e-5a805d2db129"
+        },
+        "rv": "61363",
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-16T04:07:15Z",
+            "message": "Operator released verification hold for tide-stage-check-c238d734aa4a1a7523bcb7e322de16f8552b71d2 at Stage b85e2a77-a4b9-4a0b-a32e-5a805d2db129 revision 1 digest b803a59b31f33f447576ecc6e976d4adbaf85ecbd5af46c35cd77cd282c02a35. Independent acceptance remains required.",
+            "observedGeneration": 1,
+            "reason": "StageVerificationResolved",
+            "status": "False",
+            "type": "StageReady"
+          },
+          {
+            "lastTransitionTime": "2026-12-16T04:46:29Z",
+            "message": "Independent check settled with verdict BLOCKED",
+            "observedGeneration": 1,
+            "reason": "StageCheckObserved",
+            "status": "True",
+            "type": "StageCheckReady"
+          },
+          {
+            "lastTransitionTime": "2026-12-16T04:13:06Z",
+            "message": "Operator released verification hold for tide-stage-check-c238d734aa4a1a7523bcb7e322de16f8552b71d2 at Stage b85e2a77-a4b9-4a0b-a32e-5a805d2db129 revision 1 digest b803a59b31f33f447576ecc6e976d4adbaf85ecbd5af46c35cd77cd282c02a35. Independent acceptance remains required.",
+            "observedGeneration": 1,
+            "reason": "StageVerificationResolved",
+            "status": "False",
+            "type": "VerifyHalt"
+          }
+        ]
+      },
+      "browser": {
+        "mutations": 0,
+        "exceptions": 0,
+        "httpErrors": [],
+        "inspection": {
+          "checkReasons": [
+            "StageExecutionObserved",
+            "StageVerificationResolved",
+            "StageCheckObserved",
+            "StageVerificationResolved",
+            "ContainingAdmissionVerified",
+            "ContainingApprovalVerified",
+            "ExecutorCapacityObserved",
+            "ExecutionHoldsObservedClear",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          "legacy": false,
+          "matching": false,
+          "args": "?project=verify-recovery&namespace=tide-a06-b4a4b4bd&projectUid=4e3db370-98a6-4c94-a2be-88863b24e2e9&kind=Task&resource=task-8a85487922a44d7854c020e94319e9ced11bad1fbce47bc9edc0&uid=4eec7fd9-3c75-4b60-94c2-b9cb34e60aa8",
+          "tabs": [
+            "Executor output \u00b7 out.json",
+            "Independent check output \u00b7 out.json"
+          ]
+        },
+        "screenshot": "corrected-blocked.png",
+        "sha256": "4e3b10184910cac5731926e7da0dad66458fc147cf7b2133b2ec5eec2223adc2"
+      }
+    },
+    {
+      "key": "second",
+      "scope": {
+        "name": "task-916cf4fc39d7a688f620b1b94bab26dd8636dd33b0a5d524a899",
+        "uid": "0dc4244d-939f-4c9b-9123-ca42d39b2a49",
+        "goal": null,
+        "parent": {
+          "childKey": "second",
+          "name": "stage-3e79c23f2ac661cbb33067c587df4935dd256b4d489c5fe23fe9",
+          "planDigest": "63ce038d4b77c3da60c64e135ce84feb3c24bfc58c41c6ea1e331b13e716783d",
+          "revision": 1,
+          "uid": "0ba96a09-ca16-47be-9be1-5529d092f682"
+        },
+        "rv": "61364",
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-16T04:14:19Z",
+            "message": "Independent check requires repair before Task acceptance",
+            "observedGeneration": 1,
+            "reason": "TaskCheckRepairable",
+            "status": "False",
+            "type": "StageReady"
+          },
+          {
+            "lastTransitionTime": "2026-12-16T04:16:19Z",
+            "message": "Independent check settled with verdict REPAIRABLE",
+            "observedGeneration": 1,
+            "reason": "StageCheckObserved",
+            "status": "True",
+            "type": "StageCheckReady"
+          }
+        ]
+      },
+      "browser": {
+        "mutations": 0,
+        "exceptions": 0,
+        "httpErrors": [],
+        "inspection": {
+          "checkReasons": [
+            "StageExecutionObserved",
+            "TaskCheckRepairable",
+            "StageCheckObserved",
+            "ContainingAdmissionVerified",
+            "ContainingApprovalVerified",
+            "ExecutorCapacityObserved",
+            "ExecutionHoldsObservedClear",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          "legacy": false,
+          "matching": true,
+          "args": "?project=verify-recovery&namespace=tide-a06-b4a4b4bd&projectUid=4e3db370-98a6-4c94-a2be-88863b24e2e9&kind=Task&resource=task-916cf4fc39d7a688f620b1b94bab26dd8636dd33b0a5d524a899&uid=0dc4244d-939f-4c9b-9123-ca42d39b2a49",
+          "tabs": [
+            "Executor output \u00b7 out.json",
+            "Independent check output \u00b7 out.json"
+          ]
+        },
+        "screenshot": "corrected-second.png",
+        "sha256": "0b6fea880db980fc58e8e06af3037132e1969d218b1fb708767b357795f1722a"
+      }
+    },
+    {
+      "key": "third",
+      "scope": {
+        "name": "task-c84efc8300e775b100e431ef96b7dd1c8baef65360f2b2f3bc50",
+        "uid": "9313156e-c585-4b78-8dd9-ed0d90bdd919",
+        "goal": null,
+        "parent": {
+          "childKey": "third",
+          "name": "stage-b0098db6b4e1b90ae4d332d3cdca23356ab2c0ce3e8f26493589",
+          "planDigest": "5b059cb3ebd8cf071ec1b08ba9b1b7e59c181805f40015f7cacc8a5a67f1ef72",
+          "revision": 1,
+          "uid": "eac7e614-0258-4aeb-a39a-06528e49de94"
+        },
+        "rv": "61359",
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-16T04:16:41Z",
+            "message": "Current Task integration, complete independent checks, artifacts and exact settlement are accepted",
+            "observedGeneration": 1,
+            "reason": "TaskAccepted",
+            "status": "True",
+            "type": "StageReady"
+          },
+          {
+            "lastTransitionTime": "2026-12-16T04:46:28Z",
+            "message": "Independent check settled with verdict APPROVED",
+            "observedGeneration": 1,
+            "reason": "StageCheckObserved",
+            "status": "True",
+            "type": "StageCheckReady"
+          }
+        ]
+      },
+      "browser": {
+        "mutations": 0,
+        "exceptions": 0,
+        "httpErrors": [],
+        "inspection": {
+          "checkReasons": [
+            "StageExecutionObserved",
+            "TaskAccepted",
+            "StageCheckObserved",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          "legacy": false,
+          "matching": true,
+          "args": "?project=verify-recovery&namespace=tide-a06-b4a4b4bd&projectUid=4e3db370-98a6-4c94-a2be-88863b24e2e9&kind=Task&resource=task-c84efc8300e775b100e431ef96b7dd1c8baef65360f2b2f3bc50&uid=9313156e-c585-4b78-8dd9-ed0d90bdd919",
+          "tabs": [
+            "Accepted artifact \u00b7 third.txt",
+            "Task acceptance record \u00b7 acceptance.json",
+            "Executor output \u00b7 out.json",
+            "Independent check output \u00b7 out.json"
+          ]
+        },
+        "screenshot": "corrected-third.png",
+        "sha256": "7a32baa2e97e5884a26fc9a94a6c80b53eeb1660b8e159cd4c686d59dfc250b2"
+      }
+    }
+  ],
+  "cleanup": {
+    "nodeFreeKiBAfter": 2534476,
+    "nodeFreeKiBBefore": 2298864,
+    "removed": [
+      "docker.io/library/tide-candidate-dashboard@sha256:28e9354b4b106504ce7c93baca6dcb45a5f2e65167fe954d8d61eb289135b944",
+      "docker.io/library/tide-candidate-manager@sha256:fe6cc02d7213e918e9e220141e644b77f03d4aaa96a67227dad1078a703e7600",
+      "sha256:c3373967c0dc0bda966e29c1bcf2272cc472fe00dca665815c06ab1f3591c907",
+      "sha256:e5a0889ead255da5cff7e16763853e6f182b0a02c123a5e8857dcd4582f6f8fc"
+    ],
+    "retainedAliases": 52
+  },
+  "checks": {
+    "beforeChanges": [
+      "approved sibling retained ApprovalRequired",
+      "Stage inspector displayed a legacy approval signal"
+    ],
+    "intermediateFailure": "gocyclo 36 exceeded 30 in reconcileStageTaskAcceptance. Separated accepted check observation and reran the gates.",
+    "passed": [
+      "make lint-fix",
+      "make lint",
+      "make verify-test-tiers (2759 tests)",
+      "make test (47 packages)",
+      "TestStagePlanningReportsProjectHaltAfterApproval",
+      "envtest Task dispatch, Task verifier blocked and Task acceptance through Project reconciliation",
+      "make verify-dashboard-freshness (54 files, 524 tests, matching production build and telemetry marker)"
+    ],
+    "logsSHA256": {
+      "status-red": "a0f6ea04a9fe973d2707fcfc17bb1fa761a20f6a3e17f95f942703d9d619d822",
+      "status-green": "b72bc8f2956e843d8e96984fccff6f34c66160cfa2d6a71848f70407a58fe5c1",
+      "status-accept": "c0b82277960b35b83677ff47db17ff3867233010892cdb69e51df72f3a2b8851",
+      "status-lint-fix": "df14e4bd10fb067bdafe6327d85fdb55c5a9f05e8ce059f3c214a7eeaa81dce6",
+      "status-api-final": "333f19c01ee3a1893280d303630b7833ea57ad18f792ef79e5682edfa9663a2d",
+      "status-lint2": "15fea4afa2c5467790037c29b758b55a0ce0c8239632d9bd0ab70399ff844ae3",
+      "ui-red": "e9346292dc61214bf4cc8e75e2cf132944dbc65ff09e3d9cb1b1d2b4cbf156e3",
+      "ui-green": "5cf42cc52b9869faaf250e859079531c6d6302024bfe3c268a787ef47f4c29bb",
+      "ui-suite": "3fd8567f16d9eecd9325be16ba9dad596a04a1047af5ffa56a6a9f74f7be972b",
+      "ui-fresh": "214b41b0d6052724de4f5396119f0e65770d72494fff80f7471301a6e9333d96"
+    },
+    "race": {
+      "command": "make test-stage-race",
+      "GORACE": "history_size=4",
+      "exit": 0,
+      "results": [
+        {
+          "group": "stage",
+          "passed": 317,
+          "skipped": [
+            "TestOutcomeOutputWorkerWireRoundTrip",
+            "TestExportStageCPUFullFixture"
+          ],
+          "packageSeconds": 538.936,
+          "finishedAt": "2026-12-15T23:59:25.864232-05:00",
+          "eventsSHA256": "223f0099ae4e47060edb9f12d3ab17e1ba61e48030de3b40f1922224704676f6",
+          "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "group": "controller",
+          "passed": 201,
+          "skipped": [
+            "TestStageOutcomeAdmissionProfile",
+            "TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection",
+            "TestStageTaskExecutorAdmissionCapturedDiagnostic"
+          ],
+          "packageSeconds": 972.416,
+          "finishedAt": "2026-12-16T00:16:27.801079-05:00",
+          "eventsSHA256": "a9af704ddcab8ac6913b4341fba8f20b7847b6c5ff6ef88ea46827dbe41244a7",
+          "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "logSHA256": "ed2408fca3e53f671d6f7af8e8bc4e1501aea46bed897cb8bf36f6877e661460",
+      "summary": [
+        "stage: GOMAXPROCS=4 GOFLAGS=-p=2 /usr/local/bin/timeout 1500s go test -race -count=1 -v -json -timeout=20m ./internal/stage/...",
+        "stage: PASS exit=0 top-level passes=317 failures=0 skipped tests/subtests=2",
+        "  skipped: TestOutcomeOutputWorkerWireRoundTrip, TestExportStageCPUFullFixture",
+        "  elapsed: 554.2s",
+        "controller: GOMAXPROCS=4 GOFLAGS=-p=2 GOGC=250 /usr/local/bin/timeout 1500s go test -parallel=3 -race -count=1 -v -json -timeout=20m ./internal/controller/... -run '^Test(Stage|Native)'",
+        "controller: PASS exit=0 top-level passes=201 failures=0 skipped tests/subtests=3",
+        "  skipped: TestStageOutcomeAdmissionProfile, TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection, TestStageTaskExecutorAdmissionCapturedDiagnostic",
+        "  elapsed: 1023.7s"
+      ]
+    },
+    "fastIntegration": {
+      "command": "make test-int-fast",
+      "exit": 0,
+      "envtest": 72,
+      "controllerAPI": 467,
+      "logSHA256": "03c5930a2604522b016b6125d4682a74a21e7e561cac10122c2981f26f752797",
+      "groups": [
+        {
+          "target": "test-envtest",
+          "package": "test/integration/envtest",
+          "seconds": 140.362
+        },
+        {
+          "target": "test-stage-protocol",
+          "package": "internal/stage",
+          "seconds": 131.278
+        },
+        {
+          "target": "test-native-git-protocol",
+          "package": "pkg/git",
+          "seconds": 56.07
+        },
+        {
+          "target": "test-financial-protocol",
+          "package": "internal/budget",
+          "seconds": 11.778
+        },
+        {
+          "target": "test-controller-stage-protocol",
+          "package": "internal/controller",
+          "seconds": 29.029
+        },
+        {
+          "target": "test-controller-outcome-protocol",
+          "package": "internal/controller",
+          "seconds": 100.583
+        },
+        {
+          "target": "test-controller-outcome-completion",
+          "package": "internal/controller",
+          "seconds": 50.346
+        },
+        {
+          "target": "test-controller-task-protocol",
+          "package": "internal/controller",
+          "seconds": 28.822
+        },
+        {
+          "target": "test-controller-api",
+          "package": "internal/controller",
+          "seconds": 594.38
+        }
+      ]
+    },
+    "comparison": "After the runs, 1501 tracked inputs, dashboard/web/src and cmd/dashboard/embed/dist matched the working tree. The Go unit run preceded refreshing the embedded UI in the private copy. API, race and fast integration ran with the updated bundle.",
+    "dashboardRerun": {
+      "command": "go test -short -count=1 -timeout 360s ./cmd/dashboard/...",
+      "packagesPassed": 4,
+      "embeddedBundle": "updated",
+      "exit": 0,
+      "logSHA256": "3aeefe83f15d367d181dd9811f6fba0a03783406052bcec06e513c86d0df9648"
+    }
+  }
+}

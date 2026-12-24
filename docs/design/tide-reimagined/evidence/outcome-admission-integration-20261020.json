@@ -1,0 +1,132 @@
+{
+  "actualSDKExit": 0,
+  "sdkResult": {
+    "ok": true,
+    "plan": {
+      "action": "cleanup_wave",
+      "discovery": "manifest",
+      "reason": "manifest_entries_present",
+      "entries": 1
+    },
+    "result": {
+      "ok": true,
+      "action": "cleanup_wave",
+      "reason": "ok",
+      "entries": [
+        {
+          "agent_id": "/root/gsd_ssx_executor",
+          "worktree_path": "/Users/justinsearles/Projects/tide/.claude/worktrees/agent-gsd-ssx",
+          "branch": "worktree-agent-gsd-ssx",
+          "expected_base": "aac63a88e8417c62d115664f827026e073d7f146",
+          "status": "merged_removed",
+          "reason": "ok",
+          "stderr": ""
+        }
+      ],
+      "pending": []
+    }
+  },
+  "manifestSHA256": "56f2a92e08956b34e80be815f3e5cdd7a499861c44ab8871e0c443df1b326aa7",
+  "parentBefore": "4532983c3439f2d12b24c159b12d0c907b662502",
+  "sourceHead": "be544f8e5ec7e8d3c0212c8e75c5377f0f50f8e2",
+  "sourceMergeCommit": "aa18d51036a353b09d60bce4fb5244377a85262c",
+  "summaryCommit": "fc461168abf9da75a139a96d51dea4460b28979e",
+  "summarySHA256": "1b7259e15630b37002a5894aaedc1d8cfef98fe003ec3a58e1e4ec185c058e26",
+  "sourceInputCount": 604,
+  "sourceInputMismatches": [],
+  "worktreesAfter": "worktree /Users/justinsearles/Projects/tide\nHEAD fc461168abf9da75a139a96d51dea4460b28979e\nbranch refs/heads/refactor/stage-concurrency-qualification\n\nworktree /Users/justinsearles/Projects/tide/.claude/worktrees/agent-ad4d8739e7daff291\nHEAD 2b718f1f2a34c650c8dc437015db159519e8b629\nbranch refs/heads/worktree-agent-ad4d8739e7daff291\n\nworktree /Users/justinsearles/Projects/tide/.claude/worktrees/phase-43-discuss\nHEAD f6fbda6de178a5932144541698ccf6b2bf029dc7\nbranch refs/heads/worktree-phase-43-discuss\n\nworktree /Users/justinsearles/Projects/tide/.worktrees/pr3-debug\nHEAD 03568938b0de8876b1e750fee520c4cb704b398e\nbranch refs/heads/claude/run-integrity-integration-miss-gate-011JgUk37yyzKQDvCb737LDJ",
+  "protectedAfter": {
+    "files": {
+      ".planning/.continue-here.md": {
+        "path": "/Users/justinsearles/Projects/tide/.planning/.continue-here.md",
+        "sha256": "43d2cff1c8b17e387ab0a1d41626ddc4953aec8111fff641d255884a2f1c8535",
+        "bytes": 35515,
+        "mode": "0o600",
+        "mtimeNS": 1792549893380502864,
+        "symlinkTarget": null
+      },
+      ".planning/debug/chaos-release-writer.md": {
+        "path": "/Users/justinsearles/Projects/tide/.planning/debug/chaos-release-writer.md",
+        "sha256": "fa1521144a9b4a62389261fa49d8db09a9c02ddc0249bc1da899b27ca69ecf06",
+        "bytes": 6693,
+        "mode": "0o600",
+        "mtimeNS": 1792549893380932943,
+        "symlinkTarget": null
+      },
+      ".planning/debug/verifier-cap-race.md": {
+        "path": "/Users/justinsearles/Projects/tide/.planning/debug/verifier-cap-race.md",
+        "sha256": "9f7ac7a0069d9ca1b2ffee063cdc24fe0ae38a240c355243e712e9e211c5b22d",
+        "bytes": 4259,
+        "mode": "0o600",
+        "mtimeNS": 1792549893381450996,
+        "symlinkTarget": null
+      },
+      "/Users/justinsearles/.kube/config": {
+        "path": "/Users/justinsearles/.kube/config",
+        "sha256": "cbbad86eb6a40699769f724ca8fed7673d8f31c3bef0505c06dc1c3fb954e7d4",
+        "bytes": 5599,
+        "mode": "0o600",
+        "mtimeNS": 1789373089977642938,
+        "symlinkTarget": null
+      },
+      "/Users/justinsearles/Library/Group Containers/group.com.docker/settings-store.json": {
+        "path": "/Users/justinsearles/Library/Group Containers/group.com.docker/settings-store.json",
+        "sha256": "02dadb5b0b4f70e7f53ce1ae693a5e0a5fd6b98d385af1dc76269f30f9d6c3e2",
+        "bytes": 4016,
+        "mode": "0o644",
+        "mtimeNS": 1791808335928672146,
+        "symlinkTarget": null
+      },
+      "bin/controller-gen": {
+        "path": "/Users/justinsearles/Projects/tide/bin/controller-gen",
+        "sha256": "d4e0fa5f938e9290fb00bf600bc818018eb745ff2ccb42a2359638813985513b",
+        "bytes": 35757360,
+        "mode": "0o755",
+        "mtimeNS": 1790851370767812107,
+        "symlinkTarget": "/Users/justinsearles/Projects/tide/bin/controller-gen-v0.20.1"
+      },
+      "bin/golangci-lint": {
+        "path": "/Users/justinsearles/Projects/tide/bin/golangci-lint",
+        "sha256": "cf399063e5ecd0e0b7177037fe2f8a156d960ed2a9522d7e9bd9efd69838a89f",
+        "bytes": 46735568,
+        "mode": "0o700",
+        "mtimeNS": 1792413608346449000,
+        "symlinkTarget": null
+      },
+      "bin/golangci-lint-v2.11.4": {
+        "path": "/Users/justinsearles/Projects/tide/bin/golangci-lint-v2.11.4",
+        "sha256": "46b5036696375421bb45c5c05d89d19479ad8f253e6243e21cdcb281e90fd1d6",
+        "bytes": 65407880,
+        "mode": "0o700",
+        "mtimeNS": 1791834393094610513,
+        "symlinkTarget": null
+      },
+      "bin/setup-envtest": {
+        "path": "/Users/justinsearles/Projects/tide/bin/setup-envtest",
+        "sha256": "59dcb0a0df49c2afd6ec060cb497634008d37f96efc7cd719fe09e54601f0fb9",
+        "bytes": 11216176,
+        "mode": "0o755",
+        "mtimeNS": 1790850542423697394,
+        "symlinkTarget": "/Users/justinsearles/Projects/tide/bin/setup-envtest-release-0.24"
+      }
+    },
+    "unrelatedHeads": {
+      ".claude/worktrees/agent-ad4d8739e7daff291": "2b718f1f2a34c650c8dc437015db159519e8b629",
+      ".claude/worktrees/phase-43-discuss": "f6fbda6de178a5932144541698ccf6b2bf029dc7",
+      ".worktrees/pr3-debug": "03568938b0de8876b1e750fee520c4cb704b398e"
+    },
+    "mismatches": []
+  },
+  "requirementsCompleted": [],
+  "sourceEvidence": {
+    "path": "docs/design/tide-reimagined/evidence/outcome-admission-optimization-20261020.json",
+    "sha256": "c805ba2a0e7d70f5a5302995e5e1ade3484899ecc4b2187e6f9675f5b6a5512c"
+  },
+  "summaryPath": ".planning/quick/261020-ssx-measure-and-reduce-outcome-admission-lat/261020-ssx-SUMMARY.md",
+  "privateHandoff": {
+    "path": "/tmp/tide-outcome-admission-20261020-ssx/handoff.json",
+    "sha256": "b9f2f91b5ccb9491da270f4c6dd8532fe2edccddb83b169e7050fe397189d35a",
+    "authenticatedArtifacts": 119
+  },
+  "completeRaceQualification": false
+}

@@ -58,6 +58,7 @@ metadata:
 spec:
   # Required in v1alpha3 — the reconciler fail-closes without it.
   schemaRevision: v1alpha3
+  topologyMode: stages
 
   # TIDE operates against its own repo — TIDE-on-TIDE dogfood run.
   targetRepo: https://github.com/jsquirrelz/tide.git
@@ -88,7 +89,7 @@ spec:
       Child CRDs authored by the planner are v1alpha3.
     - **Global dispatch / failure / gates / resumption (Phase 25).** Readiness is
       re-derived from the global indegree map + completed-set each reconcile
-      (nothing cached). `failureProfile` and the gate-as-hold model below are live.
+      (nothing cached). The gate-as-hold model below is live.
     - **Cost / budget / telemetry / cache (Phases 16, 18-21).** `pkg/dispatch.Usage`,
       `tide_cost_cents_total`, budget enforcement, and the dashboard Telemetry tab
       + cache-efficiency panel all exist. The locked metric label set is
@@ -139,7 +140,7 @@ spec:
     - Failed task: siblings in the same wave continue (they were declared
       independent).
     - Dependents in later waves: never dispatch.
-    - Non-dependents in later waves: dispatch in strict profile.
+    - Non-dependents in later waves: dispatch.
     This contract must not change when tasks run on different providers. It is now
     enforced by the global indegree model (Phase 25); do not add a parallel path.
 
@@ -217,13 +218,6 @@ spec:
     rollingWindowCapCents: 2000
     rollingWindowDuration: 24h
 
-  # strict (default): a failed task only blocks its own dependents; non-dependent
-  # later-wave work keeps dispatching (enforced by the global indegree model).
-  # Switch to conservative to halt ALL new dispatch project-wide on first failure
-  # (recover with `tide resume --retry-failed`) — tighter for a cost probe, but
-  # the $20 budget cap is already the primary safety net.
-  failureProfile: strict
-
   # Planner pool runs Claude. subagent.image is intentionally OMITTED so it falls
   # back to the chart default (subagent.defaults.image). On a release install that
   # is the chart appVersion tag; on the current kind-tide-dogfood dev cluster the
@@ -241,8 +235,6 @@ spec:
   subagent:
     model: claude-sonnet-4-6
     levels:
-      milestone:
-        model: claude-opus-4-8
       task:
         model: claude-haiku-4-5
 
@@ -250,17 +242,5 @@ spec:
   git:
     repoURL: https://github.com/jsquirrelz/tide.git
     credsSecretRef: tide-secrets
-
-  # Human oversight at milestone and phase level (planning-DAG holds at descent,
-  # Phase 25 D-05); plan and task auto. Fully-autonomous: set milestone+phase auto.
-  gates:
-    milestone: approve
-    phase: approve
-    plan: auto
-    task: auto
-    pauseBetweenWaves: false
-
-  planAdmission:
-    fileTouchMode: strict
 
   maxAttemptsPerTask: 3

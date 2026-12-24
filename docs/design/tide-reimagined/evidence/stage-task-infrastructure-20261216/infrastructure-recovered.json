@@ -1,0 +1,215 @@
+{
+  "budgetCents": 1000,
+  "currentCheck": {
+    "executorID": "tide-stage-task-f96b812b63483623255bf0e02ddc4cf41e5ab11d",
+    "executorJobUID": "89f31c32-84ee-457a-9abe-51d8967c9a3d",
+    "executorInput": {
+      "path": "task-input.json",
+      "commit": "b70810a9e2375f45cc278d55a4e51dab48a59521",
+      "sha256": "a0c2ecf12b6cf2ab67437ccfb3e173a0fbe219ca1f156850a3d01528ed52e750",
+      "sourceUID": "f3ee1daf-0484-4665-94e1-c9f849754c07"
+    },
+    "reservation": {
+      "cents": 250,
+      "reservedAt": "2026-12-16T06:12:22Z"
+    },
+    "dispatchStartedAt": "2026-12-16T06:12:22Z",
+    "id": "tide-stage-check-c1966cd8bf116d207d7a0cd67dc52c8427d57ca0",
+    "ownerUID": "f3ee1daf-0484-4665-94e1-c9f849754c07",
+    "parent": {
+      "name": "stage-2d641d4df844c003898051ab08f7da6b459957cd50eb2e485ac1",
+      "uid": "d3270297-032f-499e-8426-8a26ab735a18",
+      "revision": 1,
+      "planDigest": "f6db85ed02dd3046d1147d72b6ac06cc5fe8c876e300e6be6da07c43b7d66d3e",
+      "childKey": "work"
+    },
+    "input": {
+      "path": "task-check-input.json",
+      "commit": "c5ca4bff58ab3eac6f91352df49bfa2b23db0a91",
+      "sha256": "a468dbc0ee192075e52cd3d8bb8ee419facc09fd2f80e5db4ba8b7fb8b448420",
+      "sourceUID": "f3ee1daf-0484-4665-94e1-c9f849754c07"
+    },
+    "attempt": 2,
+    "jobName": "tide-stage-check-c1966cd8bf116d207d7a0cd67dc52c8427d57ca0",
+    "jobUID": "cbe82350-a5a3-4480-b8ad-08bab5aab4fd",
+    "state": "Completed",
+    "requestedAt": "2026-12-16T06:12:17Z",
+    "finishedAt": "2026-12-16T06:12:25Z",
+    "output": {
+      "path": "out.json",
+      "commit": "5e7d61c5a9869dee32cb34d204db571bdb0dcdde",
+      "sha256": "362acc55b6959c2c822c611aaee33faf8ba48ecacbc0f2ac48c5c47f5c51db4b",
+      "sourceUID": "f3ee1daf-0484-4665-94e1-c9f849754c07",
+      "executionID": "tide-stage-check-c1966cd8bf116d207d7a0cd67dc52c8427d57ca0"
+    },
+    "settled": true,
+    "settledCostCents": 13
+  },
+  "currentConditions": [
+    {
+      "type": "ContainingAdmissionReady",
+      "status": "True",
+      "observedGeneration": 1,
+      "lastTransitionTime": "2026-12-16T06:11:56Z",
+      "reason": "ContainingAdmissionVerified",
+      "message": "Containing revisions and the complete Task batch match their pinned content and UID seals"
+    },
+    {
+      "type": "ContainingApprovalReady",
+      "status": "True",
+      "observedGeneration": 1,
+      "lastTransitionTime": "2026-12-16T06:11:53Z",
+      "reason": "ContainingApprovalVerified",
+      "message": "All required containing revision approvals match current plans and effective policies"
+    },
+    {
+      "type": "ExecutorCapacityReady",
+      "status": "True",
+      "observedGeneration": 1,
+      "lastTransitionTime": "2026-12-16T06:11:53Z",
+      "reason": "ExecutorCapacityObserved",
+      "message": "Current executor occupancy fits all ancestor ceilings; dispatch must recheck under the Project Lease"
+    },
+    {
+      "type": "ExecutionHoldsClear",
+      "status": "True",
+      "observedGeneration": 1,
+      "lastTransitionTime": "2026-12-16T06:12:31Z",
+      "reason": "ExecutionHoldsObservedClear",
+      "message": "No billing, failure, verification, rescope or cull hold was observed; dispatch must recheck under the Project Lease"
+    },
+    {
+      "type": "StageReady",
+      "status": "True",
+      "observedGeneration": 1,
+      "lastTransitionTime": "2026-12-16T06:12:29Z",
+      "reason": "TaskAccepted",
+      "message": "Current Task integration, complete independent checks, artifacts and exact settlement are accepted"
+    },
+    {
+      "type": "StageDispatchReady",
+      "status": "True",
+      "observedGeneration": 1,
+      "lastTransitionTime": "2026-12-16T06:12:05Z",
+      "reason": "StageExecutionObserved",
+      "message": "Executor dispatch or completion was observed; integration and acceptance remain independent"
+    },
+    {
+      "type": "StageCheckReady",
+      "status": "True",
+      "observedGeneration": 1,
+      "lastTransitionTime": "2026-12-16T06:12:25Z",
+      "reason": "StageCheckObserved",
+      "message": "Independent check settled with verdict APPROVED"
+    }
+  ],
+  "maximumTotalChecks": 2,
+  "originalCheck": {
+    "executorID": "tide-stage-task-f96b812b63483623255bf0e02ddc4cf41e5ab11d",
+    "executorJobUID": "89f31c32-84ee-457a-9abe-51d8967c9a3d",
+    "executorInput": {
+      "path": "task-input.json",
+      "commit": "b70810a9e2375f45cc278d55a4e51dab48a59521",
+      "sha256": "a0c2ecf12b6cf2ab67437ccfb3e173a0fbe219ca1f156850a3d01528ed52e750",
+      "sourceUID": "f3ee1daf-0484-4665-94e1-c9f849754c07"
+    },
+    "reservation": {
+      "cents": 250,
+      "reservedAt": "2026-12-16T06:12:09Z"
+    },
+    "dispatchStartedAt": "2026-12-16T06:12:10Z",
+    "id": "tide-stage-check-4c675c11f644fa129d14103310886b66079f9e60",
+    "ownerUID": "f3ee1daf-0484-4665-94e1-c9f849754c07",
+    "parent": {
+      "name": "stage-2d641d4df844c003898051ab08f7da6b459957cd50eb2e485ac1",
+      "uid": "d3270297-032f-499e-8426-8a26ab735a18",
+      "revision": 1,
+      "planDigest": "f6db85ed02dd3046d1147d72b6ac06cc5fe8c876e300e6be6da07c43b7d66d3e",
+      "childKey": "work"
+    },
+    "input": {
+      "path": "task-check-input.json",
+      "commit": "7711b00f275ed2d2ee9fda38b4b5929e085d3dbc",
+      "sha256": "b7be7f92c7dab3c28de6d5e524557e5d4e2e73a6d14f5a725e1befaec2f24d54",
+      "sourceUID": "f3ee1daf-0484-4665-94e1-c9f849754c07"
+    },
+    "attempt": 1,
+    "jobName": "tide-stage-check-4c675c11f644fa129d14103310886b66079f9e60",
+    "jobUID": "673f63cf-341e-4ea5-8720-c30b8d66cdb5",
+    "state": "Failed",
+    "requestedAt": "2026-12-16T06:12:06Z",
+    "finishedAt": "2026-12-16T06:12:14Z",
+    "output": {
+      "path": "out.json",
+      "commit": "325c7fc809146d3eafbb09be6c3176833efd869c",
+      "sha256": "36c64b0591f34c60d27187723837c56593f35215c84d3794daf756e965e9eba9",
+      "sourceUID": "f3ee1daf-0484-4665-94e1-c9f849754c07",
+      "executionID": "tide-stage-check-4c675c11f644fa129d14103310886b66079f9e60"
+    },
+    "settled": true,
+    "settledCostCents": 13
+  },
+  "originalDeadline": "2026-12-16T01:32:06-05:00",
+  "originalExecutor": {
+    "reservation": {
+      "cents": 250,
+      "reservedAt": "2026-12-16T06:11:58Z"
+    },
+    "dispatchStartedAt": "2026-12-16T06:12:01Z",
+    "id": "tide-stage-task-f96b812b63483623255bf0e02ddc4cf41e5ab11d",
+    "ownerUID": "f3ee1daf-0484-4665-94e1-c9f849754c07",
+    "parent": {
+      "name": "stage-2d641d4df844c003898051ab08f7da6b459957cd50eb2e485ac1",
+      "uid": "d3270297-032f-499e-8426-8a26ab735a18",
+      "revision": 1,
+      "planDigest": "f6db85ed02dd3046d1147d72b6ac06cc5fe8c876e300e6be6da07c43b7d66d3e",
+      "childKey": "work"
+    },
+    "input": {
+      "path": "task-input.json",
+      "commit": "b70810a9e2375f45cc278d55a4e51dab48a59521",
+      "sha256": "a0c2ecf12b6cf2ab67437ccfb3e173a0fbe219ca1f156850a3d01528ed52e750",
+      "sourceUID": "f3ee1daf-0484-4665-94e1-c9f849754c07"
+    },
+    "attempt": 1,
+    "jobName": "tide-stage-task-f96b812b63483623255bf0e02ddc4cf41e5ab11d",
+    "jobUID": "89f31c32-84ee-457a-9abe-51d8967c9a3d",
+    "state": "Completed",
+    "requestedAt": "2026-12-16T06:11:57Z",
+    "finishedAt": "2026-12-16T06:12:05Z",
+    "output": {
+      "path": "out.json",
+      "commit": "46843201f014682592d5939f0a565aaa86a13256",
+      "sha256": "529d8cd9b84764f04a4a3d15408c34185f9ed0a8c500ccecb15bac0476499fec",
+      "sourceUID": "f3ee1daf-0484-4665-94e1-c9f849754c07",
+      "executionID": "tide-stage-task-f96b812b63483623255bf0e02ddc4cf41e5ab11d"
+    },
+    "settled": true,
+    "settledCostCents": 41
+  },
+  "originalPaidArchive": {
+    "path": "check-settlement.json",
+    "commit": "15428d4787eedf7289c4990d01d0f048bdf65cff",
+    "sha256": "580918cdd3b1ae192659ee98d42ff1d3794383a2a712169bab09422e1c8f54c1",
+    "sourceUID": "f3ee1daf-0484-4665-94e1-c9f849754c07",
+    "executionID": "tide-stage-check-4c675c11f644fa129d14103310886b66079f9e60"
+  },
+  "originalStartedAt": "2026-12-16T01:12:06-05:00",
+  "parent": {
+    "name": "stage-2d641d4df844c003898051ab08f7da6b459957cd50eb2e485ac1",
+    "uid": "d3270297-032f-499e-8426-8a26ab735a18",
+    "revision": 1,
+    "planDigest": "f6db85ed02dd3046d1147d72b6ac06cc5fe8c876e300e6be6da07c43b7d66d3e",
+    "childKey": "work"
+  },
+  "projectBudget": {
+    "tokensSpent": 280,
+    "costSpentCents": 104,
+    "windowStart": "2026-12-16T06:11:50Z"
+  },
+  "projectUID": "4a5a5b0f-0569-4f83-9544-56b9ac69e05f",
+  "qualification": "real envtest API, Project Lease, native Git receipts and controller composition; synthetic worker outputs, Git fixtures and terminal Job statuses; no running Pod or inference",
+  "qualityIteration": 0,
+  "scenario": "infrastructure-recovered",
+  "taskUID": "f3ee1daf-0484-4665-94e1-c9f849754c07"
+}

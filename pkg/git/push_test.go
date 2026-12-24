@@ -18,6 +18,7 @@ package git
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,6 +79,7 @@ func addCommit(t *testing.T, repo *gogit.Repository, wt *gogit.Worktree, dir, fi
 // the bare origin with lastPushedSHA="" — no ForceWithLease, push must
 // succeed, the bare repo's ref must advance.
 func TestPushFirstPushOmitsLease(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, originalHead := seedBareRepo(t, base)
 
@@ -117,6 +119,7 @@ func TestPushFirstPushOmitsLease(t *testing.T) {
 // lastPushedSHA also succeeds (lease holds because no external party
 // changed the remote ref).
 func TestPushHonorsLeaseWhenRemoteUnchanged(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, _ := seedBareRepo(t, base)
 
@@ -158,6 +161,7 @@ func TestPushHonorsLeaseWhenRemoteUnchanged(t *testing.T) {
 // to the bare origin. Our subsequent Push() with the now-stale
 // lastPushedSHA must surface an error (lease rejection).
 func TestPushRejectsStaleLease(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareSrc, _ := seedBareRepo(t, base)
 
@@ -228,7 +232,99 @@ func TestPushRejectsStaleLease(t *testing.T) {
 	}
 }
 
+// TestDeliverCommit covers the accepted Stage result delivery: the remote run
+// branch is created or fast-forwarded to exactly the accepted commit, an
+// already delivered commit is a no-op, and any remote state the lease does not
+// name fails closed without moving the remote.
+func TestDeliverCommit(t *testing.T) {
+	t.Parallel()
+	const branch = "tide/run-delivery"
+	for _, c := range []struct {
+		name string
+		// remote is the run branch tip on origin before delivery: "" absent,
+		// "first", "second" or "foreign".
+		remote, lease, deliver string
+		already                bool
+		wantErr                error
+	}{
+		{name: "first delivery creates the branch", deliver: "first"},
+		{name: "advance from the leased delivery", remote: "first", lease: "first", deliver: "second"},
+		{name: "already delivered", remote: "second", lease: "first", deliver: "second", already: true},
+		{name: "external change", remote: "foreign", lease: "first", deliver: "second", wantErr: ErrDeliveryLeaseRejected},
+		{name: "unleased existing branch", remote: "first", deliver: "second", wantErr: ErrDeliveryLeaseRejected},
+		{name: "delivered branch deleted", lease: "first", deliver: "second", wantErr: ErrDeliveryLeaseRejected},
+		{name: "commit off the local branch", deliver: "foreign", wantErr: ErrDeliveryCommitNotOnBranch},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			bareSrc, _ := seedBareRepo(t, t.TempDir())
+			dir := filepath.Join(t.TempDir(), "manager")
+			repo, wt := cloneWithOrigin(t, bareSrc, dir)
+			commits := map[string]plumbing.Hash{}
+			commits["first"] = addCommit(t, repo, wt, dir, "first.md", "first\n", "first", "TIDE")
+			commits["second"] = addCommit(t, repo, wt, dir, "second.md", "second\n", "second", "TIDE")
+			if err := repo.Storer.SetReference(plumbing.NewHashReference(plumbing.NewBranchReferenceName(branch), commits["second"])); err != nil {
+				t.Fatal(err)
+			}
+			otherDir := filepath.Join(t.TempDir(), "other")
+			other, otherWT := cloneWithOrigin(t, bareSrc, otherDir)
+			commits["foreign"] = addCommit(t, other, otherWT, otherDir, "foreign.md", "foreign\n", "foreign", "Other")
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			origin, err := gogit.PlainOpen(bareSrc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.remote == "foreign" {
+				if err := other.PushContext(ctx, &gogit.PushOptions{RemoteName: "origin", RefSpecs: []config.RefSpec{config.RefSpec(commits["foreign"].String() + ":refs/heads/" + branch)}}); err != nil {
+					t.Fatal(err)
+				}
+			} else if c.remote != "" {
+				if err := repo.PushContext(ctx, &gogit.PushOptions{RemoteName: "origin", RefSpecs: []config.RefSpec{config.RefSpec(commits[c.remote].String() + ":refs/heads/" + branch)}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.deliver == "foreign" {
+				// The manager repository holds the foreign commit, but its run
+				// branch does not contain it.
+				if err := other.PushContext(ctx, &gogit.PushOptions{RemoteName: "origin", RefSpecs: []config.RefSpec{config.RefSpec(commits["foreign"].String() + ":refs/heads/foreign-source")}}); err != nil {
+					t.Fatal(err)
+				}
+				if err := repo.Fetch(&gogit.FetchOptions{RefSpecs: []config.RefSpec{"refs/heads/foreign-source:refs/remotes/origin/foreign-source"}}); err != nil && err != gogit.NoErrAlreadyUpToDate {
+					t.Fatal(err)
+				}
+			}
+			lease := ""
+			if c.lease != "" {
+				lease = commits[c.lease].String()
+			}
+			before, _ := origin.Reference(plumbing.NewBranchReferenceName(branch), false)
+			already, err := DeliverCommit(ctx, repo, branch, commits[c.deliver].String(), lease, "")
+			after, _ := origin.Reference(plumbing.NewBranchReferenceName(branch), false)
+			if c.wantErr != nil {
+				if !errors.Is(err, c.wantErr) {
+					t.Fatalf("DeliverCommit error = %v, want %v", err, c.wantErr)
+				}
+				if (before == nil) != (after == nil) || before != nil && before.Hash() != after.Hash() {
+					t.Fatal("a refused delivery moved the remote branch")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if already != c.already {
+				t.Fatalf("already = %v, want %v", already, c.already)
+			}
+			if after == nil || after.Hash() != commits[c.deliver] {
+				t.Fatalf("remote %s = %v, want %s", branch, after, commits[c.deliver])
+			}
+		})
+	}
+}
+
 func TestPushValidatesArgs(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 

@@ -34,28 +34,28 @@ namespace bootstrap see [docs/INSTALL.md](INSTALL.md).
   only because the stub-subagent makes no API calls.
 - **`budget.rollingWindowCapCents` + `rollingWindowDuration`** add a window-relative cap
   (default window 24h) on top of the lifetime cap — useful for capping daily burn.
-- **Cost scales with fan-out and model choice.** Planning fans out wide (one planner per
-  milestone/phase/plan); execution fans out per task. Use cheap models for mechanical levels
-  and stronger models only where they pay off — set `subagent.levels.{milestone,phase,plan,task}.model`
-  (e.g. Sonnet planners, Haiku task execution). Start with a small cap and raise it once you've
+- **Cost scales with fan-out and model choice.** Planning runs once per Stage revision (more
+  with `planning.candidates`); execution fans out per Task. Use cheap models for mechanical
+  work and stronger models only where they pay off — set `subagent.levels.{stage,task}.model`
+  (e.g. Sonnet Stage planners, Haiku task execution). Start with a small cap and raise it once you've
   seen a real run's actual spend (`Status.budget.costSpentCents`).
 
 ## Cluster sizing
 
-A real run is not just the controller — each level dispatches Jobs (planner → reporter →
-clone → subagent executors → push), and a wave runs its tasks **concurrently**. Plan for:
+A real run is not just the controller — each Stage dispatches Jobs (planner →
+clone → subagent executors → push), and independent Tasks run **concurrently**. Plan for:
 
 - **Controller + dashboard + cert-manager** steady-state (small).
-- **Per-run Job pods**: one planner per level, one reporter per level, a clone Job, N executor
-  pods per wave (N = wave width), and a push Job — each pod carries the subagent + a credproxy
-  sidecar. Peak pod count tracks your widest wave.
-- **A `ReadWriteMany` workspace PVC** — concurrent wave tasks + clone/push mount it at once.
+- **Per-run Job pods**: a planner per Stage revision, a clone Job, one executor
+  pod per ready Task, verifier Jobs, and a push Job — each pod carries the subagent + a
+  credproxy sidecar. Peak pod count tracks the number of Tasks ready at once.
+- **A `ReadWriteMany` workspace PVC** — concurrent Stage Tasks + clone/push mount it at once.
   RWO only works for serialized single-mount kind/minikube testing. See
   [docs/rwx-drivers.md](rwx-drivers.md).
 
-The bundled samples run a 3-task toy on ~4 vCPU / 6 GB (kind/minikube). A real multi-wave
-project needs headroom proportional to wave width — size the node pool for `controller +
-dashboard + (widest wave × executor pod)` concurrently, and provision an RWX StorageClass.
+The bundled samples run a 3-task toy on ~4 vCPU / 6 GB (kind/minikube). A real project needs
+headroom proportional to its widest set of independent Tasks — size the node pool for
+`controller + dashboard + (concurrent Tasks × executor pod)`, and provision an RWX StorageClass.
 
 ## Per-task wall-clock caps (long tasks)
 
@@ -64,19 +64,19 @@ A task whose real-LLM tool loop runs longer is killed with `DeadlineExceeded` be
 its result — surfacing as `EnvelopeReadFailed` / a failed task. For long-running real tasks set
 an explicit per-Task `caps.WallClockSeconds` (and budget) above the expected runtime.
 
-## Human gates for a first real run
+## Stage approval for a first real run
 
-Set per-level gate policy (`gates.{milestone,phase,plan,task}` = `auto | approve | pause`).
-For a first production run, gate at least the **milestone** boundary (`approve`) so you review
-the plan before it spends and pushes — drive it with `tide approve` (see [docs/gates.md](gates.md)
-and [docs/cli.md](cli.md)). Loosen gates once you trust the pipeline.
+Set `stageDefaults.approval.mode: required` so every Stage revision waits for review of its
+exact plan before it dispatches — record the review with `tide approve stage/<name>` (see
+[docs/gates.md](gates.md) and [docs/cli.md](cli.md)). Return to `automatic` once you trust
+the pipeline.
 
 ## Known limitations at v1.0
 
 - **Git transport:** HTTPS + PAT only. SSH deferred to v1.x; `file://` unsupported (CEL-rejected).
 - **Provider:** the `Subagent` interface is pluggable; the shipped LangGraph
   authoring/executor image supports Anthropic and OpenAI via `init_chat_model`
-  (`subagent.vendor` / `subagent.levels.<level>.vendor`, Phase 63 PROV-01).
+  (`subagent.vendor` / `subagent.levels.{stage,task}.vendor`, Phase 63 PROV-01).
   Selecting a non-default vendor requires an explicit model ID at that level
   (D-06) — see [docs/project-authoring.md](project-authoring.md).
 - **Workspace storage:** concurrency requires an RWX StorageClass.
@@ -90,15 +90,15 @@ and [docs/cli.md](cli.md)). Loosen gates once you trust the pipeline.
 - [ ] RWX StorageClass available for the `tide-projects` PVC.
 - [ ] `ANTHROPIC_API_KEY` Secret in the Project namespace, referenced by `providerSecretRef`.
 - [ ] Push-scoped `GIT_PAT` Secret, referenced by `git.credsSecretRef`.
-- [ ] `subagent.image` = the LangGraph authoring/executor image (or rely on the chart default — **not** the stub) and per-level models set.
+- [ ] `subagent.image` = the LangGraph authoring/executor image (or rely on the chart default — **not** the stub) and `stage`/`task` models set.
 - [ ] `budget.absoluteCapCents` set to a real, non-zero value.
 - [ ] `targetRepo` is a sandbox/non-critical repo for the first run.
-- [ ] Milestone gate set to `approve` for the first run; dashboard open to watch.
+- [ ] `stageDefaults.approval.mode: required` for the first run; dashboard open to watch.
 
 ## See also
 
 - [docs/project-authoring.md](project-authoring.md) — every `Project.Spec` field + the medium/large worked examples.
-- [docs/gates.md](gates.md) · [docs/cli.md](cli.md) — gate policy + `tide approve/resume/cancel`.
+- [docs/gates.md](gates.md) · [docs/cli.md](cli.md) — Stage approval + `tide approve/resume/cancel`.
 - [docs/git-hosts.md](git-hosts.md) — per-host PAT scopes + the run-branch smoke recipe.
 - [docs/observability.md](observability.md) — Prometheus + OTel for watching a real run.
 - [docs/troubleshooting.md](troubleshooting.md) — symptom/cause/recipe table.

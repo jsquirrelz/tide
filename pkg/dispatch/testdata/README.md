@@ -18,3 +18,7 @@ drift via independently-typed literals (the repo's one-golden convention).
   complete-envelope golden (exitCode 0, childCount present) instead.
 - `gate_decision_golden.json` — verifier GateDecision verdict parity.
 - `message_redaction_golden.json` — redaction-boundary parity.
+- `stage_replacement_anchor_cases.json` — the decisions of Go's
+  `replacementAnchor` (integrated base or retained rescope proposal) over the
+  outcome subject repository; the outcome worker must decide each case alike.
+  Regenerate with `TIDE_UPDATE_REPLACEMENT_ANCHOR_GOLDEN=1`.

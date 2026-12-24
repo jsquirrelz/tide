@@ -242,7 +242,7 @@ var _ = Describe("ExperimentReconciler", func() {
 		Expect(cond).NotTo(BeNil())
 		Expect(cond.Status).To(Equal(metav1.ConditionTrue))
 		Expect(cond.Reason).To(Equal(tideprojectv1alpha3.ReasonEvalBudgetExceeded))
-		Expect(cond.Message).To(ContainSubstring("tide resume proj-exp-exceeded --system exp-exceeded"))
+		Expect(cond.Message).To(ContainSubstring("tide resume proj-exp-exceeded --namespace default --system exp-exceeded"))
 		assertNoEvaluatorJob(string(got.UID))
 
 		// Raise the cap and reconcile repeatedly (simulating the 30s poll
@@ -264,7 +264,7 @@ var _ = Describe("ExperimentReconciler", func() {
 		Expect(stillHalted).NotTo(BeNil())
 		Expect(stillHalted.Status).To(Equal(metav1.ConditionTrue))
 		Expect(stillHalted.Reason).To(Equal(tideprojectv1alpha3.ReasonEvalBudgetExceeded))
-		Expect(stillHalted.Message).To(ContainSubstring("tide resume proj-exp-exceeded --system exp-exceeded"))
+		Expect(stillHalted.Message).To(ContainSubstring("tide resume proj-exp-exceeded --namespace default --system exp-exceeded"))
 
 		assertNoEvaluatorJob(string(got.UID))
 	})
@@ -666,8 +666,8 @@ func reachShadowPairRunning(deps ExperimentDeps, projectName, group, rung, refer
 var _ = Describe("ExperimentReconciler shadow-pair (Phase 57 SYS-02)", func() {
 	It("dispatches a shadow-pair evaluator Job whose envelope renders the floor template, never the comparative one", func() {
 		deps := newTestExperimentDeps("tide-verifier:test", 50)
-		_, exp, jobName := reachShadowPairRunning(deps, "proj-shadow-dispatch", "shadow-dispatch-group", "plan",
-			"ghcr.io/example/tide-cli:v1", "ghcr.io/example/tide-langgraph:v1", "plan", "exp-shadow-dispatch")
+		_, exp, jobName := reachShadowPairRunning(deps, "proj-shadow-dispatch", "shadow-dispatch-group", "task",
+			"ghcr.io/example/tide-cli:v1", "ghcr.io/example/tide-langgraph:v1", "task", "exp-shadow-dispatch")
 
 		var job batchv1.Job
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "default", Name: jobName}, &job)).To(Succeed())
@@ -676,7 +676,7 @@ var _ = Describe("ExperimentReconciler shadow-pair (Phase 57 SYS-02)", func() {
 		envIn := decodeShadowEnvelopeIn(&job)
 		Expect(envIn.Role).To(Equal("verifier"))
 		Expect(envIn.Level).To(Equal("system"))
-		// The floor template's own marker text (system_shadow.tmpl).
+		// The floor template's own marker text (system_shadow_executor.tmpl).
 		Expect(envIn.Prompt).To(ContainSubstring("FLOOR judge"))
 		// The comparative template's marker text (system_verifier.tmpl,
 		// D-04's explicitly-wrong semantic for a shadow-pair) must be absent.
@@ -691,7 +691,7 @@ var _ = Describe("ExperimentReconciler shadow-pair (Phase 57 SYS-02)", func() {
 
 		const cliImage = "ghcr.io/example/tide-cli:v1"
 		const lgImage = "ghcr.io/example/tide-langgraph:v1"
-		candidate := newShadowPairTestCandidate("cand-shadow-order", project.Name, "plan", lgImage)
+		candidate := newShadowPairTestCandidate("cand-shadow-order", project.Name, "task", lgImage)
 		Expect(k8sClient.Create(ctx, candidate)).To(Succeed())
 
 		group := "shadow-order-group"
@@ -699,14 +699,14 @@ var _ = Describe("ExperimentReconciler shadow-pair (Phase 57 SYS-02)", func() {
 		// order: if ordering ever regressed to a name sort, "aaa-sibling"
 		// would land in the reference (index-0) slot instead of the
 		// index-marked "zzz-sibling".
-		sibIndex0 := newShadowSiblingTask("zzz-sibling", group, "plan-ref", "plan", cliImage, 0)
-		sibIndex1 := newShadowSiblingTask("aaa-sibling", group, "plan-ref", "plan", lgImage, 1)
+		sibIndex0 := newShadowSiblingTask("zzz-sibling", group, "plan-ref", "task", cliImage, 0)
+		sibIndex1 := newShadowSiblingTask("aaa-sibling", group, "plan-ref", "task", lgImage, 1)
 		Expect(k8sClient.Create(ctx, sibIndex0)).To(Succeed())
 		Expect(k8sClient.Create(ctx, sibIndex1)).To(Succeed())
 		setShadowSiblingTerminal(sibIndex0, tideprojectv1alpha3.LevelPhaseSucceeded)
 		setShadowSiblingTerminal(sibIndex1, tideprojectv1alpha3.LevelPhaseSucceeded)
 
-		exp := newShadowPairTestExperiment("exp-shadow-order", project.Name, candidate.Name, group, "plan", "cli-ref")
+		exp := newShadowPairTestExperiment("exp-shadow-order", project.Name, candidate.Name, group, "task", "cli-ref")
 		Expect(k8sClient.Create(ctx, exp)).To(Succeed())
 
 		deps := newTestExperimentDeps("tide-verifier:test", 50)
@@ -742,19 +742,19 @@ var _ = Describe("ExperimentReconciler shadow-pair (Phase 57 SYS-02)", func() {
 
 		const cliImage = "ghcr.io/example/tide-cli:v1"
 		const lgImage = "ghcr.io/example/tide-langgraph:v1"
-		candidate := newShadowPairTestCandidate("cand-shadow-uidenv", project.Name, "plan", lgImage)
+		candidate := newShadowPairTestCandidate("cand-shadow-uidenv", project.Name, "task", lgImage)
 		Expect(k8sClient.Create(ctx, candidate)).To(Succeed())
 
 		group := "shadow-uidenv-group"
 		// Index 0 = reference/CLI, index 1 = candidate/LangGraph.
-		sib0 := newShadowSiblingTask("exp-shadow-uidenv-s0", group, "plan-ref", "plan", cliImage, 0)
-		sib1 := newShadowSiblingTask("exp-shadow-uidenv-s1", group, "plan-ref", "plan", lgImage, 1)
+		sib0 := newShadowSiblingTask("exp-shadow-uidenv-s0", group, "plan-ref", "task", cliImage, 0)
+		sib1 := newShadowSiblingTask("exp-shadow-uidenv-s1", group, "plan-ref", "task", lgImage, 1)
 		Expect(k8sClient.Create(ctx, sib0)).To(Succeed())
 		Expect(k8sClient.Create(ctx, sib1)).To(Succeed())
 		setShadowSiblingTerminal(sib0, tideprojectv1alpha3.LevelPhaseSucceeded)
 		setShadowSiblingTerminal(sib1, tideprojectv1alpha3.LevelPhaseSucceeded)
 
-		exp := newShadowPairTestExperiment("exp-shadow-uidenv", project.Name, candidate.Name, group, "plan", "cli-ref")
+		exp := newShadowPairTestExperiment("exp-shadow-uidenv", project.Name, candidate.Name, group, "task", "cli-ref")
 		Expect(k8sClient.Create(ctx, exp)).To(Succeed())
 
 		deps := newTestExperimentDeps("tide-verifier:test", 50)
@@ -790,17 +790,17 @@ var _ = Describe("ExperimentReconciler shadow-pair (Phase 57 SYS-02)", func() {
 			project := newTestExperimentProject(fmt.Sprintf("proj-shadow-malformed-%d", n), 10000)
 			Expect(k8sClient.Create(ctx, project)).To(Succeed())
 
-			candidate := newShadowPairTestCandidate(fmt.Sprintf("cand-shadow-malformed-%d", n), project.Name, "plan", "lg-image:v1")
+			candidate := newShadowPairTestCandidate(fmt.Sprintf("cand-shadow-malformed-%d", n), project.Name, "task", "lg-image:v1")
 			Expect(k8sClient.Create(ctx, candidate)).To(Succeed())
 
 			group := fmt.Sprintf("shadow-malformed-group-%d", n)
 			for i := range n {
-				sib := newShadowSiblingTask(fmt.Sprintf("%s-s%d", group, i), group, "plan-ref", "plan", "img:v1", i)
+				sib := newShadowSiblingTask(fmt.Sprintf("%s-s%d", group, i), group, "plan-ref", "task", "img:v1", i)
 				Expect(k8sClient.Create(ctx, sib)).To(Succeed())
 				setShadowSiblingTerminal(sib, tideprojectv1alpha3.LevelPhaseSucceeded)
 			}
 
-			exp := newShadowPairTestExperiment(fmt.Sprintf("exp-shadow-malformed-%d", n), project.Name, candidate.Name, group, "plan", "cli-ref")
+			exp := newShadowPairTestExperiment(fmt.Sprintf("exp-shadow-malformed-%d", n), project.Name, candidate.Name, group, "task", "cli-ref")
 			Expect(k8sClient.Create(ctx, exp)).To(Succeed())
 
 			deps := newTestExperimentDeps("tide-verifier:test", 50)
@@ -823,18 +823,18 @@ var _ = Describe("ExperimentReconciler shadow-pair (Phase 57 SYS-02)", func() {
 		project := newTestExperimentProject("proj-shadow-nonterm", 10000)
 		Expect(k8sClient.Create(ctx, project)).To(Succeed())
 
-		candidate := newShadowPairTestCandidate("cand-shadow-nonterm", project.Name, "plan", "lg-image:v1")
+		candidate := newShadowPairTestCandidate("cand-shadow-nonterm", project.Name, "task", "lg-image:v1")
 		Expect(k8sClient.Create(ctx, candidate)).To(Succeed())
 
 		group := "shadow-nonterm-group"
-		sib0 := newShadowSiblingTask("shadow-nonterm-s0", group, "plan-ref", "plan", "cli-image:v1", 0)
-		sib1 := newShadowSiblingTask("shadow-nonterm-s1", group, "plan-ref", "plan", "lg-image:v1", 1)
+		sib0 := newShadowSiblingTask("shadow-nonterm-s0", group, "plan-ref", "task", "cli-image:v1", 0)
+		sib1 := newShadowSiblingTask("shadow-nonterm-s1", group, "plan-ref", "task", "lg-image:v1", 1)
 		Expect(k8sClient.Create(ctx, sib0)).To(Succeed())
 		Expect(k8sClient.Create(ctx, sib1)).To(Succeed())
 		setShadowSiblingTerminal(sib0, tideprojectv1alpha3.LevelPhaseSucceeded)
 		// sib1 deliberately left non-terminal (Status.Phase "").
 
-		exp := newShadowPairTestExperiment("exp-shadow-nonterm", project.Name, candidate.Name, group, "plan", "cli-ref")
+		exp := newShadowPairTestExperiment("exp-shadow-nonterm", project.Name, candidate.Name, group, "task", "cli-ref")
 		Expect(k8sClient.Create(ctx, exp)).To(Succeed())
 
 		deps := newTestExperimentDeps("tide-verifier:test", 50)
@@ -864,8 +864,8 @@ var _ = Describe("ExperimentReconciler shadow-pair (Phase 57 SYS-02)", func() {
 				Usage:   pkgdispatch.Usage{EstimatedCostCents: 7},
 			}}
 
-			r, exp, jobName := reachShadowPairRunning(deps, "proj-shadow-park-"+tc.name, "shadow-park-group-"+tc.name, "plan",
-				"cli-image:v1", "lg-image:v1", "plan", "exp-shadow-park-"+tc.name)
+			r, exp, jobName := reachShadowPairRunning(deps, "proj-shadow-park-"+tc.name, "shadow-park-group-"+tc.name, "task",
+				"cli-image:v1", "lg-image:v1", "task", "exp-shadow-park-"+tc.name)
 			markJobTerminal(jobName, true)
 
 			_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
@@ -893,8 +893,8 @@ var _ = Describe("ExperimentReconciler shadow-pair (Phase 57 SYS-02)", func() {
 			Usage:   pkgdispatch.Usage{EstimatedCostCents: 9},
 		}}
 
-		r, exp, jobName := reachShadowPairRunning(deps, "proj-shadow-promote", "shadow-promote-group", "plan",
-			cliImage, lgImage, "plan", "exp-shadow-promote")
+		r, exp, jobName := reachShadowPairRunning(deps, "proj-shadow-promote", "shadow-promote-group", "task",
+			cliImage, lgImage, "task", "exp-shadow-promote")
 		markJobTerminal(jobName, true)
 
 		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
@@ -916,15 +916,15 @@ var _ = Describe("ExperimentReconciler shadow-pair (Phase 57 SYS-02)", func() {
 		Expect(succeeded.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
 		Expect(succeeded.Status.Promotion).NotTo(BeNil())
 		Expect(succeeded.Status.Promotion.Mechanism).To(Equal("levelsPatch"))
-		Expect(succeeded.Status.Promotion.Level).To(Equal("plan"))
+		Expect(succeeded.Status.Promotion.Level).To(Equal("task"))
 		Expect(succeeded.Status.Promotion.Field).To(Equal("image"))
 		Expect(succeeded.Status.Promotion.Value).To(Equal(lgImage))
 		Expect(succeeded.Status.Promotion.PreviousValue).To(BeNil(), "field was unset pre-promotion — nil, not a pointer to empty")
 
 		var gotProject tideprojectv1alpha3.Project
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "default", Name: "proj-shadow-promote"}, &gotProject)).To(Succeed())
-		Expect(gotProject.Spec.Subagent.Levels.Plan).NotTo(BeNil())
-		Expect(gotProject.Spec.Subagent.Levels.Plan.Image).To(Equal(lgImage))
+		Expect(gotProject.Spec.Subagent.Levels.Task).NotTo(BeNil())
+		Expect(gotProject.Spec.Subagent.Levels.Task.Image).To(Equal(lgImage))
 
 		// Rollback: the nil PreviousValue must round-trip back to a
 		// collapsed nil tier (isZeroLevelConfig), never an
@@ -943,86 +943,9 @@ var _ = Describe("ExperimentReconciler shadow-pair (Phase 57 SYS-02)", func() {
 
 		var postProject tideprojectv1alpha3.Project
 		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "default", Name: "proj-shadow-promote"}, &postProject)).To(Succeed())
-		Expect(postProject.Spec.Subagent.Levels.Plan).To(BeNil(), "rollback must collapse an all-zero LevelConfig back to nil")
+		Expect(postProject.Spec.Subagent.Levels.Task).To(BeNil(), "rollback must collapse an all-zero LevelConfig back to nil")
 	})
 
-	It(`promotes a Rung: "project" shadow pair through PromotionTarget{Level: "milestone"} — the executable record of the naming convention`, func() {
-		const cliImage = "cli-image:v1"
-		const lgImage = "lg-image:project-rung"
-
-		project := newTestExperimentProject("proj-shadow-rung", 10000)
-		Expect(k8sClient.Create(ctx, project)).To(Succeed())
-
-		// levelOverrideKey("project") == "milestone" (dispatch_helpers.go's
-		// NAMING TRAP doc comment): the DISPATCH level is "project", the
-		// CONFIG key a project-rung promotion writes is Levels.Milestone.
-		// The fixture sets Target.Level="milestone" explicitly — the
-		// controller never derives it from Rung — proving the mapping
-		// end to end.
-		candidate := newShadowPairTestCandidate("cand-shadow-rung", project.Name, "milestone", lgImage)
-		Expect(k8sClient.Create(ctx, candidate)).To(Succeed())
-
-		group := "shadow-rung-group"
-		sib0 := newShadowSiblingTask("shadow-rung-s0", group, "plan-ref", "project", cliImage, 0)
-		sib1 := newShadowSiblingTask("shadow-rung-s1", group, "plan-ref", "project", lgImage, 1)
-		Expect(k8sClient.Create(ctx, sib0)).To(Succeed())
-		Expect(k8sClient.Create(ctx, sib1)).To(Succeed())
-		setShadowSiblingTerminal(sib0, tideprojectv1alpha3.LevelPhaseSucceeded)
-		setShadowSiblingTerminal(sib1, tideprojectv1alpha3.LevelPhaseSucceeded)
-
-		exp := &tideprojectv1alpha3.SystemExperiment{
-			ObjectMeta: metav1.ObjectMeta{Name: "exp-shadow-rung", Namespace: "default"},
-			Spec: tideprojectv1alpha3.SystemExperimentSpec{
-				ProjectRef:   project.Name,
-				CandidateRef: candidate.Name,
-				Baseline:     tideprojectv1alpha3.BaselineSnapshot{Ref: "cli-ref"},
-				ShadowPair:   &tideprojectv1alpha3.ShadowPairRef{TidepoolGroup: group, Rung: "project"},
-			},
-		}
-		Expect(k8sClient.Create(ctx, exp)).To(Succeed())
-
-		deps := newTestExperimentDeps("tide-verifier:test", 50)
-		deps.VerifierOut = stubVerifierOutReader{out: pkgdispatch.EnvelopeOut{
-			Verdict: &pkgdispatch.GateDecision{Verdict: pkgdispatch.VerdictApproved, Summary: "clears the floor"},
-			Usage:   pkgdispatch.Usage{EstimatedCostCents: 3},
-		}}
-		r := &ExperimentReconciler{Client: k8sClient, Scheme: k8sClient.Scheme(), Deps: deps}
-		_, err := reconcileTwice(r, client.ObjectKeyFromObject(exp))
-		Expect(err).NotTo(HaveOccurred())
-
-		var running tideprojectv1alpha3.SystemExperiment
-		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &running)).To(Succeed())
-		Expect(running.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseRunning))
-
-		jobName := podjob.VerifierJobName("system", string(running.UID), 1)
-		markJobTerminal(jobName, true)
-
-		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
-		Expect(err).NotTo(HaveOccurred())
-
-		var awaiting tideprojectv1alpha3.SystemExperiment
-		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &awaiting)).To(Succeed())
-		Expect(awaiting.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseAwaitingApproval))
-
-		annoPatch := client.MergeFrom(awaiting.DeepCopy())
-		awaiting.Annotations = map[string]string{gates.AnnotationApprovePrefix + "system": "true"}
-		Expect(k8sClient.Patch(ctx, &awaiting, annoPatch)).To(Succeed())
-
-		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
-		Expect(err).NotTo(HaveOccurred())
-
-		var succeeded tideprojectv1alpha3.SystemExperiment
-		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &succeeded)).To(Succeed())
-		Expect(succeeded.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
-		Expect(succeeded.Status.Promotion).NotTo(BeNil())
-		Expect(succeeded.Status.Promotion.Level).To(Equal("milestone"))
-		Expect(succeeded.Status.Promotion.Value).To(Equal(lgImage))
-
-		var gotProject tideprojectv1alpha3.Project
-		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "default", Name: "proj-shadow-rung"}, &gotProject)).To(Succeed())
-		Expect(gotProject.Spec.Subagent.Levels.Milestone).NotTo(BeNil())
-		Expect(gotProject.Spec.Subagent.Levels.Milestone.Image).To(Equal(lgImage))
-	})
 })
 
 // Phase 60 MIG-05 plan 05 Task 1: the task rung's dispatch-time
@@ -1114,33 +1037,4 @@ var _ = Describe("ExperimentReconciler shadow-pair task rung (Phase 60 MIG-05)",
 		Expect(env["TIDE_GATE_COMMAND"]).To(Equal(fixtureGateCommand))
 	})
 
-	It("still renders the planner floor (never the executor floor) for the four planner rungs — no regression from the task-rung template-selection arm", func() {
-		deps := newTestExperimentDeps("tide-verifier:test", 50)
-		_, exp, jobName := reachShadowPairRunning(deps, "proj-shadow-planner-noregress", "shadow-planner-noregress-group", "plan",
-			"ghcr.io/example/tide-cli:v1", "ghcr.io/example/tide-langgraph:v1", "plan", "exp-shadow-planner-noregress")
-
-		var job batchv1.Job
-		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "default", Name: jobName}, &job)).To(Succeed())
-		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, &job)).To(Succeed()) })
-
-		envIn := decodeShadowEnvelopeIn(&job)
-		Expect(envIn.Prompt).NotTo(ContainSubstring("executor rung"))
-		Expect(envIn.Prompt).NotTo(ContainSubstring("Tool-loop behavior"))
-		Expect(envIn.Prompt).To(ContainSubstring("Schema validity"))
-
-		Expect(exp.Status.Evaluation).To(BeNil())
-
-		// A planner-rung dispatch (Rung != "task") must never carry
-		// TIDE_GATE_COMMAND — that env var is gated on floorCtx.Rung ==
-		// "task" only.
-		var subagent corev1.Container
-		for _, c := range job.Spec.Template.Spec.Containers {
-			if c.Name == podjob.ContainerNameSubagent {
-				subagent = c
-			}
-		}
-		for _, e := range subagent.Env {
-			Expect(e.Name).NotTo(Equal("TIDE_GATE_COMMAND"), "planner-rung dispatch must never carry TIDE_GATE_COMMAND")
-		}
-	})
 })

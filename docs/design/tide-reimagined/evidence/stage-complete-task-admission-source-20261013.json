@@ -1,0 +1,5551 @@
+{
+  "schema": "tide-source-delivery-evidence/v1",
+  "date": "2026-10-13",
+  "status": "DIAGNOSTIC_SOURCE_DELIVERED_PRODUCTION_UNCHANGED_RUNTIME_UNQUALIFIED",
+  "full_goal_complete": false,
+  "requirements_completed": [],
+  "requirements_contributions": [
+    "A02",
+    "A07",
+    "A09",
+    "A10",
+    "A16"
+  ],
+  "commits": {
+    "plan": "a9a4e9ec8dadf639a48da9ef4b66029eefb6cfef",
+    "test_diagnostics": "749a4af1d504161dadce728173e7042cc7b048f8",
+    "integration": "f4385185ccf4e327fad7d9d985c6d34a029b0551"
+  },
+  "changes": [
+    "internal/controller/stage_task_complete_admission_native_work_test.go",
+    "internal/controller/stage_task_complete_admission_native_work_api_test.go",
+    "internal/controller/stage_task_executor_admission_measurement_test.go"
+  ],
+  "production_files": [],
+  "production_go_files_exact": 568,
+  "decision": {
+    "material_redundant_native_work_proven": false,
+    "production_correction_justified": false,
+    "absence_of_redundancy_proven": false,
+    "public_performance_red_green_reverted_source_red": "UNAVAILABLE: no material production candidate selected",
+    "helper_fixture_failures_are_application_performance_red": false,
+    "speed_or_runtime_causation_claim": false
+  },
+  "original_runtime": {
+    "receipt": "stage-expiry-condition-candidate-runtime-20261013.json",
+    "immutable_result_sha256": "39df0b76dce16599237b227b8f8abd3e37bf90e1f2c493d4fb9cf5f66590d96b",
+    "actual_exit": 1,
+    "original_seconds": 2400.0117251873016,
+    "original_snapshots": 731,
+    "genuine_native_captures_authenticated": 27,
+    "accepted_scopes": 0,
+    "executor_overlap": false,
+    "execution_attempts": 7,
+    "completed_attempts": 5,
+    "settled_unknown_attempts": 2,
+    "recorded_cents": 25,
+    "native_history_tokens": 100,
+    "api_execution_usage_present": false,
+    "outstanding_reservations_or_pending_usage": 0,
+    "first_executor_real_pod_seconds": 112,
+    "third_executor_and_first_check_pods_present": false,
+    "job_runtime_deadline_is_activation_validity": false,
+    "original_window_native_audits_actual_exits": [
+      1,
+      1,
+      1
+    ],
+    "separate_late_audit_substitutes_original_success": false,
+    "manager_log_lines": 223,
+    "reconciler_errors": 73,
+    "error_counts_prove_cpu_or_latency_cause": false,
+    "captured_historical_signature_mac_authenticated": false
+  },
+  "diagnostic_tests": {
+    "public_executor_expiry_controls_recreated": 3,
+    "public_check_completion_recovery_controls_recreated": 3,
+    "check_recovery_dispatch_disabled": true,
+    "check_recovery_is_happy_dispatch_authority": false,
+    "real_api_changed_role_identity_controls": 2,
+    "real_api_rejection_before_native_or_financial_callbacks": true,
+    "historical_expiry_replay": "Three genuine suspended Job captures, three repetitions each; current validity rejects before MAC checking with unrelated diagnostic key",
+    "opt_in_public_helper_cpu": "RUSAGE_SELF deltas; includes concurrent manager work; no isolated callback claim"
+  },
+  "callback_measurements": {
+    "qualification": "Private synthetic current-clock/key/terminal-envelope/Job-status fixture through actual Project and Task reconcilers and real envtest API/native evidence; no Pod/provider execution",
+    "required_role_phase_cells": 38,
+    "three_independently_recreated_count_trials": [
+      "clean-count-3",
+      "clean-count-4",
+      "clean-count-5"
+    ],
+    "three_matched_timer_only_trials": [
+      "clean-timing-1",
+      "clean-timing-2",
+      "clean-timing-3"
+    ],
+    "parent_all_selected_raw_outcomes_and_summary_values_match": true,
+    "selected_production_bodies": 53,
+    "selected_declarations": 37,
+    "selected_closures": 16,
+    "public_already_activated_observation_wrappers": 2,
+    "other_count_instrumented_controller_bodies": 175,
+    "filesystem_storage_declarations_instrumented": 67,
+    "filesystem_functions_executed": 30,
+    "filesystem_total_entry_counts": [
+      14881,
+      14876,
+      14872
+    ],
+    "timer_runs_filesystem_count_entries": 0,
+    "existing_suspended_recovery": "Separate three count/three timer observed-fixture trials require nil complete Ensure, no Build, nil binder/native checks; rejecting enclosing phases remain partial",
+    "earlier_observed_per_invocation_api_counts": "UNAVAILABLE: older API records lack intervals; not zero",
+    "already_activated_router": "Public Reconcile takes completion observation before binder/starter; unchanged execution, Job UID/RV, activation receipt and create count asserted; starter.validate not inferred",
+    "reserved_route": "Reserve bypasses Check on existing reservation; independent ClaimBypass.Check is measured",
+    "fixture_faults": "All lost-response injections disabled together only for complete happy composition; original canonical fault/recovery/worker-refusal assertions retained in separately executed qualification",
+    "attribution": "Inclusive interval containment plus captured caller-stack suffix; API uses Tide frames; multiply matching events excluded; no goroutine IDs",
+    "normal_return_assumption": "Named error-address defer witness has no independent panic flag; selected sources have no recovered-panic path; successful specs support normal return",
+    "limits": [
+      "Method entries include failed calls and nested inclusive work; times/counts are not additive",
+      "No exact consumed/decoded native bytes, iterator items, OS syscall or dotgit/billy internals",
+      "No identity for concurrent identical truncated caller chains; no isolated per-goroutine native counts",
+      "Process CPU includes concurrent manager/Lease renewal and excludes separate API-server/native child CPU",
+      "Timer/stack/rusage/append observer overhead remains; count instrumentation is a separate run",
+      "Synthetic observations do not establish deployed latency, original-window cause or acceptance"
+    ],
+    "cells": [
+      {
+        "role": "executor",
+        "phase": "requested-intent-preparation",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 7,
+            "filesystem_entry_counts": [
+              65,
+              65,
+              65,
+              65,
+              65,
+              65,
+              65
+            ],
+            "fresh_final_entry_counts": [
+              35,
+              35,
+              35,
+              35,
+              35,
+              35,
+              35
+            ],
+            "api_client_operations": [
+              50,
+              50,
+              50,
+              50,
+              50,
+              50,
+              50
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 7,
+            "filesystem_entry_counts": [
+              64,
+              64,
+              65,
+              65,
+              65,
+              64,
+              64
+            ],
+            "fresh_final_entry_counts": [
+              34,
+              34,
+              35,
+              35,
+              35,
+              34,
+              34
+            ],
+            "api_client_operations": [
+              50,
+              50,
+              50,
+              50,
+              50,
+              50,
+              50
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 7,
+            "filesystem_entry_counts": [
+              64,
+              65,
+              65,
+              65,
+              64,
+              65,
+              65
+            ],
+            "fresh_final_entry_counts": [
+              34,
+              35,
+              35,
+              35,
+              34,
+              35,
+              35
+            ],
+            "api_client_operations": [
+              50,
+              50,
+              50,
+              50,
+              50,
+              50,
+              50
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 7,
+            "wall_seconds": [
+              0.205635201,
+              0.208395716,
+              0.207930185,
+              0.210767731,
+              0.207440284,
+              0.194796428,
+              0.203586653
+            ],
+            "process_user_seconds": [
+              0.060723000000000305,
+              0.04944499999999952,
+              0.060703999999999425,
+              0.048835000000000406,
+              0.06107200000000024,
+              0.046476000000000184,
+              0.05735299999999999
+            ],
+            "process_system_seconds": [
+              0.02125700000000008,
+              0.02246500000000018,
+              0.021473000000000075,
+              0.021962999999999955,
+              0.02293500000000015,
+              0.020858000000000043,
+              0.021730999999999945
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 7,
+            "wall_seconds": [
+              0.218551583,
+              0.198987082,
+              0.212244964,
+              0.194193581,
+              0.215494672,
+              0.207803653,
+              0.20768451
+            ],
+            "process_user_seconds": [
+              0.049432999999999616,
+              0.06063099999999988,
+              0.058678999999999704,
+              0.04582700000000006,
+              0.06126899999999935,
+              0.050063000000000635,
+              0.06084200000000006
+            ],
+            "process_system_seconds": [
+              0.022990000000000066,
+              0.023245999999999878,
+              0.02398800000000012,
+              0.021348000000000145,
+              0.02628599999999981,
+              0.024637000000000242,
+              0.023865999999999943
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 7,
+            "wall_seconds": [
+              0.212070712,
+              0.213869154,
+              0.20356457,
+              0.25111715,
+              0.193662125,
+              0.194251175,
+              0.202153146
+            ],
+            "process_user_seconds": [
+              0.0612440000000003,
+              0.04923400000000022,
+              0.0492859999999995,
+              0.06059999999999999,
+              0.04735699999999987,
+              0.05935899999999972,
+              0.04707300000000014
+            ],
+            "process_system_seconds": [
+              0.023626000000000147,
+              0.02298699999999987,
+              0.021694999999999798,
+              0.022672999999999943,
+              0.022647000000000084,
+              0.023642000000000163,
+              0.020614999999999828
+            ]
+          }
+        ]
+      },
+      {
+        "role": "executor",
+        "phase": "requested-reservation-admit",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 2,
+            "filesystem_entry_counts": [
+              86,
+              86
+            ],
+            "fresh_final_entry_counts": [
+              34,
+              34
+            ],
+            "api_client_operations": [
+              101,
+              101
+            ],
+            "ambiguous_matches": [
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 2,
+            "filesystem_entry_counts": [
+              87,
+              87
+            ],
+            "fresh_final_entry_counts": [
+              35,
+              35
+            ],
+            "api_client_operations": [
+              101,
+              101
+            ],
+            "ambiguous_matches": [
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 2,
+            "filesystem_entry_counts": [
+              87,
+              87
+            ],
+            "fresh_final_entry_counts": [
+              35,
+              35
+            ],
+            "api_client_operations": [
+              101,
+              101
+            ],
+            "ambiguous_matches": [
+              0,
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 2,
+            "wall_seconds": [
+              0.409816588,
+              0.407795803
+            ],
+            "process_user_seconds": [
+              0.11276300000000017,
+              0.11508200000000013
+            ],
+            "process_system_seconds": [
+              0.04027199999999986,
+              0.04048199999999991
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 2,
+            "wall_seconds": [
+              0.452340037,
+              0.438359379
+            ],
+            "process_user_seconds": [
+              0.11195699999999942,
+              0.11413099999999954
+            ],
+            "process_system_seconds": [
+              0.04131399999999985,
+              0.045345999999999886
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 2,
+            "wall_seconds": [
+              0.405941212,
+              0.445758962
+            ],
+            "process_user_seconds": [
+              0.11407800000000012,
+              0.11517299999999953
+            ],
+            "process_system_seconds": [
+              0.041450999999999905,
+              0.045314999999999994
+            ]
+          }
+        ]
+      },
+      {
+        "role": "executor",
+        "phase": "reserved-ClaimBypass",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              110
+            ],
+            "fresh_final_entry_counts": [
+              34
+            ],
+            "api_client_operations": [
+              101
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              111
+            ],
+            "fresh_final_entry_counts": [
+              35
+            ],
+            "api_client_operations": [
+              101
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              111
+            ],
+            "fresh_final_entry_counts": [
+              35
+            ],
+            "api_client_operations": [
+              101
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 1,
+            "wall_seconds": [
+              0.421353726
+            ],
+            "process_user_seconds": [
+              0.12311899999999998
+            ],
+            "process_system_seconds": [
+              0.04326400000000019
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 1,
+            "wall_seconds": [
+              0.436191556
+            ],
+            "process_user_seconds": [
+              0.11676199999999959
+            ],
+            "process_system_seconds": [
+              0.04055300000000006
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 1,
+            "wall_seconds": [
+              0.429267381
+            ],
+            "process_user_seconds": [
+              0.12168400000000013
+            ],
+            "process_system_seconds": [
+              0.04560399999999998
+            ]
+          }
+        ]
+      },
+      {
+        "role": "executor",
+        "phase": "Job-build",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              111
+            ],
+            "fresh_final_entry_counts": [
+              35
+            ],
+            "api_client_operations": [
+              114
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              110
+            ],
+            "fresh_final_entry_counts": [
+              34
+            ],
+            "api_client_operations": [
+              114
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              110
+            ],
+            "fresh_final_entry_counts": [
+              34
+            ],
+            "api_client_operations": [
+              114
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 1,
+            "wall_seconds": [
+              0.443775866
+            ],
+            "process_user_seconds": [
+              0.12942699999999974
+            ],
+            "process_system_seconds": [
+              0.04466199999999976
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 1,
+            "wall_seconds": [
+              0.438604276
+            ],
+            "process_user_seconds": [
+              0.1285659999999993
+            ],
+            "process_system_seconds": [
+              0.04646399999999984
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 1,
+            "wall_seconds": [
+              0.485152095
+            ],
+            "process_user_seconds": [
+              0.13603400000000043
+            ],
+            "process_system_seconds": [
+              0.05140199999999995
+            ]
+          }
+        ]
+      },
+      {
+        "role": "executor",
+        "phase": "Job-create",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              445
+            ],
+            "fresh_final_entry_counts": [
+              141
+            ],
+            "api_client_operations": [
+              502
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              444
+            ],
+            "fresh_final_entry_counts": [
+              140
+            ],
+            "api_client_operations": [
+              502
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              444
+            ],
+            "fresh_final_entry_counts": [
+              140
+            ],
+            "api_client_operations": [
+              502
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 1,
+            "wall_seconds": [
+              2.115642412
+            ],
+            "process_user_seconds": [
+              0.5670570000000001
+            ],
+            "process_system_seconds": [
+              0.195967
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 1,
+            "wall_seconds": [
+              1.978256772
+            ],
+            "process_user_seconds": [
+              0.5674760000000001
+            ],
+            "process_system_seconds": [
+              0.20647800000000016
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 1,
+            "wall_seconds": [
+              1.9484068460000001
+            ],
+            "process_user_seconds": [
+              0.5511210000000002
+            ],
+            "process_system_seconds": [
+              0.20453900000000003
+            ]
+          }
+        ]
+      },
+      {
+        "role": "executor",
+        "phase": "creation-candidate-Job-check",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              110
+            ],
+            "fresh_final_entry_counts": [
+              34
+            ],
+            "api_client_operations": [
+              122
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              112
+            ],
+            "fresh_final_entry_counts": [
+              36
+            ],
+            "api_client_operations": [
+              122
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              112
+            ],
+            "fresh_final_entry_counts": [
+              36
+            ],
+            "api_client_operations": [
+              122
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 1,
+            "wall_seconds": [
+              0.465373083
+            ],
+            "process_user_seconds": [
+              0.13611299999999993
+            ],
+            "process_system_seconds": [
+              0.04685499999999987
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 1,
+            "wall_seconds": [
+              0.460953283
+            ],
+            "process_user_seconds": [
+              0.13492299999999968
+            ],
+            "process_system_seconds": [
+              0.048859999999999904
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 1,
+            "wall_seconds": [
+              0.508449732
+            ],
+            "process_user_seconds": [
+              0.1420849999999998
+            ],
+            "process_system_seconds": [
+              0.04883099999999985
+            ]
+          }
+        ]
+      },
+      {
+        "role": "executor",
+        "phase": "creation-intent-execution-store-check",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              111,
+              111,
+              112
+            ],
+            "fresh_final_entry_counts": [
+              35,
+              35,
+              36
+            ],
+            "api_client_operations": [
+              123,
+              123,
+              123
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              111,
+              111,
+              111
+            ],
+            "fresh_final_entry_counts": [
+              35,
+              35,
+              35
+            ],
+            "api_client_operations": [
+              123,
+              123,
+              123
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              111,
+              111,
+              111
+            ],
+            "fresh_final_entry_counts": [
+              35,
+              35,
+              35
+            ],
+            "api_client_operations": [
+              123,
+              123,
+              123
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 3,
+            "wall_seconds": [
+              0.483089313,
+              0.498175885,
+              0.463150025
+            ],
+            "process_user_seconds": [
+              0.1384129999999999,
+              0.1480580000000007,
+              0.137969
+            ],
+            "process_system_seconds": [
+              0.04815000000000014,
+              0.049671999999999716,
+              0.04813400000000012
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 3,
+            "wall_seconds": [
+              0.514750577,
+              0.470702857,
+              0.470920793
+            ],
+            "process_user_seconds": [
+              0.15194600000000058,
+              0.13645399999999963,
+              0.13504200000000033
+            ],
+            "process_system_seconds": [
+              0.053119999999999834,
+              0.04793200000000031,
+              0.0489139999999999
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 3,
+            "wall_seconds": [
+              0.484793777,
+              0.475477026,
+              0.446119493
+            ],
+            "process_user_seconds": [
+              0.13315300000000008,
+              0.1388480000000003,
+              0.13117599999999996
+            ],
+            "process_system_seconds": [
+              0.05047800000000002,
+              0.052362000000000464,
+              0.04512399999999994
+            ]
+          }
+        ]
+      },
+      {
+        "role": "executor",
+        "phase": "creation-intent-native-Job-check",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              111,
+              111,
+              112
+            ],
+            "fresh_final_entry_counts": [
+              35,
+              35,
+              36
+            ],
+            "api_client_operations": [
+              122,
+              122,
+              122
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              111,
+              111,
+              111
+            ],
+            "fresh_final_entry_counts": [
+              35,
+              35,
+              35
+            ],
+            "api_client_operations": [
+              122,
+              122,
+              122
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              111,
+              111,
+              111
+            ],
+            "fresh_final_entry_counts": [
+              35,
+              35,
+              35
+            ],
+            "api_client_operations": [
+              122,
+              122,
+              122
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 3,
+            "wall_seconds": [
+              0.477612449,
+              0.493321524,
+              0.457866612
+            ],
+            "process_user_seconds": [
+              0.13705700000000043,
+              0.14659699999999987,
+              0.1365609999999995
+            ],
+            "process_system_seconds": [
+              0.047130000000000116,
+              0.048433999999999866,
+              0.047126
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 3,
+            "wall_seconds": [
+              0.508529746,
+              0.466012909,
+              0.465599559
+            ],
+            "process_user_seconds": [
+              0.13862500000000022,
+              0.13519900000000007,
+              0.133648
+            ],
+            "process_system_seconds": [
+              0.050571000000000144,
+              0.04660699999999984,
+              0.04779
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 3,
+            "wall_seconds": [
+              0.479135687,
+              0.470066297,
+              0.441218534
+            ],
+            "process_user_seconds": [
+              0.13169399999999953,
+              0.13744699999999987,
+              0.12994100000000053
+            ],
+            "process_system_seconds": [
+              0.049296000000000006,
+              0.05115299999999978,
+              0.04412599999999989
+            ]
+          }
+        ]
+      },
+      {
+        "role": "executor",
+        "phase": "creation-intent-object-Lease-fence",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 8,
+            "filesystem_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "api_client_operations": [
+              3,
+              1,
+              3,
+              1,
+              3,
+              1,
+              3,
+              2
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 8,
+            "filesystem_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "api_client_operations": [
+              3,
+              1,
+              3,
+              1,
+              3,
+              1,
+              3,
+              2
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 8,
+            "filesystem_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "api_client_operations": [
+              3,
+              1,
+              3,
+              1,
+              3,
+              1,
+              3,
+              2
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 8,
+            "wall_seconds": [
+              0.013680548,
+              0.004453148,
+              0.012192016,
+              0.003631647,
+              0.012428396,
+              0.004252938,
+              0.013401877,
+              0.008391014
+            ],
+            "process_user_seconds": [
+              0.0027559999999997586,
+              0.0009339999999999904,
+              0.00262999999999991,
+              0.0009550000000002612,
+              0.0025760000000003558,
+              0.0009579999999997924,
+              0.0026799999999997937,
+              0.001959000000000266
+            ],
+            "process_system_seconds": [
+              0.0008610000000000007,
+              0.0002779999999997784,
+              0.0008770000000000167,
+              0.00031400000000036954,
+              0.0006910000000002192,
+              0.0003069999999998352,
+              0.0010430000000001272,
+              0.0006879999999997999
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 8,
+            "wall_seconds": [
+              0.012162212,
+              0.004688461,
+              0.013749206,
+              0.003261097,
+              0.009187604,
+              0.004200253,
+              0.013138386,
+              0.007666794
+            ],
+            "process_user_seconds": [
+              0.0022969999999995494,
+              0.007650999999999186,
+              0.0028940000000003963,
+              0.0008049999999997226,
+              0.0018339999999996692,
+              0.0009290000000001797,
+              0.002923000000000009,
+              0.0018660000000005894
+            ],
+            "process_system_seconds": [
+              0.0007029999999996761,
+              0.0010590000000001432,
+              0.0009689999999999976,
+              0.00030200000000002447,
+              0.0006189999999999252,
+              0.00029300000000009874,
+              0.0010989999999999611,
+              0.0007499999999995843
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 8,
+            "wall_seconds": [
+              0.015355608,
+              0.004494842,
+              0.012248013,
+              0.004109876,
+              0.012805752,
+              0.003897424,
+              0.013222306,
+              0.008325095
+            ],
+            "process_user_seconds": [
+              0.002685999999999744,
+              0.0010099999999999554,
+              0.002514999999999823,
+              0.0009629999999996031,
+              0.002683000000000213,
+              0.0008239999999997139,
+              0.002714999999999357,
+              0.0017529999999998935
+            ],
+            "process_system_seconds": [
+              0.0010159999999999059,
+              0.0003060000000001395,
+              0.0007850000000000357,
+              0.000272000000000272,
+              0.0007999999999999119,
+              0.0003009999999998847,
+              0.0007899999999998464,
+              0.0005180000000000184
+            ]
+          }
+        ]
+      },
+      {
+        "role": "executor",
+        "phase": "UID-binding-pre-store-Job-check",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              111
+            ],
+            "fresh_final_entry_counts": [
+              35
+            ],
+            "api_client_operations": [
+              136
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              111
+            ],
+            "fresh_final_entry_counts": [
+              35
+            ],
+            "api_client_operations": [
+              136
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              111
+            ],
+            "fresh_final_entry_counts": [
+              35
+            ],
+            "api_client_operations": [
+              136
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 1,
+            "wall_seconds": [
+              0.5309174
+            ],
+            "process_user_seconds": [
+              0.14691799999999944
+            ],
+            "process_system_seconds": [
+              0.0529320000000002
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 1,
+            "wall_seconds": [
+              0.553707011
+            ],
+            "process_user_seconds": [
+              0.1607579999999995
+            ],
+            "process_system_seconds": [
+              0.058580000000000076
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 1,
+            "wall_seconds": [
+              0.489390716
+            ],
+            "process_user_seconds": [
+              0.14090500000000006
+            ],
+            "process_system_seconds": [
+              0.04880400000000007
+            ]
+          }
+        ]
+      },
+      {
+        "role": "executor",
+        "phase": "UID-binding-execution-store-check",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              110,
+              111,
+              111
+            ],
+            "fresh_final_entry_counts": [
+              34,
+              35,
+              35
+            ],
+            "api_client_operations": [
+              138,
+              138,
+              138
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              111,
+              111,
+              111
+            ],
+            "fresh_final_entry_counts": [
+              35,
+              35,
+              35
+            ],
+            "api_client_operations": [
+              138,
+              138,
+              138
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              111,
+              111,
+              111
+            ],
+            "fresh_final_entry_counts": [
+              35,
+              35,
+              35
+            ],
+            "api_client_operations": [
+              138,
+              138,
+              138
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 3,
+            "wall_seconds": [
+              0.558738127,
+              0.531977823,
+              0.534634472
+            ],
+            "process_user_seconds": [
+              0.16237800000000036,
+              0.15026799999999962,
+              0.14813800000000032
+            ],
+            "process_system_seconds": [
+              0.05526799999999987,
+              0.058446,
+              0.05460599999999971
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 3,
+            "wall_seconds": [
+              0.54777283,
+              0.518370736,
+              0.525995093
+            ],
+            "process_user_seconds": [
+              0.14347699999999985,
+              0.16242300000000043,
+              0.14632699999999943
+            ],
+            "process_system_seconds": [
+              0.05306500000000014,
+              0.05677600000000016,
+              0.05578699999999959
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 3,
+            "wall_seconds": [
+              0.553996267,
+              0.528071335,
+              0.509447377
+            ],
+            "process_user_seconds": [
+              0.14852699999999963,
+              0.15984900000000035,
+              0.1500029999999999
+            ],
+            "process_system_seconds": [
+              0.05354700000000001,
+              0.05365399999999987,
+              0.054033
+            ]
+          }
+        ]
+      },
+      {
+        "role": "executor",
+        "phase": "UID-binding-native-Job-check",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              110,
+              111,
+              111
+            ],
+            "fresh_final_entry_counts": [
+              34,
+              35,
+              35
+            ],
+            "api_client_operations": [
+              136,
+              136,
+              136
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              111,
+              111,
+              111
+            ],
+            "fresh_final_entry_counts": [
+              35,
+              35,
+              35
+            ],
+            "api_client_operations": [
+              136,
+              136,
+              136
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              111,
+              111,
+              111
+            ],
+            "fresh_final_entry_counts": [
+              35,
+              35,
+              35
+            ],
+            "api_client_operations": [
+              136,
+              136,
+              136
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 3,
+            "wall_seconds": [
+              0.55113031,
+              0.523930756,
+              0.526584085
+            ],
+            "process_user_seconds": [
+              0.1604649999999994,
+              0.1482669999999997,
+              0.146204
+            ],
+            "process_system_seconds": [
+              0.05394900000000025,
+              0.05697300000000016,
+              0.05331899999999967
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 3,
+            "wall_seconds": [
+              0.540240728,
+              0.510902575,
+              0.518626875
+            ],
+            "process_user_seconds": [
+              0.14155099999999976,
+              0.16041400000000028,
+              0.14431499999999975
+            ],
+            "process_system_seconds": [
+              0.05178400000000005,
+              0.05533200000000038,
+              0.05419900000000011
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 3,
+            "wall_seconds": [
+              0.546315594,
+              0.519729189,
+              0.501963107
+            ],
+            "process_user_seconds": [
+              0.14664199999999994,
+              0.15804999999999936,
+              0.14817000000000036
+            ],
+            "process_system_seconds": [
+              0.0519759999999998,
+              0.052462999999999926,
+              0.052658000000000094
+            ]
+          }
+        ]
+      },
+      {
+        "role": "executor",
+        "phase": "UID-binding-object-Lease-fence",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 7,
+            "filesystem_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "api_client_operations": [
+              3,
+              3,
+              2,
+              3,
+              2,
+              3,
+              2
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 7,
+            "filesystem_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "api_client_operations": [
+              3,
+              3,
+              2,
+              3,
+              2,
+              3,
+              2
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 7,
+            "filesystem_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "api_client_operations": [
+              3,
+              3,
+              2,
+              3,
+              2,
+              3,
+              2
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 7,
+            "wall_seconds": [
+              0.013266098,
+              0.01272134,
+              0.006577737,
+              0.013243135,
+              0.006974843,
+              0.013263614,
+              0.006769489
+            ],
+            "process_user_seconds": [
+              0.0028959999999997876,
+              0.0025689999999993773,
+              0.0014919999999998268,
+              0.002587000000000117,
+              0.0015460000000002694,
+              0.0026210000000004285,
+              0.0014519999999995647
+            ],
+            "process_system_seconds": [
+              0.0009369999999999656,
+              0.0007909999999999862,
+              0.000592000000000148,
+              0.0009149999999999991,
+              0.0006879999999997999,
+              0.0008449999999999847,
+              0.0005010000000003068
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 7,
+            "wall_seconds": [
+              0.012408824,
+              0.013369974,
+              0.0066052,
+              0.012693426,
+              0.006443387,
+              0.015447788,
+              0.006244516
+            ],
+            "process_user_seconds": [
+              0.002601999999999549,
+              0.0028040000000002507,
+              0.001475000000000115,
+              0.002665999999999613,
+              0.0015689999999999316,
+              0.002881999999999607,
+              0.0015450000000001296
+            ],
+            "process_system_seconds": [
+              0.0009310000000000151,
+              0.0010069999999999801,
+              0.000588000000000477,
+              0.000740000000000407,
+              0.0006779999999997344,
+              0.0009730000000001127,
+              0.0007209999999999717
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 7,
+            "wall_seconds": [
+              0.012994429,
+              0.013407827,
+              0.006457078,
+              0.010385809,
+              0.007237569,
+              0.012471646,
+              0.006361774
+            ],
+            "process_user_seconds": [
+              0.0026060000000001082,
+              0.0028889999999996974,
+              0.001430999999999294,
+              0.0020660000000001233,
+              0.001346999999999987,
+              0.002681999999999185,
+              0.0014119999999993027
+            ],
+            "process_system_seconds": [
+              0.000736000000000292,
+              0.0010879999999997558,
+              0.0006349999999999412,
+              0.00062400000000018,
+              0.0005139999999999034,
+              0.0007769999999998056,
+              0.0005250000000001087
+            ]
+          }
+        ]
+      },
+      {
+        "role": "executor",
+        "phase": "activation-starter-Job-validation",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0
+            ],
+            "api_client_operations": [
+              2
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0
+            ],
+            "api_client_operations": [
+              2
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0
+            ],
+            "api_client_operations": [
+              2
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 1,
+            "wall_seconds": [
+              0.007605857
+            ],
+            "process_user_seconds": [
+              0.0020889999999997855
+            ],
+            "process_system_seconds": [
+              0.0009760000000000879
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 1,
+            "wall_seconds": [
+              0.008125588
+            ],
+            "process_user_seconds": [
+              0.0021409999999999485
+            ],
+            "process_system_seconds": [
+              0.0011039999999997718
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 1,
+            "wall_seconds": [
+              0.007098442
+            ],
+            "process_user_seconds": [
+              0.0019119999999999138
+            ],
+            "process_system_seconds": [
+              0.0009320000000001549
+            ]
+          }
+        ]
+      },
+      {
+        "role": "executor",
+        "phase": "activation-final-Job-validation",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              111
+            ],
+            "fresh_final_entry_counts": [
+              35
+            ],
+            "api_client_operations": [
+              136
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              111
+            ],
+            "fresh_final_entry_counts": [
+              35
+            ],
+            "api_client_operations": [
+              136
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              111
+            ],
+            "fresh_final_entry_counts": [
+              35
+            ],
+            "api_client_operations": [
+              136
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 1,
+            "wall_seconds": [
+              0.559658641
+            ],
+            "process_user_seconds": [
+              0.1728310000000004
+            ],
+            "process_system_seconds": [
+              0.06042600000000009
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 1,
+            "wall_seconds": [
+              0.626223553
+            ],
+            "process_user_seconds": [
+              0.15966000000000058
+            ],
+            "process_system_seconds": [
+              0.05804900000000002
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 1,
+            "wall_seconds": [
+              0.523271497
+            ],
+            "process_user_seconds": [
+              0.14649599999999996
+            ],
+            "process_system_seconds": [
+              0.05323000000000011
+            ]
+          }
+        ]
+      },
+      {
+        "role": "executor",
+        "phase": "final-activation-object-Lease-fence",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 2,
+            "filesystem_entry_counts": [
+              0,
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0,
+              0
+            ],
+            "api_client_operations": [
+              3,
+              3
+            ],
+            "ambiguous_matches": [
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 2,
+            "filesystem_entry_counts": [
+              0,
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0,
+              0
+            ],
+            "api_client_operations": [
+              3,
+              3
+            ],
+            "ambiguous_matches": [
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 2,
+            "filesystem_entry_counts": [
+              0,
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0,
+              0
+            ],
+            "api_client_operations": [
+              3,
+              3
+            ],
+            "ambiguous_matches": [
+              0,
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 2,
+            "wall_seconds": [
+              0.015651592,
+              0.015822883
+            ],
+            "process_user_seconds": [
+              0.0032360000000002387,
+              0.003166000000000224
+            ],
+            "process_system_seconds": [
+              0.0009480000000001709,
+              0.0012630000000002362
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 2,
+            "wall_seconds": [
+              0.012861887,
+              0.008893868
+            ],
+            "process_user_seconds": [
+              0.0027809999999997004,
+              0.0020530000000000825
+            ],
+            "process_system_seconds": [
+              0.000800000000000356,
+              0.0006349999999999412
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 2,
+            "wall_seconds": [
+              0.01386571,
+              0.011286791
+            ],
+            "process_user_seconds": [
+              0.0026090000000005276,
+              0.002485999999999322
+            ],
+            "process_system_seconds": [
+              0.0008210000000001827,
+              0.0010219999999998564
+            ]
+          }
+        ]
+      },
+      {
+        "role": "executor",
+        "phase": "Job-activation",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0
+            ],
+            "api_client_operations": [
+              2
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0
+            ],
+            "api_client_operations": [
+              2
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0
+            ],
+            "api_client_operations": [
+              2
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 1,
+            "wall_seconds": [
+              0.01985631
+            ],
+            "process_user_seconds": [
+              0.00184699999999971
+            ],
+            "process_system_seconds": [
+              0.0008309999999998041
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 1,
+            "wall_seconds": [
+              0.010649611
+            ],
+            "process_user_seconds": [
+              0.0012129999999999086
+            ],
+            "process_system_seconds": [
+              0.0004729999999995016
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 1,
+            "wall_seconds": [
+              0.012924386
+            ],
+            "process_user_seconds": [
+              0.0012720000000001619
+            ],
+            "process_system_seconds": [
+              0.0006509999999999572
+            ]
+          }
+        ]
+      },
+      {
+        "role": "executor",
+        "phase": "public-already-activated-observation",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              18
+            ],
+            "fresh_final_entry_counts": [
+              0
+            ],
+            "api_client_operations": [
+              19
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              18
+            ],
+            "fresh_final_entry_counts": [
+              0
+            ],
+            "api_client_operations": [
+              19
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              18
+            ],
+            "fresh_final_entry_counts": [
+              0
+            ],
+            "api_client_operations": [
+              19
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 1,
+            "wall_seconds": [
+              0.0851329
+            ],
+            "process_user_seconds": [
+              0.017285000000000217
+            ],
+            "process_system_seconds": [
+              0.009564999999999824
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 1,
+            "wall_seconds": [
+              0.068774152
+            ],
+            "process_user_seconds": [
+              0.014761000000000024
+            ],
+            "process_system_seconds": [
+              0.006399999999999739
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 1,
+            "wall_seconds": [
+              0.068218428
+            ],
+            "process_user_seconds": [
+              0.016123999999999583
+            ],
+            "process_system_seconds": [
+              0.0064950000000001396
+            ]
+          }
+        ]
+      },
+      {
+        "role": "check",
+        "phase": "requested-intent-preparation",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 7,
+            "filesystem_entry_counts": [
+              114,
+              114,
+              114,
+              116,
+              113,
+              114,
+              278
+            ],
+            "fresh_final_entry_counts": [
+              35,
+              35,
+              35,
+              37,
+              34,
+              35,
+              124
+            ],
+            "api_client_operations": [
+              64,
+              64,
+              64,
+              64,
+              64,
+              64,
+              64
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 7,
+            "filesystem_entry_counts": [
+              114,
+              114,
+              115,
+              114,
+              114,
+              114,
+              277
+            ],
+            "fresh_final_entry_counts": [
+              35,
+              35,
+              36,
+              35,
+              35,
+              35,
+              123
+            ],
+            "api_client_operations": [
+              64,
+              64,
+              64,
+              64,
+              64,
+              64,
+              64
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 7,
+            "filesystem_entry_counts": [
+              114,
+              114,
+              114,
+              114,
+              113,
+              114,
+              277
+            ],
+            "fresh_final_entry_counts": [
+              35,
+              35,
+              35,
+              35,
+              34,
+              35,
+              123
+            ],
+            "api_client_operations": [
+              64,
+              64,
+              64,
+              64,
+              64,
+              64,
+              64
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 7,
+            "wall_seconds": [
+              0.286762209,
+              0.286616752,
+              0.288803597,
+              0.30076406,
+              0.280306188,
+              0.323764343,
+              2.269103123
+            ],
+            "process_user_seconds": [
+              0.09218200000000021,
+              0.09107899999999969,
+              0.09160400000000024,
+              0.09135500000000008,
+              0.07741299999999995,
+              0.08134700000000095,
+              0.16950799999999866
+            ],
+            "process_system_seconds": [
+              0.035201999999999956,
+              0.0333669999999997,
+              0.03475500000000009,
+              0.03362199999999982,
+              0.03217300000000023,
+              0.038914000000000115,
+              0.13029000000000002
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 7,
+            "wall_seconds": [
+              0.304697915,
+              0.28195913,
+              0.265365528,
+              0.277175394,
+              0.299576219,
+              0.289433019,
+              0.36272288
+            ],
+            "process_user_seconds": [
+              0.09269999999999978,
+              0.09069399999999916,
+              0.06943799999999989,
+              0.08711100000000016,
+              0.08915700000000015,
+              0.08478999999999992,
+              0.1395110000000006
+            ],
+            "process_system_seconds": [
+              0.034809999999999786,
+              0.036275999999999975,
+              0.027588999999999864,
+              0.033306999999999753,
+              0.035975999999999786,
+              0.03583399999999992,
+              0.05627300000000002
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 7,
+            "wall_seconds": [
+              0.299112893,
+              0.271176696,
+              0.303331146,
+              0.307226422,
+              0.294233211,
+              0.287529535,
+              0.394861145
+            ],
+            "process_user_seconds": [
+              0.094468,
+              0.0868549999999999,
+              0.08990999999999971,
+              0.09080599999999883,
+              0.07919399999999932,
+              0.07665899999999937,
+              0.14109399999999894
+            ],
+            "process_system_seconds": [
+              0.03748200000000024,
+              0.03205199999999975,
+              0.035950999999999844,
+              0.03578700000000001,
+              0.03615499999999994,
+              0.03205400000000003,
+              0.055848999999999815
+            ]
+          }
+        ]
+      },
+      {
+        "role": "check",
+        "phase": "requested-reservation-admit",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 2,
+            "filesystem_entry_counts": [
+              145,
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77,
+              77
+            ],
+            "api_client_operations": [
+              74,
+              74
+            ],
+            "ambiguous_matches": [
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 2,
+            "filesystem_entry_counts": [
+              146,
+              133
+            ],
+            "fresh_final_entry_counts": [
+              78,
+              77
+            ],
+            "api_client_operations": [
+              74,
+              74
+            ],
+            "ambiguous_matches": [
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 2,
+            "filesystem_entry_counts": [
+              146,
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77,
+              77
+            ],
+            "api_client_operations": [
+              74,
+              74
+            ],
+            "ambiguous_matches": [
+              0,
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 2,
+            "wall_seconds": [
+              0.394006788,
+              0.41162642
+            ],
+            "process_user_seconds": [
+              0.14576100000000025,
+              0.15399399999999908
+            ],
+            "process_system_seconds": [
+              0.044652000000000136,
+              0.04640299999999975
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 2,
+            "wall_seconds": [
+              0.387010649,
+              0.393723587
+            ],
+            "process_user_seconds": [
+              0.15129400000000004,
+              0.1402239999999999
+            ],
+            "process_system_seconds": [
+              0.04070699999999983,
+              0.0426479999999998
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 2,
+            "wall_seconds": [
+              0.353991119,
+              0.428403623
+            ],
+            "process_user_seconds": [
+              0.13529200000000152,
+              0.14794799999999952
+            ],
+            "process_system_seconds": [
+              0.039390000000000036,
+              0.04166500000000006
+            ]
+          }
+        ]
+      },
+      {
+        "role": "check",
+        "phase": "reserved-ClaimBypass",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77
+            ],
+            "api_client_operations": [
+              74
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              134
+            ],
+            "fresh_final_entry_counts": [
+              78
+            ],
+            "api_client_operations": [
+              74
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77
+            ],
+            "api_client_operations": [
+              74
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 1,
+            "wall_seconds": [
+              0.389103218
+            ],
+            "process_user_seconds": [
+              0.13582800000000006
+            ],
+            "process_system_seconds": [
+              0.04266699999999979
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 1,
+            "wall_seconds": [
+              0.399448042
+            ],
+            "process_user_seconds": [
+              0.14969500000000124
+            ],
+            "process_system_seconds": [
+              0.0414159999999999
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 1,
+            "wall_seconds": [
+              0.372704861
+            ],
+            "process_user_seconds": [
+              0.13830099999999845
+            ],
+            "process_system_seconds": [
+              0.04038300000000028
+            ]
+          }
+        ]
+      },
+      {
+        "role": "check",
+        "phase": "Job-build",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77
+            ],
+            "api_client_operations": [
+              87
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              134
+            ],
+            "fresh_final_entry_counts": [
+              78
+            ],
+            "api_client_operations": [
+              87
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77
+            ],
+            "api_client_operations": [
+              87
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 1,
+            "wall_seconds": [
+              0.436577678
+            ],
+            "process_user_seconds": [
+              0.16473099999999974
+            ],
+            "process_system_seconds": [
+              0.05045799999999989
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 1,
+            "wall_seconds": [
+              0.418830361
+            ],
+            "process_user_seconds": [
+              0.16317800000000027
+            ],
+            "process_system_seconds": [
+              0.045709000000000444
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 1,
+            "wall_seconds": [
+              0.410281074
+            ],
+            "process_user_seconds": [
+              0.1676320000000011
+            ],
+            "process_system_seconds": [
+              0.04509300000000005
+            ]
+          }
+        ]
+      },
+      {
+        "role": "check",
+        "phase": "Job-create",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0
+            ],
+            "api_client_operations": [
+              2
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0
+            ],
+            "api_client_operations": [
+              2
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0
+            ],
+            "api_client_operations": [
+              2
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 1,
+            "wall_seconds": [
+              0.01102454
+            ],
+            "process_user_seconds": [
+              0.0013100000000001444
+            ],
+            "process_system_seconds": [
+              0.0006260000000004595
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 1,
+            "wall_seconds": [
+              0.007775746
+            ],
+            "process_user_seconds": [
+              0.001132000000000133
+            ],
+            "process_system_seconds": [
+              0.0006740000000000634
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 1,
+            "wall_seconds": [
+              0.00824611
+            ],
+            "process_user_seconds": [
+              0.001132000000000133
+            ],
+            "process_system_seconds": [
+              0.0005750000000004363
+            ]
+          }
+        ]
+      },
+      {
+        "role": "check",
+        "phase": "creation-candidate-Job-check",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 2,
+            "filesystem_entry_counts": [
+              133,
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77,
+              77
+            ],
+            "api_client_operations": [
+              95,
+              95
+            ],
+            "ambiguous_matches": [
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 2,
+            "filesystem_entry_counts": [
+              133,
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77,
+              77
+            ],
+            "api_client_operations": [
+              95,
+              95
+            ],
+            "ambiguous_matches": [
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 2,
+            "filesystem_entry_counts": [
+              133,
+              134
+            ],
+            "fresh_final_entry_counts": [
+              77,
+              78
+            ],
+            "api_client_operations": [
+              95,
+              95
+            ],
+            "ambiguous_matches": [
+              0,
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 2,
+            "wall_seconds": [
+              0.467594411,
+              0.469292511
+            ],
+            "process_user_seconds": [
+              0.16013500000000036,
+              0.16067600000000049
+            ],
+            "process_system_seconds": [
+              0.050689000000000206,
+              0.051266000000000034
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 2,
+            "wall_seconds": [
+              0.409062939,
+              0.428502922
+            ],
+            "process_user_seconds": [
+              0.1665549999999989,
+              0.17092199999999913
+            ],
+            "process_system_seconds": [
+              0.0459839999999998,
+              0.047112999999999516
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 2,
+            "wall_seconds": [
+              0.408669354,
+              0.498301203
+            ],
+            "process_user_seconds": [
+              0.17063499999999898,
+              0.18335999999999864
+            ],
+            "process_system_seconds": [
+              0.046635000000000204,
+              0.04745199999999983
+            ]
+          }
+        ]
+      },
+      {
+        "role": "check",
+        "phase": "creation-intent-execution-store-check",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              133,
+              133,
+              135
+            ],
+            "fresh_final_entry_counts": [
+              77,
+              77,
+              79
+            ],
+            "api_client_operations": [
+              96,
+              96,
+              96
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              133,
+              133,
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77,
+              77,
+              77
+            ],
+            "api_client_operations": [
+              96,
+              96,
+              96
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              133,
+              133,
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77,
+              77,
+              77
+            ],
+            "api_client_operations": [
+              96,
+              96,
+              96
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 3,
+            "wall_seconds": [
+              0.452145085,
+              0.54003807,
+              0.492119486
+            ],
+            "process_user_seconds": [
+              0.17174900000000015,
+              0.1802690000000009,
+              0.18126600000000082
+            ],
+            "process_system_seconds": [
+              0.045820000000000416,
+              0.06483399999999939,
+              0.061332000000000164
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 3,
+            "wall_seconds": [
+              0.450294469,
+              0.469377574,
+              0.462694174
+            ],
+            "process_user_seconds": [
+              0.16320200000000007,
+              0.18160800000000066,
+              0.17589599999999983
+            ],
+            "process_system_seconds": [
+              0.04669400000000001,
+              0.05055099999999957,
+              0.049113000000000184
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 3,
+            "wall_seconds": [
+              0.437642887,
+              0.467032403,
+              0.424595851
+            ],
+            "process_user_seconds": [
+              0.17341500000000032,
+              0.16474099999999936,
+              0.17093299999999978
+            ],
+            "process_system_seconds": [
+              0.044710999999999945,
+              0.0468879999999996,
+              0.04719099999999976
+            ]
+          }
+        ]
+      },
+      {
+        "role": "check",
+        "phase": "creation-intent-native-Job-check",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              133,
+              133,
+              135
+            ],
+            "fresh_final_entry_counts": [
+              77,
+              77,
+              79
+            ],
+            "api_client_operations": [
+              95,
+              95,
+              95
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              133,
+              133,
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77,
+              77,
+              77
+            ],
+            "api_client_operations": [
+              95,
+              95,
+              95
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              133,
+              133,
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77,
+              77,
+              77
+            ],
+            "api_client_operations": [
+              95,
+              95,
+              95
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 3,
+            "wall_seconds": [
+              0.446300303,
+              0.534607087,
+              0.48707653
+            ],
+            "process_user_seconds": [
+              0.1701189999999997,
+              0.17883100000000063,
+              0.17988099999999996
+            ],
+            "process_system_seconds": [
+              0.044401000000000135,
+              0.06352600000000042,
+              0.060259999999999536
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 3,
+            "wall_seconds": [
+              0.4447871,
+              0.463662844,
+              0.456559645
+            ],
+            "process_user_seconds": [
+              0.16173399999999916,
+              0.1800809999999995,
+              0.17456400000000016
+            ],
+            "process_system_seconds": [
+              0.04545599999999972,
+              0.049171999999999993,
+              0.04795600000000011
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 3,
+            "wall_seconds": [
+              0.432756542,
+              0.461744766,
+              0.41942017
+            ],
+            "process_user_seconds": [
+              0.17204400000000142,
+              0.16330699999999965,
+              0.169454
+            ],
+            "process_system_seconds": [
+              0.043544999999999945,
+              0.04566200000000009,
+              0.04585499999999998
+            ]
+          }
+        ]
+      },
+      {
+        "role": "check",
+        "phase": "creation-intent-object-Lease-fence",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 10,
+            "filesystem_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "api_client_operations": [
+              3,
+              3,
+              3,
+              1,
+              3,
+              1,
+              3,
+              1,
+              3,
+              2
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 10,
+            "filesystem_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "api_client_operations": [
+              3,
+              3,
+              3,
+              1,
+              3,
+              1,
+              3,
+              1,
+              3,
+              2
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 10,
+            "filesystem_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "api_client_operations": [
+              3,
+              3,
+              3,
+              1,
+              3,
+              1,
+              3,
+              1,
+              3,
+              2
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 10,
+            "wall_seconds": [
+              0.013910548,
+              0.011634165,
+              0.013976107,
+              0.004504211,
+              0.015020354,
+              0.004115547,
+              0.017862099,
+              0.004021585,
+              0.016430826,
+              0.009115227
+            ],
+            "process_user_seconds": [
+              0.0030640000000001777,
+              0.0024929999999994124,
+              0.004225999999999175,
+              0.0010300000000000864,
+              0.002984999999998905,
+              0.0009169999999993905,
+              0.0027960000000000207,
+              0.0008820000000007155,
+              0.0027500000000006963,
+              0.001991000000000298
+            ],
+            "process_system_seconds": [
+              0.001164000000000165,
+              0.0009290000000001797,
+              0.0009270000000007883,
+              0.00040400000000051506,
+              0.0011309999999999931,
+              0.00033499999999975216,
+              0.00079200000000057,
+              0.00032000000000032003,
+              0.0011490000000007328,
+              0.0008889999999999176
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 10,
+            "wall_seconds": [
+              0.015358843,
+              0.012071477,
+              0.01427207,
+              0.00432244,
+              0.016300409,
+              0.004435735,
+              0.014273725,
+              0.004897554,
+              0.013970957,
+              0.0079715
+            ],
+            "process_user_seconds": [
+              0.00264800000000065,
+              0.0028500000000004633,
+              0.0028959999999997876,
+              0.0009890000000005728,
+              0.003166999999999476,
+              0.000992000000000104,
+              0.008313000000001125,
+              0.0008349999999985869,
+              0.00305399999999878,
+              0.0020420000000012095
+            ],
+            "process_system_seconds": [
+              0.0007150000000000212,
+              0.0009239999999999249,
+              0.0009890000000001287,
+              0.00030299999999972016,
+              0.0007510000000001682,
+              0.00035700000000016274,
+              0.0022209999999995844,
+              0.0002410000000008239,
+              0.0009730000000001127,
+              0.0007150000000004653
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 10,
+            "wall_seconds": [
+              0.01396623,
+              0.01275709,
+              0.013789929,
+              0.003781681,
+              0.012960062,
+              0.00419069,
+              0.013596337,
+              0.00403666,
+              0.017268908,
+              0.008986848
+            ],
+            "process_user_seconds": [
+              0.002898000000000067,
+              0.0024700000000006384,
+              0.0026719999999986754,
+              0.0008889999999990295,
+              0.00277499999999975,
+              0.0009580000000006805,
+              0.002978999999999843,
+              0.0009979999999991662,
+              0.0031479999999994845,
+              0.0017169999999993024
+            ],
+            "process_system_seconds": [
+              0.0007410000000001027,
+              0.0007750000000004142,
+              0.000732000000000177,
+              0.0003220000000001555,
+              0.0007280000000000619,
+              0.0003589999999999982,
+              0.0011220000000005115,
+              0.00040999999999957737,
+              0.000954999999999373,
+              0.0005929999999993996
+            ]
+          }
+        ]
+      },
+      {
+        "role": "check",
+        "phase": "UID-binding-pre-store-Job-check",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              134
+            ],
+            "fresh_final_entry_counts": [
+              78
+            ],
+            "api_client_operations": [
+              104
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77
+            ],
+            "api_client_operations": [
+              104
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77
+            ],
+            "api_client_operations": [
+              104
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 1,
+            "wall_seconds": [
+              0.516208295
+            ],
+            "process_user_seconds": [
+              0.18480400000000152
+            ],
+            "process_system_seconds": [
+              0.05398399999999981
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 1,
+            "wall_seconds": [
+              0.45412988
+            ],
+            "process_user_seconds": [
+              0.17694799999999944
+            ],
+            "process_system_seconds": [
+              0.0515629999999998
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 1,
+            "wall_seconds": [
+              0.460113856
+            ],
+            "process_user_seconds": [
+              0.17351099999999953
+            ],
+            "process_system_seconds": [
+              0.05120599999999964
+            ]
+          }
+        ]
+      },
+      {
+        "role": "check",
+        "phase": "UID-binding-execution-store-check",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              133,
+              134,
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77,
+              78,
+              77
+            ],
+            "api_client_operations": [
+              106,
+              106,
+              106
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              133,
+              133,
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77,
+              77,
+              77
+            ],
+            "api_client_operations": [
+              106,
+              106,
+              106
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              133,
+              133,
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77,
+              77,
+              77
+            ],
+            "api_client_operations": [
+              106,
+              106,
+              106
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 3,
+            "wall_seconds": [
+              0.476024581,
+              0.464810383,
+              0.485906991
+            ],
+            "process_user_seconds": [
+              0.18428699999999942,
+              0.1820800000000009,
+              0.18643699999999974
+            ],
+            "process_system_seconds": [
+              0.05413699999999988,
+              0.052078000000000735,
+              0.05271000000000026
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 3,
+            "wall_seconds": [
+              0.474024665,
+              0.445740626,
+              0.463546569
+            ],
+            "process_user_seconds": [
+              0.16809899999999978,
+              0.17482500000000023,
+              0.1780059999999999
+            ],
+            "process_system_seconds": [
+              0.04951499999999953,
+              0.0499199999999993,
+              0.05123299999999986
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 3,
+            "wall_seconds": [
+              0.477555435,
+              0.467215161,
+              0.468381734
+            ],
+            "process_user_seconds": [
+              0.17629699999999993,
+              0.18504399999999954,
+              0.17419200000000146
+            ],
+            "process_system_seconds": [
+              0.04901900000000037,
+              0.050988000000000255,
+              0.04950700000000019
+            ]
+          }
+        ]
+      },
+      {
+        "role": "check",
+        "phase": "UID-binding-native-Job-check",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              133,
+              134,
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77,
+              78,
+              77
+            ],
+            "api_client_operations": [
+              104,
+              104,
+              104
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              133,
+              133,
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77,
+              77,
+              77
+            ],
+            "api_client_operations": [
+              104,
+              104,
+              104
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 3,
+            "filesystem_entry_counts": [
+              133,
+              133,
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77,
+              77,
+              77
+            ],
+            "api_client_operations": [
+              104,
+              104,
+              104
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 3,
+            "wall_seconds": [
+              0.468484093,
+              0.455608959,
+              0.477707319
+            ],
+            "process_user_seconds": [
+              0.1823150000000009,
+              0.179983,
+              0.18439399999999928
+            ],
+            "process_system_seconds": [
+              0.05264600000000019,
+              0.05046399999999984,
+              0.051096999999999504
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 3,
+            "wall_seconds": [
+              0.466218494,
+              0.437004912,
+              0.456100553
+            ],
+            "process_user_seconds": [
+              0.16610200000000042,
+              0.17275199999999913,
+              0.1760199999999994
+            ],
+            "process_system_seconds": [
+              0.04794799999999988,
+              0.04830300000000065,
+              0.04971100000000028
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 3,
+            "wall_seconds": [
+              0.47041838,
+              0.46004685,
+              0.461177453
+            ],
+            "process_user_seconds": [
+              0.17438799999999866,
+              0.18314499999999967,
+              0.1722570000000001
+            ],
+            "process_system_seconds": [
+              0.04766199999999987,
+              0.04955400000000054,
+              0.048193999999999626
+            ]
+          }
+        ]
+      },
+      {
+        "role": "check",
+        "phase": "UID-binding-object-Lease-fence",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 7,
+            "filesystem_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "api_client_operations": [
+              3,
+              3,
+              2,
+              3,
+              2,
+              3,
+              2
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 7,
+            "filesystem_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "api_client_operations": [
+              3,
+              3,
+              2,
+              3,
+              2,
+              3,
+              2
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 7,
+            "filesystem_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "api_client_operations": [
+              3,
+              3,
+              2,
+              3,
+              2,
+              3,
+              2
+            ],
+            "ambiguous_matches": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 7,
+            "wall_seconds": [
+              0.014402502,
+              0.013911685,
+              0.006398122,
+              0.013497977,
+              0.008021771,
+              0.014113754,
+              0.006777343
+            ],
+            "process_user_seconds": [
+              0.009830000000000894,
+              0.002534999999999954,
+              0.0014810000000000656,
+              0.0029520000000005098,
+              0.0015639999999983445,
+              0.0027690000000006876,
+              0.0015209999999985513
+            ],
+            "process_system_seconds": [
+              0.002067000000000263,
+              0.0008369999999997546,
+              0.0006269999999997111,
+              0.0008350000000003632,
+              0.0007649999999994606,
+              0.0005949999999996791,
+              0.000612000000000279
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 7,
+            "wall_seconds": [
+              0.01468691,
+              0.020215042,
+              0.006675644,
+              0.012406088,
+              0.007302531,
+              0.014225492,
+              0.006327396
+            ],
+            "process_user_seconds": [
+              0.0028329999999989752,
+              0.0028380000000005623,
+              0.0015049999999998676,
+              0.0027729999999994703,
+              0.0015660000000004004,
+              0.0028769999999997964,
+              0.0015610000000005897
+            ],
+            "process_system_seconds": [
+              0.0008699999999999264,
+              0.000828000000000273,
+              0.000688000000000244,
+              0.0009100000000001884,
+              0.0006439999999994228,
+              0.0007250000000000867,
+              0.0006450000000004508
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 7,
+            "wall_seconds": [
+              0.009696618,
+              0.014415115,
+              0.006006663,
+              0.014161986,
+              0.006034301,
+              0.013204616,
+              0.006146312
+            ],
+            "process_user_seconds": [
+              0.0020810000000004436,
+              0.002938999999999581,
+              0.0014910000000014634,
+              0.002932999999998742,
+              0.0014329999999986853,
+              0.0027489999999996684,
+              0.0014699999999994162
+            ],
+            "process_system_seconds": [
+              0.000668000000000113,
+              0.0010459999999996583,
+              0.000588000000000477,
+              0.0008559999999997459,
+              0.0005610000000002557,
+              0.0008739999999995973,
+              0.0006130000000004188
+            ]
+          }
+        ]
+      },
+      {
+        "role": "check",
+        "phase": "activation-starter-Job-validation",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0
+            ],
+            "api_client_operations": [
+              2
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0
+            ],
+            "api_client_operations": [
+              2
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0
+            ],
+            "api_client_operations": [
+              2
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 1,
+            "wall_seconds": [
+              0.00799132
+            ],
+            "process_user_seconds": [
+              0.0023250000000007987
+            ],
+            "process_system_seconds": [
+              0.0010340000000006455
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 1,
+            "wall_seconds": [
+              0.008075845
+            ],
+            "process_user_seconds": [
+              0.0024399999999999977
+            ],
+            "process_system_seconds": [
+              0.0010439999999993788
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 1,
+            "wall_seconds": [
+              0.008563408
+            ],
+            "process_user_seconds": [
+              0.0025119999999994036
+            ],
+            "process_system_seconds": [
+              0.000994999999999635
+            ]
+          }
+        ]
+      },
+      {
+        "role": "check",
+        "phase": "activation-final-Job-validation",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77
+            ],
+            "api_client_operations": [
+              104
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77
+            ],
+            "api_client_operations": [
+              104
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              133
+            ],
+            "fresh_final_entry_counts": [
+              77
+            ],
+            "api_client_operations": [
+              104
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 1,
+            "wall_seconds": [
+              0.454856851
+            ],
+            "process_user_seconds": [
+              0.17510099999999973
+            ],
+            "process_system_seconds": [
+              0.04659100000000027
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 1,
+            "wall_seconds": [
+              0.455872705
+            ],
+            "process_user_seconds": [
+              0.177287999999999
+            ],
+            "process_system_seconds": [
+              0.048165999999999265
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 1,
+            "wall_seconds": [
+              0.452070438
+            ],
+            "process_user_seconds": [
+              0.17251499999999886
+            ],
+            "process_system_seconds": [
+              0.048841000000000356
+            ]
+          }
+        ]
+      },
+      {
+        "role": "check",
+        "phase": "final-activation-object-Lease-fence",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 2,
+            "filesystem_entry_counts": [
+              0,
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0,
+              0
+            ],
+            "api_client_operations": [
+              3,
+              3
+            ],
+            "ambiguous_matches": [
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 2,
+            "filesystem_entry_counts": [
+              0,
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0,
+              0
+            ],
+            "api_client_operations": [
+              3,
+              3
+            ],
+            "ambiguous_matches": [
+              0,
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 2,
+            "filesystem_entry_counts": [
+              0,
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0,
+              0
+            ],
+            "api_client_operations": [
+              3,
+              3
+            ],
+            "ambiguous_matches": [
+              0,
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 2,
+            "wall_seconds": [
+              0.014425507,
+              0.011223303
+            ],
+            "process_user_seconds": [
+              0.002835000000001031,
+              0.0025159999999999627
+            ],
+            "process_system_seconds": [
+              0.0006500000000002615,
+              0.0010019999999997253
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 2,
+            "wall_seconds": [
+              0.013260729,
+              0.011590582
+            ],
+            "process_user_seconds": [
+              0.002677999999999514,
+              0.0024280000000000967
+            ],
+            "process_system_seconds": [
+              0.0008059999999998624,
+              0.0008689999999997866
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 2,
+            "wall_seconds": [
+              0.01413635,
+              0.013829399
+            ],
+            "process_user_seconds": [
+              0.0029450000000004195,
+              0.0023930000000014218
+            ],
+            "process_system_seconds": [
+              0.0008270000000001332,
+              0.0007159999999997169
+            ]
+          }
+        ]
+      },
+      {
+        "role": "check",
+        "phase": "Job-activation",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0
+            ],
+            "api_client_operations": [
+              2
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0
+            ],
+            "api_client_operations": [
+              2
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              0
+            ],
+            "fresh_final_entry_counts": [
+              0
+            ],
+            "api_client_operations": [
+              2
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 1,
+            "wall_seconds": [
+              0.013569259
+            ],
+            "process_user_seconds": [
+              0.001210999999999629
+            ],
+            "process_system_seconds": [
+              0.0006339999999998014
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 1,
+            "wall_seconds": [
+              0.013552565
+            ],
+            "process_user_seconds": [
+              0.0012010000000000076
+            ],
+            "process_system_seconds": [
+              0.0005350000000001742
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 1,
+            "wall_seconds": [
+              0.020751067
+            ],
+            "process_user_seconds": [
+              0.0011830000000010443
+            ],
+            "process_system_seconds": [
+              0.00037299999999973465
+            ]
+          }
+        ]
+      },
+      {
+        "role": "check",
+        "phase": "public-already-activated-observation",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              128
+            ],
+            "fresh_final_entry_counts": [
+              43
+            ],
+            "api_client_operations": [
+              20
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              128
+            ],
+            "fresh_final_entry_counts": [
+              43
+            ],
+            "api_client_operations": [
+              20
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              128
+            ],
+            "fresh_final_entry_counts": [
+              43
+            ],
+            "api_client_operations": [
+              20
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 1,
+            "wall_seconds": [
+              0.118471792
+            ],
+            "process_user_seconds": [
+              0.04485099999999953
+            ],
+            "process_system_seconds": [
+              0.020836000000000077
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 1,
+            "wall_seconds": [
+              0.118523416
+            ],
+            "process_user_seconds": [
+              0.04179500000000047
+            ],
+            "process_system_seconds": [
+              0.019262000000000334
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 1,
+            "wall_seconds": [
+              0.123485054
+            ],
+            "process_user_seconds": [
+              0.044966000000000506
+            ],
+            "process_system_seconds": [
+              0.019881999999999955
+            ]
+          }
+        ]
+      },
+      {
+        "role": "executor",
+        "phase": "creation-intent-callback",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              445
+            ],
+            "fresh_final_entry_counts": [
+              141
+            ],
+            "api_client_operations": [
+              497
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              444
+            ],
+            "fresh_final_entry_counts": [
+              140
+            ],
+            "api_client_operations": [
+              497
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              444
+            ],
+            "fresh_final_entry_counts": [
+              140
+            ],
+            "api_client_operations": [
+              497
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 1,
+            "wall_seconds": [
+              2.101447912
+            ],
+            "process_user_seconds": [
+              0.564533
+            ],
+            "process_system_seconds": [
+              0.19479500000000005
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 1,
+            "wall_seconds": [
+              1.9558719230000001
+            ],
+            "process_user_seconds": [
+              0.5645579999999999
+            ],
+            "process_system_seconds": [
+              0.205187
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 1,
+            "wall_seconds": [
+              1.9328720719999999
+            ],
+            "process_user_seconds": [
+              0.5455040000000002
+            ],
+            "process_system_seconds": [
+              0.20213599999999987
+            ]
+          }
+        ]
+      },
+      {
+        "role": "executor",
+        "phase": "creation-intent-Job-check",
+        "count_trials": [
+          {
+            "trial": "3",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              111
+            ],
+            "fresh_final_entry_counts": [
+              35
+            ],
+            "api_client_operations": [
+              122
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "4",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              111
+            ],
+            "fresh_final_entry_counts": [
+              35
+            ],
+            "api_client_operations": [
+              122
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          },
+          {
+            "trial": "5",
+            "calls": 1,
+            "filesystem_entry_counts": [
+              111
+            ],
+            "fresh_final_entry_counts": [
+              35
+            ],
+            "api_client_operations": [
+              122
+            ],
+            "ambiguous_matches": [
+              0
+            ]
+          }
+        ],
+        "timer_trials": [
+          {
+            "trial": "1",
+            "calls": 1,
+            "wall_seconds": [
+              0.622343402
+            ],
+            "process_user_seconds": [
+              0.1326299999999998
+            ],
+            "process_system_seconds": [
+              0.04510499999999995
+            ]
+          },
+          {
+            "trial": "2",
+            "calls": 1,
+            "wall_seconds": [
+              0.463465729
+            ],
+            "process_user_seconds": [
+              0.13361900000000038
+            ],
+            "process_system_seconds": [
+              0.05097499999999977
+            ]
+          },
+          {
+            "trial": "3",
+            "calls": 1,
+            "wall_seconds": [
+              0.491304653
+            ],
+            "process_user_seconds": [
+              0.13533300000000015
+            ],
+            "process_system_seconds": [
+              0.05045199999999994
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "qualification": {
+    "gates": [
+      {
+        "name": "lint-fix-corrected",
+        "actualExitCode": 0,
+        "elapsedSeconds": 108.92089104652405,
+        "topCounts": {},
+        "subCounts": {},
+        "ginkgo": [],
+        "explicitMeasurementPresenceReceipt": null,
+        "environmentLimit": "Launcher explicitly pops measurement variables; first eleven receipts lack per-invocation environment fields; nested child environment never read",
+        "stdoutSHA256": "ef8932133f8d4f9f8cb0cfc466077fd56bab273d104ec8f4ad5f4a3eedba6f48",
+        "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "api-controls-corrected",
+        "actualExitCode": 0,
+        "elapsedSeconds": 29.51526188850403,
+        "topCounts": {
+          "PASS": 1
+        },
+        "subCounts": {},
+        "ginkgo": [
+          {
+            "executed": 2,
+            "inventory": 465,
+            "seconds": 10.911
+          }
+        ],
+        "explicitMeasurementPresenceReceipt": null,
+        "environmentLimit": "Launcher explicitly pops measurement variables; first eleven receipts lack per-invocation environment fields; nested child environment never read",
+        "stdoutSHA256": "33c68851205105e04346fbdfc513ab48ca1462df3205dcc8af057ddf86e43a3a",
+        "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "make-test",
+        "actualExitCode": 0,
+        "elapsedSeconds": 216.21978211402893,
+        "topCounts": {
+          "PASS": 2118
+        },
+        "subCounts": {
+          "PASS": 2375
+        },
+        "ginkgo": [
+          {
+            "executed": 42,
+            "inventory": 42,
+            "seconds": 13.913
+          },
+          {
+            "executed": 9,
+            "inventory": 9,
+            "seconds": 8.623
+          }
+        ],
+        "explicitMeasurementPresenceReceipt": null,
+        "environmentLimit": "Launcher explicitly pops measurement variables; first eleven receipts lack per-invocation environment fields; nested child environment never read",
+        "stdoutSHA256": "6c92d07ebaf55892290693f50fa725e9c0c96cb9e1ff390415e1e0d37bac5500",
+        "stderrSHA256": "5c06009bf4a66745c91977e9f8bd518b9c12bbfc6876583816a3d994801abd2d"
+      },
+      {
+        "name": "task-protocol",
+        "actualExitCode": 0,
+        "elapsedSeconds": 67.49272012710571,
+        "topCounts": {
+          "PASS": 67,
+          "SKIP": 2
+        },
+        "subCounts": {
+          "PASS": 313
+        },
+        "ginkgo": [],
+        "explicitMeasurementPresenceReceipt": null,
+        "environmentLimit": "Launcher explicitly pops measurement variables; first eleven receipts lack per-invocation environment fields; nested child environment never read",
+        "stdoutSHA256": "dc2140ad2b58e55be543e6f703bd2141cbd039018f5346e9fa41c68f613cc3d5",
+        "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "stage-protocol",
+        "actualExitCode": 0,
+        "elapsedSeconds": 705.9892568588257,
+        "topCounts": {
+          "PASS": 299,
+          "SKIP": 1
+        },
+        "subCounts": {
+          "PASS": 1453
+        },
+        "ginkgo": [],
+        "explicitMeasurementPresenceReceipt": null,
+        "environmentLimit": "Launcher explicitly pops measurement variables; first eleven receipts lack per-invocation environment fields; nested child environment never read",
+        "stdoutSHA256": "13f3675db2c3eae83b0bfa249da10823a833baa391613a83e2e636291db7a5de",
+        "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "native-git-protocol",
+        "actualExitCode": 0,
+        "elapsedSeconds": 120.62027764320374,
+        "topCounts": {
+          "PASS": 76
+        },
+        "subCounts": {
+          "PASS": 97
+        },
+        "ginkgo": [],
+        "explicitMeasurementPresenceReceipt": null,
+        "environmentLimit": "Launcher explicitly pops measurement variables; first eleven receipts lack per-invocation environment fields; nested child environment never read",
+        "stdoutSHA256": "8de9c9df9d3badfbda09c38c3888582206e40565594ed2258db4c9c4e701a462",
+        "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "financial-protocol",
+        "actualExitCode": 0,
+        "elapsedSeconds": 42.1642370223999,
+        "topCounts": {
+          "PASS": 9
+        },
+        "subCounts": {
+          "PASS": 33
+        },
+        "ginkgo": [],
+        "explicitMeasurementPresenceReceipt": null,
+        "environmentLimit": "Launcher explicitly pops measurement variables; first eleven receipts lack per-invocation environment fields; nested child environment never read",
+        "stdoutSHA256": "d46224fcbb4172580281b5ed106491f7034cd52ed76f785ab781f374e251a04f",
+        "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "no-aggregates",
+        "actualExitCode": 0,
+        "elapsedSeconds": 0.254932165145874,
+        "topCounts": {},
+        "subCounts": {},
+        "ginkgo": [],
+        "explicitMeasurementPresenceReceipt": null,
+        "environmentLimit": "Launcher explicitly pops measurement variables; first eleven receipts lack per-invocation environment fields; nested child environment never read",
+        "stdoutSHA256": "fedc4750cb5a4dc465d61e802af1b707ed669a77ca76144854c04aa7c557a4a2",
+        "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "authority",
+        "actualExitCode": 0,
+        "elapsedSeconds": 58.9824640750885,
+        "topCounts": {
+          "PASS": 381
+        },
+        "subCounts": {
+          "PASS": 1034
+        },
+        "ginkgo": [],
+        "explicitMeasurementPresenceReceipt": null,
+        "environmentLimit": "Launcher explicitly pops measurement variables; first eleven receipts lack per-invocation environment fields; nested child environment never read",
+        "stdoutSHA256": "482a12741b18bfb7bc123374fe6ae02d62790da474e11ce48691c1f3fa76a718",
+        "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "full-api",
+        "actualExitCode": 0,
+        "elapsedSeconds": 905.5703151226044,
+        "topCounts": {
+          "PASS": 1
+        },
+        "subCounts": {},
+        "ginkgo": [
+          {
+            "executed": 465,
+            "inventory": 465,
+            "seconds": 890.194
+          }
+        ],
+        "explicitMeasurementPresenceReceipt": null,
+        "environmentLimit": "Launcher explicitly pops measurement variables; first eleven receipts lack per-invocation environment fields; nested child environment never read",
+        "stdoutSHA256": "69c03cca5c60c481362b429ce14ce6e403eac014b45c0611e5503d4302e47b05",
+        "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "race-task",
+        "actualExitCode": 0,
+        "elapsedSeconds": 502.5137040615082,
+        "topCounts": {
+          "PASS": 67,
+          "SKIP": 2
+        },
+        "subCounts": {
+          "PASS": 313
+        },
+        "ginkgo": [],
+        "explicitMeasurementPresenceReceipt": null,
+        "environmentLimit": "Launcher explicitly pops measurement variables; first eleven receipts lack per-invocation environment fields; nested child environment never read",
+        "stdoutSHA256": "067ca4c55b6d420688554477f53a2ff51a74c4210d4f36451515764831448114",
+        "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "race-api",
+        "actualExitCode": 0,
+        "elapsedSeconds": 162.87113308906555,
+        "topCounts": {
+          "PASS": 1
+        },
+        "subCounts": {},
+        "ginkgo": [
+          {
+            "executed": 7,
+            "inventory": 465,
+            "seconds": 136.369
+          }
+        ],
+        "explicitMeasurementPresenceReceipt": {
+          "TIDE_COMPLETE_NATIVE_EVENTS": false,
+          "TIDE_EXECUTOR_ADMISSION_MEASUREMENT": false,
+          "TIDE_EXECUTOR_ADMISSION_UNWRAPPED": false,
+          "TIDE_COMPLETE_ORIGINAL_CAPTURES": false,
+          "TIDE_COMPLETE_ORIGINAL_CAPTURE_MANIFEST": false
+        },
+        "environmentLimit": "Allowlisted launcher record; nested child environment never read",
+        "stdoutSHA256": "cdf96fa2b092adcad9fe5d2c3979d4bdae05b88ab2004313f2cbc4d1d6e21de7",
+        "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "race-native-lease",
+        "actualExitCode": 0,
+        "elapsedSeconds": 565.7862720489502,
+        "topCounts": {
+          "PASS": 62
+        },
+        "subCounts": {
+          "PASS": 592
+        },
+        "ginkgo": [],
+        "explicitMeasurementPresenceReceipt": {
+          "TIDE_COMPLETE_NATIVE_EVENTS": false,
+          "TIDE_EXECUTOR_ADMISSION_MEASUREMENT": false,
+          "TIDE_EXECUTOR_ADMISSION_UNWRAPPED": false,
+          "TIDE_COMPLETE_ORIGINAL_CAPTURES": false,
+          "TIDE_COMPLETE_ORIGINAL_CAPTURE_MANIFEST": false
+        },
+        "environmentLimit": "Allowlisted launcher record; nested child environment never read",
+        "stdoutSHA256": "a4d99a6b9304f15491a1a033db7c726a854b473184ec905d5c9ff6299b95af45",
+        "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "race-authority",
+        "actualExitCode": 0,
+        "elapsedSeconds": 272.3382611274719,
+        "topCounts": {
+          "PASS": 381
+        },
+        "subCounts": {
+          "PASS": 1034
+        },
+        "ginkgo": [],
+        "explicitMeasurementPresenceReceipt": {
+          "TIDE_COMPLETE_NATIVE_EVENTS": false,
+          "TIDE_EXECUTOR_ADMISSION_MEASUREMENT": false,
+          "TIDE_EXECUTOR_ADMISSION_UNWRAPPED": false,
+          "TIDE_COMPLETE_ORIGINAL_CAPTURES": false,
+          "TIDE_COMPLETE_ORIGINAL_CAPTURE_MANIFEST": false
+        },
+        "environmentLimit": "Allowlisted launcher record; nested child environment never read",
+        "stdoutSHA256": "ec68ce4c2e4d781313631fc757ff920735db0c1d44cf09725c8054fdb391c2e4",
+        "stderrSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ],
+    "all_fourteen_corrected_actual_exits_zero": true,
+    "full_api_specs": 465,
+    "full_api_suite_seconds": 890.194,
+    "original_go_timeout": "20m",
+    "original_required_race_failures_retained": [
+      {
+        "group": "StageOutcome",
+        "actual_exit": 1,
+        "top_fail": 3,
+        "sub_fail": 5
+      },
+      {
+        "group": "full Stage controller",
+        "actual_exit": 1,
+        "top_fail": 8,
+        "sub_fail": 8
+      }
+    ],
+    "required_failures_waived": false,
+    "unaffected_required_failed_groups_rerun": false,
+    "initial_lint_actual_exit": 2,
+    "initial_lint_seconds": 645.26,
+    "helper_setup_partial_failures_retained": true,
+    "clean_count_1": "Actual exit1 on assertion depending on removed fault loop; full downstream assertion audit/correction retained",
+    "clean_count_2": "Sandbox loopback/ps denied before tests, actual exit1, 0/465; clean-count-3 used approved escalation",
+    "dry_inventory_is_assertion_execution": false,
+    "environment_limits": "First eleven qualification rows lack per-invocation environment fields; authenticated launcher explicitly removes measurement variables. Last three record allowlisted launcher fields; nested process environment is not read. Commands and make child echo have no overlay/modfile; canonical go.mod/sum verified."
+  },
+  "authenticated_inputs": {
+    "parent_checked_counts": {
+      "originalSummary": 1,
+      "rescuedSummary": 1,
+      "proofFiles": 3931,
+      "handoffManifests": 12,
+      "testedGitSource": 4151,
+      "selected-dependency-inputs.json": 12596,
+      "selected-dependency-module-inputs.json": 165,
+      "compiler-full-stdlib-inputs.json": 14953,
+      "nativeCompiler": 2,
+      "python-full-stdlib-inputs.json": 785,
+      "helperTools": 11,
+      "loadedHelperStdlibFiles": 64,
+      "privateGoGitCopy": 475,
+      "matchedMeasurementInput": 36,
+      "matchedMeasurementCanonical": 387,
+      "matchedMeasurementCompiled": 387,
+      "matchedMeasurementSource": 24906,
+      "ignoredEmbed": 6,
+      "embedAncestry": 6,
+      "protected": 9,
+      "originalRuntime": 1,
+      "originalCapture": 108
+    },
+    "source_git_files": 4151,
+    "unselected_git_blobs_exact": 4148,
+    "compiler": "Host Go1.26.3 complete installation/stdlib with exact compiler and Go binary/build IDs; native compiler targets and helper Python stdlib/tools",
+    "private_go_git_copy_files": 475,
+    "matched_six_measurement_invocations_exact": true,
+    "ignored_demo_embed_files_and_ancestry": 6,
+    "os_sdk_headers_and_system_dynamic_libraries_separately_hashed": false,
+    "retained_proof_files_verified": 3931,
+    "disposable_exclusions": {
+      "directories": [
+        "go-cache",
+        "go-tmp"
+      ],
+      "fileCount": 27645,
+      "bytes": 4648368441,
+      "reason": "not proof input; source, selected dependencies, compiler/stdlib, compiled overlay bytes and all output evidence separately authenticated"
+    },
+    "private_regular_files_mode": "0600",
+    "private_directories_mode": "0700"
+  },
+  "process_closure": {
+    "direct_recorded_roots": 101,
+    "direct_recorded_roots_terminal": 101,
+    "observed_descendant_identities": 1950,
+    "known_current_owned_identities_present": 0,
+    "early_runs_without_descendant_census": 24,
+    "nonwaitable_descendant_exit_codes": "UNKNOWN",
+    "executor_proof_manifest_helper_exit": "UNKNOWN: model-capacity failure hid wait result; file independently authenticated and no helper process remained",
+    "executor_capacity_failures": 2,
+    "all_unobserved_children_known_closed": false,
+    "limits": [
+      "very short children can fall between one-second census observations",
+      "non-direct children are not waitable; PID absence does not establish exit code",
+      "tool executor inspection and patch calls do not expose every shell child PID",
+      "24 early run records have no descendant census; unobserved identities cannot be checked",
+      "Very short shell/tool children may not be exposed",
+      "No per-invocation environment fields for first eleven qualification rows; explicit launcher source removal is supporting evidence only"
+    ]
+  },
+  "integration_and_preservation": {
+    "actual_sdk_exit": 0,
+    "actual_sdk_ok": true,
+    "actual_sdk_result_ok": true,
+    "sdk_entry_status": "merged_removed",
+    "sdk_pending": [],
+    "sdk_invocations": 1,
+    "manual_merge_preceded_sdk": false,
+    "four_field_original_manifest_sha256": "32648ceefe7e445b653279ca3b10120092a73ccf1686132d21c207e56b82b322",
+    "original_expected_base": "a9a4e9ec8dadf639a48da9ef4b66029eefb6cfef",
+    "original_rescued_summary_sha256": "ea702db948943f08f847b8f5c2da3e194a14dbf5ad9158bc9f2e368ed5276347",
+    "executor_proof_manifest_sha256": "652104d7e0a3b70e226197f40103bebf605017159afd7635c868ceaf235bc017",
+    "integrated_entire_git_tree_exact": true,
+    "owned_path_branch_registration_absent": true,
+    "unrelated_worktree_heads_exact": 3,
+    "protected_byte_hashes_exact": 9,
+    "host_tool_mtime_mode_symlink_fields_exact": true,
+    "dirty_file_mtime_limit": "Normal PLAN precommit stash/restore changed three mtimes before executor began; exact bytes/modes/symlinks required; failed stat receipt retained and timestamps not restored",
+    "retained_node_namespace_project_pvc_uids_exact": true,
+    "node_actual_resources": "2CPU/3GiB unchanged; advertised Kubernetes capacity is not the cgroup limit",
+    "mounted_builder": "Running=true, Paused=true, guest PID108572 preserved",
+    "docker_settings_and_default_kubeconfig_exact": true,
+    "broader_preservation_limit": "No supplied before baseline for old ie2/8ld/WZL/QDH packets or Chrome/Crashpad; no broad new reads or browser actions; no broader preservation inferred",
+    "parent_review_failures": "Three uniform-schema readers failed and were retained; approach split into independently audited authentication, raw matrix and gate/process readers. Initial post-SDK reader failed at outer-envelope pending; actual SDK result succeeded, independently verified without rerun."
+  },
+  "private_evidence_refs": [
+    {
+      "path": "/tmp/tide-complete-admission-20261013/executor-source-handoff.json",
+      "sha256": "c13069951b995633e9fde46b5931e0f8b79b402565485d36ed221a811a4450e6",
+      "bytes": 2921
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/executor-proof-sha256-manifest.json",
+      "sha256": "652104d7e0a3b70e226197f40103bebf605017159afd7635c868ceaf235bc017",
+      "bytes": 1009140
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/executor-owned-summary-original.md",
+      "sha256": "ea702db948943f08f847b8f5c2da3e194a14dbf5ad9158bc9f2e368ed5276347",
+      "bytes": 14148
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/parent-input-authentication.json",
+      "sha256": "eff14754cf0db283abe54d7d3f24d4fb4f38de7c0f927d62507d56d77365dfc0",
+      "bytes": 3459
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/parent-matrix-review.json",
+      "sha256": "ae791e6068c7293e5782f752021623ac62b89f2c329ae64f67d6d11e0a303257",
+      "bytes": 7605
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/parent-gate-process-review.json",
+      "sha256": "f2115b94e58788fdd9d074d846861e8d951330da52195210197a22b734fbf045",
+      "bytes": 14412
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/parent-source-review.json",
+      "sha256": "47fcefb1247914042d2ffc4203de15a043ec9612c293998adb67dfd50f92476c",
+      "bytes": 11965
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/parent-sdk-owned-cleanup.json",
+      "sha256": "9559f437883e2dd0739aa2b155aaef069e060fee3be958b50af1105111d24b90",
+      "bytes": 1238
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/parent-owned-integration-verification.json",
+      "sha256": "3cc5abee1c36851bd73b376acb16d53d0e607b5aba00e50dd4d815ac04f14a9d",
+      "bytes": 980
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/parent-retained-identities.json",
+      "sha256": "428ce1e677c3c1b3c5ed5b9292a698166ba9cffc2abbdf764987ea357f4f2342",
+      "bytes": 1932
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/tested-source-inputs.json",
+      "sha256": "e51fe85745775c539b068ad4286c08093b3a84364033da1e46f2ce5cda16eb55",
+      "bytes": 1426153
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/selected-dependency-inputs.json",
+      "sha256": "b6f6c7a17b2cd668ab51e37ad64965f2beab7d86613e552b78ab9550bd858885",
+      "bytes": 6100891
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/selected-dependency-module-inputs.json",
+      "sha256": "7b3bc414848f1210fe2fbc31659ce159f56b5125785bc5821e575ca7fc71e826",
+      "bytes": 120742
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/compiler-full-stdlib-inputs.json",
+      "sha256": "35e66d2d072b3bba603e44729c039901c236beb508cfe21070e50beb8717b701",
+      "bytes": 2589135
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/python-full-stdlib-inputs.json",
+      "sha256": "44893f46725f37b53e4e7dbc1f055bc1e8353f1693f22dac1abd89120de98ea7",
+      "bytes": 123897
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/helper-interpreter-tool-inputs.json",
+      "sha256": "45f2b6f340c25b028f7c1bd01289d5e0fb92da7926a5f1b4e970236def2ac850",
+      "bytes": 20058
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/selected-ignored-embeds.json",
+      "sha256": "24ccbf790176275b82a4184195c58b17e571ecfc6c3f9ebedc950c58a10f9f9c",
+      "bytes": 2723
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/final-test-tree-inventory.json",
+      "sha256": "26c15e53e1ee37da9bb1d7276616ed2e3612eb89d0ace43f58792c8bd0225bcc",
+      "bytes": 195541
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/executor-final-process-dispositions.json",
+      "sha256": "ffb8388bed80f0ccf1b5fdbcd81af9424f8cb187edacf349c3e80bcb79d66c50",
+      "bytes": 830951
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/complete-callback-qualified-summary.json",
+      "sha256": "62a7f01df97a8a673ef463f300e54e5640fa821427896bd59db6e517d13e9a03",
+      "bytes": 184598
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/complete-callback-happy-clean-matrix.json",
+      "sha256": "585c169f0647a2f73f30e22fe0b68bd1562c7de3cb9bd2b40843dd49b5fb3b29",
+      "bytes": 4266675
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/complete-callback-happy-observed-matrix.json",
+      "sha256": "5c4457180122f31bef561088219d9c17bcd4d8b865a001cd12db7f7a2ceca61c",
+      "bytes": 4645830
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/existing-suspended-recovery-qualified-witnesses.json",
+      "sha256": "5589e0501889f1c49b63ed8d3146531722bea226a8cba1212d4e84c8bb296adb",
+      "bytes": 76291
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/callback-systematic-coverage-clean-count-probe-3.json",
+      "sha256": "43c0f3072e8e8438818fbed5c13fc1d6b34342bbfacf5cdc0ed689ba4fe94d61",
+      "bytes": 199792
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/clean-happy-fixture-systematic-reassessment.json",
+      "sha256": "1d70bc3f6040d0d1d20934701974b8a69d15f964fbc977b6fa89f58c95337e7c",
+      "bytes": 5496
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/clean-fixture-downstream-assertion-audit.json",
+      "sha256": "bd8cea41fa8570f70de8b1d3f345b7e84fc6da6d1a356cc64b2fe3f0860a8bbf",
+      "bytes": 944
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/executor-no-production-change-decision.json",
+      "sha256": "916003288da680e620f567d937ed717510064bccf4157f44138247262eec3bd7",
+      "bytes": 184989
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/executor-qualification-corrected-sequence.json",
+      "sha256": "242035fd837f57b4b2f657739b3ea31fd202a629a67a8fe9de554bfbd6045b2b",
+      "bytes": 1879
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/full-api-canonical-input-verification.json",
+      "sha256": "a2737ec2e603da4fa4810488080734d7668cb0424845054110d98ec8abcca57c",
+      "bytes": 2386
+    },
+    {
+      "path": "/tmp/tide-complete-admission-20261013/required-race-failures-retained.json",
+      "sha256": "3d90f86545abadd6051469c9388bdd3936f39ff37517b0452253894739efaa9e",
+      "bytes": 4641
+    }
+  ],
+  "remaining_work": [
+    "A01\u2013A19 acceptance and different-depth executor overlap/join/accepted root/Project",
+    "Exact complete native accepted authority/history/financial roles",
+    "Accepted browser/session, growing logs/events and artifact reliability",
+    "Representative accepted coding workflow and measured intervention/elapsed/complete cost",
+    "Required StageOutcome/full Stage race failures",
+    "Evidence-led read-only shared-cluster API/resource diagnosis before another unchanged candidate runtime"
+  ],
+  "next_action": "Separate GSD read-only cluster API/resource diagnosis using explicit kubeconfig and retained original authority/caps/clocks; no shared restart/settings/prune/detach or old workload mutation"
+}

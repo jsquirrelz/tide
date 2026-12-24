@@ -1,13 +1,12 @@
 """Shared pytest fixtures for the tide-langgraph-verifier test suite.
 
-Both fixtures below exist to keep Wave 2/3 plans from re-deriving this
-scaffolding: every test that needs a git worktree or a wire-shape envelope
-should consume `fixture_worktree` / `envelope_in_dict` rather than building
-its own.
+Every test that needs a git worktree or a wire-shape envelope should consume
+`fixture_worktree` / `envelope_in_dict` rather than building its own.
 """
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any, Callable
@@ -26,6 +25,14 @@ def command_sandbox_unit_seam(monkeypatch, request):
     from verifier import sandbox
     monkeypatch.setattr(sandbox, "wrap", lambda argv, cwd, **kwargs: argv)
     monkeypatch.setattr(sandbox, "check", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def fresh_gate_budget():
+    """main() leaves its gate deadline and recorded results in the process."""
+    from verifier import tools
+    tools.begin_gate_commands(0)
+
 
 # Wire-contract constants (48-RESEARCH.md <interfaces>; pkg/dispatch/envelope.go).
 # The verbatim discriminator values a TaskEnvelopeIn document must carry.
@@ -58,14 +65,17 @@ GOLDEN_FIXTURE = _repo_root() / "pkg" / "dispatch" / "testdata" / "gate_decision
 ENVELOPE_OUT_GOLDEN_FIXTURE = _repo_root() / "pkg" / "dispatch" / "testdata" / "envelope_out_golden.json"
 
 # Phase 57 D-G1/T-57-16-03: the shared Go-emitted EnvelopeIn golden carrying
-# "rung":"plan" — a Go test AND a Python test both read this ONE file, so a
+# a "rung" — a Go test AND a Python test both read this ONE file, so a
 # rename of the "rung" wire key on either side turns the other side red at
 # unit speed instead of silently drifting.
 ENVELOPE_IN_GOLDEN_FIXTURE = _repo_root() / "pkg" / "dispatch" / "testdata" / "envelope_in_golden.json"
 
-# D-10: the shared redact-then-truncate golden fixture — the Go side is
-# internal/reporter/tracesynth_test.go's TestRedactTruncateGolden, reading
-# this SAME file.
+# The credproxy billing marker and the EnvelopeOut.Reason prefix the controller
+# halts a Project on — pkg/dispatch/billing_test.go's TestBillingHaltGolden.
+BILLING_HALT_GOLDEN_FIXTURE = _repo_root() / "pkg" / "dispatch" / "testdata" / "billing_halt_golden.json"
+
+# D-10: the redact-then-truncate golden fixture. Its Go reader went with
+# internal/reporter; only test_tracing.py reads it now.
 MESSAGE_REDACTION_GOLDEN_FIXTURE = (
     _repo_root() / "pkg" / "dispatch" / "testdata" / "message_redaction_golden.json"
 )
@@ -100,23 +110,10 @@ FIXTURE_BASE_BRANCH = "tide/run-base"
 FIXTURE_TASK_BRANCH = "tide/wt-fixture"
 
 
-@pytest.fixture
-def fixture_worktree(tmp_path: Path) -> Path:
-    """Build a real git repository representing an ALREADY-MATERIALIZED Task
-    worktree (RESEARCH.md Pitfall D): git init, local (not global)
-    user.name/user.email, one committed tracked file, and production's
-    two-ref topology — the base branch (FIXTURE_BASE_BRANCH, what an
-    envelope's `branch` field names) marking the checkout base, with the
-    task branch (FIXTURE_TASK_BRANCH, ensure_worktree's tide/wt-<uid>
-    shape) checked out from it.
-
-    Downstream tests must treat this directory the way the verifier's
-    git_read tool treats `/workspace/worktrees/{task-uid}/` in production —
-    read-only, already checked out by the executor. Tests must never call
-    `git worktree add` against it; that mutates `.git` admin state and would
-    fail under the real ReadOnly mount this fixture stands in for.
-    """
-    worktree_dir = tmp_path / "worktree"
+@pytest.fixture(scope="session")
+def _fixture_worktree_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Build fixture_worktree's repository once per session; each test gets a copy."""
+    worktree_dir = tmp_path_factory.mktemp("worktree-template") / "worktree"
     worktree_dir.mkdir()
 
     _run_git(["init"], worktree_dir)
@@ -136,6 +133,31 @@ def fixture_worktree(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
+def fixture_worktree(tmp_path: Path, _fixture_worktree_template: Path) -> Path:
+    """A real git repository representing an ALREADY-MATERIALIZED Task
+    worktree (RESEARCH.md Pitfall D): git init, local (not global)
+    user.name/user.email, one committed tracked file, and production's
+    two-ref topology — the base branch (FIXTURE_BASE_BRANCH, what an
+    envelope's `branch` field names) marking the checkout base, with the
+    task branch (FIXTURE_TASK_BRANCH, ensure_worktree's tide/wt-<uid>
+    shape) checked out from it.
+
+    The repository is built once per session and copied into each test's
+    tmp_path, so a test may commit to or dirty its copy without affecting
+    another test.
+
+    Downstream tests must treat this directory the way the verifier's
+    git_read tool treats `/workspace/worktrees/{task-uid}/` in production —
+    read-only, already checked out by the executor. Tests must never call
+    `git worktree add` against it; that mutates `.git` admin state and would
+    fail under the real ReadOnly mount this fixture stands in for.
+    """
+    worktree_dir = tmp_path / "worktree"
+    shutil.copytree(_fixture_worktree_template, worktree_dir, symlinks=True)
+    return worktree_dir
+
+
+@pytest.fixture
 def envelope_in_dict() -> Callable[..., dict[str, Any]]:
     """Factory returning a valid TaskEnvelopeIn dict using the verbatim field
     names and discriminator values pkg/dispatch/envelope.go defines (D-03 —
@@ -151,14 +173,11 @@ def envelope_in_dict() -> Callable[..., dict[str, Any]]:
             "apiVersion": API_VERSION,
             "kind": KIND_TASK_ENVELOPE_IN,
             "taskUID": "00000000-0000-0000-0000-000000000001",
-            # D-11 (plan 57-08): __main__.main() now resolves Role once,
+            # D-11 (plan 57-08): __main__.main() resolves Role once,
             # fail-closed against agent.ROLE_REGISTRY, before any model is
-            # built. This image only ever dispatches verifier/planner/reduce
-            # roles (agent.py's ROLE_REGISTRY comment — the task-executor
-            # rung is deliberately NOT a registry entry this phase); the
-            # default envelope here must be a registry-valid role or every
-            # test that doesn't explicitly override role fails closed at
-            # that gate before reaching the behavior under test.
+            # built; the default envelope here must be a registry-valid role
+            # or every test that doesn't explicitly override role fails
+            # closed at that gate before reaching the behavior under test.
             "role": "verifier",
             "level": "task",
             "prompt": "Run the declared read-only gate command and report the result.",

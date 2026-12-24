@@ -1,0 +1,26 @@
+# Schema example only. Stage admission/runtime is under implementation.
+# Parent UID and revision membership must come from an actual admitted manifest.
+apiVersion: tideproject.k8s/v1alpha3
+kind: Stage
+metadata:
+  name: verified-outcome
+spec:
+  projectRef:
+    kind: Project
+    name: example-project
+    uid: replace-with-project-uid
+  parentRef:
+    kind: Project
+    name: example-project
+    uid: replace-with-project-uid
+  parentAdmission:
+    revision: 1
+    planDigest: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    childKey: root
+  title: Ship a verified outcome
+  goal: Implement the requested outcome and retain acceptance evidence
+  policy:
+    approval:
+      mode: required
+    verification:
+      maxRepairAttempts: 0

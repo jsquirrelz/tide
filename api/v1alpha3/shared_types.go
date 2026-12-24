@@ -37,6 +37,10 @@ const (
 	ReasonAwaitingDispatch       = "AwaitingDispatch"
 	ReasonFinalizerTimedOut      = "FinalizerTimedOut"
 	ReasonSubagentDispatchFailed = "SubagentDispatchFailed"
+	// ReasonLegacyTopologyUnsupported marks a Project or Task of the removed
+	// Milestone/Phase/Plan/Wave hierarchy. The controller refuses it and never
+	// converts it into Stage work.
+	ReasonLegacyTopologyUnsupported = "LegacyTopologyUnsupported"
 )
 
 // Phase 2 condition and reason constants — dispatch, validation, budget, and
@@ -253,31 +257,27 @@ const (
 	ReasonMergeConflict = "MergeConflict"
 )
 
-// Phase 33 condition + reason vocabulary — planner failure semantics (D4).
-const (
-	// ReasonPlannerFailed — phase or milestone planner exited nonzero with zero
-	// children, preventing false-leaf succession. Level is marked terminal Failed;
-	// run `tide resume --retry-failed` to reset and re-dispatch.
-	ReasonPlannerFailed = "PlannerFailed"
-)
-
 // Phase 13 condition + reason vocabulary — provider billing halt (HALT-01).
 const (
-	// ConditionBillingHalt — provider returned a credit-exhaustion 400;
+	// ConditionBillingHalt — a provider reported exhausted credit or quota;
 	// new dispatch is halted project-wide until the operator refills credits
-	// and runs `tide resume`. Set by reconciler billing classifier on Project;
-	// read by all five dispatch gates; cleared by tide resume. Phase 13 HALT-01.
+	// and runs the `tide resume` command the message prints. Set on
+	// the Project from authenticated Stage dispatch output carrying the
+	// worker's billing marker (haltProjectOnBillingExhaustion); read by every
+	// Stage execution hold. Phase 13 HALT-01.
 	ConditionBillingHalt = "BillingHalt"
 
-	// ReasonCreditBalanceTooLow — Anthropic API returned HTTP 400 with
-	// "credit balance" in the error body. Set on Project by the reconciler
-	// billing classifier.
+	// ReasonCreditBalanceTooLow — a Stage dispatch failed on a provider
+	// response that credproxy classified as credit or quota exhaustion.
 	ReasonCreditBalanceTooLow = "CreditBalanceTooLow"
 
-	// AnnotationBillingResumedAt — RFC3339 timestamp stamped by `tide resume`
-	// when clearing the BillingHalt condition. Consumed by the reconciler
-	// backstop (setBillingHaltIfNeeded) to ignore billing evidence from Jobs
-	// created before the resume timestamp.
+	// ReasonBillingResumed — the operator released BillingHalt with
+	// `tide resume --billing`.
+	ReasonBillingResumed = "BillingResumed"
+
+	// AnnotationBillingResumedAt — RFC3339 timestamp stamped by `tide resume
+	// --billing` before clearing the BillingHalt condition. The controller
+	// ignores billing evidence from dispatches that started before it.
 	AnnotationBillingResumedAt = "tideproject.k8s/billing-resumed-at"
 )
 
@@ -315,29 +315,9 @@ const (
 	ReasonBudgetCapCleared = "BudgetCapCleared"
 )
 
-// Phase 25 condition + reason vocabulary — task failure halt (DISP-02 conservative).
-const (
-	// ConditionFailureHalt — a task failed under conservative FailureProfile;
-	// new dispatch is halted project-wide until the operator runs
-	// `tide resume --retry-failed`. Set by TaskReconciler.handleJobCompletion;
-	// read by all four execution dispatch gates; cleared by tide resume. Phase 25 DISP-02.
-	ConditionFailureHalt = "FailureHalt"
-
-	// ReasonTaskFailedHalt — a member task failed and the Project's
-	// FailureProfile is conservative; halt is set project-wide.
-	ReasonTaskFailedHalt = "TaskFailedHalt"
-
-	// AnnotationFailureResumedAt — RFC3339 timestamp stamped by
-	// `tide resume --retry-failed` when clearing the FailureHalt condition.
-	// Mirrors AnnotationBillingResumedAt. Optional: only needed if the
-	// reconciler gates re-stamping FailureHalt against this timestamp.
-	AnnotationFailureResumedAt = "tideproject.k8s/failure-resumed-at"
-)
-
 // Phase 51/52 condition + reason vocabulary — verification-loop halt
-// (ESC-02/ESC-03). Third generation of the BillingHalt → FailureHalt →
-// VerifyHalt halt-condition mirror. Originally scoped to the Task loop
-// alone (Phase 51); Phase 52 generalizes it to every level's verification
+// (ESC-02/ESC-03). Mirrors the BillingHalt halt condition. Originally scoped
+// to the Task loop alone (Phase 51); Phase 52 generalizes it to every level's verification
 // loop (plan-check re-plan exhaustion, Phase/Milestone/Project level-verify
 // escalation) — still ONE halt class, never a per-level sibling family.
 //
@@ -357,13 +337,13 @@ const (
 // build on is suspect, at every level.
 //
 // What CLEARS it — `tide resume` stamps AnnotationVerifyResumedAt when
-// clearing the condition; mirrors AnnotationFailureResumedAt's CR-02
+// clearing the condition; mirrors AnnotationBillingResumedAt's CR-02
 // resume time-fence so a straggler reconcile predating the resume cannot
 // re-freeze the project.
 //
 // VerifyHalt is a DISTINCT halt class — never a reinterpretation of Failed
-// wave semantics. A VerifyHalt leaves phase/wave-siblings/conservative-
-// profile propagation untouched (ESC-03).
+// wave semantics. A VerifyHalt leaves phase and wave siblings untouched
+// (ESC-03).
 const (
 	// ConditionVerifyHalt — the Task loop's verification exhausted
 	// LoopPolicy.MaxIterations without an APPROVED evaluator verdict; new
@@ -376,55 +356,62 @@ const (
 
 	// AnnotationVerifyResumedAt — RFC3339 timestamp stamped by `tide resume`
 	// when clearing the VerifyHalt condition. Mirrors
-	// AnnotationFailureResumedAt; consumed by setVerifyHaltIfNeeded's
+	// AnnotationBillingResumedAt; consumed by setVerifyHaltIfNeeded's
 	// resume time-fence to ignore verify-exhaustion evidence predating the
 	// resume timestamp.
 	AnnotationVerifyResumedAt = "tideproject.k8s/verify-resumed-at"
 )
 
-// Phase 28 condition + reason vocabulary — envelope import (IMPORT-01..05).
+// Stage rescope proposal retention vocabulary.
 const (
-	// ConditionImportComplete — the one-shot UID-rewrite import Job has
-	// completed successfully; planner-dispatch holds clear at all 5 sites.
-	// Set by ImportController on Project.Status.Conditions.
-	ConditionImportComplete = "ImportComplete"
+	// AnnotationStageRescopeProposal — applied by an operator (normally via
+	// `tide rescope --replacement-ref`) to a Stage Project. Its JSON value
+	// {"remoteRef":"refs/heads/...","commit":"<40-hex>"} asks the controller
+	// to fetch that one remote branch in a tide-push Job and retain the exact
+	// commit under a create-only Project reference. The integration branch
+	// never moves. Retention grants no rescope; the Stage webhook still
+	// authenticates the complete replacement.
+	AnnotationStageRescopeProposal = "tideproject.k8s/stage-rescope-proposal"
 
-	// ReasonImportSucceeded — tide-import Job exited 0; all envelopes copied
-	// and schema-converted to new-UID paths.
-	ReasonImportSucceeded = "ImportSucceeded"
-
-	// ReasonImportFailed — tide-import Job exited non-zero, or envelope
-	// validation failed (ChildCount mismatch, Kind not allowlisted).
-	// Operator must investigate and optionally apply AnnotationRetryImport.
-	ReasonImportFailed = "ImportFailed"
-
-	// ReasonCyclicPlanDetected — dag.ComputeWaves found a cycle in the
-	// imported seed's dependency graph (Plan/Phase/Milestone dependsOn, run
-	// BEFORE any client.Create). Distinct reason so the operator can tell a
-	// cyclic plan apart from a generic import failure. Set by ImportController.
-	ReasonCyclicPlanDetected = "CyclicPlanDetected"
-
-	// AnnotationRetryImport — applied by operator to trigger an import retry
-	// after ImportFailed; consumed by ImportController to reset import state.
-	// Mirrors AnnotationBillingResumedAt pattern.
-	AnnotationRetryImport = "tideproject.k8s/retry-import"
+	// ConditionStageProposalRetained — True when Git holds the annotated
+	// commit under the Project's retained proposal reference, False with the
+	// fetch outcome otherwise. The message names the commit it describes.
+	ConditionStageProposalRetained = "StageProposalRetained"
 )
 
-// Phase 31 condition + reason vocabulary — project-planner adoption suppression (ADOPT-01 / D-01).
+// Stage result delivery vocabulary. After the Project is accepted, one
+// in-namespace tide-push Job per accepted commit pushes it to the Project
+// remote's run branch. Acceptance and delivery are distinct facts.
 const (
-	// ConditionProjectPlannerSuppressed — durable .status condition that permanently
-	// suppresses project-planner re-dispatch on an adopted/imported Project once the
-	// import tree is confirmed present (ConditionImportComplete=True and all child
-	// Milestones exist). Survives manager restart because it lives in .status and is
-	// self-documenting in `kubectl describe`. Read by reconcileProjectPlannerDispatch
-	// as a short-circuit before the live List of owned Milestones, preventing a
-	// cache-miss re-dispatch on cold restart (P-D2a pitfall). Phase 31 ADOPT-01 / D-01.
-	ConditionProjectPlannerSuppressed = "ProjectPlannerSuppressed"
+	// ConditionDelivered — True when status.delivery names the accepted
+	// commit; False with the delivery outcome otherwise. Absent until the
+	// Project is accepted. The message names the commit it describes.
+	ConditionDelivered = "Delivered"
 
-	// ReasonAdoptionComplete — the project-planner suppression was stamped because
-	// the Project was imported (ConditionImportComplete=True) and its adoption tree
-	// was confirmed present; the project-planner will not be re-dispatched.
-	ReasonAdoptionComplete = "AdoptionComplete"
+	// ReasonDelivered — the remote run branch names the accepted commit.
+	ReasonDelivered = "Delivered"
+	// ReasonDeliveryPending — the delivery Job is running.
+	ReasonDeliveryPending = "DeliveryPending"
+	// ReasonDeliveryPaused — this manager blocks new Stage Job dispatch.
+	ReasonDeliveryPaused = "DeliveryPaused"
+	// ReasonDeliveryUnavailable — the Project lacks a repository, run branch,
+	// base commit or accepted commit to deliver.
+	ReasonDeliveryUnavailable = "DeliveryUnavailable"
+	// ReasonDeliveryLeaseRejected — the remote branch is not where the last
+	// delivery left it.
+	ReasonDeliveryLeaseRejected = "DeliveryLeaseRejected"
+	// ReasonDeliveryLeakDetected — the secret scan found a finding in the
+	// delivered history; nothing was pushed.
+	ReasonDeliveryLeakDetected = "DeliveryLeakDetected"
+	// ReasonDeliveryAuthFailed — the remote refused the Project credential.
+	ReasonDeliveryAuthFailed = "DeliveryAuthFailed"
+	// ReasonDeliveryTimedOut — the delivery Job exceeded its deadline.
+	ReasonDeliveryTimedOut = "DeliveryTimedOut"
+	// ReasonDeliveryFailed — the delivery Job failed for any other reason.
+	ReasonDeliveryFailed = "DeliveryFailed"
+	// ReasonDeliveryUnverified — the Job reported success without a matching
+	// result envelope.
+	ReasonDeliveryUnverified = "DeliveryUnverified"
 )
 
 // Phase 54 condition + reason vocabulary — recognized-but-not-enabled
@@ -432,7 +419,7 @@ const (
 //
 // UnsupportedVendor is a PER-OBJECT condition on the DISPATCHING CR
 // (Milestone/Phase/Plan/Task/Project — never a project-wide
-// checkDispatchHolds entry, unlike BillingHalt/FailureHalt/VerifyHalt/
+// checkDispatchHolds entry, unlike BillingHalt/VerifyHalt/
 // BudgetBlocked): an unsupported vendor is one level's config error, not a
 // project-wide spend/safety hold. A recognized-but-not-enabled vendor
 // (pkg/dispatch.IsRecognizedVendor true, IsEnabledVendor false — e.g.
@@ -584,22 +571,6 @@ const (
 	ReasonTournamentPlanVerifyDriveMissed = "TournamentPlanVerifyDriveMissed"
 )
 
-// FailureProfileType is the failure-propagation policy for this Project.
-// +kubebuilder:validation:Enum=strict;conservative
-type FailureProfileType string
-
-const (
-	// FailureProfileStrict (default): non-dependent tasks in later waves
-	// continue dispatching when an earlier task fails. The indegree model
-	// enforces this automatically — only dependents are blocked.
-	FailureProfileStrict FailureProfileType = "strict"
-
-	// FailureProfileConservative: first task execution failure halts all
-	// new dispatch project-wide (ConditionFailureHalt) until the operator
-	// runs `tide resume --retry-failed`. In-flight Jobs complete naturally.
-	FailureProfileConservative FailureProfileType = "conservative"
-)
-
 // Phase 23 condition + reason vocabulary — schema migration guard (SCHEMA-03),
 // generalized in Phase 40 (D-04) to the current expectedSchemaRevision constant.
 // ReasonRequiresReinstall is consumed by the Project reconciler old-object
@@ -682,10 +653,8 @@ const (
 	// (Phase/Milestone/Project, D-07) any non-APPROVED verdict IS
 	// exhaustion — there is no repair branch. It is a DISTINCT halt class
 	// from LevelPhaseFailed — never a reinterpretation of Failed wave
-	// semantics (ESC-03). Unlike a Failed level, a VerifyHalted level does
-	// NOT trip the conservative-profile FailureHalt backstop (gateChecks)
-	// and its recovery path is `tide resume` (clears ConditionVerifyHalt
-	// project-wide), not `tide resume --retry-failed`. The project-wide
+	// semantics (ESC-03). Its recovery path is `tide resume`, which clears
+	// ConditionVerifyHalt project-wide. The project-wide
 	// ConditionVerifyHalt that haltVerify stamps alongside this phase is
 	// what freezes new dispatch; this phase keeps a halted level
 	// grep-distinguishable from an execution failure at every phase
@@ -693,7 +662,7 @@ const (
 	LevelPhaseVerifyHalted = "VerifyHalted"
 
 	// LevelPhaseCulled (Phase 62 OVR-01) is a human-decided terminal that
-	// reuses the strict-profile failure contract's SHAPE — siblings
+	// reuses the failure contract's SHAPE — siblings
 	// continue, dependents never dispatch — the wave-boundary contract is
 	// NOT amended. It is a DISTINCT terminal from LevelPhaseFailed, never a
 	// reinterpretation of it: Failed means the execution attempt itself
@@ -704,11 +673,11 @@ const (
 )
 
 // Phase 62 condition + reason vocabulary — Oversight command surface
-// (OVR-01/OVR-02/OVR-03). ConditionBudgetExhausted is the fifth generation
-// of the BillingHalt -> FailureHalt -> VerifyHalt -> EvalBudgetHalt
-// halt-condition mirror, but PER-OBJECT scoped (mirrors UnsupportedVendor's
-// per-object, not project-wide, park) — a breach parks exactly the affected
-// subtree, never the whole project. ConditionCulled and ConditionRescopeHold
+// (OVR-01/OVR-02/OVR-03). ConditionBudgetExhausted follows the
+// BillingHalt -> VerifyHalt -> EvalBudgetHalt halt-condition mirror, but
+// PER-OBJECT scoped (mirrors UnsupportedVendor's per-object, not
+// project-wide, park) — a breach parks exactly the affected subtree, never
+// the whole project. ConditionCulled and ConditionRescopeHold
 // are new per-object condition types with no prior halt-class analog.
 //
 // What SETS ConditionCulled — the cull-cascade reconciler stamps it True on
@@ -793,9 +762,8 @@ const (
 )
 
 // Phase 55 condition + reason vocabulary — System-loop eval-budget halt
-// (SYS-04). Fourth generation of the BillingHalt -> FailureHalt -> VerifyHalt
-// halt-condition mirror — deliberately NOT the same chokepoint as the prior
-// three.
+// (SYS-04). Follows the BillingHalt -> VerifyHalt halt-condition mirror —
+// deliberately NOT the same chokepoint as those two.
 //
 // What SETS it — the internal/systemloop SystemExperiment controller's own
 // dispatch path, when the eval-budget ReservationStore (a SECOND, wholly

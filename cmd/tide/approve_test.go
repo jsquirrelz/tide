@@ -5,13 +5,9 @@ Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
 */
 
-// Plan 04-08 Task 1 — RED tests for `tide approve`. Asserts the verb writes
-// the canonical annotation key set defined in internal/gates/annotation.go on
-// either (a) the AwaitingApproval level discovered from Project Status
-// Conditions, or (b) the Plan when --wave plan/N is provided.
-// Plan 12-02 Task 2 adds D-07 guard tests: approve against a Failed level
-// must error with an actionable message naming the level and pointing to
-// tide resume --retry-failed.
+// Tests for `tide approve`'s project-addressed forms: --system writes the
+// canonical approve-system annotation on the named SystemExperiment, and a
+// bare project name never approves anything by discovery.
 package main
 
 import (
@@ -39,405 +35,38 @@ func makeProject(name string) *tidev1alpha3.Project {
 	}
 }
 
-func makeMilestoneAwaiting(name, projectName string) *tidev1alpha3.Milestone {
-	return &tidev1alpha3.Milestone{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: "default",
-			Labels:    map[string]string{"tideproject.k8s/project": projectName},
-		},
-		Spec:   tidev1alpha3.MilestoneSpec{ProjectRef: projectName},
-		Status: tidev1alpha3.MilestoneStatus{Phase: "AwaitingApproval"},
-	}
-}
-
-func makePlan(name, projectName string) *tidev1alpha3.Plan {
-	return &tidev1alpha3.Plan{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: "default",
-			Labels:    map[string]string{"tideproject.k8s/project": projectName},
-		},
-		Spec: tidev1alpha3.PlanSpec{PhaseRef: "some-phase"},
-	}
-}
-
-// makeFailedMilestone builds a Milestone fixture with Status.Phase="Failed"
-// and optionally one condition for the D-07 reason/message extraction test.
-func makeFailedMilestone(name, projectName string, conditions []metav1.Condition) *tidev1alpha3.Milestone {
-	return &tidev1alpha3.Milestone{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: "default",
-			Labels:    map[string]string{"tideproject.k8s/project": projectName},
-		},
-		Spec:   tidev1alpha3.MilestoneSpec{ProjectRef: projectName},
-		Status: tidev1alpha3.MilestoneStatus{Phase: "Failed", Conditions: conditions},
-	}
-}
-
-func TestApproveLevelDiscoversAwaitingMilestone(t *testing.T) {
-	p := makeProject("my-project")
-	ms := makeMilestoneAwaiting("ms-alpha", "my-project")
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, ms).Build()
-
-	if err := approveRun(context.Background(), c, "default", "my-project", "", "", nil); err != nil {
-		t.Fatalf("approveRun: %v", err)
-	}
-
-	// Re-fetch and verify the approve-milestone annotation lands on the Milestone.
-	var got tidev1alpha3.Milestone
-	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ms-alpha"}, &got); err != nil {
-		t.Fatalf("get milestone: %v", err)
-	}
-	if v := got.Annotations["tideproject.k8s/approve-milestone"]; v != "true" {
-		t.Errorf("expected approve-milestone=true on Milestone; got %q (annotations=%v)", v, got.Annotations)
-	}
-}
-
-// makeProjectAwaiting builds a Project fixture parked at
-// Status.Phase="AwaitingApproval" (Phase 52 D-08's requireApproval park —
-// or, forward-looking, a future project-level gate-policy park).
-func makeProjectAwaiting(name string) *tidev1alpha3.Project {
-	return &tidev1alpha3.Project{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
-		Spec: tidev1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
-			TargetRepo: "https://example.com/repo.git",
-		},
-		Status: tidev1alpha3.ProjectStatus{Phase: "AwaitingApproval"},
-	}
-}
-
-// TestApproveLevelDiscoversAwaitingProjectFirst proves findAwaitingProject
-// sits at the FRONT of approveLevel's chain (RESEARCH Security row 3 /
-// Phase 52 D-08): when BOTH the Project and a Milestone are parked at
-// AwaitingApproval simultaneously, the approve annotation lands on the
-// Project — the hierarchy root — never the downstream Milestone.
-func TestApproveLevelDiscoversAwaitingProjectFirst(t *testing.T) {
-	p := makeProjectAwaiting("my-project")
-	ms := makeMilestoneAwaiting("ms-alpha", "my-project")
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, ms).Build()
-
-	if err := approveRun(context.Background(), c, "default", "my-project", "", "", nil); err != nil {
-		t.Fatalf("approveRun: %v", err)
-	}
-
-	var gotProj tidev1alpha3.Project
-	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "my-project"}, &gotProj); err != nil {
-		t.Fatalf("get project: %v", err)
-	}
-	if v := gotProj.Annotations["tideproject.k8s/approve-project"]; v != "true" {
-		t.Errorf("expected approve-project=true on Project; got %q (annotations=%v)", v, gotProj.Annotations)
-	}
-
-	var gotMS tidev1alpha3.Milestone
-	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ms-alpha"}, &gotMS); err != nil {
-		t.Fatalf("get milestone: %v", err)
-	}
-	if _, has := gotMS.Annotations["tideproject.k8s/approve-milestone"]; has {
-		t.Errorf("Milestone must NOT be approved while the Project itself is parked; annotations=%v", gotMS.Annotations)
-	}
-}
-
-func TestApproveWaveFormatRejection(t *testing.T) {
-	p := makeProject("my-project")
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p).Build()
-
-	for _, bad := range []string{"my-plan", "my-plan/", "my-plan/abc", "/3", ""} {
-		if err := approveRun(context.Background(), c, "default", "my-project", bad, "", nil); err == nil {
-			t.Errorf("expected error for invalid --wave %q; got nil", bad)
-		}
-	}
-}
-
-func TestApproveWaveWritesAnnotationOnPlan(t *testing.T) {
-	p := makeProject("my-project")
-	pl := makePlan("my-plan", "my-project")
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, pl).Build()
-
-	if err := approveRun(context.Background(), c, "default", "my-project", "my-plan/3", "", nil); err != nil {
-		t.Fatalf("approveRun: %v", err)
-	}
-	var got tidev1alpha3.Plan
-	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "my-plan"}, &got); err != nil {
-		t.Fatalf("get plan: %v", err)
-	}
-	if v := got.Annotations["tideproject.k8s/approve-wave-3"]; v != "true" {
-		t.Errorf("expected approve-wave-3=true on Plan; got %q (annotations=%v)", v, got.Annotations)
-	}
+// makeStageProject is makeProject with Stage topology.
+func makeStageProject(name string) *tidev1alpha3.Project {
+	p := makeProject(name)
+	p.Spec.TopologyMode = tidev1alpha3.TopologyModeStages
+	return p
 }
 
 func TestApproveProjectNotFound(t *testing.T) {
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).Build()
-	err := approveRun(context.Background(), c, "default", "missing", "", "", nil)
-	if err == nil {
-		t.Fatal("expected not-found error; got nil")
+	err := approveRun(context.Background(), c, "default", "missing", "", nil)
+	if err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Fatalf("expected not-found error; got %v", err)
 	}
 }
 
-func TestApproveNoAwaitingLevel(t *testing.T) {
-	p := makeProject("my-project")
+// TestApproveRefusesLegacyProject asserts a Project of the removed fixed
+// hierarchy is refused by name and receives no annotation.
+func TestApproveRefusesLegacyProject(t *testing.T) {
+	p := makeProject("legacy")
+	p.Status.Phase = tidev1alpha3.LevelPhaseAwaitingApproval
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p).Build()
-	err := approveRun(context.Background(), c, "default", "my-project", "", "", nil)
-	if err == nil {
-		t.Fatal("expected error when no level is AwaitingApproval; got nil")
+
+	err := approveRun(context.Background(), c, "default", "legacy", "", nil)
+	if err == nil || !strings.Contains(err.Error(), tidev1alpha3.ReasonLegacyTopologyUnsupported) {
+		t.Fatalf("expected legacy-topology refusal; got %v", err)
 	}
-}
-
-func TestApproveUsesMergeFromPatch(t *testing.T) {
-	// Patch via client.MergeFrom preserves other annotations; this test seeds
-	// the Milestone with an unrelated annotation and verifies it is not
-	// stripped on approve.
-	p := makeProject("my-project")
-	ms := makeMilestoneAwaiting("ms-alpha", "my-project")
-	ms.Annotations = map[string]string{"unrelated.example.com/key": "preserve-me"}
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, ms).Build()
-
-	if err := approveRun(context.Background(), c, "default", "my-project", "", "", nil); err != nil {
-		t.Fatalf("approveRun: %v", err)
+	var got tidev1alpha3.Project
+	if err := c.Get(context.Background(), client.ObjectKeyFromObject(p), &got); err != nil {
+		t.Fatal(err)
 	}
-	var got tidev1alpha3.Milestone
-	if err := c.Get(context.Background(), client.ObjectKey{Namespace: "default", Name: "ms-alpha"}, &got); err != nil {
-		t.Fatalf("get milestone: %v", err)
-	}
-	if v := got.Annotations["unrelated.example.com/key"]; v != "preserve-me" {
-		t.Errorf("MergeFrom should preserve unrelated annotation; got %q", v)
-	}
-	if v := got.Annotations["tideproject.k8s/approve-milestone"]; v != "true" {
-		t.Errorf("approve annotation missing on Milestone; annotations=%v", got.Annotations)
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Plan 12-02 additions: D-07 guard — approve refuses Failed levels
-// ---------------------------------------------------------------------------
-
-// TestApproveRunFailedLevelError asserts that approveRun returns a non-nil
-// error when a Failed Milestone exists, and the error text contains
-// "retry-failed" and the level name "ms-alpha".
-func TestApproveRunFailedLevelError(t *testing.T) {
-	p := makeProject("my-project")
-	ms := makeFailedMilestone("ms-alpha", "my-project", nil)
-
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, ms).Build()
-
-	err := approveRun(context.Background(), c, "default", "my-project", "", "", nil)
-	if err == nil {
-		t.Fatal("expected error when a Failed level exists; got nil")
-	}
-	errStr := err.Error()
-	if !strings.Contains(errStr, "retry-failed") {
-		t.Errorf("error should contain 'retry-failed'; got: %q", errStr)
-	}
-	if !strings.Contains(errStr, "ms-alpha") {
-		t.Errorf("error should name the failed level 'ms-alpha'; got: %q", errStr)
-	}
-}
-
-// TestApproveFailedLevelErrorIncludesReason asserts that when the Failed
-// Milestone carries a condition with a Reason and Message, the error text
-// includes that information (D-07 — print failure reason).
-func TestApproveFailedLevelErrorIncludesReason(t *testing.T) {
-	p := makeProject("my-project")
-	ms := makeFailedMilestone("ms-alpha", "my-project", []metav1.Condition{
-		{
-			Type:               tidev1alpha3.ConditionWaveOrLevelPaused,
-			Status:             metav1.ConditionTrue,
-			Reason:             "PlannerJobFailed",
-			Message:            "planner job exceeded backoffLimit",
-			LastTransitionTime: metav1.Now(),
-		},
-	})
-
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, ms).Build()
-
-	err := approveRun(context.Background(), c, "default", "my-project", "", "", nil)
-	if err == nil {
-		t.Fatal("expected error when a Failed level exists; got nil")
-	}
-	errStr := err.Error()
-	if !strings.Contains(errStr, "planner job exceeded backoffLimit") {
-		t.Errorf("error should include failure message; got: %q", errStr)
-	}
-}
-
-// ---------------------------------------------------------------------------
-// CUTS-01 finding-6 regression: label-filtered discovery (D-02)
-// ---------------------------------------------------------------------------
-
-// TestApproveUnlabeledMilestoneNotDiscovered is the SYMPTOM case for CUTS-01
-// run-1 finding 6: a Milestone at AwaitingApproval WITHOUT the
-// tideproject.k8s/project label is NOT discovered by findAwaitingMilestone —
-// the caller gets "no level awaiting approval" despite a parked CR.
-//
-// D-02 locks `tide approve` discovery to label-filter-only; the test pins that
-// contract so a future "helpful" OwnerRef fallback does not silently change
-// the approved surface (T-15-01 mitigation).
-func TestApproveUnlabeledMilestoneNotDiscovered(t *testing.T) {
-	p := makeProject("proj-unlabeled")
-	ms := &tidev1alpha3.Milestone{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "ms-unlabeled",
-			Namespace: "default",
-			// Labels intentionally absent — reproduces pre-Phase-15 reporter shape.
-		},
-		Spec:   tidev1alpha3.MilestoneSpec{ProjectRef: "proj-unlabeled"},
-		Status: tidev1alpha3.MilestoneStatus{Phase: "AwaitingApproval"},
-	}
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, ms).Build()
-
-	err := approveRun(context.Background(), c, "default", "proj-unlabeled", "", "", nil)
-	if err == nil {
-		t.Fatal("expected 'no level awaiting approval' error for unlabeled Milestone; got nil")
-	}
-	if strings.Contains(err.Error(), "ms-unlabeled") {
-		t.Errorf("unlabeled Milestone should NOT be discovered by label-filter; got error mentioning it: %q", err.Error())
-	}
-}
-
-// TestApproveLabeledMilestoneDiscoveredFirstCall is the FIX case for CUTS-01
-// run-1 finding 6: a Milestone at AwaitingApproval WITH the
-// tideproject.k8s/project label (as MaterializeChildCRDs now stamps via D-01)
-// IS discovered on the FIRST approveRun call — no "no level awaiting approval"
-// false negative.
-func TestApproveLabeledMilestoneDiscoveredFirstCall(t *testing.T) {
-	p := makeProject("proj-labeled")
-	ms := makeMilestoneAwaiting("ms-labeled", "proj-labeled")
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, ms).Build()
-
-	if err := approveRun(context.Background(), c, "default", "proj-labeled", "", "", nil); err != nil {
-		t.Fatalf("approveRun on labeled Milestone: %v — should discover it on first call (CUTS-01 fix)", err)
-	}
-
-	var got tidev1alpha3.Milestone
-	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ms-labeled"}, &got); err != nil {
-		t.Fatalf("get milestone: %v", err)
-	}
-	if v := got.Annotations["tideproject.k8s/approve-milestone"]; v != "true" {
-		t.Errorf("approve annotation not written; annotations=%v", got.Annotations)
-	}
-}
-
-// TestApproveFailedLevelNoAnnotationWritten asserts that when a Failed level
-// blocks approval, no approve annotation is written on the Milestone —
-// approval never doubles as a spend-retry (T-12-05).
-func TestApproveFailedLevelNoAnnotationWritten(t *testing.T) {
-	p := makeProject("my-project")
-	ms := makeFailedMilestone("ms-alpha", "my-project", nil)
-
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, ms).Build()
-
-	_ = approveRun(context.Background(), c, "default", "my-project", "", "", nil)
-
-	var got tidev1alpha3.Milestone
-	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ms-alpha"}, &got); err != nil {
-		t.Fatalf("get milestone: %v", err)
-	}
-	if v := got.Annotations["tideproject.k8s/approve-milestone"]; v != "" {
-		t.Errorf("expected no approve annotation written when Failed level blocks; got %q", v)
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Plan 17-03 additions: DEBT-03 (WR-06) — narrow D-07 guard to approval target
-// ---------------------------------------------------------------------------
-
-// makeAwaitingPhase builds a Phase fixture with Status.Phase="AwaitingApproval".
-func makeAwaitingPhase(name, projectName string) *tidev1alpha3.Phase {
-	return &tidev1alpha3.Phase{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: "default",
-			Labels:    map[string]string{"tideproject.k8s/project": projectName},
-		},
-		Spec:   tidev1alpha3.PhaseSpec{MilestoneRef: "some-milestone"},
-		Status: tidev1alpha3.PhaseStatus{Phase: "AwaitingApproval"},
-	}
-}
-
-// TestApproveUnrelatedFailedLevelDoesNotBlockHealthyPhase is the Option-A
-// inverse of TestApproveRunFailedLevelError: a Failed Plan (unrelated sibling)
-// must NOT block approval of a healthy AwaitingApproval Phase. The strict
-// failure profile guarantees siblings are independent; only dependents halt.
-//
-// Option A (DEBT-03 / WR-06): approveLevel discovers the AwaitingApproval
-// target FIRST, then refuses only if THAT object is Failed — not if some
-// unrelated sibling elsewhere in the project is Failed.
-func TestApproveUnrelatedFailedLevelDoesNotBlockHealthyPhase(t *testing.T) {
-	p := makeProject("my-project")
-	// Unrelated Failed Plan — must NOT block the approval of ph-beta.
-	failedPlan := makeFailedPlan("pl-failed", "my-project")
-	// Healthy Phase awaiting approval.
-	awaitingPhase := makeAwaitingPhase("ph-beta", "my-project")
-
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, failedPlan, awaitingPhase).Build()
-
-	// With Option A the approve must SUCCEED — the Failed Plan is unrelated to ph-beta.
-	if err := approveRun(context.Background(), c, "default", "my-project", "", "", nil); err != nil {
-		t.Fatalf("approveRun should succeed when unrelated Failed Plan exists but target Phase is healthy; got error: %v", err)
-	}
-
-	// Verify the approve annotation was written on the Phase.
-	var got tidev1alpha3.Phase
-	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "ph-beta"}, &got); err != nil {
-		t.Fatalf("get phase: %v", err)
-	}
-	if v := got.Annotations["tideproject.k8s/approve-phase"]; v != "true" {
-		t.Errorf("expected approve-phase=true on Phase; got %q (annotations=%v)", v, got.Annotations)
-	}
-}
-
-// TestApproveFailedTargetStillRefused asserts that when the level being
-// approved is ITSELF Failed, the actionable error (D-07 intent) still fires —
-// approval never doubles as a spend-retry for the targeted level (T-17-07).
-func TestApproveFailedTargetStillRefused(t *testing.T) {
-	p := makeProject("my-project")
-	// The Phase has Status.Phase="Failed"; it is the AwaitingApproval candidate
-	// because no other level is awaiting. D-07 must refuse with the resume pointer.
-	failedPhase := makeFailedPlan("pl-failed-target", "my-project")
-
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, failedPhase).Build()
-
-	err := approveRun(context.Background(), c, "default", "my-project", "", "", nil)
-	// No level is AwaitingApproval here — but the existing D-07 tests already cover
-	// the case where the Failed level IS the discovered target. This test pins that
-	// a Failed Plan discovered as the target causes the resume-pointer error.
-	// (If no AwaitingApproval level exists, we get "no level awaiting" — either way,
-	// approval must not silently succeed.)
-	if err == nil {
-		t.Fatal("expected error (either Failed-target refusal or no-level); got nil")
-	}
-	// D-07: when the target is Failed, the error must carry 'retry-failed'.
-	// When no level is AwaitingApproval the error is different — both are
-	// correct refusals. The key invariant: err != nil.
-	_ = err.Error() // consumed for the non-nil assertion above
-}
-
-// TestApproveWaveDoesNotRequireCleanProjectState pins the Option-A `--wave`
-// semantics: a `--wave` approve targets a specific Plan/wave and is NOT subject
-// to the level-path failed-level guard. A project with a Failed Milestone must
-// NOT block a `--wave` approve on a healthy Plan.
-func TestApproveWaveDoesNotRequireCleanProjectState(t *testing.T) {
-	p := makeProject("my-project")
-	// Failed Milestone — must NOT block the --wave approve (Option A: --wave is
-	// a targeted Plan/wave approve, not a project-wide gate).
-	failedMs := makeFailedMilestone("ms-failed", "my-project", nil)
-	// Healthy Plan that the --wave approve targets.
-	pl := makePlan("my-plan", "my-project")
-
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, failedMs, pl).Build()
-
-	// --wave path targets a specific Plan/wave; must succeed despite Failed Milestone.
-	if err := approveRun(context.Background(), c, "default", "my-project", "my-plan/2", "", nil); err != nil {
-		t.Fatalf("approveRun --wave should succeed regardless of unrelated Failed Milestone; got error: %v", err)
-	}
-
-	var got tidev1alpha3.Plan
-	if err := c.Get(context.Background(), types.NamespacedName{Namespace: "default", Name: "my-plan"}, &got); err != nil {
-		t.Fatalf("get plan: %v", err)
-	}
-	if v := got.Annotations["tideproject.k8s/approve-wave-2"]; v != "true" {
-		t.Errorf("expected approve-wave-2=true on Plan; got %q (annotations=%v)", v, got.Annotations)
+	if len(got.Annotations) != 0 {
+		t.Errorf("legacy Project must not be annotated; annotations=%v", got.Annotations)
 	}
 }
 
@@ -468,7 +97,7 @@ func TestApproveSystemWritesAnnotation(t *testing.T) {
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, exp).Build()
 
 	var out bytes.Buffer
-	if err := approveRun(context.Background(), c, "default", "my-project", "", "exp-1", &out); err != nil {
+	if err := approveRun(context.Background(), c, "default", "my-project", "exp-1", &out); err != nil {
 		t.Fatalf("approveRun --system: %v", err)
 	}
 
@@ -492,7 +121,7 @@ func TestApproveSystemWrongPhaseErrors(t *testing.T) {
 	exp.Status.Phase = "Pending"
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, exp).Build()
 
-	err := approveRun(context.Background(), c, "default", "my-project", "", "exp-1", nil)
+	err := approveRun(context.Background(), c, "default", "my-project", "exp-1", nil)
 	if err == nil {
 		t.Fatal("expected error for non-AwaitingApproval experiment; got nil")
 	}
@@ -516,7 +145,7 @@ func TestApproveSystemWrongProjectErrors(t *testing.T) {
 	exp := makeSystemExperimentAwaiting("exp-1", "other-project")
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, exp).Build()
 
-	err := approveRun(context.Background(), c, "default", "my-project", "", "exp-1", nil)
+	err := approveRun(context.Background(), c, "default", "my-project", "exp-1", nil)
 	if err == nil {
 		t.Fatal("expected error for cross-project experiment; got nil")
 	}
@@ -539,7 +168,7 @@ func TestApproveSystemNotFoundErrors(t *testing.T) {
 	p := makeProject("my-project")
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p).Build()
 
-	err := approveRun(context.Background(), c, "default", "my-project", "", "missing-exp", nil)
+	err := approveRun(context.Background(), c, "default", "my-project", "missing-exp", nil)
 	if err == nil {
 		t.Fatal("expected not-found error; got nil")
 	}
@@ -548,33 +177,21 @@ func TestApproveSystemNotFoundErrors(t *testing.T) {
 	}
 }
 
-// TestApproveSystemAndWaveMutuallyExclusive asserts --system and --wave
-// together error before any target is resolved.
-func TestApproveSystemAndWaveMutuallyExclusive(t *testing.T) {
-	p := makeProject("my-project")
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p).Build()
-
-	err := approveRun(context.Background(), c, "default", "my-project", "my-plan/1", "exp-1", nil)
-	if err == nil {
-		t.Fatal("expected error when --system and --wave are both set; got nil")
-	}
-}
-
 // TestApproveNoDiscoveryOfSystemExperiment pins the explicit-only design
-// (T-55-07): a plain `tide approve myproj` with a parked SystemExperiment but
-// no parked five-level target must NOT discover/approve the experiment — the
-// existing "no AwaitingApproval level found" behavior fires UNCHANGED.
+// (T-55-07): a plain `tide approve myproj` with a parked SystemExperiment
+// must NOT discover/approve the experiment — the Stage candidate listing
+// fires instead and approves nothing.
 func TestApproveNoDiscoveryOfSystemExperiment(t *testing.T) {
-	p := makeProject("my-project")
+	p := makeStageProject("my-project")
 	exp := makeSystemExperimentAwaiting("exp-1", "my-project")
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(p, exp).Build()
 
-	err := approveRun(context.Background(), c, "default", "my-project", "", "", nil)
+	err := approveRun(context.Background(), c, "default", "my-project", "", nil)
 	if err == nil {
-		t.Fatal("expected 'no level awaiting approval' error; got nil (SystemExperiment must never be discovered)")
+		t.Fatal("expected the explicit-Stage-target error; got nil (SystemExperiment must never be discovered)")
 	}
-	if !strings.Contains(err.Error(), "no level awaiting approval") {
-		t.Errorf("expected unchanged discovery-chain error; got: %q", err.Error())
+	if !strings.Contains(err.Error(), "explicit stage/name") {
+		t.Errorf("expected the Stage candidate error; got: %q", err.Error())
 	}
 
 	var got tidev1alpha3.SystemExperiment

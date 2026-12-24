@@ -1,0 +1,38 @@
+{
+  "kind": "wholly synthetic component fixture",
+  "runtimeQualification": false,
+  "source": "nestedOutcomeFixture(t, true); Fake API and synthetic trusted authority callbacks",
+  "projectUID": "project-uid",
+  "namespace": "test",
+  "acceptedChildStages": 3,
+  "parentOutcome": "Go-emitted independent input and requested execution only",
+  "jobsAndPods": "No real Job, Pod, manager, inference endpoint, Project Lease or Project charge ledger",
+  "goTest": "TestNestedOutcomeWireFixture",
+  "generationEnvironment": "TIDE_UPDATE_NESTED_OUTCOME_WIRE_GOLDEN=1",
+  "archive": {
+    "path": "repo.tar.gz",
+    "bytes": 31519,
+    "sha256": "27f975358da62f162c5df39a3db08503cda1ddc574a036fc44740e7526fa29de",
+    "objects": 66,
+    "blobs": 23,
+    "nativeReferences": {
+      "root-proposals": 1,
+      "stage-acceptances": 3,
+      "stage-outcome-inputs": 4,
+      "stage-outcome-outputs": 3,
+      "stage-outcome-settlements": 3,
+      "stage-proposals": 3,
+      "stage-verification-loops": 3
+    },
+    "authorOffsets": [
+      "+0000"
+    ],
+    "credentialIndicators": []
+  },
+  "wire": {
+    "path": "../../../../pkg/dispatch/testdata/stage_nested_outcome_check_wire.json",
+    "bytes": 7669,
+    "sha256": "d50a457ae9559e9c8959e3103ea8d3cff77a6d27b7948e7d00bdfc6b76ca16fa"
+  },
+  "privateRuntimePacket": "No contents from the earlier blocked private runtime/source publication packet"
+}

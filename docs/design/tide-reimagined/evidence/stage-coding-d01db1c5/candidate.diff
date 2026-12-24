@@ -1,0 +1,18 @@
+diff --git a/pkg/dag/kahn.go b/pkg/dag/kahn.go
+index 8535eee..23b63f9 100644
+--- a/pkg/dag/kahn.go
++++ b/pkg/dag/kahn.go
+@@ -46,7 +46,12 @@ type Edge struct {
+ func ComputeWaves(nodes []NodeID, edges []Edge) ([][]NodeID, error) {
+ 	indegree := make(map[NodeID]int, len(nodes))
+ 	nodeSet := make(map[NodeID]struct{}, len(nodes))
+-	for _, n := range nodes {
++	seen := make(map[NodeID]int, len(nodes))
++	for i, n := range nodes {
++		if _, ok := seen[n]; ok {
++			return nil, fmt.Errorf("duplicate node declaration: %s", n)
++		}
++		seen[n] = i
+ 		indegree[n] = 0
+ 		nodeSet[n] = struct{}{}
+ 	}

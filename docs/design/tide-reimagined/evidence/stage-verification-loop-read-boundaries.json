@@ -1,0 +1,195 @@
+{
+  "schemaVersion": 1,
+  "status": "Focused repeated-read/fence checks, lint, normal unit and financial protocol PASS; complete Stage protocol FAIL at unchanged 20m watchdog",
+  "scope": "Bound repeated immutable object validation within one verification-loop read while retaining independent fresh observation and charged repair membership",
+  "applied": true,
+  "changedSourceFiles": [
+    "internal/stage/verification_loop_storage.go",
+    "internal/stage/verification_loop_read_cost_test.go"
+  ],
+  "originalBroadFailure": {
+    "evidence": "stage-historical-check-cleanup.json",
+    "packageWatchdogSeconds": 1200,
+    "passedTopLevel": 266,
+    "passedSubtests": 967,
+    "unqualifiedRemainingTopLevel": 17,
+    "logSHA256": "f5e91683fcf35593c2baef205595bc09d1f8e03256df24c3b3669ac0cd7835e6"
+  },
+  "red": {
+    "exit": 1,
+    "topLevelExecuted": 1,
+    "independentObservations": 2,
+    "uniqueObjectsEach": 74,
+    "validationRequestsEach": 669,
+    "maximumPerObject": 36,
+    "logSHA256": "acedf735edc78b67c5867a4e025f198a8dfe9280b2ffd0ddd95e68c8cdfcf0c3"
+  },
+  "focusedGreen": {
+    "exit": 0,
+    "topLevelPassed": 4,
+    "subtestsPassed": 9,
+    "independentObservations": 2,
+    "uniqueObjectsEach": 74,
+    "validationRequestsEach": 74,
+    "maximumPerObject": 1,
+    "packageSeconds": 22.068,
+    "logSHA256": "ead222fb3bfd56e383f3f48b181a162f01a06d8ac320d5e11f9a017cd617a146"
+  },
+  "implementation": {
+    "usesExistingBoundedNativeObservation": true,
+    "doesNotReuseAcrossIndependentReads": true,
+    "freshObjectAndReferenceFenceRetained": true,
+    "writerAuthorityAndBeforeWriteChecksUnchanged": true,
+    "readCounterExcludesSeparateUncachedBoundaryProof": true,
+    "deadlinesRaised": false,
+    "accountingChanged": false
+  },
+  "requiredQualificationTargets": [
+    "test",
+    "test-stage-protocol",
+    "test-financial-protocol"
+  ],
+  "qualificationPending": [],
+  "lintPending": false,
+  "managerImageChanged": false,
+  "fullAdoptionQualified": false,
+  "productionQualified": false,
+  "privateEvidenceDirectory": "/tmp/tide-stage-verification-loop-read-20261004",
+  "recordedAt": "2026-10-04T19:22:59.133528+00:00",
+  "lint": {
+    "exit": 0,
+    "issues": 0,
+    "logSHA256": "bd13df1debef9449fd7ee290c9ed1d0d660c5951186e8069b82abee89025e391"
+  },
+  "source": {
+    "sourceFiles": 1622,
+    "GoInputs": 1103,
+    "testTreeInputs": 143,
+    "sourceManifestSHA256": "ee2844f329947ab037e61b6bee1790aa5388277dd90c0204a8303789d5d95673",
+    "newFiles": [
+      "internal/stage/verification_loop_read_cost_test.go"
+    ],
+    "changed": [
+      "internal/stage/verification_loop_storage.go"
+    ]
+  },
+  "inventory": {
+    "total": 2632,
+    "StageProtocolTopLevel": 284,
+    "completeAndDisjoint": true,
+    "auditExit": 0,
+    "logSHA256": "79ff08e78e80d79133b4961e9dc10a0c3123a78ceab54fbefe597d3ca4f63203"
+  },
+  "qualificationResults": {
+    "test": {
+      "exit": 0,
+      "elapsedSeconds": 216.32773333229125,
+      "finishedAt": "2026-10-04T19:30:22.677494+00:00",
+      "topLevelPasses": 2114,
+      "subtestPasses": 2352,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 45,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 13.140 seconds\u001b[0m",
+        "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+        "Ran 9 of 9 Specs in 9.515 seconds\u001b[0m",
+        "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "1fb43db00fa41652d6d990c7535188ef68d00f758c6e598065140a2ae471baa0",
+      "ownedServers": 4,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 194.5267436383292,
+      "ci300sWallPassed": true
+    }
+  },
+  "runningTarget": "test-stage-protocol",
+  "runningProcess": {
+    "pid": 81818,
+    "pgid": 81818,
+    "command": [
+      "make",
+      "test-stage-protocol"
+    ],
+    "startedAt": "2026-10-04T19:30:23.725780+00:00"
+  },
+  "latestQualificationResults": {
+    "test": {
+      "exit": 0,
+      "elapsedSeconds": 216.32773333229125,
+      "finishedAt": "2026-10-04T19:30:22.677494+00:00",
+      "topLevelPasses": 2114,
+      "subtestPasses": 2352,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 45,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 13.140 seconds\u001b[0m",
+        "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+        "Ran 9 of 9 Specs in 9.515 seconds\u001b[0m",
+        "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "1fb43db00fa41652d6d990c7535188ef68d00f758c6e598065140a2ae471baa0",
+      "ownedServers": 4,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 194.5267436383292,
+      "ci300sWallPassed": true
+    },
+    "test-stage-protocol": {
+      "exit": 2,
+      "elapsedSeconds": 1209.678463673219,
+      "finishedAt": "2026-10-04T19:50:36.073561+00:00",
+      "topLevelPasses": 227,
+      "subtestPasses": 705,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [
+        "FAIL\tgithub.com/jsquirrelz/tide/internal/stage\t1201.891s",
+        "FAIL\nmake: *** [test-stage-protocol] Error 1"
+      ],
+      "timeouts": [
+        "panic: test timed out after 20m0s"
+      ],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "4f0a5f23ba72b71b39e997f674ab8bd8880ea3d0db7208ced5372fc297aa1e9d",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-financial-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 74.41313329339027,
+      "finishedAt": "2026-10-04T19:51:54.206152+00:00",
+      "topLevelPasses": 9,
+      "subtestPasses": 33,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "c276ca14755f2b206d1ac35064fb6f2434f16c311ca2cd589006bb49dff10995",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    }
+  },
+  "completeStageQualificationPassed": false,
+  "stageFailureScope": {
+    "selectedTopLevelTests": 284,
+    "topLevelPasses": 227,
+    "subtestPasses": 705,
+    "incompleteTopLevel": 57,
+    "runningAtWatchdog": "TestTaskContainingAdmission/valid/accepted_prerequisite_selects_integrated_base/check_retention/conflicting_charge",
+    "deadlineChanged": false,
+    "testsDropped": false
+  },
+  "qualificationRunnerExit": 1
+}

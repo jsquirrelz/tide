@@ -1,0 +1,573 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-10-05T01:47:15.349798+00:00",
+  "qualification": "PASS: scoped host controller/native/API composition; NOT RUN: image build, Kind recheck/overlap and browser on this source",
+  "source": {
+    "parentCommit": "7688a251d3476c3954fb6c074820cb095a008116",
+    "qualificationManifestSHA256": "b638aaadf849dd59af1ff1ae78098309b71c3998713e3511a6f104f28dedf530",
+    "entries": 1650,
+    "sourceExactBeforeAndAfterEveryTarget": true,
+    "changedGoFiles": {
+      "internal/controller/stage_dispatch_test.go": "d53e92a39b12f9c31060316bc03ffaf6a4ac25051a617e163f393fca7eb7ff22",
+      "internal/controller/stage_root_intent_test.go": "c317b8c02ba7078c57cb3f46147024fe8e3967f869ef384bb35edbdcbf365a7d",
+      "internal/controller/stage_task_acceptance.go": "9d9130cc528392e23dd01d966d21307468e7f4cd29d365c1a2066426070bcc8a",
+      "internal/controller/stage_task_acceptance_authority.go": "57cc523b4cea9cb0ef9e2d31922580cbefec3562962c1772282af81291c1e94f",
+      "internal/controller/stage_task_admission.go": "f4dc7f0a09f357bb24c835ded8901eb0a4c9c597a699a638ab7e48d18ebfdf70",
+      "internal/controller/stage_task_check_activation_expiry.go": "cdfb2dce28f60ef6f81bd325b139142ff2142d67cc781d6fa8ac23d5084447c8",
+      "internal/controller/stage_task_check_activation_expiry_test.go": "a093938ca7025bd3ce32b66cb2ec7a73bf7b7746252b3ea335c4113632c233c5",
+      "internal/controller/stage_task_check_completion_api_test.go": "cdbfa43cfe9fb1a7abb11618c998fee186eb02ecd51a2b3c5341054046900626",
+      "internal/controller/stage_task_check_condition.go": "4227ab74a4ee0d996e8003ff6e1dbe85811cdd7113b8882a45458c4a9103ca27",
+      "internal/controller/stage_task_check_deletion.go": "7e399b5d0b6e60f86e404ef96da655d3d926bb9e54df4d84e0e8cf7da4a6357b",
+      "internal/controller/stage_task_check_dispatch_api_test.go": "da7f16ce0f614542eb81a0222e695016166b8eeec9e6c6f244f606f617a89072",
+      "internal/controller/stage_task_check_job.go": "7987212905522157a0d6c325413368a59ceb62b87fa038b821cbbfc0d9394b89",
+      "internal/controller/stage_task_check_preparation.go": "75f68f66f60e384830f4592552f86b3e96b4bf63f4cf6b8c824ef6ff9bd4627c",
+      "internal/controller/stage_task_check_window.go": "a53b7581d195b79ae30e89e82f132f248e41ec54ef94b49871355d58c06b3a13",
+      "internal/controller/stage_task_check_window_cleanup.go": "e485e25b5bb11cbce2d0da638c93a11dbd55913945f4a2ad6c1e19879fff33e5",
+      "internal/controller/stage_task_check_window_test.go": "1f074db58baf2e5d8b6c9ee8acb79053cde84b5b7857def3d331f075fd45a85c",
+      "internal/controller/stage_task_integration_recheck.go": "8bb29240cf9cde84bbc506c9a6d866a6e747f26fee726746422e8cd10c92dda3",
+      "internal/controller/stage_task_recheck_api_test.go": "036dcf23536b6e232d97c2edf642a0ed27ce3e07a896cdd39f71f54327ae8266",
+      "internal/controller/task_controller.go": "46d4ef6f0f1322d6f1a964c2db5bb137a16a813977fbf60e0ecf7040f2d8d1b7",
+      "internal/stage/task_acceptance_publication.go": "7d55ec8aa593665397782de0addad36cd59351bee04f1fc1b88bd815f976c0a9"
+    },
+    "goVersion": "go1.26.3 darwin/amd64"
+  },
+  "changes": [
+    "Recover an integration-head change through a separate independently charged check intent, preserving the executor/candidate and native paid predecessor",
+    "Apply the original first-check duration, optional cumulative budget and 1\u20133 infrastructure-attempt bound, including the first check",
+    "Pin caps at the durable requested time and pass them explicitly to verifier Job construction",
+    "Preserve completed acceptance recovery after expiry; hold missing/conflicting history or rewritten integration ancestry",
+    "Recover expired unstarted reservations under new-work holds using authoritative Job/Pod absence and exact zero settlement; attempted creation remains conservative Unknown"
+  ],
+  "checks": {
+    "test-controller-task-protocol": {
+      "exit": 0,
+      "elapsedSeconds": 87.95702839735895,
+      "finishedAt": "2026-10-05T01:29:04.952750+00:00",
+      "topLevelPasses": 53,
+      "subtestPasses": 244,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "a93828ec1738530aee4e8b0ff890c2711805c97d69bf6e5fcdcba14ac8e6d577",
+      "ownedServers": 0,
+      "ownedServersAbsent": true,
+      "command": [
+        "make",
+        "test-controller-task-protocol"
+      ]
+    },
+    "native-acceptance": {
+      "exit": 0,
+      "elapsedSeconds": 7.236310059204698,
+      "finishedAt": "2026-10-05T01:29:14.527264+00:00",
+      "topLevelPasses": 1,
+      "subtestPasses": 8,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "1e0654d5cd5216b4f7229347f146437f2cd706d522b16e8a46c77ce3ab8a6a11",
+      "ownedServers": 0,
+      "ownedServersAbsent": true,
+      "command": [
+        "go",
+        "test",
+        "-count=1",
+        "-v",
+        "-timeout=20m",
+        "./internal/stage",
+        "-run",
+        "^TestTaskAcceptanceContract$"
+      ]
+    },
+    "lint-fix": {
+      "exit": 0,
+      "elapsedSeconds": 154.6777121378109,
+      "finishedAt": "2026-10-05T01:31:52.415672+00:00",
+      "topLevelPasses": 0,
+      "subtestPasses": 0,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+      "ownedServers": 0,
+      "ownedServersAbsent": true,
+      "command": [
+        "make",
+        "lint-fix"
+      ]
+    },
+    "test": {
+      "exit": 0,
+      "elapsedSeconds": 220.5108690187335,
+      "finishedAt": "2026-10-05T01:35:36.702118+00:00",
+      "topLevelPasses": 2117,
+      "subtestPasses": 2358,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 45,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 13.980 seconds",
+        "42 Passed | 0 Failed | 0 Pending | 0 Skipped",
+        "Ran 9 of 9 Specs in 9.463 seconds",
+        "9 Passed | 0 Failed | 0 Pending | 0 Skipped"
+      ],
+      "sourceExact": true,
+      "logSHA256": "4043f74a91b7fbb9fde2168fb85512087da957e67a24b6d9b21989f52054fa6c",
+      "ownedServers": 4,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 196.90663079731166,
+      "ci300sWallPassed": true,
+      "command": [
+        "make",
+        "test"
+      ]
+    },
+    "api-final": {
+      "exit": 0,
+      "elapsedSeconds": 449.78570807911456,
+      "finishedAt": "2026-10-05T01:43:10.297994+00:00",
+      "topLevelPasses": 2,
+      "subtestPasses": 8,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 6 of 457 Specs in 433.703 seconds",
+        "6 Passed | 0 Failed | 0 Pending | 451 Skipped"
+      ],
+      "sourceExact": true,
+      "logSHA256": "e23350f9c8dac2ebb11ebb4120a038260ce5e62d6daca9d0f36335663abaa547",
+      "ownedServers": 2,
+      "ownedServersAbsent": true,
+      "command": [
+        "go",
+        "test",
+        "-count=1",
+        "-timeout=20m",
+        "-v",
+        "./internal/controller",
+        "-run",
+        "^Test(Controllers|StageTaskCheckOriginalWindowBounds)$",
+        "-ginkgo.focus=handles (Task dispatch|Task acceptance|Task integration recheck|Task recheck expiry|Task suspended recheck expiry|missing Task acceptance contract) through Project reconciliation"
+      ]
+    }
+  },
+  "focusedAPIScope": {
+    "executedSpecs": 6,
+    "totalSpecs": 457,
+    "excludedByFocus": 451,
+    "boundaryTableSubtests": 8,
+    "boundaryTableAlsoIncludedInCompleteTaskTier": true,
+    "workerOutputsAndSiblingIntegration": "synthetic",
+    "runningWorkerPods": 0,
+    "inferenceRequests": 0,
+    "browserQualification": false,
+    "expiryClockFaults": "Component read clock advanced beyond the original deadline; retained requested times, policy and prior native receipts are not reset"
+  },
+  "verifiedNegatives": [
+    "Original cumulative coverage equality is allowed; excess cannot write a replacement intent",
+    "Expiry cannot reset the original first-check clock or replace the paid predecessor",
+    "Missing predecessor coverage and branch rewinding hold before reservation",
+    "A conflicting Pod prevents free unstarted settlement",
+    "Pending-usage, Task-acknowledgement and Project-clear lost responses recover the same zero charge",
+    "Lost suspended Job-create response recovers original identity, stops work at the original deadline and charges uncertainty",
+    "Existing acceptance observation after expiry creates no extra check"
+  ],
+  "APIReceipts": {
+    "accepted-recheck": {
+      "receiptSHA256": "29fdc3d46c409077eb3a60cc92603f823c2fd743d4933e97f343ec06ce63f0c7",
+      "projectUID": "a331a849-f4b8-4939-bfd4-640470b55611",
+      "taskUID": "b2b55670-1be8-42ee-8f1a-bb9c1f27ff58",
+      "parent": {
+        "name": "stage-fec44679839687fbb25c448f7f6fc3fcbeba91aab39f329b442f",
+        "uid": "de6f0548-d10f-4edc-9d28-b5b143f412f5",
+        "revision": 1,
+        "planDigest": "bb656bdc5ea8ce23225b677ca6d266fbe65e476fa7772445c60813eab84f1a8a",
+        "childKey": "work"
+      },
+      "originalStartedAt": "2026-10-04T21:39:03-04:00",
+      "originalDeadline": "2026-10-04T21:59:03-04:00",
+      "budgetCents": 1000,
+      "maximumTotalChecks": 3,
+      "originalExecutorID": "tide-stage-task-95d8c1d9f8cfd2123210d0a71c580ea574367819",
+      "firstCheck": {
+        "executorID": "tide-stage-task-95d8c1d9f8cfd2123210d0a71c580ea574367819",
+        "executorJobUID": "c8c21419-88bc-429a-bb97-b339058c5865",
+        "executorInput": {
+          "path": "task-input.json",
+          "commit": "57efee98aa318c83645462c3ad215d4abac241aa",
+          "sha256": "1c51e2831e774d287d7a3c4387cedbaff8b6a9255125aa3b67e9b7a552798fbb",
+          "sourceUID": "b2b55670-1be8-42ee-8f1a-bb9c1f27ff58"
+        },
+        "reservation": {
+          "cents": 250,
+          "reservedAt": "2026-10-05T01:39:09Z"
+        },
+        "dispatchStartedAt": "2026-10-05T01:39:12Z",
+        "id": "tide-stage-check-6fff4c27578579dd43f6415c4932ae56606e3bac",
+        "ownerUID": "b2b55670-1be8-42ee-8f1a-bb9c1f27ff58",
+        "parent": {
+          "name": "stage-fec44679839687fbb25c448f7f6fc3fcbeba91aab39f329b442f",
+          "uid": "de6f0548-d10f-4edc-9d28-b5b143f412f5",
+          "revision": 1,
+          "planDigest": "bb656bdc5ea8ce23225b677ca6d266fbe65e476fa7772445c60813eab84f1a8a",
+          "childKey": "work"
+        },
+        "input": {
+          "path": "task-check-input.json",
+          "commit": "c8778fe78e464e580861d07eada23bce21b70c53",
+          "sha256": "973601362145ae45d6ba10a9d21cb39181f53f49d385f51cb293a7ade1bc961a",
+          "sourceUID": "b2b55670-1be8-42ee-8f1a-bb9c1f27ff58"
+        },
+        "attempt": 1,
+        "jobName": "tide-stage-check-6fff4c27578579dd43f6415c4932ae56606e3bac",
+        "jobUID": "add54061-0670-4c4e-86c6-3ac4dcd5cc36",
+        "state": "Completed",
+        "requestedAt": "2026-10-05T01:39:03Z",
+        "finishedAt": "2026-10-05T01:39:20Z",
+        "output": {
+          "path": "out.json",
+          "commit": "af22ffaa940d4153ccb7a83f4663c38c579bc4c4",
+          "sha256": "e165cc9cd2357f5790b507ca84590cd8e05a74a88e199643b61aa2dfa07995ae",
+          "sourceUID": "b2b55670-1be8-42ee-8f1a-bb9c1f27ff58",
+          "executionID": "tide-stage-check-6fff4c27578579dd43f6415c4932ae56606e3bac"
+        },
+        "settled": true,
+        "settledCostCents": 13
+      },
+      "firstArchive": {
+        "path": "check-settlement.json",
+        "commit": "169c54ecf6cd0a1abdf63501118021ebf9679760",
+        "sha256": "139c64b284c26f6043cea0a36fb6a3baf6fce0caca176716a4e27052516dde3d",
+        "sourceUID": "b2b55670-1be8-42ee-8f1a-bb9c1f27ff58",
+        "executionID": "tide-stage-check-6fff4c27578579dd43f6415c4932ae56606e3bac"
+      },
+      "currentCheck": {
+        "executorID": "tide-stage-task-95d8c1d9f8cfd2123210d0a71c580ea574367819",
+        "executorJobUID": "c8c21419-88bc-429a-bb97-b339058c5865",
+        "executorInput": {
+          "path": "task-input.json",
+          "commit": "57efee98aa318c83645462c3ad215d4abac241aa",
+          "sha256": "1c51e2831e774d287d7a3c4387cedbaff8b6a9255125aa3b67e9b7a552798fbb",
+          "sourceUID": "b2b55670-1be8-42ee-8f1a-bb9c1f27ff58"
+        },
+        "reservation": {
+          "cents": 250,
+          "reservedAt": "2026-10-05T01:39:39Z"
+        },
+        "dispatchStartedAt": "2026-10-05T01:39:42Z",
+        "id": "tide-stage-check-a0454da80b8fcb566766c4a6e539ef0a0678a01c",
+        "ownerUID": "b2b55670-1be8-42ee-8f1a-bb9c1f27ff58",
+        "parent": {
+          "name": "stage-fec44679839687fbb25c448f7f6fc3fcbeba91aab39f329b442f",
+          "uid": "de6f0548-d10f-4edc-9d28-b5b143f412f5",
+          "revision": 1,
+          "planDigest": "bb656bdc5ea8ce23225b677ca6d266fbe65e476fa7772445c60813eab84f1a8a",
+          "childKey": "work"
+        },
+        "input": {
+          "path": "task-check-input.json",
+          "commit": "f2b2d6eada8927bcc999d974ce6b10abd682252c",
+          "sha256": "78f6a12bdc8048d5d996da93b3fd20cc691f3f3c0c233dd168d1b0c3de039fab",
+          "sourceUID": "b2b55670-1be8-42ee-8f1a-bb9c1f27ff58"
+        },
+        "attempt": 2,
+        "jobName": "tide-stage-check-a0454da80b8fcb566766c4a6e539ef0a0678a01c",
+        "jobUID": "f53eae16-6fa4-4664-8e4c-012ea954a2ab",
+        "state": "Completed",
+        "requestedAt": "2026-10-05T01:39:28Z",
+        "finishedAt": "2026-10-05T01:39:51Z",
+        "output": {
+          "path": "out.json",
+          "commit": "602c47110d4eda889ce9694550db2d80e33590f1",
+          "sha256": "d5eb5c8c10e838cd359ba2538e5a9495af1011a6051ced67774b1d871d009b26",
+          "sourceUID": "b2b55670-1be8-42ee-8f1a-bb9c1f27ff58",
+          "executionID": "tide-stage-check-a0454da80b8fcb566766c4a6e539ef0a0678a01c"
+        },
+        "settled": true,
+        "settledCostCents": 13
+      },
+      "projectBudget": {
+        "tokensSpent": 280,
+        "costSpentCents": 104,
+        "windowStart": "2026-10-05T01:38:22Z"
+      }
+    },
+    "unstarted-expiry": {
+      "receiptSHA256": "a4116f493d14aa85ee7983aa6641f15474fa71009f33aa9978837b45a98fa4e4",
+      "projectUID": "4ac0818e-0917-4408-9e61-79295fd31100",
+      "taskUID": "99f4192a-1033-4c60-a718-2462220af1d7",
+      "parent": {
+        "name": "stage-c2363a9a206fa2dbfd4323dfcda64dcdb5897a91e0b3abb6bead",
+        "uid": "8d7fc571-0cb9-4a29-a810-8d45e99e2e38",
+        "revision": 1,
+        "planDigest": "bb656bdc5ea8ce23225b677ca6d266fbe65e476fa7772445c60813eab84f1a8a",
+        "childKey": "work"
+      },
+      "originalStartedAt": "2026-10-04T21:40:46-04:00",
+      "originalDeadline": "2026-10-04T22:00:46-04:00",
+      "budgetCents": 1000,
+      "maximumTotalChecks": 3,
+      "originalExecutorID": "tide-stage-task-52ceec2f05df4d789e54bedc1c867d68de8264ef",
+      "firstCheck": {
+        "executorID": "tide-stage-task-52ceec2f05df4d789e54bedc1c867d68de8264ef",
+        "executorJobUID": "2935c58a-8adc-40e0-8a6f-f56009aa141c",
+        "executorInput": {
+          "path": "task-input.json",
+          "commit": "f0d11b79360a28231592d64bd4c61d92b877a88b",
+          "sha256": "1b57fe48c8fc0ccb5ab6c614e4f953e05254b6b16a45c57c73bd2da7f9141180",
+          "sourceUID": "99f4192a-1033-4c60-a718-2462220af1d7"
+        },
+        "reservation": {
+          "cents": 250,
+          "reservedAt": "2026-10-05T01:40:51Z"
+        },
+        "dispatchStartedAt": "2026-10-05T01:40:53Z",
+        "id": "tide-stage-check-d9e4bf67d50fd3a6e264b62ac009e5e1e69ec2d5",
+        "ownerUID": "99f4192a-1033-4c60-a718-2462220af1d7",
+        "parent": {
+          "name": "stage-c2363a9a206fa2dbfd4323dfcda64dcdb5897a91e0b3abb6bead",
+          "uid": "8d7fc571-0cb9-4a29-a810-8d45e99e2e38",
+          "revision": 1,
+          "planDigest": "bb656bdc5ea8ce23225b677ca6d266fbe65e476fa7772445c60813eab84f1a8a",
+          "childKey": "work"
+        },
+        "input": {
+          "path": "task-check-input.json",
+          "commit": "24816b894a173f662110ad49dda4eed9e19e2325",
+          "sha256": "c2f73c2b2c684aac8b02673f8a2175d9f252d8deb0faf0edc3f7234eb86e7a69",
+          "sourceUID": "99f4192a-1033-4c60-a718-2462220af1d7"
+        },
+        "attempt": 1,
+        "jobName": "tide-stage-check-d9e4bf67d50fd3a6e264b62ac009e5e1e69ec2d5",
+        "jobUID": "95728f56-d483-4156-8155-7da91c330b76",
+        "state": "Completed",
+        "requestedAt": "2026-10-05T01:40:46Z",
+        "finishedAt": "2026-10-05T01:41:01Z",
+        "output": {
+          "path": "out.json",
+          "commit": "149725087af760a0fc1f8a85a60f974556288038",
+          "sha256": "a7d3ec795bb4140db2e0cdcbc8227c89ccca724fb71e724c08a5327a57a300aa",
+          "sourceUID": "99f4192a-1033-4c60-a718-2462220af1d7",
+          "executionID": "tide-stage-check-d9e4bf67d50fd3a6e264b62ac009e5e1e69ec2d5"
+        },
+        "settled": true,
+        "settledCostCents": 13
+      },
+      "firstArchive": {
+        "path": "check-settlement.json",
+        "commit": "8e14a3d303215755fdd518456dbf5c63f1584750",
+        "sha256": "2827fb394215719a1e8c09e5bcedf47198538ba897ac4b45ef7d1b377a366a73",
+        "sourceUID": "99f4192a-1033-4c60-a718-2462220af1d7",
+        "executionID": "tide-stage-check-d9e4bf67d50fd3a6e264b62ac009e5e1e69ec2d5"
+      },
+      "currentCheck": {
+        "executorID": "tide-stage-task-52ceec2f05df4d789e54bedc1c867d68de8264ef",
+        "executorJobUID": "2935c58a-8adc-40e0-8a6f-f56009aa141c",
+        "executorInput": {
+          "path": "task-input.json",
+          "commit": "f0d11b79360a28231592d64bd4c61d92b877a88b",
+          "sha256": "1b57fe48c8fc0ccb5ab6c614e4f953e05254b6b16a45c57c73bd2da7f9141180",
+          "sourceUID": "99f4192a-1033-4c60-a718-2462220af1d7"
+        },
+        "reservation": {
+          "cents": 250,
+          "reservedAt": "2026-10-05T01:41:21Z"
+        },
+        "id": "tide-stage-check-53f36fab7629cf35d73f455592759ec429aaabb0",
+        "ownerUID": "99f4192a-1033-4c60-a718-2462220af1d7",
+        "parent": {
+          "name": "stage-c2363a9a206fa2dbfd4323dfcda64dcdb5897a91e0b3abb6bead",
+          "uid": "8d7fc571-0cb9-4a29-a810-8d45e99e2e38",
+          "revision": 1,
+          "planDigest": "bb656bdc5ea8ce23225b677ca6d266fbe65e476fa7772445c60813eab84f1a8a",
+          "childKey": "work"
+        },
+        "input": {
+          "path": "task-check-input.json",
+          "commit": "0003b5325c40deb8f68a4a5d7ae5369da41b9fc0",
+          "sha256": "3f830bccb85a3b554ea36afbb45809f3b9817d577f7f4468085c3dc1936e200c",
+          "sourceUID": "99f4192a-1033-4c60-a718-2462220af1d7"
+        },
+        "attempt": 2,
+        "jobName": "tide-stage-check-53f36fab7629cf35d73f455592759ec429aaabb0",
+        "state": "Failed",
+        "requestedAt": "2026-10-05T01:41:11Z",
+        "finishedAt": "2026-10-05T02:00:47Z",
+        "settled": true,
+        "settledCostCents": 0
+      },
+      "projectBudget": {
+        "tokensSpent": 260,
+        "costSpentCents": 91,
+        "windowStart": "2026-10-05T01:40:15Z"
+      }
+    },
+    "suspended-expiry": {
+      "receiptSHA256": "a9f2e985f2089479b9744fa9f8ee7219674bd3502358a8d6b2dc72f2150bb3e4",
+      "projectUID": "75353415-7eb1-4cfe-aab0-a34a0627252d",
+      "taskUID": "4dbf18cc-c33b-4a2b-b2ba-1537fb4f690c",
+      "parent": {
+        "name": "stage-3633478972afe8e0b425260dbb979f57f6cde2d781fa236c90b4",
+        "uid": "1e6c4743-c297-439c-8bcc-44566bb504d3",
+        "revision": 1,
+        "planDigest": "bb656bdc5ea8ce23225b677ca6d266fbe65e476fa7772445c60813eab84f1a8a",
+        "childKey": "work"
+      },
+      "originalStartedAt": "2026-10-04T21:42:07-04:00",
+      "originalDeadline": "2026-10-04T22:02:07-04:00",
+      "budgetCents": 1000,
+      "maximumTotalChecks": 3,
+      "originalExecutorID": "tide-stage-task-4bd8024462ee1555af8c5de7a985ce299cdd6406",
+      "firstCheck": {
+        "executorID": "tide-stage-task-4bd8024462ee1555af8c5de7a985ce299cdd6406",
+        "executorJobUID": "a23dc2fd-62c3-41ed-9e82-f0b6896ec876",
+        "executorInput": {
+          "path": "task-input.json",
+          "commit": "a16d0b207617c9590b0a18096a87ab744f498a75",
+          "sha256": "0f13dbf4c7ea1b6a750a095494c55242f93c60cc8c065fc0784f854cb5a9f077",
+          "sourceUID": "4dbf18cc-c33b-4a2b-b2ba-1537fb4f690c"
+        },
+        "reservation": {
+          "cents": 250,
+          "reservedAt": "2026-10-05T01:42:13Z"
+        },
+        "dispatchStartedAt": "2026-10-05T01:42:16Z",
+        "id": "tide-stage-check-b8cf739f7e2bfa09eb641f618be90500d1ba79be",
+        "ownerUID": "4dbf18cc-c33b-4a2b-b2ba-1537fb4f690c",
+        "parent": {
+          "name": "stage-3633478972afe8e0b425260dbb979f57f6cde2d781fa236c90b4",
+          "uid": "1e6c4743-c297-439c-8bcc-44566bb504d3",
+          "revision": 1,
+          "planDigest": "bb656bdc5ea8ce23225b677ca6d266fbe65e476fa7772445c60813eab84f1a8a",
+          "childKey": "work"
+        },
+        "input": {
+          "path": "task-check-input.json",
+          "commit": "bf2ca05911e1decb9080fe3e613c97b6991a6775",
+          "sha256": "e1fc063c6d9b4c35840b50f2b7d125845108bea2c3ec9eaba7e835082177c7f1",
+          "sourceUID": "4dbf18cc-c33b-4a2b-b2ba-1537fb4f690c"
+        },
+        "attempt": 1,
+        "jobName": "tide-stage-check-b8cf739f7e2bfa09eb641f618be90500d1ba79be",
+        "jobUID": "b1c1dce7-15ab-40ec-ad99-682bc5c24f48",
+        "state": "Completed",
+        "requestedAt": "2026-10-05T01:42:07Z",
+        "finishedAt": "2026-10-05T01:42:24Z",
+        "output": {
+          "path": "out.json",
+          "commit": "c6440bf0c74fe80aeeed05754fe8e09eb6dcffd6",
+          "sha256": "b2f08b82ba56db93c3a9f02f25948849ef181b8cbd146808abec591bf70f1f49",
+          "sourceUID": "4dbf18cc-c33b-4a2b-b2ba-1537fb4f690c",
+          "executionID": "tide-stage-check-b8cf739f7e2bfa09eb641f618be90500d1ba79be"
+        },
+        "settled": true,
+        "settledCostCents": 13
+      },
+      "firstArchive": {
+        "path": "check-settlement.json",
+        "commit": "deae0e35818eafabb973442ade78f16f1825ec92",
+        "sha256": "9f717c06aeed11f072d964df6645abd4282a00a636098a0481e92435190ac917",
+        "sourceUID": "4dbf18cc-c33b-4a2b-b2ba-1537fb4f690c",
+        "executionID": "tide-stage-check-b8cf739f7e2bfa09eb641f618be90500d1ba79be"
+      },
+      "currentCheck": {
+        "executorID": "tide-stage-task-4bd8024462ee1555af8c5de7a985ce299cdd6406",
+        "executorJobUID": "a23dc2fd-62c3-41ed-9e82-f0b6896ec876",
+        "executorInput": {
+          "path": "task-input.json",
+          "commit": "a16d0b207617c9590b0a18096a87ab744f498a75",
+          "sha256": "0f13dbf4c7ea1b6a750a095494c55242f93c60cc8c065fc0784f854cb5a9f077",
+          "sourceUID": "4dbf18cc-c33b-4a2b-b2ba-1537fb4f690c"
+        },
+        "reservation": {
+          "cents": 250,
+          "reservedAt": "2026-10-05T01:42:43Z"
+        },
+        "dispatchStartedAt": "2026-10-05T01:42:46Z",
+        "id": "tide-stage-check-e952797ca4c08d2818b5d8d1b54847d186129ea2",
+        "ownerUID": "4dbf18cc-c33b-4a2b-b2ba-1537fb4f690c",
+        "parent": {
+          "name": "stage-3633478972afe8e0b425260dbb979f57f6cde2d781fa236c90b4",
+          "uid": "1e6c4743-c297-439c-8bcc-44566bb504d3",
+          "revision": 1,
+          "planDigest": "bb656bdc5ea8ce23225b677ca6d266fbe65e476fa7772445c60813eab84f1a8a",
+          "childKey": "work"
+        },
+        "input": {
+          "path": "task-check-input.json",
+          "commit": "998c8bec427d5fa9a021e73dddc99bc8baa10c9a",
+          "sha256": "50da7cfadefcb22bb7be6e9ce70bf8076ca635b4947f02765084e7f70f216cad",
+          "sourceUID": "4dbf18cc-c33b-4a2b-b2ba-1537fb4f690c"
+        },
+        "attempt": 2,
+        "jobName": "tide-stage-check-e952797ca4c08d2818b5d8d1b54847d186129ea2",
+        "jobUID": "e94ecd38-c7d0-44dd-8629-7060ed74ba5e",
+        "state": "Unknown",
+        "requestedAt": "2026-10-05T01:42:32Z",
+        "finishedAt": "2026-10-05T02:02:08Z",
+        "settled": true,
+        "settledCostCents": 250
+      },
+      "projectBudget": {
+        "unknownCostDispatches": 1,
+        "tokensSpent": 260,
+        "costSpentCents": 341,
+        "windowStart": "2026-10-05T01:41:37Z"
+      }
+    }
+  },
+  "retainedDiagnostics": [
+    "Original integration-head mismatch RED: 1 of 455 specs fails before the correction",
+    "First recheck candidate fails on Job deadline mismatch; explicit caps correct the observed transport defect",
+    "Intermediate two API scenarios pass; one unit fixture arithmetic case fails and is corrected without changing production bounds",
+    "Candidate 1 lint rejects UID/string comparison and two functions above the existing complexity threshold; named helpers and a matching-type assertion correct them",
+    "Candidate 2 Task tier passes 52 tests and fails one current-window fixture; its historical receipt is preserved and its test read clock frozen",
+    "Candidate 3 compile fails on an unused import: zero tests execute; import removal and seven focused protection passes precede final qualification"
+  ],
+  "limits": [
+    "No clean image build or runtime deployment of this subsequent source; deployed manager remains a0fbf612",
+    "Clean native A01 remains a scoped PASS on 1b11959f; clean A02 remains FAIL on a0fbf612",
+    "API output, terminal Job status and sibling merge are synthetic; no SDK/inference/Kind overlap claim",
+    "Only 6 of 457 API specs execute; the complete API tier is not qualified",
+    "The complete Stage tier remains FAIL at its recorded preceding snapshot; focused native acceptance is not a replacement for that tier",
+    "Admission read amplification remains measured at the preceding snapshot; no Kind latency cause or speedup is established",
+    "Fixture ledger amounts and controlled clock faults do not measure real coding usefulness, provider cost or ROI",
+    "A03\u2013A19, complete workbench, import/coexistence/rollback/release, F-93 and default-parallel etcd remain open"
+  ],
+  "privatePacket": "/tmp/tide-stage-task-recheck-20261004",
+  "testRouting": {
+    "total": 2639,
+    "counts": {
+      "test-controller-api": 1,
+      "test-controller-outcome-completion": 16,
+      "test-controller-outcome-protocol": 22,
+      "test-controller-stage-protocol": 60,
+      "test-controller-task-protocol": 53,
+      "test-envtest": 1,
+      "test-financial-protocol": 9,
+      "test-native-git-protocol": 76,
+      "test-stage-protocol": 284,
+      "unit": 2117
+    },
+    "completeAndDisjoint": true,
+    "logSHA256": "c78ef5fbecfdf99f6eb64f5e0b3efc4e7f33a1f91b15144aa3c3bc595fad6540",
+    "runAfterAllFiveQualificationTargets": true
+  }
+}

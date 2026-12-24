@@ -11,7 +11,7 @@ from langchain_core.messages import AIMessage
 
 from verifier import __main__ as entrypoint
 from verifier import agent
-from verifier.childcrd import ChildCRDEmission
+from verifier.stage_emission import StagePlannerEmission
 from verifier.verdict import GateDecision
 
 # ---------------------------------------------------------------------------
@@ -22,7 +22,7 @@ from verifier.verdict import GateDecision
 def test_reduce_role_builds_with_zero_tools_and_reducedecision_format(monkeypatch) -> None:
     calls: list[dict[str, Any]] = []
 
-    def _spy(model, *, tools, system_prompt=None, response_format=None):
+    def _spy(model, *, tools, system_prompt=None, middleware=(), response_format=None):  # noqa: ARG001
         calls.append({"tools": tools, "response_format": response_format})
         return object()
 
@@ -47,14 +47,8 @@ def test_verifier_planner_executor_registry_entries_unchanged() -> None:
     assert verifier_format.schema is GateDecision
 
     planner_tools, planner_format = agent.ROLE_REGISTRY["planner"]
-    assert {t.name for t in planner_tools} == {
-        "git_read",
-        "read_file",
-        "write_file",
-        "edit_file",
-        "run_gate_command",
-    }
-    assert planner_format.schema is ChildCRDEmission
+    assert {t.name for t in planner_tools} == {"git_read", "read_file"}
+    assert planner_format.schema is StagePlannerEmission
 
     executor_tools, executor_format = agent.ROLE_REGISTRY["executor"]
     assert {t.name for t in executor_tools} == {
@@ -213,7 +207,7 @@ def _fake_reduce_run_agent(winner: str, rationale: str = "chosen"):
         model,
         prompt,
         role: str = "verifier",
-        level: str = "plan",
+        level: str = "",
         system_prompt=None,
         *,
         usage_sink: dict | None = None,
@@ -242,7 +236,7 @@ def _fake_reduce_run_agent_with_usage(
         model,
         prompt,
         role: str = "verifier",
-        level: str = "plan",
+        level: str = "",
         system_prompt=None,
         *,
         usage_sink: dict | None = None,
@@ -272,7 +266,7 @@ def test_reduce_dispatch_renders_sibling_table_prompt_and_invokes_reduce_role(
     captured: dict = {}
 
     def _capture_run_agent(
-        model, prompt, role="verifier", level="plan", system_prompt=None, *, usage_sink: dict | None = None
+        model, prompt, role="verifier", level="", system_prompt=None, *, usage_sink: dict | None = None
     ):  # noqa: ARG001
         captured["role"] = role
         captured["system_prompt"] = system_prompt
@@ -478,7 +472,7 @@ def test_reduce_dispatch_never_falls_through_to_verifier_registry(
     captured: dict = {}
 
     def _capture_role_run_agent(
-        model, prompt, role="verifier", level="plan", system_prompt=None, *, usage_sink: dict | None = None
+        model, prompt, role="verifier", level="", system_prompt=None, *, usage_sink: dict | None = None
     ):  # noqa: ARG001
         captured["role"] = role
         return agent.ReduceDecision(winner="group-s0", rationale="chosen").model_dump_json()

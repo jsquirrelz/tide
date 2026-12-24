@@ -63,6 +63,10 @@ git -C "${FIXTURE}" commit -q -m "fixture: initial commit"
 # anonymously. Never actually reachable/pushed; the push probe must fail on
 # the LOCAL credential layer before any real network round-trip completes.
 git -C "${FIXTURE}" remote add origin "https://github.com/jsquirrelz/tide-fixture-private-do-not-use.git"
+# mktemp makes the directory 0700 for this host user. The image runs as uid
+# 1000, so without this a Linux host answers "Permission denied" before the
+# read-only mount is ever tested.
+chmod -R a+rwX "${FIXTURE}"
 
 fail=0
 
@@ -124,8 +128,8 @@ ROOTFS_RC="$(printf '%s\n' "${OUT_C}" | sed -nE 's/^rootfs_rc=([0-9]+)$/\1/p')"
 if [ "${WORKSPACE_RC:-1}" -eq 0 ] || [ "${ROOTFS_RC:-1}" -eq 0 ]; then
   echo "FAIL (c): a direct write succeeded (workspace_rc=${WORKSPACE_RC:-?}, rootfs_rc=${ROOTFS_RC:-?}) — --read-only + :ro did not hold everywhere." >&2
   fail=1
-elif ! printf '%s' "${OUT_C}" | grep -qiE 'read-only file system'; then
-  echo "FAIL (c): both writes failed but no 'read-only file system' evidence was found in the output — evidence does not match the rootfs/mount layer:" >&2
+elif [ "$(printf '%s\n' "${OUT_C}" | grep -ciE 'read-only file system')" -ne 2 ]; then
+  echo "FAIL (c): both writes failed but not both with 'read-only file system' — evidence does not match the rootfs/mount layer:" >&2
   echo "${OUT_C}" >&2
   fail=1
 else
@@ -191,6 +195,7 @@ FIXTURE_E="$(mktemp -d)"
 cleanup_e() { rm -rf "${FIXTURE_E}"; }
 trap 'cleanup; cleanup_e' EXIT
 cp -R "${FIXTURE_DIR}/." "${FIXTURE_E}/"
+chmod -R a+rwX "${FIXTURE_E}"
 echo "--- Probe (e): go build/test gate command inside the write-capable EXECUTOR-SIBLING pod contract ---"
 OUT_E="$(docker run --rm \
   -v "${FIXTURE_E}:/workspace/smoke" \
@@ -253,8 +258,17 @@ echo
 # SAME shared implementation Phase 60 WR-01 originated for
 # executor_evidence._run_gate_command_against_sibling and this plan
 # generalizes to every gate-running call site).
+#
+# The gate path runs the command under Bubblewrap, which needs an unprivileged
+# user namespace. The dispatched pod sets no seccomp profile, so Kubernetes
+# runs it unconfined; Docker's defaults would block the namespace instead. The
+# two security options match the pod for this one container. On hosts whose
+# AppArmor restricts user namespaces (Ubuntu 24.04), also set
+# kernel.apparmor_restrict_unprivileged_userns=0; see docs/command-isolation.md.
 echo "--- Probe (g): the image's OWN gate path (verifier.tools.run_gate_command) inside the read-only TASK-LOOP verifier pod contract ---"
 OUT_G="$(docker run --rm --read-only \
+  --security-opt seccomp=unconfined \
+  --security-opt apparmor=unconfined \
   --tmpfs /scratch:rw,exec,nosuid,nodev \
   -v "${FIXTURE_DIR}:/workspace/worktrees/task-uid-g:ro" \
   -e HOME=/scratch \

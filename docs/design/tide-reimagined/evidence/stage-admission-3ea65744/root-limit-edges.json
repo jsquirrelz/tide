@@ -1,0 +1,1 @@
+{"manifestVersion":1,"childMode":"stages","children":[{"childKey":"x","spec":{"title":"x","goal":"A03_PAIR:x"}},{"childKey":"y","spec":{"title":"y","goal":"A03_PAIR:y"}},{"childKey":"z","spec":{"title":"z","goal":"A03_HOLD","executionDependencies":[{"childKey":"x","evidence":"accepted"},{"childKey":"y","evidence":"accepted"}]}}]}

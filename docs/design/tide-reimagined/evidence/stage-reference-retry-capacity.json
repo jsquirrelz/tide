@@ -1,0 +1,329 @@
+{
+  "startedAt": "2026-10-06T03:28:27.888836+00:00",
+  "steps": [
+    {
+      "name": "first-retirement",
+      "command": [
+        "docker",
+        "image",
+        "rm",
+        "tide-stage-qualified-manager:1b11959f",
+        "tide-stage-qualified-manager:a0fbf612",
+        "tide-stage-qualified-manager:cd961494",
+        "tide-stage-qualified-manager:014c27b3"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 0.46703173220157623,
+      "finishedAt": "2026-10-06T03:28:30.113598+00:00"
+    },
+    {
+      "name": "restore-0",
+      "command": [
+        "docker",
+        "image",
+        "load",
+        "--input",
+        "/tmp/tide-task-creation-reference-retry-20261005/additional-cold-managers-docker.tar.gz"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 9.868919289670885,
+      "finishedAt": "2026-10-06T03:28:41.273056+00:00"
+    },
+    {
+      "name": "restore-1",
+      "command": [
+        "docker",
+        "image",
+        "load",
+        "--input",
+        "/tmp/tide-task-creation-reference-retry-20261005/cold-014c/additional-cold-managers-docker.tar.gz"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 3.9833266343921423,
+      "finishedAt": "2026-10-06T03:28:45.258083+00:00"
+    },
+    {
+      "name": "final-retirement",
+      "command": [
+        "docker",
+        "image",
+        "rm",
+        "tide-stage-qualified-manager:1b11959f",
+        "tide-stage-qualified-manager:a0fbf612",
+        "tide-stage-qualified-manager:cd961494",
+        "tide-stage-qualified-manager:014c27b3"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 0.31902709789574146,
+      "finishedAt": "2026-10-06T03:28:49.462492+00:00"
+    },
+    {
+      "name": "cache-32jh2xrxbqh4jzrjh8qvdw6et",
+      "command": [
+        "docker",
+        "buildx",
+        "prune",
+        "--builder=desktop-linux",
+        "--filter=id=32jh2xrxbqh4jzrjh8qvdw6et",
+        "--force"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 0.9321902729570866,
+      "finishedAt": "2026-10-06T03:28:53.355458+00:00"
+    },
+    {
+      "name": "cache-b87lodhli3qexj7expmxdhosj",
+      "command": [
+        "docker",
+        "buildx",
+        "prune",
+        "--builder=desktop-linux",
+        "--filter=id=b87lodhli3qexj7expmxdhosj",
+        "--force"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 0.6852634362876415,
+      "finishedAt": "2026-10-06T03:28:56.421221+00:00"
+    },
+    {
+      "name": "cache-k9ax1mo6447fsmnq45ss504fg",
+      "command": [
+        "docker",
+        "buildx",
+        "prune",
+        "--builder=desktop-linux",
+        "--filter=id=k9ax1mo6447fsmnq45ss504fg",
+        "--force"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 0.5884232828393579,
+      "finishedAt": "2026-10-06T03:28:59.698268+00:00"
+    },
+    {
+      "name": "cache-limgcw6sxvxvmc8mjch38rkts",
+      "command": [
+        "docker",
+        "buildx",
+        "prune",
+        "--builder=desktop-linux",
+        "--filter=id=limgcw6sxvxvmc8mjch38rkts",
+        "--force"
+      ],
+      "exit": 0,
+      "elapsedSeconds": 0.5887482948601246,
+      "finishedAt": "2026-10-06T03:29:03.194366+00:00"
+    }
+  ],
+  "exit": 0,
+  "terminal": true,
+  "result": "PASS cold restore and bounded capacity recovery",
+  "initialVMAvailableBytes": 526311424,
+  "originalGuardBytes": 625229824,
+  "originalConservativePreImportRequiredBytes": 771119616,
+  "backups": [
+    {
+      "archive": "/tmp/tide-task-creation-reference-retry-20261005/additional-cold-managers-docker.tar.gz",
+      "archiveSHA256": "066458fe53ee6ac4cdfd7716eaf683947b82b14c1b9b54014c15de9ded8a055d"
+    },
+    {
+      "archive": "/tmp/tide-task-creation-reference-retry-20261005/cold-014c/additional-cold-managers-docker.tar.gz",
+      "archiveSHA256": "7cd4d51afe20b69ee116a11955e4be50b9c0666026f3a9dbc8d7ccb64e3a19ef"
+    }
+  ],
+  "scope": "Four archived unused canonical TIDE managers and only their newly unshared leaf COPY snapshots",
+  "allFourColdRestoresIdentityExact": true,
+  "selectedCacheIDs": [
+    "32jh2xrxbqh4jzrjh8qvdw6et",
+    "b87lodhli3qexj7expmxdhosj",
+    "k9ax1mo6447fsmnq45ss504fg",
+    "limgcw6sxvxvmc8mjch38rkts"
+  ],
+  "finalVMAvailableBytes": 841744384,
+  "allUnselectedCacheIDsExact": true,
+  "sharedModuleNpmCachesAndParentRetained": true,
+  "imageRetirement": "Four exact archived historical entries; all unselected IDs retained",
+  "cacheRetirement": "Four exact unshared terminal manager COPY records",
+  "preservationLimit": "Engine image/cache record identities deliberately retired; exact configs/tags/layers are restorable; no application or source mutation",
+  "finishedAt": "2026-10-06T03:29:06.247937+00:00",
+  "recordedAt": "2026-10-06T03:41:24.111505+00:00",
+  "sourceManifestSHA256": "7930bbd4506237e140697f82c283861321d85aa9ddb92f24163e5379a6874333",
+  "candidateBuild": "NOT RUN",
+  "KindImport": "NOT RUN",
+  "newFixtureAdmission": "NOT RUN",
+  "applicationMutations": 0,
+  "hostCapacityQualification": "Scoped preparation PASS; runtime guards remain required during actual builds",
+  "historicalImageTotals": {
+    "originalLoadedImageIDs": 274,
+    "currentlyLoadedOriginalImageIDs": 266,
+    "authenticatedColdArchivedOriginalImageIDs": 8
+  },
+  "qualificationLimits": [
+    "Four additional historical image entries and four corresponding COPY cache record identities deliberately retired; eight historical images are now archived in total",
+    "All decoded layer/config/tag identities verified; full four-image cold restores rehearsed before final retirement",
+    "All unselected cache record IDs retained; module/npm mounts, containers, volumes and selected builder remain exact",
+    "Native API/Git/application preservation will be revalidated before new rollout; this packet does not establish a new build, runtime or browser PASS",
+    "Private filesystem compression preserves readable bytes, paths, permissions, owner and mtime; physical inode/compression metadata changes, and initial sandbox-copy failure is retained"
+  ],
+  "hostCapacityPreparation": {
+    "result": "PASS byte-preserving private filesystem compression",
+    "exit": 0,
+    "terminal": true,
+    "startedAt": "2026-10-06T03:44:03.048068+00:00",
+    "initialHostAvailableBytes": 4887957504,
+    "targetHostAvailableBytes": 8053063680,
+    "completedFiles": 3391,
+    "skippedFiles": 0,
+    "allocatedBytesSaved": 3194802176,
+    "allReplacedFilesBytesAndModeOwnerMtimeExact": true,
+    "workingTreeSharedCachesAndCandidatePacketExcluded": true,
+    "scope": "Completed private goal-owned evidence/build outputs only; transparent filesystem compression; no paths or logical bytes removed",
+    "openFileFenceCount": 1,
+    "preservationLimit": "Only filesystem allocation/compression attributes/inodes change; original paths, readable contents, mode, owner and mtime retained; no backend mutations",
+    "sandboxProbeFailureRetained": true,
+    "backendMutations": 0,
+    "elapsedSeconds": 291.19998674001545,
+    "currentHostAvailableBytes": 8053170176,
+    "hostCapacityTargetMet": true,
+    "finishedAt": "2026-10-06T03:48:25.883196+00:00",
+    "fileMapSHA256": "1eee15caf06c3c8b1bae5bc4a292971efb68385e15573d5183c7ae22a21947bf",
+    "procedureSHA256": "7bbfe3e1c9385e3247bd175f1b9409a0baf3044162ec03d501fb6ed02feb5df3",
+    "filesActuallyChanged": "3391 completed private JSON evidence files only; archive and binary files not reached before target"
+  },
+  "privateBuilderPreparation": {
+    "startedAt": "2026-10-06T03:55:33.099745+00:00",
+    "finishedAt": "2026-10-06T03:56:15.141181+00:00",
+    "steps": [
+      {
+        "step": "restore-private-builder-image",
+        "command": [
+          "docker",
+          "image",
+          "load",
+          "--input",
+          "/tmp/tide-stage-acceptance-validation-observation-20261005/private-buildkit-image-backup.tar"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 21.92059678863734,
+        "finishedAt": "2026-10-06T03:55:58.156712+00:00"
+      },
+      {
+        "step": "format-exclusive-private-cache",
+        "command": [
+          "docker",
+          "run",
+          "--rm",
+          "--name=tide-ext4-cache-format-reference-retry-7930",
+          "--network=none",
+          "--read-only",
+          "--entrypoint=/usr/sbin/mkfs.ext4",
+          "--mount",
+          "type=bind,src=/tmp/tide-task-creation-reference-retry-20261005/host-buildkit-cache.ext4,dst=/cache.ext4",
+          "sha256:292f54007d435c6d0ec6e62f12bf50873e58de33f652066aa609aeab00b5ae22",
+          "-F",
+          "-m",
+          "0",
+          "-E",
+          "lazy_itable_init=1,lazy_journal_init=1",
+          "/cache.ext4"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 4.5101159969344735,
+        "finishedAt": "2026-10-06T03:56:02.890650+00:00"
+      },
+      {
+        "step": "start-private-ext4-builder",
+        "command": [
+          "docker",
+          "run",
+          "-d",
+          "--name",
+          "tide-host-ext4-reference-retry-builder-7930",
+          "--restart=no",
+          "--platform=linux/amd64",
+          "--privileged",
+          "--user=0:0",
+          "--cpus=2",
+          "--memory=3g",
+          "--memory-swap=3g",
+          "--mount",
+          "type=bind,src=/tmp/tide-task-creation-reference-retry-20261005/host-buildkit-cache.ext4,dst=/cache-image.ext4",
+          "--mount",
+          "type=bind,src=/tmp/tide-task-creation-reference-retry-20261005/host-ext4-buildkitd.toml,dst=/etc/buildkit/buildkitd.toml,readonly",
+          "--mount",
+          "type=bind,src=/tmp/tide-task-creation-reference-retry-20261005/host-ext4-builder-entrypoint.sh,dst=/private-builder-entrypoint.sh,readonly",
+          "--entrypoint=/bin/sh",
+          "sha256:d11d4e20439b3f65d76f89979c3323164eb8a2bba98b9b0308752a21095c2c9e",
+          "/private-builder-entrypoint.sh"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 1.431531892158091,
+        "finishedAt": "2026-10-06T03:56:04.323629+00:00"
+      },
+      {
+        "step": "register-private-builder",
+        "command": [
+          "docker",
+          "buildx",
+          "create",
+          "--name",
+          "tide-host-ext4-reference-retry-7930",
+          "--driver",
+          "remote",
+          "--driver-opt",
+          "default-load=true",
+          "docker-container://tide-host-ext4-reference-retry-builder-7930"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 1.0696567753329873,
+        "finishedAt": "2026-10-06T03:56:05.394554+00:00"
+      },
+      {
+        "step": "bootstrap-private-builder",
+        "command": [
+          "docker",
+          "buildx",
+          "inspect",
+          "--bootstrap",
+          "tide-host-ext4-reference-retry-7930"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 1.105085352435708,
+        "finishedAt": "2026-10-06T03:56:06.500847+00:00"
+      },
+      {
+        "step": "probe-private-builder-filesystem",
+        "command": [
+          "python3",
+          "/tmp/tide-task-creation-reference-retry-20261005/run_builder_filesystem_probe_ext4.py"
+        ],
+        "exit": 0,
+        "elapsedSeconds": 6.335421283729374,
+        "finishedAt": "2026-10-06T03:56:12.837609+00:00"
+      }
+    ],
+    "terminal": true,
+    "exit": 0,
+    "originalImagesContainersVolumesPreserved": true,
+    "newOwnedBuilderVolumes": [
+      "2431957df565f02a733d81839fb31757437ee71f15f76cb8a54400babde3f018"
+    ],
+    "qualifiedCandidateSourceOnly": true,
+    "applicationCompilation": "NOT RUN",
+    "selectedBuilderUnchanged": true,
+    "initialCapacity": {
+      "hostAvailableBytes": 8022544384,
+      "dockerVMOrdinaryAvailableBytes": 840613888
+    },
+    "finalCapacity": {
+      "hostAvailableBytes": 7744114688,
+      "dockerVMOrdinaryAvailableBytes": 585826304
+    },
+    "cacheAllocatedBytes": 21090304,
+    "builderImageID": "sha256:d11d4e20439b3f65d76f89979c3323164eb8a2bba98b9b0308752a21095c2c9e",
+    "originalBuilderDigest": "moby/buildkit@sha256:c1d0a1bc930a427f99f72220d1b263d6986d4592b21507fbc7f8bf7ecdaed004",
+    "builderImageRestoredFromAuthenticatedPrivateArchive": true,
+    "sourceManifestExact": true,
+    "scope": "Fresh private cache/filesystem probe only; no canonical app source compiled"
+  },
+  "lastUpdatedAt": "2026-10-06T03:57:46.246825+00:00"
+}

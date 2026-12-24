@@ -222,8 +222,8 @@ kubectl logs -n <project>-system deployment/<project>-controller-manager -c mana
 - Balanced key-value pairs
 
 ```go
-logger.Info("spawned reporter Job", "job", reporterJobName, "plan", plan.Name)
-logger.V(1).Info("skipping reporter Job spawn: ReporterImage not configured", "plan", plan.Name)
+logger.Info("spawned push Job", "job", pushJobName, "project", project.Name)
+logger.V(1).Info("skipping push Job spawn: TidePushImage not configured", "project", project.Name)
 logf.FromContext(ctx).V(1).Info("dispatch held: project billing halt", "milestone", ms.Name, "project", ms.Spec.ProjectRef)
 ```
 

@@ -1,0 +1,189 @@
+{
+  "scope": "Post-window recovery after unpausing the dedicated Kind node. No new admission. Does not qualify the original window.",
+  "source": "4e2be41ce694cca0a0f37bbdf1bb6493008b7c77",
+  "project": {
+    "kind": "Project",
+    "uid": "eb8de92b-b870-4407-a958-55ff2a190d97",
+    "name": "repository-a02-isolated-uix-4e2be41c-g"
+  },
+  "observerExit": 1,
+  "originalTimelineSHA256": "7eff4977dff100c65c0b18a661580259edc9bf073c2283568e7ca8d55d323b62",
+  "observedUTC": "2026-12-16T23:19:24.799671+00:00",
+  "priorCatalogEntries": 91,
+  "addedReferences": {
+    "refs/tide/stage-acceptances/f7cfe06c3e4ee47c8508e0a73e32f12d334c1c68dde6fad3babc36462ccfea2b/a68f275ab1db254367c3c02aaa147661d704c4f49a08afa044d884cd46094b99": "b8b5a114350ec66bf3a6310eb1a7b2afbef7d50b"
+  },
+  "changedPriorReferences": 0,
+  "objects": {
+    "project": {
+      "uid": "eb8de92b-b870-4407-a958-55ff2a190d97",
+      "generation": 1,
+      "accepted": true,
+      "ready": {
+        "reason": "StageProjectAccepted",
+        "status": "True",
+        "observedGeneration": 1,
+        "lastTransitionTime": "2026-12-16T23:17:37Z"
+      }
+    },
+    "second": {
+      "uid": "e45293c3-d593-499f-a2a8-5ee2caf21a64",
+      "generation": 1,
+      "accepted": true,
+      "ready": {
+        "reason": "TaskAccepted",
+        "status": "True",
+        "observedGeneration": 1,
+        "lastTransitionTime": "2026-12-16T23:05:25Z"
+      }
+    },
+    "first": {
+      "uid": "3fae4c6a-6326-4c0a-bcff-a8d6725ea982",
+      "generation": 1,
+      "accepted": true,
+      "ready": {
+        "reason": "TaskAccepted",
+        "status": "True",
+        "observedGeneration": 1,
+        "lastTransitionTime": "2026-12-16T22:55:34Z"
+      }
+    },
+    "third": {
+      "uid": "0b64d835-74c9-42aa-848d-eb06c332a1b1",
+      "generation": 1,
+      "accepted": true,
+      "ready": {
+        "reason": "TaskAccepted",
+        "status": "True",
+        "observedGeneration": 1,
+        "lastTransitionTime": "2026-12-16T23:04:35Z"
+      }
+    },
+    "shallow": {
+      "uid": "66a93b64-f582-40a1-aad2-279b857b4eb2",
+      "generation": 2,
+      "accepted": true,
+      "ready": {
+        "reason": "StageAccepted",
+        "status": "True",
+        "observedGeneration": 2,
+        "lastTransitionTime": "2026-12-16T23:05:26Z"
+      }
+    },
+    "inner": {
+      "uid": "b00e5635-10bb-4a53-805e-63e887567c61",
+      "generation": 2,
+      "accepted": true,
+      "ready": {
+        "reason": "StageAccepted",
+        "status": "True",
+        "observedGeneration": 2,
+        "lastTransitionTime": "2026-12-16T23:17:50Z"
+      }
+    },
+    "deep": {
+      "uid": "c24a0170-cb89-4be1-b741-b876004b5287",
+      "generation": 2,
+      "accepted": true,
+      "ready": {
+        "reason": "StageAccepted",
+        "status": "True",
+        "observedGeneration": 2,
+        "lastTransitionTime": "2026-12-16T23:06:18Z"
+      }
+    },
+    "Project outcome": {
+      "uid": "d9f05701-b768-469b-b2b9-cdeb432711ea",
+      "generation": 2,
+      "accepted": true,
+      "ready": {
+        "reason": "StageAccepted",
+        "status": "True",
+        "observedGeneration": 2,
+        "lastTransitionTime": "2026-12-16T23:17:32Z"
+      }
+    },
+    "join": {
+      "uid": "3783cf16-6515-4ae0-92ca-8ec494071059",
+      "generation": 3,
+      "accepted": true,
+      "ready": {
+        "reason": "StageAccepted",
+        "status": "True",
+        "observedGeneration": 3,
+        "lastTransitionTime": "2026-12-16T23:16:49Z"
+      }
+    },
+    "leaf": {
+      "uid": "b59da8d7-864b-48f0-970f-389289a0e30d",
+      "generation": 2,
+      "accepted": true,
+      "ready": {
+        "reason": "StageAccepted",
+        "status": "True",
+        "observedGeneration": 2,
+        "lastTransitionTime": "2026-12-16T22:59:10Z"
+      }
+    }
+  },
+  "cuts": [
+    {
+      "projectionSHA256": "61c2e3fee61e93023fd948306b026c6fe0429e0fc1d4193e8179d3c23917c017",
+      "requestedVersion": "",
+      "resource": "projects",
+      "serverDate": "Wed, 16 Dec 2026 23:19:21 GMT",
+      "version": "127367"
+    },
+    {
+      "projectionSHA256": "ba120fa3af9ecaa92ea4e269cb7285fb48602dd52f0c58e77301a56ce67406ad",
+      "requestedVersion": "127367",
+      "resource": "stages",
+      "serverDate": "Wed, 16 Dec 2026 23:19:21 GMT",
+      "version": "127367"
+    },
+    {
+      "projectionSHA256": "0faf76d45b61d677269bef63bb3ce2610df1e482ddbe4d46728bdcb42b4fbf5a",
+      "requestedVersion": "127367",
+      "resource": "tasks",
+      "serverDate": "Wed, 16 Dec 2026 23:19:21 GMT",
+      "version": "127367"
+    },
+    {
+      "projectionSHA256": "12533dbf6efc25dda0bb988f72d443cbbd7749e0f4de6b877afbfebf5e81f983",
+      "requestedVersion": "127367",
+      "resource": "jobs",
+      "serverDate": "Wed, 16 Dec 2026 23:19:21 GMT",
+      "version": "127367"
+    },
+    {
+      "projectionSHA256": "9f5b533c0a59951f79e8b05c985984a72a366afbf41dcd64751bd84585f68bf3",
+      "requestedVersion": "127367",
+      "resource": "pods",
+      "serverDate": "Wed, 16 Dec 2026 23:19:21 GMT",
+      "version": "127367"
+    }
+  ],
+  "audit": {
+    "pass": true,
+    "authority": true,
+    "history": true,
+    "finance": true,
+    "temporal": true,
+    "roleCounts": {
+      "executor": 3,
+      "outcome": 6,
+      "planner": 6,
+      "taskcheck": 3
+    },
+    "costCents": 18,
+    "tokens": 420,
+    "errors": [],
+    "publicationOrdering": "canonical-source-bound exact immutable prerequisite causal evidence",
+    "publicationWallClockAvailable": false,
+    "terminalDisposition": true
+  },
+  "nativeInputSHA256": "ee6d962b8be75405bf18c73fdb58e8c3c63086772aaf4bab02be9eaa2dadf62d",
+  "archiveSHA256": "cc4b419f76e6d75bae1e6f5c496b8579421aac1816aee53cc6c9c33b679fc485",
+  "all18ExecutionRecordsUnchanged": true,
+  "liveJobUIDSetUnchanged": true
+}

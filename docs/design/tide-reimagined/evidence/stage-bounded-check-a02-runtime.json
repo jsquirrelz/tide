@@ -1,0 +1,492 @@
+{
+  "schemaVersion": 1,
+  "result": "FAIL: no positive executor overlap and containing Stage outcome activation expired; PASS scoped native advanced-base Task recheck acceptance",
+  "observedAt": "2026-10-05T02:47:20.294140+00:00",
+  "sourceCommit": "cd96149487d168b104c402ef3fd6ee8927769bc2",
+  "sourceManifestSHA256": "b638aaadf849dd59af1ff1ae78098309b71c3998713e3511a6f104f28dedf530",
+  "developmentOverlays": 0,
+  "project": {
+    "name": "repository-a02-bounded-1791166030",
+    "namespace": "stage-qualified-014c27b3",
+    "uid": "60a5734a-9a38-40dc-80f2-e3a9312eb1e4",
+    "generation": 1,
+    "creationTimestamp": "2026-10-05T02:07:11Z"
+  },
+  "executorIntervals": [
+    {
+      "childKey": "first",
+      "taskUID": "d6efd74a-de6c-48d8-8354-d7c1c95b722d",
+      "executionID": "tide-stage-task-a90c7538b7a142e060ca86313ab7f1edb03c3d5f",
+      "requestedAt": "2026-10-05T02:12:50Z",
+      "dispatchStartedAt": "2026-10-05T02:13:09Z",
+      "jobUID": "50220f39-51e9-451d-bb96-63fc1b05b0f5",
+      "podUID": "7d76fb12-c602-490f-9cc0-c09bcf5b53cf",
+      "startedAt": "2026-10-05T02:13:54Z",
+      "finishedAt": "2026-10-05T02:14:37Z",
+      "exitCode": 0,
+      "state": [
+        "terminated"
+      ]
+    },
+    {
+      "childKey": "third",
+      "taskUID": "52189643-6e2a-46fe-b714-48a8b987e736",
+      "executionID": "tide-stage-task-86dfe489992108f96ca8dac744daa479a96e4a02",
+      "requestedAt": "2026-10-05T02:13:57Z",
+      "dispatchStartedAt": "2026-10-05T02:14:24Z",
+      "jobUID": "04262871-230e-4afc-a0c3-c9dab3206b00",
+      "podUID": "9aee3fb2-5dd6-49f8-b414-c1648a293473",
+      "startedAt": "2026-10-05T02:14:57Z",
+      "finishedAt": "2026-10-05T02:15:38Z",
+      "exitCode": 0,
+      "state": [
+        "terminated"
+      ]
+    }
+  ],
+  "positiveOverlapSeconds": 0,
+  "gapSeconds": 20.0,
+  "tasks": [
+    {
+      "childKey": "third",
+      "uid": "52189643-6e2a-46fe-b714-48a8b987e736",
+      "executorRequested": true,
+      "accepted": true,
+      "currentCheckAttempt": 1
+    },
+    {
+      "childKey": "second",
+      "uid": "b0de1ea7-69de-4b98-b7ed-0f554657d0d2",
+      "executorRequested": false,
+      "accepted": false,
+      "currentCheckAttempt": null
+    },
+    {
+      "childKey": "first",
+      "uid": "d6efd74a-de6c-48d8-8354-d7c1c95b722d",
+      "executorRequested": true,
+      "accepted": true,
+      "currentCheckAttempt": 2
+    }
+  ],
+  "boundedRecheck": {
+    "observedAt": "2026-10-05T02:26:05.573166+00:00",
+    "originalSubjectExecutorCandidateUnchanged": true,
+    "originalPaidReceiptExact": true,
+    "secondBaseIsAcceptedSiblingIntegratedCommit": true,
+    "acceptedVerificationIsSecondCheck": true,
+    "originalRequestedAt": "2026-10-05T02:15:06Z",
+    "originalDeadline": "2026-10-05T02:27:06+00:00",
+    "secondFinishedAt": "2026-10-05T02:19:51Z",
+    "cumulativeCheckCents": 2,
+    "originalBudgetCents": 20,
+    "originalMaximumTotalChecks": 3,
+    "checkWorkerCaps": [
+      {
+        "inputTokens": 1000000,
+        "iterations": 20,
+        "outputTokens": 131072,
+        "wallClockSeconds": 480
+      },
+      {
+        "inputTokens": 1000000,
+        "iterations": 20,
+        "outputTokens": 131072,
+        "wallClockSeconds": 335
+      }
+    ],
+    "acceptanceSHA256": "3f46f20d3f5a976d8621296e16c5227e21766756f3f473cfc2240b9f9acad64c",
+    "verifierDiagnostic": "Initial policy string assertion expected 12m; native canonical duration is 12m0s. Rechecked unchanged 720-second policy without any runtime/source edits."
+  },
+  "nativeTaskReceipts": [
+    {
+      "childKey": "third",
+      "taskUID": "52189643-6e2a-46fe-b714-48a8b987e736",
+      "executorID": "tide-stage-task-86dfe489992108f96ca8dac744daa479a96e4a02",
+      "acceptanceSHA256": "1c33691ed35af4e98d8376ecc12156697231d6710aca5d4f07d34e6e919a73f2",
+      "acceptanceReference": "refs/tide/task-acceptances/2b814906c731f27c4d529f4d6fa06adcdaf24f40534d1503e6eb9749b9455e04/782fc7154fbc7acf55cb935d878826a94894797ecc60cdcf5eeec928007c248e",
+      "acceptanceKeys": [
+        "execution",
+        "integration",
+        "namespace",
+        "project",
+        "task",
+        "verification",
+        "version"
+      ],
+      "verificationKeys": [
+        "artifacts",
+        "checkedCommit",
+        "commands",
+        "id",
+        "inputDigest",
+        "jobUID",
+        "verdict"
+      ],
+      "integration": {
+        "baseCommit": "d6b2f144aa4942628129ba1c182c248c5e621df3",
+        "candidateCommit": "b840132db33542e61e1db84a8e1b2ac790f3c999",
+        "gate": {
+          "command": "test -f README.md",
+          "exitCode": 0
+        },
+        "integratedCommit": "b4bceae67fb7289a4ecd61a4b848fe489fb80715"
+      },
+      "checkSettlements": [
+        {
+          "attempt": 1,
+          "id": "tide-stage-check-da3cb71b58aa2a98b73bacd74912282aae94bae2",
+          "cost": 1,
+          "requestedAt": "2026-10-05T02:15:55Z",
+          "finishedAt": "2026-10-05T02:17:20Z",
+          "ref": "refs/tide/task-check-settlements/2b814906c731f27c4d529f4d6fa06adcdaf24f40534d1503e6eb9749b9455e04/9ae046f42a9b256b2e99c9d0468b28406f1e364052318dda4d37cc694f28a867",
+          "commit": "555db4d2c881ea6033e2f428cda6bacaa59b5fc1",
+          "sha256": "3c786657458bec685bd4ab17de2b8787a25007f11e5abe9cce24fc84f8970006"
+        }
+      ]
+    },
+    {
+      "childKey": "first",
+      "taskUID": "d6efd74a-de6c-48d8-8354-d7c1c95b722d",
+      "executorID": "tide-stage-task-a90c7538b7a142e060ca86313ab7f1edb03c3d5f",
+      "acceptanceSHA256": "3f46f20d3f5a976d8621296e16c5227e21766756f3f473cfc2240b9f9acad64c",
+      "acceptanceReference": "refs/tide/task-acceptances/04a336052adf91e1cd10016ec6af90ae3be6b94bd9c328f25c6dd8bc24e78d69/063c67b77a9e77a894a6b4f0ab41241ef2011d1c0d70eb23e8be6d9b8cb19701",
+      "acceptanceKeys": [
+        "execution",
+        "integration",
+        "namespace",
+        "project",
+        "task",
+        "verification",
+        "version"
+      ],
+      "verificationKeys": [
+        "artifacts",
+        "checkedCommit",
+        "commands",
+        "id",
+        "inputDigest",
+        "jobUID",
+        "verdict"
+      ],
+      "integration": {
+        "baseCommit": "b4bceae67fb7289a4ecd61a4b848fe489fb80715",
+        "candidateCommit": "ccb9ebf50c49032b3e472fd9b2a850ff5d911773",
+        "gate": {
+          "command": "test -f README.md",
+          "exitCode": 0
+        },
+        "integratedCommit": "95f1e09ca23427c04e4a767c4acfa75a2e354878"
+      },
+      "checkSettlements": [
+        {
+          "attempt": 1,
+          "id": "tide-stage-check-ef071e33244a0795752524d944f6f7818441c3dd",
+          "cost": 1,
+          "requestedAt": "2026-10-05T02:15:06Z",
+          "finishedAt": "2026-10-05T02:17:47Z",
+          "ref": "refs/tide/task-check-settlements/04a336052adf91e1cd10016ec6af90ae3be6b94bd9c328f25c6dd8bc24e78d69/2cb6c9820e19fde31f787eecf28710c6f95c4229755cd26af0b8667bd52ec193",
+          "commit": "65034589dd2fbe4b06bc665af4fd5e79ee89c41b",
+          "sha256": "9296b92ec645f858d3f0054cca6511b44e2273f707e52b6289dceedd3a287f1f"
+        },
+        {
+          "attempt": 2,
+          "id": "tide-stage-check-d9fa46fdc39d0ebb9d988a489cdb4cc6c8850f15",
+          "cost": 1,
+          "requestedAt": "2026-10-05T02:18:20Z",
+          "finishedAt": "2026-10-05T02:19:51Z",
+          "ref": "refs/tide/task-check-settlements/04a336052adf91e1cd10016ec6af90ae3be6b94bd9c328f25c6dd8bc24e78d69/e25ce0cbb43c9be6403083ce9dbdfa61771701331b0a5a86d0abdc78aa666a6a",
+          "commit": "25c71c6de236af9adf0156f7d87ed7db1847c3de",
+          "sha256": "0bd8d479f0573a9c4c8f6c6dd688dc43e2f758649598ac3ede9e11821dafb8fd"
+        }
+      ]
+    }
+  ],
+  "rolesObserved": [
+    {
+      "id": "tide-stage-plan-858d400e72313b3f468358c6954cb8e9f3a9612f",
+      "ownerUID": "bc0f1c3a-8bc1-4b23-8cfd-96ae65afb4a7",
+      "role": "plannerExecution",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1,
+      "jobUID": "0671622e-67d0-4b88-998e-79a162b58f58"
+    },
+    {
+      "id": "tide-stage-plan-0c8396609b02e827c34fbe91344071ffd66e45be",
+      "ownerUID": "88eb612f-e55d-4011-8146-db5e89f7e309",
+      "role": "plannerExecution",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1,
+      "jobUID": "015dc1c5-2ac4-4be5-beab-4b5876060867"
+    },
+    {
+      "id": "tide-stage-plan-82d554d8eb894a39c853bc4ae4d96b6d5f359ffe",
+      "ownerUID": "5a522358-27d8-4f4f-9267-f11c36aeb52d",
+      "role": "plannerExecution",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1,
+      "jobUID": "48a32377-e558-4f86-8472-3ce4902747f2"
+    },
+    {
+      "id": "tide-stage-plan-98a904bdfa7455951cc1e00b82a705f322347e71",
+      "ownerUID": "7ce01266-b9ed-467a-a64e-6317571f199d",
+      "role": "plannerExecution",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1,
+      "jobUID": "40579760-d4ca-4494-8692-b3d965eebb62"
+    },
+    {
+      "id": "tide-stage-task-a90c7538b7a142e060ca86313ab7f1edb03c3d5f",
+      "ownerUID": "d6efd74a-de6c-48d8-8354-d7c1c95b722d",
+      "role": "stageExecution",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1,
+      "jobUID": "50220f39-51e9-451d-bb96-63fc1b05b0f5"
+    },
+    {
+      "id": "tide-stage-task-86dfe489992108f96ca8dac744daa479a96e4a02",
+      "ownerUID": "52189643-6e2a-46fe-b714-48a8b987e736",
+      "role": "stageExecution",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1,
+      "jobUID": "04262871-230e-4afc-a0c3-c9dab3206b00"
+    },
+    {
+      "id": "tide-stage-check-ef071e33244a0795752524d944f6f7818441c3dd",
+      "ownerUID": "d6efd74a-de6c-48d8-8354-d7c1c95b722d",
+      "role": "stageCheckExecution",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1,
+      "jobUID": "44442365-4fbc-46e1-83f0-3875888a9f92"
+    },
+    {
+      "id": "tide-stage-check-da3cb71b58aa2a98b73bacd74912282aae94bae2",
+      "ownerUID": "52189643-6e2a-46fe-b714-48a8b987e736",
+      "role": "stageCheckExecution",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1,
+      "jobUID": "f83311c0-014d-4a58-ab16-434e737da183"
+    },
+    {
+      "id": "tide-stage-check-d9fa46fdc39d0ebb9d988a489cdb4cc6c8850f15",
+      "ownerUID": "d6efd74a-de6c-48d8-8354-d7c1c95b722d",
+      "role": "stageCheckExecution",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1,
+      "jobUID": "8dd759ea-9bfe-4921-b2b2-8294da7cd649"
+    },
+    {
+      "id": "tide-stage-outcome-b27cdc59b4548637bf111b1e6cc1d24c0a271467",
+      "ownerUID": "7ce01266-b9ed-467a-a64e-6317571f199d",
+      "role": "verificationExecution",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1,
+      "jobUID": "2c12762f-1b4b-419c-b9e5-0e24d83bdeca"
+    }
+  ],
+  "projectBudgetAtObservation": {
+    "costSpentCents": 10,
+    "tokensSpent": 200,
+    "windowStart": "2026-10-05T02:08:33Z"
+  },
+  "captureSHA256": "354b6e2648107d43091e27d6a3e8fc53bee7eb2038a075901c8496223fe9de0b",
+  "observer": {
+    "pid": 36404,
+    "pgid": 36404,
+    "command": [
+      "python3",
+      "/tmp/tide-stage-bounded-check-build-20261005/a02-parallel/observe.py"
+    ],
+    "startedAt": "2026-10-05T02:07:11.412702+00:00",
+    "terminal": true,
+    "exitCode": 1,
+    "lastObservedAt": "2026-10-05T02:47:20.294140+00:00",
+    "observationCount": 1200
+  },
+  "limits": [
+    "Same owned observer/session 75125 ended exit 1 at its unchanged 1200-observation bound; no fixture restart, deadline reset, cap extension or API status/accounting edit",
+    "10 roles settled for 10 fixture cents / 200 tokens; original containing-Stage outcome reservation 10 cents remains pending on deployed cd961494; final Project accounting is not reconciled",
+    "Bound execution state Running denotes retained Job identity; this outcome Job remains suspended with no worker Pod",
+    "Two independent native Tasks accepted; no parent/root/Project acceptance claim at this observation",
+    "Original paid receipt compared exactly against pre-replacement native status and current immutable Git archive",
+    "Read-amplification and manager errors are diagnostic evidence; no measured Kind latency cause or speedup is established",
+    "Fresh dashboard/browser qualification and complete affected-tier/adoption qualification remain open",
+    "Fixture costs and synthetic inference do not qualify representative real coding usefulness or complete provider cost",
+    "Immutable Task acceptances were recorded, but latest current Ready publication for the third Task returned to pending; condition stability is unqualified"
+  ],
+  "privatePacket": "/tmp/tide-stage-bounded-check-build-20261005/a02-parallel",
+  "observerTerminal": {
+    "recordedAt": "2026-10-05T02:49:19.714149+00:00",
+    "toolSession": 75125,
+    "pid": 36404,
+    "terminal": true,
+    "exitCode": 1,
+    "reason": "direct Stage and Project acceptance not observed within bounded capture",
+    "lastObservedAt": "2026-10-05T02:47:20.294140+00:00",
+    "lastIndex": 1199,
+    "fixtureRestarted": false,
+    "deadlineReset": false,
+    "finalProjectAcceptance": false,
+    "accountingReconciled": false
+  },
+  "projectBudgetAtFinalObservation": {
+    "costSpentCents": 10,
+    "tokensSpent": 200,
+    "windowStart": "2026-10-05T02:08:33Z"
+  },
+  "accountingReconciled": false,
+  "containingStageOutcome": {
+    "stageUID": "5a522358-27d8-4f4f-9267-f11c36aeb52d",
+    "executionID": "tide-stage-outcome-e02031efe744fd4f7c046a29382f06909157bf4c",
+    "jobUID": "2c877df1-36ae-4638-9057-7ddf8bb4d34f",
+    "state": "Running",
+    "requestedAt": "2026-10-05T02:27:10Z",
+    "dispatchStartedAt": "2026-10-05T02:29:05Z",
+    "activationDeadline": "2026-10-05T02:34:05Z",
+    "originalVerificationDeadline": "2026-10-05T02:39:10Z",
+    "workerSeconds": 480,
+    "jobGraceSeconds": 60,
+    "jobActiveDeadlineSeconds": 540,
+    "suspended": true,
+    "jobStartTime": null,
+    "activated": false,
+    "settled": false,
+    "reservationCents": 10,
+    "condition": "verification loop remaining duration cannot contain original worker and Job grace",
+    "originalInput": {
+      "commit": "fd08b5f75a3d5acdc9931b7ac9b1af331cc6ea65",
+      "path": "stage-outcome-input.json",
+      "sha256": "82f7b01c03b2bcae8729b1e4360cd7a62760fb88c7fbddb0597778329a415573",
+      "sourceUID": "5a522358-27d8-4f4f-9267-f11c36aeb52d"
+    },
+    "inputAuthenticated": true,
+    "loopAuthenticated": true,
+    "nativeLoopSHA256": "a86cc1cbf032b51f7c71838e086d3ae5829ab2cc679454e53f8844e5bfa2b3b4"
+  },
+  "finalScopeReadyConditions": [
+    {
+      "kind": "Stage",
+      "uid": "7ce01266-b9ed-467a-a64e-6317571f199d",
+      "ready": {
+        "lastTransitionTime": "2026-10-05T02:26:38Z",
+        "message": "Current sealed revision, accepted children, integration, independent outcome and exact charge are accepted",
+        "observedGeneration": 2,
+        "reason": "StageAccepted",
+        "status": "True",
+        "type": "Ready"
+      }
+    },
+    {
+      "kind": "Stage",
+      "uid": "5a522358-27d8-4f4f-9267-f11c36aeb52d",
+      "ready": {
+        "lastTransitionTime": "2026-10-05T02:08:48Z",
+        "message": "Independent Stage outcome execution and acceptance await runtime qualification",
+        "observedGeneration": 2,
+        "reason": "StageRuntimeUnavailable",
+        "status": "False",
+        "type": "Ready"
+      }
+    },
+    {
+      "kind": "Stage",
+      "uid": "bc0f1c3a-8bc1-4b23-8cfd-96ae65afb4a7",
+      "ready": {
+        "lastTransitionTime": "2026-10-05T02:07:26Z",
+        "message": "Independent Stage outcome execution and acceptance await runtime qualification",
+        "observedGeneration": 2,
+        "reason": "StageRuntimeUnavailable",
+        "status": "False",
+        "type": "Ready"
+      }
+    },
+    {
+      "kind": "Stage",
+      "uid": "88eb612f-e55d-4011-8146-db5e89f7e309",
+      "ready": {
+        "lastTransitionTime": "2026-10-05T02:08:48Z",
+        "message": "Independent Stage outcome execution and acceptance await runtime qualification",
+        "observedGeneration": 3,
+        "reason": "StageRuntimeUnavailable",
+        "status": "False",
+        "type": "Ready"
+      }
+    },
+    {
+      "kind": "Task",
+      "uid": "52189643-6e2a-46fe-b714-48a8b987e736",
+      "ready": {
+        "lastTransitionTime": "2026-10-05T02:46:53Z",
+        "message": "Independent check output and verdict do not establish accepted Task work",
+        "observedGeneration": 1,
+        "reason": "TaskAcceptancePending",
+        "status": "False",
+        "type": "StageReady"
+      }
+    },
+    {
+      "kind": "Task",
+      "uid": "b0de1ea7-69de-4b98-b7ed-0f554657d0d2",
+      "ready": {
+        "lastTransitionTime": "2026-10-05T02:09:57Z",
+        "message": "Executor dispatch and exit status do not establish accepted Task work",
+        "observedGeneration": 1,
+        "reason": "TaskAcceptancePending",
+        "status": "False",
+        "type": "StageReady"
+      }
+    },
+    {
+      "kind": "Task",
+      "uid": "d6efd74a-de6c-48d8-8354-d7c1c95b722d",
+      "ready": {
+        "lastTransitionTime": "2026-10-05T02:37:32Z",
+        "message": "Current Task integration, complete independent checks, artifacts and exact settlement are accepted",
+        "observedGeneration": 1,
+        "reason": "TaskAccepted",
+        "status": "True",
+        "type": "StageReady"
+      }
+    }
+  ],
+  "independentAdmissionObservations": [
+    {
+      "childKey": "third",
+      "taskUID": "52189643-6e2a-46fe-b714-48a8b987e736",
+      "createdAt": "2026-10-05T02:12:36Z",
+      "parentStageUID": "7ce01266-b9ed-467a-a64e-6317571f199d",
+      "executionDependencies": [],
+      "requestedAt": "2026-10-05T02:13:57Z",
+      "dispatchStartedAt": "2026-10-05T02:14:24Z"
+    },
+    {
+      "childKey": "first",
+      "taskUID": "d6efd74a-de6c-48d8-8354-d7c1c95b722d",
+      "createdAt": "2026-10-05T02:12:35Z",
+      "parentStageUID": "7ce01266-b9ed-467a-a64e-6317571f199d",
+      "executionDependencies": [],
+      "requestedAt": "2026-10-05T02:12:50Z",
+      "dispatchStartedAt": "2026-10-05T02:13:09Z"
+    }
+  ],
+  "independentAdmissionInterpretation": "Independent Tasks existed within one second in the same admitted Stage; their intents were recorded 67 seconds apart. This locates the visible delay after Task materialization, without proving which admission read or scheduling cause dominates.",
+  "postRunRecovery": {
+    "evidence": "stage-outcome-activation-expiry.json",
+    "sourceCommit": "afc2fdfbd6ed241c90b7640645f8b58b51bb9014",
+    "result": "PASS scoped original expiry cleanup after bounded A02 FAIL",
+    "projectFixtureCostCents": 20,
+    "tokens": 200,
+    "unknownPaidArchives": 1,
+    "originalA02ResultUnchanged": "FAIL"
+  }
+}

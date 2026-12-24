@@ -1,0 +1,26 @@
+{
+  "project": {
+    "kind": "Project",
+    "uid": "eb8de92b-b870-4407-a958-55ff2a190d97",
+    "name": "repository-a02-isolated-uix-4e2be41c-g"
+  },
+  "runningSequence": 42,
+  "terminatedSequence": 43,
+  "startedAt": "2026-12-16T23:01:57Z",
+  "finishedAt": "2026-12-16T23:02:32Z",
+  "exitCode": 0,
+  "observations": {
+    "join-reconnect": {
+      "errors": [],
+      "httpErrors": [],
+      "mutations": 0,
+      "exceptions": 0,
+      "reportSHA256": "e0d81035caf852b040e03cb3f535a5f2cb3704c4ee7ad17effc9e3eba08ca461",
+      "screenshots": {
+        "join-reconnect-reconnected.png": "022b29ac3ef07569ba08e449cb8c67176c4a09a5a6772a1f0528bfe4c403fee8",
+        "join-reconnect-last.png": "808630227131e57eb6efe8fde9189a7b230f7a88502f676fe2b719bb49f229b2",
+        "join-reconnect-paused.png": "6fee5c5cea85c8ff5c892069beb4a27f47549616bb6d5778322f677b2e35e93d"
+      }
+    }
+  }
+}

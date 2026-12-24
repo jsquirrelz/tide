@@ -16,32 +16,25 @@ limitations under the License.
 
 // billing_halt.go — BillingHalt condition helpers for HALT-01 (Phase 13).
 //
-// D-04: When a reconciler observes a billing-failure class Job envelope, it
-// calls setBillingHaltIfNeeded to stamp BillingHalt=True on the Project. All
-// five dispatch gates (milestone/phase/plan/project/task reconcilers) call
-// checkBillingHalt before dispatching; if halted they park with a 30s requeue.
+// D-04: checkDispatchHolds calls checkBillingHalt before dispatching; while
+// the Project carries BillingHalt=True it parks with a 30s requeue.
 //
-// D-05: No Job is killed; the running session exits non-zero on its own. The
-// halt prevents NEW dispatch; in-flight sessions complete (or fail) naturally.
+// D-05: No Job is killed. The halt prevents NEW dispatch; in-flight sessions
+// complete (or fail) naturally.
 //
-// D-06: Recovery is via `tide resume` (cmd/tide/resume.go), which calls
-// meta.RemoveStatusCondition unconditionally and stamps AnnotationBillingResumedAt
-// (RFC3339) on the Project metadata. No auto-probe of provider balance.
-// setBillingHaltIfNeeded checks this annotation: if the failing Job's
-// CreationTimestamp predates the resume timestamp the evidence is stale and the
-// halt is not re-stamped. Zero or unparseable annotation values are fail-closed
-// (BillingHalt is stamped) to avoid burning credits on a bad annotation. Only a
-// fresh post-resume 400 from a Job created AFTER the resume may initiate a halt.
+// D-06: Recovery is via `tide resume <project> --namespace <namespace> --billing --project-uid <uid>`
+// (cmd/tide/resume.go), which stamps AnnotationBillingResumedAt (RFC3339) on
+// the Project metadata and sets the condition False. No auto-probe of provider
+// balance.
 //
-// Provider-firewall note: isBillingFailureReason performs pure string ops with
-// no SDK import. The Anthropic-specific classification at the HTTP boundary
-// lives in internal/credproxy/server.go (isCreditExhaustion). This file
-// classifies at the envelope/reason level and is legal in package controller.
+// Every Stage dispatch role (planner, Task executor, Task check, Stage
+// outcome) stamps the halt from its authenticated output through
+// haltProjectOnBillingExhaustion.
 package controller
 
 import (
 	"context"
-	"strings"
+	"fmt"
 	"time"
 
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -49,25 +42,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 )
-
-// isBillingFailureReason returns true if reason represents a provider
-// credit-exhaustion failure that should trigger the BillingHalt gate.
-//
-// Classification rules (conservative substring — never exact-match Anthropic's
-// wording, which may change between API versions):
-//   - Case-insensitive substring "credit balance" in reason (covers the
-//     EnvelopeOut.Reason channel: anthropic harness writes
-//     "claude exit N: <stderr>" where Claude Code prints the 400 body message
-//     to stderr, so "credit balance" appears on a billing dry-out).
-//   - String has prefix "billing-halt:" (sentinel prefix for future structured
-//     reporting, e.g. "billing-halt:credit-balance-too-low").
-func isBillingFailureReason(reason string) bool {
-	if strings.HasPrefix(reason, "billing-halt:") {
-		return true
-	}
-	return strings.Contains(strings.ToLower(reason), "credit balance")
-}
 
 // checkBillingHalt returns true if the Project has a BillingHalt=True condition,
 // indicating that all new dispatch should be parked until the operator refills
@@ -82,48 +58,41 @@ func checkBillingHalt(project *tideprojectv1alpha3.Project) bool {
 	return meta.IsStatusConditionTrue(project.Status.Conditions, tideprojectv1alpha3.ConditionBillingHalt)
 }
 
-// setBillingHaltIfNeeded classifies reason via isBillingFailureReason; if it is
-// a billing failure, stamps BillingHalt=True with Reason=CreditBalanceTooLow on
-// project via the status subresource. The patch error is returned so callers
-// can log it non-fatally (the halt is best-effort; the individual session has
-// already exited non-zero).
+// haltProjectOnBillingExhaustion stamps BillingHalt=True on the exact Project
+// incarnation when authenticated dispatch output carries the worker's billing
+// marker (dispatch.IsBillingExhaustion). Callers pass output only after their
+// stopped-execution and retained-input checks, so a forged or replaced output
+// never reaches here. The Project is re-read and UID-checked; a replaced
+// Project fails closed.
 //
-// jobStart is the completed Job's CreationTimestamp.Time (passed by each of the
-// five handleJobCompletion call sites). When the project carries
-// AnnotationBillingResumedAt and jobStart is non-zero and predates the resume
-// timestamp the evidence is stale (pre-resume straggler) and no halt is stamped.
-// Fail-closed fallbacks: zero jobStart or unparseable annotation → stamp.
-//
-// Nil project is a safe no-op (returns nil). Non-billing reasons are a no-op.
-func setBillingHaltIfNeeded(ctx context.Context, c client.Client, project *tideprojectv1alpha3.Project, reason string, jobStart time.Time) error {
-	if project == nil {
+// Evidence from a dispatch that started before the operator's last resume is
+// stale and ignored. A missing dispatch time or an unparseable resume
+// annotation stamps the halt: the conservative side spends no more credit.
+func haltProjectOnBillingExhaustion(ctx context.Context, reader client.Reader, status client.SubResourceWriter, namespace string, ref tideprojectv1alpha3.ScopeRef, executionID string, dispatchedAt *metav1.Time, out dispatch.EnvelopeOut) error {
+	if !dispatch.IsBillingExhaustion(out) {
 		return nil
 	}
-	if !isBillingFailureReason(reason) {
+	var project tideprojectv1alpha3.Project
+	if err := reader.Get(ctx, client.ObjectKey{Namespace: namespace, Name: ref.Name}, &project); err != nil {
+		return err
+	}
+	if ref.Kind != "Project" || ref.UID == "" || string(project.UID) != ref.UID {
+		return fmt.Errorf("billing halt Project identity changed")
+	}
+	if resumed, err := time.Parse(time.RFC3339, project.Annotations[tideprojectv1alpha3.AnnotationBillingResumedAt]); err == nil && dispatchedAt != nil && dispatchedAt.Time.Before(resumed) {
 		return nil
 	}
-	// WR-03 time fence (Plan 13-05): if the project was resumed after this Job
-	// was created, the billing evidence is stale — skip the re-stamp. Fail-closed
-	// on zero jobStart or unparseable annotation (never fail open toward burning
-	// credits). See D-06 paragraph in file header for full lifecycle.
-	if !jobStart.IsZero() {
-		if resumeVal, ok := project.Annotations[tideprojectv1alpha3.AnnotationBillingResumedAt]; ok {
-			if resumedAt, err := time.Parse(time.RFC3339, resumeVal); err == nil {
-				if jobStart.Before(resumedAt) {
-					return nil // stale pre-resume evidence; no-op
-				}
-			}
-			// unparseable annotation → fall through (fail-closed: stamp halt)
-		}
+	if checkBillingHalt(&project) {
+		return nil
 	}
-	patch := client.MergeFrom(project.DeepCopy())
+	before := project.DeepCopy()
 	meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{
-		Type:   tideprojectv1alpha3.ConditionBillingHalt,
-		Status: metav1.ConditionTrue,
-		Reason: tideprojectv1alpha3.ReasonCreditBalanceTooLow,
-		Message: "Provider billing 400: credit balance too low. New dispatch halted project-wide. " +
-			"Run `tide resume` after refilling credits.",
-		LastTransitionTime: metav1.Now(),
+		Type:               tideprojectv1alpha3.ConditionBillingHalt,
+		Status:             metav1.ConditionTrue,
+		Reason:             tideprojectv1alpha3.ReasonCreditBalanceTooLow,
+		ObservedGeneration: project.Generation,
+		Message: fmt.Sprintf("The provider reported exhausted credit or quota in execution %s. New dispatch is held project-wide; running work settles. "+
+			"Refill the provider account, then run: tide resume %s --namespace %s --billing --project-uid %s", executionID, project.Name, project.Namespace, project.UID),
 	})
-	return c.Status().Patch(ctx, project, patch)
+	return status.Patch(ctx, &project, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
 }

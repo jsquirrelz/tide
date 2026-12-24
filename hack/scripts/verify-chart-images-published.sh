@@ -3,7 +3,7 @@
 # chart references is built+pushed by the release pipeline.
 #
 # The chart (charts/tide/values.yaml) pins image repositories like
-#   repository: ghcr.io/jsquirrelz/tide-import
+#   repository: ghcr.io/jsquirrelz/tide-push
 # which a chart-based `helm install` pulls at <appVersion>. Those tags only
 # exist if `.github/workflows/release.yaml`'s `build-images` matrix has a
 # `- component: <name>` entry that builds + pushes them. If an image is added to

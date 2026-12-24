@@ -11,46 +11,29 @@ You may obtain a copy of the License at
 package controller
 
 import (
-	"context"
-	"encoding/json"
-	"strings"
 	"testing"
-	"time"
-
-	batchv1 "k8s.io/api/batch/v1"
-	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/types"
-	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
-	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
 // ---------- ResolveProvider tests (pure function — no envtest) ----------
 
 // Test 1: per-level model override wins over Project default + Helm default.
-// D-02: dispatch level "milestone" (authors phase briefs) maps via
-// levelOverrideKey to the Levels.Phase override slot — NOT Levels.Milestone
-// (that slot now belongs to dispatch level "project", which authors
-// MILESTONE.md). See levelOverrideKey's doc comment for the full table.
 func TestResolveProviderPerLevelWins(t *testing.T) {
 	project := &tideprojectv1alpha3.Project{
 		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
 			Subagent: tideprojectv1alpha3.SubagentConfig{
 				Model: "claude-sonnet-4-6",
 				Levels: tideprojectv1alpha3.LevelOverrides{
-					Phase: &tideprojectv1alpha3.LevelConfig{
+					Task: &tideprojectv1alpha3.LevelConfig{
 						Model: "claude-opus-4-7",
 					},
 				},
 			},
 		},
 	}
-	defaults := ProviderDefaults{Models: map[string]string{"phase": "claude-haiku-4-5"}}
-	spec := ResolveProvider(project, "milestone", defaults)
+	defaults := ProviderDefaults{Models: map[string]string{"task": "claude-haiku-4-5"}}
+	spec := ResolveProvider(project, "task", defaults)
 	if spec.Vendor != "anthropic" {
 		t.Errorf("Vendor = %q, want %q (v1.0 always anthropic)", spec.Vendor, "anthropic")
 	}
@@ -76,11 +59,10 @@ func TestResolveProviderProjectDefaultWinsOverHelm(t *testing.T) {
 }
 
 // Test 3: Helm default applies when Project has nothing set.
-// D-02: dispatch level "milestone" maps to the Levels.Phase / helm "phase" slot.
 func TestResolveProviderHelmDefaultFallback(t *testing.T) {
 	project := &tideprojectv1alpha3.Project{}
-	defaults := ProviderDefaults{Models: map[string]string{"phase": "claude-opus-4-7"}}
-	spec := ResolveProvider(project, "milestone", defaults)
+	defaults := ProviderDefaults{Models: map[string]string{"task": "claude-opus-4-7"}}
+	spec := ResolveProvider(project, "task", defaults)
 	if spec.Model != "claude-opus-4-7" {
 		t.Errorf("Model = %q, want %q (Helm default fallback)", spec.Model, "claude-opus-4-7")
 	}
@@ -114,22 +96,20 @@ func TestResolveProviderSystemMapsToTaskTier(t *testing.T) {
 }
 
 // Test 3b: Params merge — level Params override Project-level Params on key conflict.
-// D-02: dispatch level "phase" (authors PLAN.md) maps to the Levels.Plan
-// override slot (D-11 collapse — shared with dispatch level "plan").
 func TestResolveProviderParamsMerge(t *testing.T) {
 	project := &tideprojectv1alpha3.Project{
 		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
 			Subagent: tideprojectv1alpha3.SubagentConfig{
 				Levels: tideprojectv1alpha3.LevelOverrides{
-					Plan: &tideprojectv1alpha3.LevelConfig{
+					Task: &tideprojectv1alpha3.LevelConfig{
 						Params: map[string]string{"thinking-budget": "high", "level-only": "yes"},
 					},
 				},
 			},
 		},
 	}
-	defaults := ProviderDefaults{Models: map[string]string{"plan": "claude-sonnet-4-6"}}
-	spec := ResolveProvider(project, "phase", defaults)
+	defaults := ProviderDefaults{Models: map[string]string{"task": "claude-sonnet-4-6"}}
+	spec := ResolveProvider(project, "task", defaults)
 	if got := spec.Params["thinking-budget"]; got != "high" {
 		t.Errorf("Params[thinking-budget] = %q, want %q (level Params)", got, "high")
 	}
@@ -140,105 +120,6 @@ func TestResolveProviderParamsMerge(t *testing.T) {
 
 // ---------- BuildPlannerEnvelope tests ----------
 
-// Test 4: BuildPlannerEnvelope structure for a Milestone parent + Project.
-func TestBuildPlannerEnvelopeStructure(t *testing.T) {
-	milestone := &tideprojectv1alpha3.Milestone{
-		ObjectMeta: metav1.ObjectMeta{
-			UID:       types.UID("milestone-uid-001"),
-			Name:      "test-milestone",
-			Namespace: "default",
-		},
-	}
-	project := &tideprojectv1alpha3.Project{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-project",
-			Namespace: "default",
-		},
-		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
-			Subagent: tideprojectv1alpha3.SubagentConfig{
-				Model: "claude-opus-4-7",
-			},
-		},
-	}
-	caps := pkgdispatch.Caps{WallClockSeconds: 600, Iterations: 10}
-	defaults := ProviderDefaults{Models: map[string]string{"milestone": "claude-opus-4-7"}}
-
-	envIn, envBytes, err := BuildPlannerEnvelope("milestone", milestone, project, 1, "signed-token-abc", "author the first milestone", caps, "https://127.0.0.1:8443", defaults, "")
-	if err != nil {
-		t.Fatalf("BuildPlannerEnvelope: %v", err)
-	}
-	if envIn.APIVersion != pkgdispatch.APIVersionV1Alpha1 {
-		t.Errorf("APIVersion = %q, want %q", envIn.APIVersion, pkgdispatch.APIVersionV1Alpha1)
-	}
-	if envIn.Kind != pkgdispatch.KindTaskEnvelopeIn {
-		t.Errorf("Kind = %q, want %q", envIn.Kind, pkgdispatch.KindTaskEnvelopeIn)
-	}
-	if envIn.Role != "planner" {
-		t.Errorf("Role = %q, want %q", envIn.Role, "planner")
-	}
-	if envIn.Level != "milestone" {
-		t.Errorf("Level = %q, want %q", envIn.Level, "milestone")
-	}
-	if envIn.TaskUID != "milestone-uid-001" {
-		t.Errorf("TaskUID = %q, want %q", envIn.TaskUID, "milestone-uid-001")
-	}
-	if envIn.SignedToken != "signed-token-abc" {
-		t.Errorf("SignedToken = %q, want %q", envIn.SignedToken, "signed-token-abc")
-	}
-	if envIn.ProxyEndpoint != "https://127.0.0.1:8443" {
-		t.Errorf("ProxyEndpoint = %q, want %q", envIn.ProxyEndpoint, "https://127.0.0.1:8443")
-	}
-	if envIn.Provider.Vendor != "anthropic" {
-		t.Errorf("Provider.Vendor = %q, want %q", envIn.Provider.Vendor, "anthropic")
-	}
-	if envIn.Provider.Model != "claude-opus-4-7" {
-		t.Errorf("Provider.Model = %q, want %q", envIn.Provider.Model, "claude-opus-4-7")
-	}
-
-	if envIn.Prompt != "author the first milestone" {
-		t.Errorf("Prompt = %q, want %q", envIn.Prompt, "author the first milestone")
-	}
-
-	// JSON round-trip.
-	var roundTrip pkgdispatch.EnvelopeIn
-	if err := json.Unmarshal(envBytes, &roundTrip); err != nil {
-		t.Fatalf("json.Unmarshal: %v", err)
-	}
-	if roundTrip.TaskUID != envIn.TaskUID || roundTrip.Role != envIn.Role || roundTrip.Level != envIn.Level {
-		t.Errorf("round-trip mismatch: got %+v, want %+v", roundTrip, envIn)
-	}
-}
-
-// TestBuildPlannerEnvelope_NeverEmitsRung is the D-A4 non-regression on the
-// wire (Phase 57 gap-closure plan 57-16, D-G1): an ordinary hierarchy
-// planner's envelope — built by BuildPlannerEnvelope, never by the
-// Task-parented rung-sibling path in task_controller.go's buildEnvelopeIn —
-// must never carry the "rung" key. BuildPlannerEnvelope does not set
-// EnvelopeIn.Rung anywhere in its body; this test pins that absence on the
-// actual marshalled wire output, not just by code inspection.
-func TestBuildPlannerEnvelope_NeverEmitsRung(t *testing.T) {
-	milestone := &tideprojectv1alpha3.Milestone{
-		ObjectMeta: metav1.ObjectMeta{
-			UID:       types.UID("milestone-uid-rung-guard"),
-			Name:      "test-milestone-rung-guard",
-			Namespace: "default",
-		},
-	}
-	project := &tideprojectv1alpha3.Project{
-		ObjectMeta: metav1.ObjectMeta{Name: "test-project-rung-guard", Namespace: "default"},
-		Spec:       tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3"},
-	}
-	caps := pkgdispatch.Caps{WallClockSeconds: 600, Iterations: 10}
-
-	_, envBytes, err := BuildPlannerEnvelope("milestone", milestone, project, 1, "signed-token-abc", "author the first milestone", caps, "https://127.0.0.1:8443", ProviderDefaults{}, "")
-	if err != nil {
-		t.Fatalf("BuildPlannerEnvelope: %v", err)
-	}
-	if strings.Contains(string(envBytes), `"rung"`) {
-		t.Errorf(`ordinary hierarchy planner envelope JSON contains "rung" key; got: %s`, string(envBytes))
-	}
-}
-
 // ---------- resolveImage tests (pure function — no envtest) ----------
 
 // TestResolveImage_LevelWins: level Image override beats project default and Helm default.
@@ -248,13 +129,13 @@ func TestResolveImage_LevelWins(t *testing.T) {
 			Subagent: tideprojectv1alpha3.SubagentConfig{
 				Image: "ghcr.io/project-default",
 				Levels: tideprojectv1alpha3.LevelOverrides{
-					Plan: &tideprojectv1alpha3.LevelConfig{Image: "ghcr.io/level-override"},
+					Task: &tideprojectv1alpha3.LevelConfig{Image: "ghcr.io/level-override"},
 				},
 			},
 		},
 	}
 	defaults := ProviderDefaults{Image: "ghcr.io/helm-default"}
-	if got := resolveImage(project, "plan", defaults); got != "ghcr.io/level-override" {
+	if got := resolveImage(project, "task", defaults); got != "ghcr.io/level-override" {
 		t.Errorf("resolveImage = %q, want %q (level override wins)", got, "ghcr.io/level-override")
 	}
 }
@@ -278,7 +159,7 @@ func TestResolveImage_ProjectDefaultWinsOverHelm(t *testing.T) {
 func TestResolveImage_HelmDefaultFallback(t *testing.T) {
 	project := &tideprojectv1alpha3.Project{}
 	defaults := ProviderDefaults{Image: "ghcr.io/helm-default"}
-	if got := resolveImage(project, "milestone", defaults); got != "ghcr.io/helm-default" {
+	if got := resolveImage(project, "task", defaults); got != "ghcr.io/helm-default" {
 		t.Errorf("resolveImage = %q, want %q (helm default fallback)", got, "ghcr.io/helm-default")
 	}
 }
@@ -286,7 +167,7 @@ func TestResolveImage_HelmDefaultFallback(t *testing.T) {
 // TestResolveImage_NilProject_ReturnsHelmDefault: nil project returns helm default, no panic.
 func TestResolveImage_NilProject_ReturnsHelmDefault(t *testing.T) {
 	defaults := ProviderDefaults{Image: "ghcr.io/helm-default"}
-	if got := resolveImage(nil, "plan", defaults); got != "ghcr.io/helm-default" {
+	if got := resolveImage(nil, "task", defaults); got != "ghcr.io/helm-default" {
 		t.Errorf("resolveImage(nil) = %q, want %q", got, "ghcr.io/helm-default")
 	}
 }
@@ -299,20 +180,19 @@ func TestResolveImage_LevelConfigPresentImageEmpty_FallsThrough(t *testing.T) {
 			Subagent: tideprojectv1alpha3.SubagentConfig{
 				Image: "ghcr.io/project-image",
 				Levels: tideprojectv1alpha3.LevelOverrides{
-					Plan: &tideprojectv1alpha3.LevelConfig{Model: "claude-sonnet-4-6"}, // Image is ""
+					Task: &tideprojectv1alpha3.LevelConfig{Model: "claude-sonnet-4-6"}, // Image is ""
 				},
 			},
 		},
 	}
 	defaults := ProviderDefaults{Image: "ghcr.io/helm-default"}
-	if got := resolveImage(project, "plan", defaults); got != "ghcr.io/project-image" {
+	if got := resolveImage(project, "task", defaults); got != "ghcr.io/project-image" {
 		t.Errorf("resolveImage = %q, want %q (empty level Image falls through)", got, "ghcr.io/project-image")
 	}
 }
 
-// TestResolveImage_ProjectLevel_NoLevelTier: dispatch level "project" maps
-// (D-02) to the Levels.Milestone override slot; with that slot unset here,
-// resolution falls through to Spec.Subagent.Image directly.
+// TestResolveImage_ProjectLevel_NoLevelTier: dispatch level "project" has no
+// Levels slot, so resolution falls through to Spec.Subagent.Image directly.
 func TestResolveImage_ProjectLevel_NoLevelTier(t *testing.T) {
 	project := &tideprojectv1alpha3.Project{
 		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
@@ -336,13 +216,13 @@ func TestResolveVendor_LevelWins(t *testing.T) {
 			Subagent: tideprojectv1alpha3.SubagentConfig{
 				Vendor: "anthropic",
 				Levels: tideprojectv1alpha3.LevelOverrides{
-					Plan: &tideprojectv1alpha3.LevelConfig{Vendor: "openai"},
+					Task: &tideprojectv1alpha3.LevelConfig{Vendor: "openai"},
 				},
 			},
 		},
 	}
-	defaults := ProviderDefaults{PerLevelVendors: map[string]string{"plan": "anthropic"}}
-	if got := resolveVendor(project, "plan", defaults); got != "openai" {
+	defaults := ProviderDefaults{PerLevelVendors: map[string]string{"task": "anthropic"}}
+	if got := resolveVendor(project, "task", defaults); got != "openai" {
 		t.Errorf("resolveVendor = %q, want %q (level override wins)", got, "openai")
 	}
 }
@@ -365,22 +245,22 @@ func TestResolveVendor_ProjectDefaultWinsOverHelm(t *testing.T) {
 // TestResolveVendor_HelmPerLevelFallback: Helm per-level default applies when project has nothing set.
 func TestResolveVendor_HelmPerLevelFallback(t *testing.T) {
 	project := &tideprojectv1alpha3.Project{}
-	defaults := ProviderDefaults{PerLevelVendors: map[string]string{"phase": "openai"}}
-	if got := resolveVendor(project, "milestone", defaults); got != "openai" {
+	defaults := ProviderDefaults{PerLevelVendors: map[string]string{"task": "openai"}}
+	if got := resolveVendor(project, "task", defaults); got != "openai" {
 		t.Errorf("resolveVendor = %q, want %q (helm per-level fallback)", got, "openai")
 	}
 }
 
 // TestResolveVendor_NilProject_ReturnsHelmDefault: nil project returns helm default, no panic.
 func TestResolveVendor_NilProject_ReturnsHelmDefault(t *testing.T) {
-	defaults := ProviderDefaults{PerLevelVendors: map[string]string{"plan": "openai"}}
-	if got := resolveVendor(nil, "plan", defaults); got != "openai" {
+	defaults := ProviderDefaults{PerLevelVendors: map[string]string{"task": "openai"}}
+	if got := resolveVendor(nil, "task", defaults); got != "openai" {
 		t.Errorf("resolveVendor(nil) = %q, want %q", got, "openai")
 	}
 }
 
 // TestResolveVendor_EmptyEverywhere_ReturnsCompiledAnthropicFallback: nil map + no
-// CRD values → the compiled "anthropic" fallback (D-02) — the one shape with no
+// CRD values → the compiled "anthropic" fallback — the one shape with no
 // resolveImage analog: Vendor has a compiled fallback, Image does not.
 func TestResolveVendor_EmptyEverywhere_ReturnsCompiledAnthropicFallback(t *testing.T) {
 	project := &tideprojectv1alpha3.Project{}
@@ -401,13 +281,13 @@ func TestResolveVendor_LevelConfigPresentVendorEmpty_FallsThrough(t *testing.T) 
 			Subagent: tideprojectv1alpha3.SubagentConfig{
 				Vendor: "openai",
 				Levels: tideprojectv1alpha3.LevelOverrides{
-					Plan: &tideprojectv1alpha3.LevelConfig{Model: "claude-sonnet-4-6"}, // Vendor is ""
+					Task: &tideprojectv1alpha3.LevelConfig{Model: "claude-sonnet-4-6"}, // Vendor is ""
 				},
 			},
 		},
 	}
-	defaults := ProviderDefaults{PerLevelVendors: map[string]string{"plan": "anthropic"}}
-	if got := resolveVendor(project, "plan", defaults); got != "openai" {
+	defaults := ProviderDefaults{PerLevelVendors: map[string]string{"task": "anthropic"}}
+	if got := resolveVendor(project, "task", defaults); got != "openai" {
 		t.Errorf("resolveVendor = %q, want %q (empty level Vendor falls through)", got, "openai")
 	}
 }
@@ -419,13 +299,13 @@ func TestResolveProvider_VendorResolvesThroughChain(t *testing.T) {
 		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
 			Subagent: tideprojectv1alpha3.SubagentConfig{
 				Levels: tideprojectv1alpha3.LevelOverrides{
-					Plan: &tideprojectv1alpha3.LevelConfig{Vendor: "openai", Model: "o1-mini"},
+					Task: &tideprojectv1alpha3.LevelConfig{Vendor: "openai", Model: "o1-mini"},
 				},
 			},
 		},
 	}
 	defaults := ProviderDefaults{}
-	spec := ResolveProvider(project, "plan", defaults)
+	spec := ResolveProvider(project, "task", defaults)
 	if spec.Vendor != "openai" {
 		t.Errorf("ResolveProvider(...).Vendor = %q, want %q (level Vendor resolves through chain)", spec.Vendor, "openai")
 	}
@@ -433,426 +313,11 @@ func TestResolveProvider_VendorResolvesThroughChain(t *testing.T) {
 
 // ---------- checkVendorOverrideRequiresModel tests (Phase 63 D-06) ----------
 
-// TestCheckVendorOverrideRequiresModel_DefaultVendor_NoViolation: the
-// compiled default vendor ("anthropic") never violates D-06, regardless of
-// whether a model is set anywhere — the chart's own per-level model
-// defaults cover it.
-func TestCheckVendorOverrideRequiresModel_DefaultVendor_NoViolation(t *testing.T) {
-	project := &tideprojectv1alpha3.Project{}
-	ok, msg := checkVendorOverrideRequiresModel(project, "task", ProviderDefaults{})
-	if !ok {
-		t.Errorf("expected ok=true for the compiled default vendor with no model set anywhere; got ok=false, msg=%q", msg)
-	}
-}
-
-// TestCheckVendorOverrideRequiresModel_NonDefaultVendor_ExplicitLevelModel_NoViolation:
-// a non-default vendor with an explicit LEVEL model reports no violation.
-// Exercised at level "plan" (rather than "task", varied deliberately across
-// this table so the level parameter is not a golangci-lint unparam
-// always-same-value false positive — this checker is a genuinely
-// level-generic resolution-time gate).
-func TestCheckVendorOverrideRequiresModel_NonDefaultVendor_ExplicitLevelModel_NoViolation(t *testing.T) {
-	project := &tideprojectv1alpha3.Project{
-		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
-			Subagent: tideprojectv1alpha3.SubagentConfig{
-				Levels: tideprojectv1alpha3.LevelOverrides{
-					Plan: &tideprojectv1alpha3.LevelConfig{Vendor: "openai", Model: "o1-mini"},
-				},
-			},
-		},
-	}
-	ok, msg := checkVendorOverrideRequiresModel(project, "plan", ProviderDefaults{})
-	if !ok {
-		t.Errorf("expected ok=true when the level carries both a non-default vendor and an explicit model; got ok=false, msg=%q", msg)
-	}
-}
-
-// TestCheckVendorOverrideRequiresModel_NonDefaultVendor_ExplicitProjectModel_NoViolation:
-// a non-default vendor with an explicit PROJECT-tier model (no level
-// override) reports no violation. Exercised at level "milestone".
-func TestCheckVendorOverrideRequiresModel_NonDefaultVendor_ExplicitProjectModel_NoViolation(t *testing.T) {
-	project := &tideprojectv1alpha3.Project{
-		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
-			Subagent: tideprojectv1alpha3.SubagentConfig{
-				Vendor: "openai",
-				Model:  "o1-mini",
-			},
-		},
-	}
-	ok, msg := checkVendorOverrideRequiresModel(project, "milestone", ProviderDefaults{})
-	if !ok {
-		t.Errorf("expected ok=true when the project-tier model is explicit; got ok=false, msg=%q", msg)
-	}
-}
-
-// TestCheckVendorOverrideRequiresModel_NonDefaultVendor_NoModelAnywhere_Violates:
-// a non-default vendor with an EMPTY resolved model reports a violation
-// naming the level and vendor. Exercised at level "phase".
-func TestCheckVendorOverrideRequiresModel_NonDefaultVendor_NoModelAnywhere_Violates(t *testing.T) {
-	project := &tideprojectv1alpha3.Project{
-		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
-			Subagent: tideprojectv1alpha3.SubagentConfig{
-				Vendor: "openai",
-			},
-		},
-	}
-	ok, msg := checkVendorOverrideRequiresModel(project, "phase", ProviderDefaults{})
-	if ok {
-		t.Fatal("expected ok=false (violation) for a non-default vendor with no explicit model anywhere")
-	}
-	if !strings.Contains(msg, "phase") || !strings.Contains(msg, "openai") {
-		t.Errorf("violation message %q must name the level and vendor", msg)
-	}
-}
-
-// TestCheckVendorOverrideRequiresModel_NonDefaultVendor_OnlyChartDefaultModel_Violates
-// is the subtle case: the vendor is non-default, and the ONLY model that
-// would resolve for this level comes from the chart's baked Anthropic
-// per-level default — an Anthropic model id silently reaching an OpenAI
-// dispatch is exactly the misconfiguration D-06 exists to reject, even
-// though ResolveProvider itself happily returns that chart model.
-func TestCheckVendorOverrideRequiresModel_NonDefaultVendor_OnlyChartDefaultModel_Violates(t *testing.T) {
-	project := &tideprojectv1alpha3.Project{
-		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
-			Subagent: tideprojectv1alpha3.SubagentConfig{
-				Vendor: "openai",
-			},
-		},
-	}
-	defaults := ProviderDefaults{Models: map[string]string{"task": "claude-haiku-4-5"}}
-	// Sanity: ResolveProvider itself DOES resolve a (wrong-vendor) model from
-	// the chart tier — proving the violation is about TIER, not emptiness.
-	if spec := ResolveProvider(project, "task", defaults); spec.Model == "" {
-		t.Fatal("test fixture invariant broken: expected ResolveProvider to resolve the chart-tier model")
-	}
-	ok, msg := checkVendorOverrideRequiresModel(project, "task", defaults)
-	if ok {
-		t.Fatal("expected ok=false (violation): the only model in the chain is the chart's Anthropic per-level default")
-	}
-	if !strings.Contains(msg, "task") || !strings.Contains(msg, "openai") {
-		t.Errorf("violation message %q must name the level and vendor", msg)
-	}
-}
-
-// TestCheckVendorOverrideRequiresModel_ChartCoherentVendorModelPair_NoViolation
-// is the WR-03 (Phase 63 code review) RED-first regression: an operator who
-// configures a non-default vendor ENTIRELY at the chart tier, with a chart
-// model that genuinely belongs to that vendor (subagent.levels.task:
-// {vendor: openai, model: gpt-5.4-mini} → TIDE_DEFAULT_VENDOR_TASK +
-// TIDE_DEFAULT_MODEL_TASK), has a self-consistent configuration that must
-// dispatch — it used to park EVERY dispatch permanently because the chart
-// model tier never counted, making OpenAI unusable as a pure chart default.
-func TestCheckVendorOverrideRequiresModel_ChartCoherentVendorModelPair_NoViolation(t *testing.T) {
-	defaults := ProviderDefaults{
-		PerLevelVendors: map[string]string{"task": "openai"},
-		Models:          map[string]string{"task": "gpt-5.4-mini"},
-	}
-	ok, msg := checkVendorOverrideRequiresModel(nil, "task", defaults)
-	if !ok {
-		t.Errorf("expected ok=true for a coherent chart-tier vendor+model pair (the model is a known openai model); got ok=false, msg=%q", msg)
-	}
-}
-
-// TestCheckVendorOverrideRequiresModel_ChartCoherentPair_DatedAlias_NoViolation
-// proves the coherence check resolves dated model aliases the same way the
-// pricing table does (exact hit, then one -YYYYMMDD strip) — never prefix or
-// family guessing.
-func TestCheckVendorOverrideRequiresModel_ChartCoherentPair_DatedAlias_NoViolation(t *testing.T) {
-	defaults := ProviderDefaults{
-		PerLevelVendors: map[string]string{"task": "openai"},
-		Models:          map[string]string{"task": "gpt-5.4-mini-20260801"},
-	}
-	ok, msg := checkVendorOverrideRequiresModel(nil, "task", defaults)
-	if !ok {
-		t.Errorf("expected ok=true for a dated alias of a known openai model; got ok=false, msg=%q", msg)
-	}
-}
-
-// TestCheckVendorOverrideRequiresModel_ChartVendorUnknownChartModel_Violates
-// pins WR-03's fail-closed edge: a chart model the resolved vendor's
-// compiled price table does not know is NOT a provable pair — it still
-// parks, and the operator's remediation is an explicit CR-tier model (which
-// always satisfies D-06 regardless of table membership).
-func TestCheckVendorOverrideRequiresModel_ChartVendorUnknownChartModel_Violates(t *testing.T) {
-	defaults := ProviderDefaults{
-		PerLevelVendors: map[string]string{"task": "openai"},
-		Models:          map[string]string{"task": "gpt-nonexistent-99"},
-	}
-	ok, msg := checkVendorOverrideRequiresModel(nil, "task", defaults)
-	if ok {
-		t.Fatal("expected ok=false (violation): an unknown chart model cannot prove a coherent vendor pair (fail-closed)")
-	}
-	if !strings.Contains(msg, "task") || !strings.Contains(msg, "openai") {
-		t.Errorf("violation message %q must name the level and vendor", msg)
-	}
-}
-
 // ---------- BuildPlannerEnvelope tests ----------
-
-// Test 4b: BuildPlannerEnvelope threads the supplied prompt into
-// EnvelopeIn.Prompt and keeps it distinct from the signed token (defect #4 —
-// the field was previously never assigned and the real Claude planner saw an
-// empty prompt). Covers JSON round-trip so the on-PVC envelope carries it.
-func TestBuildPlannerEnvelopePromptThreading(t *testing.T) {
-	project := &tideprojectv1alpha3.Project{
-		ObjectMeta: metav1.ObjectMeta{Name: "p", Namespace: "default"},
-		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
-			OutcomePrompt: "Add a /healthz endpoint returning 200 OK.",
-		},
-	}
-	caps := pkgdispatch.Caps{WallClockSeconds: 600, Iterations: 10}
-
-	envIn, envBytes, err := BuildPlannerEnvelope("project", project, project, 1, "tok-xyz", project.Spec.OutcomePrompt, caps, "https://127.0.0.1:8443", ProviderDefaults{}, "")
-	if err != nil {
-		t.Fatalf("BuildPlannerEnvelope: %v", err)
-	}
-	if envIn.Prompt != "Add a /healthz endpoint returning 200 OK." {
-		t.Errorf("Prompt = %q, want outcome prompt", envIn.Prompt)
-	}
-	// token and prompt must not be conflated.
-	if envIn.SignedToken != "tok-xyz" {
-		t.Errorf("SignedToken = %q, want %q", envIn.SignedToken, "tok-xyz")
-	}
-	if envIn.Prompt == envIn.SignedToken {
-		t.Error("Prompt and SignedToken must be distinct fields")
-	}
-
-	var rt pkgdispatch.EnvelopeIn
-	if err := json.Unmarshal(envBytes, &rt); err != nil {
-		t.Fatalf("json.Unmarshal: %v", err)
-	}
-	if rt.Prompt != envIn.Prompt {
-		t.Errorf("round-trip Prompt = %q, want %q", rt.Prompt, envIn.Prompt)
-	}
-
-	// outcomePromptOf is nil-safe — a not-yet-resolved Project yields "".
-	if got := outcomePromptOf(nil); got != "" {
-		t.Errorf("outcomePromptOf(nil) = %q, want empty", got)
-	}
-	if got := outcomePromptOf(project); got != project.Spec.OutcomePrompt {
-		t.Errorf("outcomePromptOf(project) = %q, want %q", got, project.Spec.OutcomePrompt)
-	}
-}
 
 // ---------- SharedContext param tests (Phase 20 CACHE-02/D-07) ----------
 
-// TestBuildPlannerEnvelopeSharedContext: BuildPlannerEnvelope stamps the
-// supplied sharedContext into EnvelopeIn.SharedContext; two calls with the
-// same blob produce byte-identical SharedContext (sibling identity — D-03/D-04).
-func TestBuildPlannerEnvelopeSharedContext(t *testing.T) {
-	proj := &tideprojectv1alpha3.Project{
-		ObjectMeta: metav1.ObjectMeta{Name: "p", Namespace: "default"},
-		Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
-			OutcomePrompt: "Build the auth service.",
-		},
-	}
-	milestone := &tideprojectv1alpha3.Milestone{
-		ObjectMeta: metav1.ObjectMeta{
-			UID:  types.UID("ms-uid-sc-001"),
-			Name: "ms-sc-test",
-		},
-	}
-	caps := pkgdispatch.Caps{WallClockSeconds: 600, Iterations: 10}
-	blob := "Parent goal: build auth service.\nLoad-bearing constraints: use JWT.\nSiblings: [01 api, 02 db, 03 auth]"
-
-	// Call #1 — sibling A.
-	envA, bytesA, err := BuildPlannerEnvelope("milestone", milestone, proj, 1, "tok-a", "prompt", caps, "https://127.0.0.1:8443", ProviderDefaults{}, blob)
-	if err != nil {
-		t.Fatalf("BuildPlannerEnvelope (A): %v", err)
-	}
-	if envA.SharedContext != blob {
-		t.Errorf("sibling A SharedContext = %q, want %q", envA.SharedContext, blob)
-	}
-
-	// Call #2 with same blob — sibling B. SharedContext must be byte-identical (D-03).
-	envB, bytesB, err := BuildPlannerEnvelope("milestone", milestone, proj, 1, "tok-b", "prompt", caps, "https://127.0.0.1:8443", ProviderDefaults{}, blob)
-	if err != nil {
-		t.Fatalf("BuildPlannerEnvelope (B): %v", err)
-	}
-	if envB.SharedContext != envA.SharedContext {
-		t.Errorf("sibling B SharedContext = %q, want byte-identical to A %q", envB.SharedContext, envA.SharedContext)
-	}
-
-	// Both blobs in the serialized bytes must be byte-identical.
-	var rtA, rtB pkgdispatch.EnvelopeIn
-	if err := json.Unmarshal(bytesA, &rtA); err != nil {
-		t.Fatalf("unmarshal A: %v", err)
-	}
-	if err := json.Unmarshal(bytesB, &rtB); err != nil {
-		t.Fatalf("unmarshal B: %v", err)
-	}
-	if rtA.SharedContext != rtB.SharedContext {
-		t.Errorf("round-trip SharedContext mismatch: A=%q B=%q", rtA.SharedContext, rtB.SharedContext)
-	}
-}
-
-// TestBuildPlannerEnvelopeSharedContextEmpty: sharedContext="" yields
-// EnvelopeIn.SharedContext=="" and the marshaled bytes contain no
-// "sharedContext" key (omitempty).
-func TestBuildPlannerEnvelopeSharedContextEmpty(t *testing.T) {
-	proj := &tideprojectv1alpha3.Project{
-		ObjectMeta: metav1.ObjectMeta{Name: "p", Namespace: "default"},
-	}
-	ms := &tideprojectv1alpha3.Milestone{
-		ObjectMeta: metav1.ObjectMeta{UID: types.UID("ms-uid-sc-empty"), Name: "ms-sc-empty"},
-	}
-	caps := pkgdispatch.Caps{WallClockSeconds: 300, Iterations: 5}
-
-	envIn, envBytes, err := BuildPlannerEnvelope("milestone", ms, proj, 1, "tok", "prompt", caps, "https://127.0.0.1:8443", ProviderDefaults{}, "")
-	if err != nil {
-		t.Fatalf("BuildPlannerEnvelope: %v", err)
-	}
-	if envIn.SharedContext != "" {
-		t.Errorf("SharedContext = %q, want empty string", envIn.SharedContext)
-	}
-	// omitempty: the key must be absent from the serialized JSON.
-	if json.Valid(envBytes) && contains(string(envBytes), `"sharedContext"`) {
-		t.Errorf("marshaled JSON contains \"sharedContext\" key when value is empty (omitempty expected to suppress it): %s", envBytes)
-	}
-}
-
-// contains is a small helper used in SharedContext tests to avoid importing strings.
-func contains(s, sub string) bool {
-	return len(s) >= len(sub) && (s == sub || len(s) > 0 && containsHelper(s, sub))
-}
-
-func containsHelper(s, sub string) bool {
-	for i := 0; i <= len(s)-len(sub); i++ {
-		if s[i:i+len(sub)] == sub {
-			return true
-		}
-	}
-	return false
-}
-
 // ---------- plannerInFlightCount tests (D3 concurrency cap — CONCUR-01) ----------
-
-// newFakeClientForController builds a fake client with batchv1 + TIDE types registered.
-func newFakeClientForController(t *testing.T, objs ...client.Object) client.Client {
-	t.Helper()
-	s := runtime.NewScheme()
-	if err := tideprojectv1alpha3.AddToScheme(s); err != nil {
-		t.Fatalf("AddToScheme tide: %v", err)
-	}
-	if err := batchv1.AddToScheme(s); err != nil {
-		t.Fatalf("AddToScheme batchv1: %v", err)
-	}
-	if err := corev1.AddToScheme(s); err != nil {
-		t.Fatalf("AddToScheme corev1: %v", err)
-	}
-	return fake.NewClientBuilder().WithScheme(s).WithObjects(objs...).Build()
-}
-
-// makePlannerJob creates a batchv1.Job with the tideproject.k8s/role=planner label.
-// terminal=true sets a Complete condition so isJobTerminal returns true.
-func makePlannerJob(name, ns string, terminal bool) *batchv1.Job {
-	j := &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: ns,
-			Labels:    map[string]string{"tideproject.k8s/role": "planner"},
-		},
-	}
-	if terminal {
-		j.Status.Conditions = []batchv1.JobCondition{
-			{Type: batchv1.JobComplete, Status: corev1.ConditionTrue},
-		}
-	}
-	return j
-}
-
-// makeDeletingPlannerJob creates a non-terminal planner Job that is mid-deletion
-// (DeletionTimestamp set). A finalizer is required so the fake client persists an
-// object carrying a deletion timestamp. plannerInFlightCount must NOT count it.
-func makeDeletingPlannerJob(name, ns string) *batchv1.Job {
-	j := makePlannerJob(name, ns, false)
-	ts := metav1.NewTime(time.Unix(1_700_000_000, 0))
-	j.DeletionTimestamp = &ts
-	j.Finalizers = []string{"tideproject.k8s/test-hold"}
-	return j
-}
-
-// TestPlannerInFlightCount exercises the four key behaviors of plannerInFlightCount.
-func TestPlannerInFlightCount(t *testing.T) {
-	cases := []struct {
-		name           string
-		jobs           []*batchv1.Job
-		watchNamespace string
-		wantCount      int
-	}{
-		{
-			name: "three non-terminal jobs returns 3",
-			jobs: []*batchv1.Job{
-				makePlannerJob("j1", "default", false),
-				makePlannerJob("j2", "default", false),
-				makePlannerJob("j3", "default", false),
-			},
-			watchNamespace: "",
-			wantCount:      3,
-		},
-		{
-			name: "two non-terminal and one terminal returns 2",
-			jobs: []*batchv1.Job{
-				makePlannerJob("j1", "default", false),
-				makePlannerJob("j2", "default", false),
-				makePlannerJob("j3", "default", true), // terminal
-			},
-			watchNamespace: "",
-			wantCount:      2,
-		},
-		{
-			name:           "zero jobs returns 0",
-			jobs:           nil,
-			watchNamespace: "",
-			wantCount:      0,
-		},
-		{
-			name: "deleting (DeletionTimestamp set) non-terminal job is not counted",
-			jobs: []*batchv1.Job{
-				makePlannerJob("j1", "default", false),
-				makeDeletingPlannerJob("j2-deleting", "default"),
-			},
-			watchNamespace: "",
-			wantCount:      1,
-		},
-		{
-			name: "namespace-scoped: only counts jobs in watched namespace",
-			jobs: []*batchv1.Job{
-				makePlannerJob("j-a1", "ns-a", false),
-				makePlannerJob("j-a2", "ns-a", false),
-				makePlannerJob("j-b1", "ns-b", false),
-			},
-			watchNamespace: "ns-a",
-			wantCount:      2,
-		},
-		{
-			name: "watchNamespace empty: counts all namespaces",
-			jobs: []*batchv1.Job{
-				makePlannerJob("j-a1", "ns-a", false),
-				makePlannerJob("j-b1", "ns-b", false),
-			},
-			watchNamespace: "",
-			wantCount:      2,
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			var objs []client.Object
-			for _, j := range tc.jobs {
-				objs = append(objs, j)
-			}
-			c := newFakeClientForController(t, objs...)
-			count, err := plannerInFlightCount(context.Background(), c, tc.watchNamespace)
-			if err != nil {
-				t.Fatalf("plannerInFlightCount: %v", err)
-			}
-			if count != tc.wantCount {
-				t.Errorf("plannerInFlightCount = %d, want %d", count, tc.wantCount)
-			}
-		})
-	}
-}
 
 // ---------- resolveAgentIdentity tests (pure function — no envtest) ----------
 //
@@ -988,93 +453,6 @@ func TestResolveTidepoolRails(t *testing.T) {
 		}
 	})
 
-	t.Run("MaxShape: a level with no Levels entry (plan) ignores the Levels.Task override and falls to spec/helm/compiled", func(t *testing.T) {
-		project := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{
-			Fanout: &tideprojectv1alpha3.FanoutConfig{
-				Levels: &tideprojectv1alpha3.FanoutLevelOverrides{
-					Task: &tideprojectv1alpha3.FanoutLevelConfig{MaxShape: new(int32(3))},
-				},
-			},
-		}}
-		rails := ResolveTidepoolRails(project, "plan", FanoutDefaults{})
-		if rails.MaxShape != 5 {
-			t.Errorf("MaxShape = %d, want 5 (FanoutLevelOverrides has no Plan entry — Levels.Task is not consulted for level \"plan\")", rails.MaxShape)
-		}
-	})
-
-	t.Run("MaxShape: Levels.Phase override wins over spec default and helm default", func(t *testing.T) {
-		project := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{
-			Fanout: &tideprojectv1alpha3.FanoutConfig{
-				MaxShape: new(int32(4)),
-				Levels: &tideprojectv1alpha3.FanoutLevelOverrides{
-					Phase: &tideprojectv1alpha3.FanoutLevelConfig{MaxShape: new(int32(7))},
-				},
-			},
-		}}
-		helm := FanoutDefaults{MaxShapes: map[string]int{"phase": 2}}
-		rails := ResolveTidepoolRails(project, "phase", helm)
-		if rails.MaxShape != 7 {
-			t.Errorf("MaxShape = %d, want 7 (per-Project Levels.Phase override wins)", rails.MaxShape)
-		}
-	})
-
-	t.Run("MaxShape: Levels.Milestone override wins over spec default and helm default", func(t *testing.T) {
-		project := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{
-			Fanout: &tideprojectv1alpha3.FanoutConfig{
-				MaxShape: new(int32(4)),
-				Levels: &tideprojectv1alpha3.FanoutLevelOverrides{
-					Milestone: &tideprojectv1alpha3.FanoutLevelConfig{MaxShape: new(int32(6))},
-				},
-			},
-		}}
-		helm := FanoutDefaults{MaxShapes: map[string]int{"milestone": 2}}
-		rails := ResolveTidepoolRails(project, "milestone", helm)
-		if rails.MaxShape != 6 {
-			t.Errorf("MaxShape = %d, want 6 (per-Project Levels.Milestone override wins)", rails.MaxShape)
-		}
-	})
-
-	t.Run("MaxShape: Levels.Project override wins over spec default and helm default", func(t *testing.T) {
-		project := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{
-			Fanout: &tideprojectv1alpha3.FanoutConfig{
-				MaxShape: new(int32(4)),
-				Levels: &tideprojectv1alpha3.FanoutLevelOverrides{
-					Project: &tideprojectv1alpha3.FanoutLevelConfig{MaxShape: new(int32(3))},
-				},
-			},
-		}}
-		helm := FanoutDefaults{MaxShapes: map[string]int{"project": 2}}
-		rails := ResolveTidepoolRails(project, "project", helm)
-		if rails.MaxShape != 3 {
-			t.Errorf("MaxShape = %d, want 3 (per-Project Levels.Project override wins)", rails.MaxShape)
-		}
-	})
-
-	t.Run("MaxShape: phase level with an unset Levels.Phase falls back to the helm default", func(t *testing.T) {
-		project := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{
-			Fanout: &tideprojectv1alpha3.FanoutConfig{
-				Levels: &tideprojectv1alpha3.FanoutLevelOverrides{
-					Milestone: &tideprojectv1alpha3.FanoutLevelConfig{MaxShape: new(int32(6))},
-				},
-			},
-		}}
-		helm := FanoutDefaults{MaxShapes: map[string]int{"phase": 4}}
-		rails := ResolveTidepoolRails(project, "phase", helm)
-		if rails.MaxShape != 4 {
-			t.Errorf("MaxShape = %d, want 4 (no Levels.Phase override — helm default fallback)", rails.MaxShape)
-		}
-	})
-
-	t.Run("MaxShape: milestone level resolves without error when Levels is entirely unset", func(t *testing.T) {
-		project := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{
-			Fanout: &tideprojectv1alpha3.FanoutConfig{MaxShape: new(int32(9))},
-		}}
-		rails := ResolveTidepoolRails(project, "milestone", FanoutDefaults{})
-		if rails.MaxShape != 9 {
-			t.Errorf("MaxShape = %d, want 9 (spec default fallback, no panic)", rails.MaxShape)
-		}
-	})
-
 	t.Run("MaxShape: project level resolves without error and a nil Fanout falls to the compiled default", func(t *testing.T) {
 		rails := ResolveTidepoolRails(&tideprojectv1alpha3.Project{}, "project", FanoutDefaults{})
 		if rails.MaxShape != 5 {
@@ -1145,11 +523,7 @@ func TestResolveTidepoolRails(t *testing.T) {
 
 // ---------- dispatchLevelForTask / resolveTaskImage / resolveTaskProvider tests (Phase 57 D-01, pure functions — no envtest) ----------
 
-// TestDispatchLevelForTask pins the four rung->levelOverrideKey mappings this
-// plan's naming trap warns about (plan text, verbatim): a "plan" rung and a
-// "phase" rung BOTH resolve through Levels.Plan (D-11 collapse — same slot);
-// "milestone" resolves through Levels.Phase; "project" resolves through
-// Levels.Milestone. This table is the executable record of that convention.
+// TestDispatchLevelForTask pins that an unmarked Task dispatches at "task".
 func TestDispatchLevelForTask(t *testing.T) {
 	t.Run("no rung resolves to task (pre-Phase-57 default)", func(t *testing.T) {
 		task := &tideprojectv1alpha3.Task{}
@@ -1161,37 +535,6 @@ func TestDispatchLevelForTask(t *testing.T) {
 	t.Run("nil task resolves to task (no panic)", func(t *testing.T) {
 		if got := dispatchLevelForTask(nil); got != "task" {
 			t.Errorf("dispatchLevelForTask(nil) = %q, want %q", got, "task")
-		}
-	})
-
-	for _, tc := range []struct {
-		rung      string
-		wantLevel string
-	}{
-		{rung: "plan", wantLevel: "plan"},
-		{rung: "phase", wantLevel: "plan"},
-		{rung: "milestone", wantLevel: "phase"},
-		{rung: "project", wantLevel: "milestone"},
-	} {
-		t.Run("Rung="+tc.rung, func(t *testing.T) {
-			task := &tideprojectv1alpha3.Task{Spec: tideprojectv1alpha3.TaskSpec{Rung: tc.rung}}
-			gotLevel := dispatchLevelForTask(task)
-			if gotLevel != tc.rung {
-				t.Errorf("dispatchLevelForTask = %q, want %q (dispatch level is the rung itself)", gotLevel, tc.rung)
-			}
-			if levelOverrideKey(gotLevel) != tc.wantLevel {
-				t.Errorf("levelOverrideKey(dispatchLevelForTask(...)) = %q, want %q", levelOverrideKey(gotLevel), tc.wantLevel)
-			}
-		})
-	}
-
-	t.Run("Rung=project resolves through Levels.Milestone (the naming trap this plan warns about)", func(t *testing.T) {
-		task := &tideprojectv1alpha3.Task{Spec: tideprojectv1alpha3.TaskSpec{Rung: "project"}}
-		if got := dispatchLevelForTask(task); got != "project" {
-			t.Errorf("dispatchLevelForTask = %q, want %q", got, "project")
-		}
-		if got := levelOverrideKey(dispatchLevelForTask(task)); got != "milestone" {
-			t.Errorf("levelOverrideKey(...) = %q, want %q (no Levels.Project key exists)", got, "milestone")
 		}
 	})
 
@@ -1246,21 +589,6 @@ func TestResolveTaskImage(t *testing.T) {
 		}
 	})
 
-	t.Run("Rung selects the rung's own Levels tier", func(t *testing.T) {
-		rungProject := &tideprojectv1alpha3.Project{
-			Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
-				Subagent: tideprojectv1alpha3.SubagentConfig{
-					Levels: tideprojectv1alpha3.LevelOverrides{
-						Plan: &tideprojectv1alpha3.LevelConfig{Image: "ghcr.io/plan-image"},
-					},
-				},
-			},
-		}
-		task := &tideprojectv1alpha3.Task{Spec: tideprojectv1alpha3.TaskSpec{Rung: "plan"}}
-		if got := resolveTaskImage(rungProject, task, ProviderDefaults{}); got != "ghcr.io/plan-image" {
-			t.Errorf("resolveTaskImage = %q, want %q (rung resolves through Levels.Plan)", got, "ghcr.io/plan-image")
-		}
-	})
 }
 
 // TestResolveTaskProvider pins the partial-override fallthrough on Vendor and
@@ -1310,4 +638,15 @@ func TestResolveTaskProvider(t *testing.T) {
 			t.Errorf("Model = %q, want %q (untouched by a Vendor-only override)", got.Model, "claude-sonnet-4-6")
 		}
 	})
+}
+
+// TestLevelOverrideKey pins the dispatch-level to Levels-slot mapping: Stage
+// and Task resolve through their own slots; the System-loop evaluator borrows
+// Levels.Task.
+func TestLevelOverrideKey(t *testing.T) {
+	for level, want := range map[string]string{"stage": "stage", "task": "task", "system": "task", "project": "project"} {
+		if got := levelOverrideKey(level); got != want {
+			t.Errorf("levelOverrideKey(%q) = %q, want %q", level, got, want)
+		}
+	}
 }

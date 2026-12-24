@@ -11,6 +11,8 @@ You may obtain a copy of the License at
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -18,14 +20,133 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-logr/logr/testr"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/rest"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 )
+
+// Exercise the actual informer request and cached read boundary. Namespace-only
+// authorization rejects an accidental cluster-wide LIST instead of hiding it.
+func TestDashboardNamespaceCacheReadBoundary(t *testing.T) {
+	for _, namespace := range []string{"", "watched"} {
+		t.Run("namespace="+namespace, func(t *testing.T) {
+			projects := []tidev1alpha3.Project{
+				{TypeMeta: metav1.TypeMeta{APIVersion: "tideproject.k8s/v1alpha3", Kind: "Project"}, ObjectMeta: metav1.ObjectMeta{Name: "same-name", Namespace: "watched", UID: "inside"}},
+				{TypeMeta: metav1.TypeMeta{APIVersion: "tideproject.k8s/v1alpha3", Kind: "Project"}, ObjectMeta: metav1.ObjectMeta{Name: "same-name", Namespace: "outside", UID: "outside"}},
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				clusterPath := "/apis/tideproject.k8s/v1alpha3/projects"
+				namespacePath := "/apis/tideproject.k8s/v1alpha3/namespaces/watched/projects"
+				if r.Method != http.MethodGet || (r.URL.Path != clusterPath && r.URL.Path != namespacePath) {
+					http.Error(w, "unexpected read", http.StatusNotFound)
+					return
+				}
+				if namespace != "" && r.URL.Path == clusterPath {
+					http.Error(w, "cluster-scope read forbidden", http.StatusForbidden)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				items := projects
+				if r.URL.Path == namespacePath {
+					items = projects[:1]
+				}
+				if r.URL.Query().Get("watch") == "true" {
+					w.WriteHeader(http.StatusOK)
+					if r.URL.Query().Get("sendInitialEvents") == "true" {
+						encoder := json.NewEncoder(w)
+						for _, project := range items {
+							if err := encoder.Encode(map[string]any{"type": "ADDED", "object": project}); err != nil {
+								t.Error(err)
+								return
+							}
+						}
+						bookmark := tidev1alpha3.Project{TypeMeta: projects[0].TypeMeta, ObjectMeta: metav1.ObjectMeta{ResourceVersion: "1", Annotations: map[string]string{"k8s.io/initial-events-end": "true"}}}
+						if err := encoder.Encode(map[string]any{"type": "BOOKMARK", "object": bookmark}); err != nil {
+							t.Error(err)
+							return
+						}
+					}
+					w.(http.Flusher).Flush()
+					<-r.Context().Done()
+					return
+				}
+				if err := json.NewEncoder(w).Encode(tidev1alpha3.ProjectList{
+					TypeMeta: metav1.TypeMeta{APIVersion: "tideproject.k8s/v1alpha3", Kind: "ProjectList"},
+					ListMeta: metav1.ListMeta{ResourceVersion: "1"}, Items: items,
+				}); err != nil {
+					t.Errorf("encode Project list: %v", err)
+				}
+			}))
+			defer server.Close()
+			scheme := runtime.NewScheme()
+			if err := tidev1alpha3.AddToScheme(scheme); err != nil {
+				t.Fatal(err)
+			}
+			mapper := meta.NewDefaultRESTMapper([]schema.GroupVersion{tidev1alpha3.GroupVersion})
+			mapper.Add(tidev1alpha3.GroupVersion.WithKind("Project"), meta.RESTScopeNamespace)
+			mapper.Add(tidev1alpha3.GroupVersion.WithKind("ProjectList"), meta.RESTScopeNamespace)
+			opts := dashboardCacheOptions(namespace)
+			opts.Scheme, opts.Mapper = scheme, mapper
+			reader, err := cache.New(&rest.Config{Host: server.URL}, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if _, err := reader.GetInformer(ctx, &tidev1alpha3.Project{}); err != nil {
+				t.Fatal(err)
+			}
+			stopped := make(chan error, 1)
+			go func() { stopped <- reader.Start(ctx) }()
+			defer func() {
+				cancel()
+				select {
+				case err := <-stopped:
+					if err != nil {
+						t.Error(err)
+					}
+				case <-time.After(5 * time.Second):
+					t.Error("dashboard cache did not stop")
+				}
+			}()
+			syncCtx, syncCancel := context.WithTimeout(ctx, 5*time.Second)
+			defer syncCancel()
+			if !reader.WaitForCacheSync(syncCtx) {
+				t.Fatal("dashboard cache did not synchronize under its read scope")
+			}
+			var list tidev1alpha3.ProjectList
+			if err := reader.List(ctx, &list); err != nil {
+				t.Fatal(err)
+			}
+			want := 2
+			if namespace != "" {
+				want = 1
+			}
+			if len(list.Items) != want {
+				t.Fatalf("cached Project count %d, want %d", len(list.Items), want)
+			}
+			var foreign tidev1alpha3.Project
+			err = reader.Get(ctx, client.ObjectKey{Namespace: "outside", Name: "same-name"}, &foreign)
+			if namespace != "" && err == nil {
+				t.Fatal("foreign Project escaped the namespace read boundary")
+			}
+			if namespace == "" && (err != nil || foreign.UID != "outside") {
+				t.Fatal("default cluster reader lost existing namespace coverage", err)
+			}
+		})
+	}
+}
 
 // TestTelemetryEnabledFromEnv covers the D-13/D-14 env resolution: the
 // chart-passed PROMETHEUS_ENABLED is authoritative when it is a literal

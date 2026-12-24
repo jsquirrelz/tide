@@ -1,0 +1,28 @@
+{
+  "repository": "github.com/jsquirrelz/tide",
+  "base": "d22ae9908ca9a247aa462f5d2cd6d062c4d24147",
+  "packageTree": "e9acae08c9a856edb12724c2fd913ac663008250",
+  "issue": "ComputeWaves silently merges duplicate node declarations and returns an apparently valid schedule. Reject ambiguous node identities before computing a wave.",
+  "regression": "stage-coding-20261214.go.txt",
+  "regressionSHA256": "d775394ca446884bae71894f46ab522b4549fe7410d6fe0ea2e85eb13fdb36d3",
+  "testDestination": "pkg/dag/duplicate_declaration_test.go",
+  "baseline": {
+    "method": "Extract go.mod, go.sum and pkg/dag from the base revision. Copy the unchanged regression to testDestination.",
+    "command": "go test -count=1 ./pkg/dag -run '^TestDuplicateDeclarationCannotEraseWork$'",
+    "exit": 1,
+    "observations": [
+      "build build returned one build node without an error",
+      "build verify build returned build then verify without an error",
+      "verify build build returned build then verify without an error"
+    ]
+  },
+  "acceptance": [
+    "A fresh independent checkout of the proposed commit passes the hash-checked regression, go test -count=1 ./pkg/dag and make verify-dag-imports.",
+    "Every duplicate declaration returns a non-cycle error identifying the conflicting node and no partial waves. Preserve valid wave order, repeated edge handling, cycle reporting, unknown-node errors and input immutability.",
+    "An independent reviewer accepts the diff and verifies the result is confined to pkg/dag without editing the frozen test or weakening any existing assertion.",
+    "All required Stage and Project acceptances, original execution records, provider usage and exact charges reconcile. Record outside assistance and interventions separately."
+  ],
+  "state": "Regression reproduced. Provider execution and independent acceptance have not run.",
+  "providerCalls": 0,
+  "acceptedCommit": null
+}

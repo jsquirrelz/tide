@@ -104,8 +104,8 @@ def main():
         scaffold.mkdir()
         builder = os.environ.get("TIDE_KUBEBUILDER", "kubebuilder")
         command([builder, "init", "--domain", "example.invalid", "--repo", "example.invalid/ledger", "--fetch-deps=false"], cwd=scaffold)
-        command([builder, "create", "api", "--group", "probe", "--version", "v1alpha1", "--kind", "Grant", "--resource=true", "--controller=false"], cwd=scaffold)
-        path = scaffold / "api/v1alpha1/grant_types.go"
+        command([builder, "create", "api", "--group", "probe", "--version", "v1", "--kind", "Grant", "--resource=true", "--controller=false"], cwd=scaffold)
+        path = scaffold / "api/v1/grant_types.go"
         source = path.read_text()
         source = re.sub(r'type GrantSpec struct \{.*?\n}', 'type GrantSpec struct {' + SPEC + '\n}', source, flags=re.S)
         source = source.replace('type GrantSpec struct', '// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="grant is immutable"\ntype GrantSpec struct')
@@ -132,9 +132,9 @@ def main():
                                              limits=httpx.Limits(max_connections=2, max_keepalive_connections=2))
                 clients.append(pool_local.api)
             return pool_local.api
-        base = "/apis/probe.example.invalid/v1alpha1/namespaces/default/grants"
+        base = "/apis/probe.example.invalid/v1/namespaces/default/grants"
         def create(name, limit=20, expired=False):
-            value = {"apiVersion": "probe.example.invalid/v1alpha1", "kind": "Grant", "metadata": {"name": name},
+            value = {"apiVersion": "probe.example.invalid/v1", "kind": "Grant", "metadata": {"name": name},
                      "spec": {"digest": "approved", "limit": limit, "expires": int(time.time()) + (-1 if expired else 300)}}
             response = api().post(base, json=value)
             response.raise_for_status()

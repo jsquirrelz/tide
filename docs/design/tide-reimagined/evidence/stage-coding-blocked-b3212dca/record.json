@@ -1,0 +1,154 @@
+{
+  "allJobs": [
+    {
+      "container": "init",
+      "exitCode": 0,
+      "image": "docker.io/library/busybox@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662",
+      "job": "tide-init-595712fb-e9bc-45d0-afcd-34e809128164",
+      "jobUID": "134a664f-e4d5-4e74-96ed-ee40e41ade0b",
+      "logSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "owner": "Project",
+      "ownerUID": "595712fb-e9bc-45d0-afcd-34e809128164",
+      "podUID": "5165c54f-e6ea-4d06-901c-de9cd8742a46"
+    },
+    {
+      "container": "push",
+      "exitCode": 0,
+      "image": "docker.io/library/tide-candidate-push@sha256:a3b38f55b2f0466fefb0e5595833f7685d6ec743f41343f94bbe8e5850db8db1",
+      "job": "tide-clone-595712fb-e9bc-45d0-afcd-34e809128164",
+      "jobUID": "2d0bcceb-e419-4bff-bde3-d226a0417689",
+      "logSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "owner": "Project",
+      "ownerUID": "595712fb-e9bc-45d0-afcd-34e809128164",
+      "podUID": "9ebc5836-d26d-4099-b72a-731f8c1f2121"
+    },
+    {
+      "container": "subagent",
+      "exitCode": 0,
+      "image": "docker.io/library/tide-candidate-worker@sha256:3ef87de14981879a0d126c62da23f6a41709ff85c5861a66eb39d81892cbd455",
+      "job": "tide-stage-task-decba2cee733145acac722cc21ba01d3e18264b4",
+      "jobUID": "7efe6ff1-6f1a-4ee5-a351-66b80542883f",
+      "logSHA256": "9f792037a360e4f979f23dbd4fb3c2908ede33af7fd5a07a997e563405729249",
+      "owner": "Task",
+      "ownerUID": "64bb6918-4513-422d-b841-96570e36ba7a",
+      "podUID": "ce593c71-d85d-42f3-a8ce-bf9daaff3aa5"
+    },
+    {
+      "container": "subagent",
+      "exitCode": 0,
+      "image": "docker.io/library/tide-candidate-worker@sha256:3ef87de14981879a0d126c62da23f6a41709ff85c5861a66eb39d81892cbd455",
+      "job": "tide-stage-check-7ca7b640280fa9d5fc606597f908f15fda32d247",
+      "jobUID": "8057860c-7514-4bd9-bb00-d690de69db34",
+      "logSHA256": "da4a58d6620ce963770ebe96c332ff1f3a5e1016d5604de6bb09f19d467b29dd",
+      "owner": "Task",
+      "ownerUID": "64bb6918-4513-422d-b841-96570e36ba7a",
+      "podUID": "22d3590b-82c4-44b8-ad14-c50b2d593a0e"
+    }
+  ],
+  "blockedSnapshotSHA256": "4bf002dae10294fabb269c1ebc216ad46f76db0a488c013f7d3b28ffd2e48b1b",
+  "budget": {
+    "costSpentCents": 4,
+    "tokensSpent": 30690,
+    "windowStart": "2026-12-17T01:41:34Z"
+  },
+  "captures": 34,
+  "independent": {
+    "base": "eb9c62f491bb9382e5f4ff7ea175e9ed74424209",
+    "baselineFailures": 3,
+    "candidate": "8807eab36fa2a9095e0c29beb5bba037061cb3a6",
+    "checkedCommit": "1e415bf80bce201e2c9ffa732cc18d3efc5849a6",
+    "independentTestsPassed": true,
+    "packSHA256": "cf79473661d6c88fd90fccc23e64232b186401ad24ef459fdb59e0e4035aee0f",
+    "regressionSHA256": "d775394ca446884bae71894f46ab522b4549fe7410d6fe0ea2e85eb13fdb36d3",
+    "results": {
+      "firewall": "verifying pkg/dag has no forbidden imports (DAG-05)...\nOK: pkg/dag imports are clean\n",
+      "imports": "internal/goarch\nunsafe\ninternal/abi\ninternal/unsafeheader\ninternal/cpu\ninternal/bytealg\ninternal/byteorder\ninternal/chacha8rand\ninternal/coverage/rtcov\ninternal/godebugs\ninternal/goexperiment\ninternal/goos\ninternal/profilerecord\ninternal/runtime/atomic\ninternal/runtime/exithook\ninternal/runtime/gc\ninternal/runtime/sys\ninternal/runtime/gc/scan\ninternal/asan\ninternal/msan\ninternal/race\ninternal/runtime/math\ninternal/runtime/maps\ninternal/runtime/pprof/label\nmath/bits\ninternal/strconv\ninternal/stringslite\ninternal/trace/tracev2\nruntime\ninternal/reflectlite\nerrors\ncmp\niter\nmath\nunicode/utf8\nstrconv\nsync/atomic\ninternal/sync\ninternal/synctest\nsync\nunicode\nreflect\nslices\ninternal/fmtsort\nio\ninternal/oserror\npath\ninternal/bisect\ninternal/godebug\nsyscall\ntime\nio/fs\ninternal/filepathlite\ninternal/syscall/unix\ninternal/poll\ninternal/syscall/execenv\ninternal/testlog\nos\nfmt\nsort\ngithub.com/jsquirrelz/tide/pkg/dag\n",
+      "package": "ok  \tgithub.com/jsquirrelz/tide/pkg/dag\t0.926s\n",
+      "regression": "ok  \tgithub.com/jsquirrelz/tide/pkg/dag\t0.847s\n"
+    },
+    "reviewSHA256": "441f5a2ed6ccc9847cbbcaaebf4a2ce14fb26facfe20b16ae01356652435f61a"
+  },
+  "project": "595712fb-e9bc-45d0-afcd-34e809128164",
+  "provider": {
+    "calls": 9,
+    "debitedLimitCents": 10,
+    "executions": [
+      {
+        "cached": 15488,
+        "cachedSavingsNanoUSD": 10454400,
+        "execution": "tide-stage-task-decba2cee733145acac722cc21ba01d3e18264b4",
+        "firstCall": 1,
+        "fixedRateCents": 3,
+        "inputTokens": 23247,
+        "jobUID": "7efe6ff1-6f1a-4ee5-a351-66b80542883f",
+        "lastCall": 4,
+        "outputSHA256": "51c3e4c205b73780377d449468a85b2d7a2126f34758d6d5a0ca793f2c8ac214",
+        "outputTokens": 1197,
+        "providerNanoUSD": 12367350,
+        "role": "stageExecution",
+        "roundingNanoUSD": 7178250
+      },
+      {
+        "cached": 0,
+        "cachedSavingsNanoUSD": 0,
+        "execution": "tide-stage-check-7ca7b640280fa9d5fc606597f908f15fda32d247",
+        "firstCall": 5,
+        "fixedRateCents": 1,
+        "inputTokens": 5991,
+        "jobUID": "8057860c-7514-4bd9-bb00-d690de69db34",
+        "lastCall": 9,
+        "outputSHA256": "b2fe17c026d23ccd00b66c5e85c4224e397f86ab26a309d859e8a4543ad5d97d",
+        "outputTokens": 255,
+        "providerNanoUSD": 5640750,
+        "role": "stageCheckExecution",
+        "roundingNanoUSD": 4359250
+      }
+    ],
+    "meterPrefixSHA256": "5fba789bbab9d7a9cf15c114c8dcd97f84919077d60fdeb76eb6eff746f1e113",
+    "providerNanoUSD": 18008100
+  },
+  "releasedWithoutAcceptance": true,
+  "runtimeAccepted": false,
+  "stage": "736c1771-ccc2-4779-b966-63d99da3e651",
+  "task": "64bb6918-4513-422d-b841-96570e36ba7a",
+  "verdict": "BLOCKED",
+  "resume": {
+    "args": [
+      "resume",
+      "task/task-63acea07987529fd52324b85ff7343e4930d4c4485661d531433",
+      "--project-uid",
+      "595712fb-e9bc-45d0-afcd-34e809128164",
+      "--expected-uid",
+      "64bb6918-4513-422d-b841-96570e36ba7a",
+      "--stage-uid",
+      "736c1771-ccc2-4779-b966-63d99da3e651",
+      "--revision",
+      "1",
+      "--digest",
+      "c269a6aa9bb01972ad854f6d5ee073f935f55cb35bca5c90fe3fa45ec58b7beb",
+      "--execution-id",
+      "tide-stage-check-7ca7b640280fa9d5fc606597f908f15fda32d247"
+    ],
+    "calls": 9,
+    "errorSHA256": "e52a7eb804d016247ea0a4026230cc21292b65a450fb96dbef5396948db3da26",
+    "exit": 1,
+    "meterSHA256": "5fba789bbab9d7a9cf15c114c8dcd97f84919077d60fdeb76eb6eff746f1e113",
+    "stale": [
+      "resume",
+      "task/task-63acea07987529fd52324b85ff7343e4930d4c4485661d531433",
+      "--project-uid",
+      "595712fb-e9bc-45d0-afcd-34e809128164",
+      "--expected-uid",
+      "64bb6918-4513-422d-b841-96570e36ba7a",
+      "--stage-uid",
+      "736c1771-ccc2-4779-b966-63d99da3e651",
+      "--revision",
+      "1",
+      "--digest",
+      "c269a6aa9bb01972ad854f6d5ee073f935f55cb35bca5c90fe3fa45ec58b7beb",
+      "--execution-id",
+      "tide-stage-check-7ca7b640280fa9d5fc606597f908f15fda32d248"
+    ]
+  },
+  "review": "The duplicate guard checks the existing node set before adding edges or scheduling. The candidate changed only pkg/dag/kahn.go. A 60-second tool timeout blocked the runtime reviewer although both recorded commands exited zero."
+}

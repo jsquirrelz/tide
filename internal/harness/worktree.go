@@ -40,7 +40,7 @@ var addWorktreeFunc = pkggit.AddWorktree
 //     D-B4) or a Phase 57 rung-marked shadow-pair sibling
 //     (EnvelopeIn.Rung != "", D-G1) — gets an isolated working tree at
 //     <workspaceRoot>/worktrees/<TaskUID>/ via pkggit.AddWorktree, so two
-//     write-capable dispatches in the same wave can commit concurrently
+//     parallel write-capable dispatches can commit concurrently
 //     without racing on a shared .git/index. [pkgdispatch.EnvelopeIn]'s own
 //     write-capability predicate is the single gate this decision reads —
 //     see its doc comment before adding a new write-capable dispatch class.

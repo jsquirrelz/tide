@@ -94,7 +94,7 @@ If `docker` reports no daemon, re-check the WSL2 integration toggle in Docker De
 
 ## Install order (Pitfall 4 — CRDs first)
 
-**Install `tide-crds` BEFORE `tide`.** The main `tide` chart's webhook configurations (validating + mutating + conversion) reference the six TIDE CRDs (`Project`, `Milestone`, `Phase`, `Plan`, `Task`, `Wave`); if those CRDs aren't registered, the webhook config templates fail to apply and `helm install tide ...` hangs at "wait for webhook service" — a confusing error mode that's avoided entirely by installing the CRD subchart first.
+**Install `tide-crds` BEFORE `tide`.** The main `tide` chart's webhook configurations (validating + mutating) reference the TIDE CRDs (`Project`, `Stage`, `Task` and the rest of the `tide-crds` chart); if those CRDs aren't registered, the webhook config templates fail to apply and `helm install tide ...` hangs at "wait for webhook service" — a confusing error mode that's avoided entirely by installing the CRD subchart first.
 
 The chart pair is intentionally **NOT** wired as a Helm dependency (per D-E1's upgrade safety rationale — splitting the CRDs into their own chart lets `helm upgrade tide ...` roll the controller without touching CRD storage). You must install both, in this exact order.
 
@@ -118,7 +118,7 @@ kubectl -n cert-manager rollout status deployment/cert-manager-cainjector --time
 kubectl -n cert-manager rollout status deployment/cert-manager-webhook --timeout=120s
 ```
 
-`v1.20.2` is the project's tested default — it's the same version pinned in `test/integration/kind/suite_test.go` (the Layer B integration harness) and `hack/scripts/acceptance-v1.sh` (the maintainer acceptance ritual), and it's compatible with the K8s 1.33 `kindest/node` pin used across both. Maintainers running the acceptance ritual can override via the `TIDE_CERT_MANAGER_VERSION` environment variable; the integration harness honors the same name, so the two recipes stay in lockstep.
+`v1.20.2` is the project's tested default — it's the same version pinned in `test/integration/kind/suite_test.go` (the Layer B integration harness), and it's compatible with the K8s 1.33 `kindest/node` pin used across both. The integration harness honors a `TIDE_CERT_MANAGER_VERSION` override.
 
 cert-manager's broader role in the cluster — beyond the chart's own Certificate resources — is also touched on by [docs/observability.md](./observability.md) (metrics-server cert wiring) and [docs/rbac.md](./rbac.md) (RBAC for cert-manager's own service accounts). Refer to those docs for the full operational picture; this prerequisite section is scoped specifically to "what `helm install tide` needs to succeed."
 
@@ -129,7 +129,8 @@ kind create cluster --name tide
 helm install tide-crds oci://ghcr.io/jsquirrelz/tide-charts/tide-crds \
     --version 0.0.11 -n tide-system --create-namespace
 helm install tide oci://ghcr.io/jsquirrelz/tide-charts/tide \
-    --version 0.0.11 -n tide-system
+    --version 0.0.11 -n tide-system \
+    --set controllerManager.manager.env.watchNamespace=tide-sample-small
 kubectl wait --for=condition=Available deploy/tide-controller-manager \
     -n tide-system --timeout=5m
 ```
@@ -148,12 +149,20 @@ For contributors or air-gapped environments that have already cloned this repo:
 git clone https://github.com/jsquirrelz/tide && cd tide
 kind create cluster --name tide
 helm install tide-crds ./charts/tide-crds -n tide-system --create-namespace
-helm install tide ./charts/tide -n tide-system
+helm install tide ./charts/tide -n tide-system \
+    --set controllerManager.manager.env.watchNamespace=tide-sample-small
 kubectl wait --for=condition=Available deploy/tide-controller-manager \
     -n tide-system --timeout=5m
 ```
 
 Both paths ship identical chart bundles at the same `--version 0.0.11`; the OCI path is preferred for fresh installs because it avoids cloning the entire repo just to get the charts.
+
+The manager runs Projects in exactly one namespace,
+`controllerManager.manager.env.watchNamespace`, which is the release namespace
+when empty; the commands above point it at the small sample's namespace. Stage
+admission and dispatch are on by default. Setting `stageAdmissionEnabled` or
+`stageDispatchEnabled` to false pauses new Projects and revisions or new
+billable Jobs; admitted work still settles.
 
 ### Verifying the install
 
@@ -216,7 +225,7 @@ Navigate to **Status → Targets** and confirm the `tide-...-metrics` endpoint s
 
 ### Enable tracing (Phoenix)
 
-By default TIDE's OpenTelemetry tracing is dark — `otel.exporter.endpoint` is empty, so the dispatch-chain span tree (Milestone → Phase → Plan → Task → Wave, plus the redacted per-call LLM message spans) is never exported anywhere. This step wires a self-hosted [Arize Phoenix](https://phoenix.arize.com/) instance and points TIDE at it. Full reference detail — both storage strategies, sizing rationale, the complete headers-forwarding chain — lives in [docs/observability.md § Self-hosted Phoenix](observability.md#self-hosted-phoenix); this is the copy-pasteable quickstart.
+By default TIDE's OpenTelemetry tracing is dark — `otel.exporter.endpoint` is empty, so the dispatch-chain span tree (Project → Stage → Task, plus the redacted per-call LLM message spans) is never exported anywhere. This step wires a self-hosted [Arize Phoenix](https://phoenix.arize.com/) instance and points TIDE at it. Full reference detail — both storage strategies, sizing rationale, the complete headers-forwarding chain — lives in [docs/observability.md § Self-hosted Phoenix](observability.md#self-hosted-phoenix); this is the copy-pasteable quickstart.
 
 **1. Install Phoenix** (pinned chart version — never `latest`; re-verify the pin at `oci://registry-1.docker.io/arizephoenix/phoenix-helm` if you're reading this more than a few days after it last changed):
 
@@ -252,7 +261,7 @@ kubectl create secret generic tide-otlp-headers -n tide-system \
     --from-literal=OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer ${PHOENIX_API_KEY}"
 ```
 
-Reporter Jobs — which export the Task-level LLM spans (message-array
+Dispatch Jobs — which export the Task-level LLM spans (message-array
 content, per-call attributes) — run in each **Project's namespace**, not
 `tide-system`. So the same Secret must also exist there, under the same
 name, mirroring the [signing-key mirror](#provider-secret-anthropic_api_key)
@@ -265,10 +274,10 @@ kubectl create secret generic tide-otlp-headers --namespace tide-sample-medium \
     --from-literal=OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer ${PHOENIX_API_KEY}"
 ```
 
-Omitting this mirror doesn't break anything structurally — the reporter's
+Omitting this mirror doesn't break anything structurally — the Job's
 `secretKeyRef` is Optional — but its spans go out unauthenticated and an
 auth-ON Phoenix silently drops them (dark traces, visible only in the
-reporter pod's own logs; see [docs/observability.md](observability.md#tracing)
+Job pod's own logs; see [docs/observability.md](observability.md#tracing)
 for the full exposure-posture and degrade-behavior writeup).
 
 Wire TIDE at Phoenix's OTLP gRPC endpoint and the headers Secret:
@@ -291,7 +300,7 @@ kubectl -n phoenix port-forward svc/tide-phoenix-svc 6006:6006
 open http://localhost:6006
 ```
 
-Log in and confirm the projects page loads. Traces appear after your next Project run completes a dispatch — Phoenix ingests retroactively, one span per completed level/call, not streamed live. Once `otel.exporter.endpoint` is set, the `helm upgrade tide` output above also stops printing the "tracing is dark" warning from `NOTES.txt`.
+Log in and confirm the projects page loads. Traces appear after your next Project run completes a dispatch — Phoenix ingests retroactively, one span per completed dispatch or call, not streamed live. Once `otel.exporter.endpoint` is set, the `helm upgrade tide` output above also stops printing the "tracing is dark" warning from `NOTES.txt`.
 
 ## Provider credentials (Anthropic or OpenAI)
 
@@ -358,6 +367,7 @@ metadata:
   namespace: tide-sample-medium
 spec:
   schemaRevision: v1alpha3
+  topologyMode: stages                                 # required on create
   outcomePrompt: "<what you want TIDE to build, in plain prose>"
   targetRepo: https://github.com/my-org/my-repo.git   # CEL: http(s):// or git@ only — file:// is rejected
   providerSecretRef: tide-anthropic-creds              # top-level; carries ANTHROPIC_API_KEY
@@ -365,10 +375,8 @@ spec:
     image: ghcr.io/jsquirrelz/tide-langgraph-verifier:0.0.11   # REAL Claude (omit → falls back to the chart's LangGraph default, NOT the stub)
     model: claude-haiku-4-5                            # cheap default; override per level below
     levels:
-      milestone: { model: claude-sonnet-4-6 }          # stronger model for planning bounds task count
-      phase:     { model: claude-sonnet-4-6 }
-      plan:      { model: claude-sonnet-4-6 }
-      task:      { model: claude-haiku-4-5 }            # mechanical task execution — cheap
+      stage: { model: claude-sonnet-4-6 }              # stronger model for Stage planning bounds task count
+      task:  { model: claude-haiku-4-5 }               # mechanical task execution — cheap
   budget:
     absoluteCapCents: 2500                             # $25 hard cap. NEVER 0 in production (0 = unlimited).
   git:
@@ -377,8 +385,8 @@ spec:
 ```
 
 Before applying a real Project, the Project's namespace must be bootstrapped with the
-per-namespace resources (subagent ServiceAccount, RWX workspace PVC, signing key, push/
-reporter RBAC) — see **[Bootstrapping a Project namespace](#bootstrapping-a-project-namespace)**
+per-namespace resources (subagent ServiceAccount, RWX workspace PVC, signing key, push
+RBAC) — see **[Bootstrapping a Project namespace](#bootstrapping-a-project-namespace)**
 below. And read the **[Production checklist](production.md)** before pointing TIDE at a
 repo that matters.
 
@@ -386,19 +394,17 @@ repo that matters.
 
 ## Bootstrapping a Project namespace
 
-The Helm chart provisions the workspace PVC, the subagent/push/reporter ServiceAccounts,
+The Helm chart provisions the workspace PVC, the subagent/push ServiceAccounts,
 and their RBAC **in `tide-system`**. A Project that runs in a *different* namespace (the
 recommended pattern — one namespace per Project/tenant) needs those same resources
-**mirrored into the Project's namespace**, or the clone/subagent/push/reporter Jobs fail
-to schedule (e.g. `serviceaccount "tide-push" not found`, or the reporter can't create
-child CRDs). The required set per namespace:
+**mirrored into the Project's namespace**, or the clone/subagent/push Jobs fail
+to schedule (e.g. `serviceaccount "tide-push" not found`). The required set per namespace:
 
 | Resource | Purpose |
 |----------|---------|
-| `tide-projects` PVC | Shared workspace for clone/subagent/push Jobs. **Production: `ReadWriteMany`** (multiple Jobs mount it concurrently) — needs an RWX StorageClass (see [docs/rwx-drivers.md](rwx-drivers.md)). On kind/minikube (RWO only) use `ReadWriteOnce`; wave sequencing keeps mounts serial. |
+| `tide-projects` PVC | Shared workspace for clone/subagent/push Jobs. **Production: `ReadWriteMany`** (multiple Jobs mount it concurrently) — needs an RWX StorageClass (see [docs/rwx-drivers.md](rwx-drivers.md)). On kind/minikube (RWO only) use `ReadWriteOnce` and run a single Task at a time. |
 | `tide-subagent` SA | Identity the authoring/executor subagent pods run as. |
 | `tide-push` SA + Role + RoleBinding | Identity for clone/push Jobs; Role grants `get` on Secrets (to read the git-creds Secret). |
-| `tide-reporter` SA + Role + RoleBinding | Identity for the in-namespace reader Job; Role grants `create/get/list` on the 5 child CRD kinds + `get` on projects. |
 | `tide-signing-key` Secret | Cluster-unique signing key — **copied from `tide-system`** (not generated per namespace). |
 
 The bundled `examples/projects/medium/per-namespace-resources.yaml` is the canonical
@@ -420,13 +426,13 @@ kubectl get secret tide-signing-key -n tide-system -o yaml \
 ```
 
 > **RWX requirement:** the workspace PVC must be `ReadWriteMany` for a real run (concurrent
-> wave tasks + clone/push mount it at once). If your cluster has no RWX StorageClass, see
+> Stage Tasks + clone/push mount it at once). If your cluster has no RWX StorageClass, see
 > [docs/rwx-drivers.md](rwx-drivers.md) for supported drivers. RWO works only for serialized
 > single-mount kind/minikube testing.
 
 ## First Project apply
 
-The small sample uses the **$0 stub-subagent** — it exercises TIDE's full dispatch path (Project → Phase → Plan → Task → Wave reconciler) against a canned envelope, with no LLM cost and no API key required. It's the right starting point for a first install:
+The small sample uses the **$0 stub-subagent** — it exercises TIDE's full dispatch path (Project → Stage → Task reconcilers) against a canned envelope, with no LLM cost and no API key required. It's the right starting point for a first install:
 
 ```bash
 kubectl apply -f examples/projects/small/project.yaml
@@ -442,12 +448,12 @@ type: Opaque
 data: { TIDE_SIGNING_KEY: ${SIGNING_KEY} }
 EOF
 
-kubectl wait --for=jsonpath='{.status.phase}'=Complete project/small-project \
+kubectl wait --for=condition=StageReady project/small-project \
     -n tide-sample-small --timeout=10m
 ```
 
 The sample's multi-doc YAML carries the rest of the per-namespace bootstrap
-(`tide-projects` PVC, `tide-subagent`/`tide-reporter` ServiceAccounts + RBAC,
+(`tide-projects` PVC, the `tide-subagent` ServiceAccount,
 and a throwaway PVC-warmup pod for WaitForFirstConsumer storage classes) —
 only the signing-key copy above is dynamic.
 
@@ -456,6 +462,11 @@ Expected output:
 ```
 project.tideproject.k8s/small-project condition met
 ```
+
+`StageReady=True` with reason `StageProjectAccepted` means every root Stage was
+accepted. A release with `stageAdmissionEnabled=false` or
+`stageDispatchEnabled=false` (an operator pause) starts no new work: the Project
+waits at `StageReady=False`, reason `StageRuntimeUnavailable`.
 
 This is also the timer-stop signal for the `make dry-run-v1` CI gate (see [docs/live-e2e.md](live-e2e.md) for the gate posture). If it completes on your install, the dispatch path is wired correctly end-to-end.
 
@@ -474,7 +485,7 @@ TIDE is opinionated. It's a good fit for some teams and a poor fit for others. T
 ### No, if:
 
 - **You're a solo developer with a non-K8s workflow.** Use Claude Code directly, or one of the lightweight wrappers. TIDE's value compounds with team size and dispatch volume.
-- **Your application is latency-critical.** TIDE is for **batch agentic work** — planning waves, Phase → Plan → Task descent, multi-minute reconciler loops. It's not the right substrate for interactive chat or sub-second inference.
+- **Your application is latency-critical.** TIDE is for **batch agentic work** — Stage planning, Stage → Task descent, multi-minute reconciler loops. It's not the right substrate for interactive chat or sub-second inference.
 - **Your environment has no observability tolerance** (no Prometheus, no OTel collector, no log aggregation). TIDE assumes you can read `kubectl logs`, query Prometheus, and follow OTel traces. Blind operation is technically possible but defeats the design intent.
 
 If you're still here, the [first Project apply](#first-project-apply) above is the cheapest way to feel TIDE end-to-end before you decide.
@@ -485,7 +496,7 @@ This section is for maintainers who are cutting releases or verifying the pre-pu
 
 ### What publishes
 
-The 9 TIDE component images are published to `ghcr.io/jsquirrelz/` as multi-arch (`linux/amd64` + `linux/arm64`) OCI images:
+The 7 TIDE component images are published to `ghcr.io/jsquirrelz/` as multi-arch (`linux/amd64` + `linux/arm64`) OCI images:
 
 | Image name | Source Dockerfile |
 |------------|-------------------|
@@ -494,8 +505,6 @@ The 9 TIDE component images are published to `ghcr.io/jsquirrelz/` as multi-arch
 | `ghcr.io/jsquirrelz/tide-stub-subagent` | `images/stub-subagent/Dockerfile` |
 | `ghcr.io/jsquirrelz/tide-credproxy` | `images/credproxy/Dockerfile` |
 | `ghcr.io/jsquirrelz/tide-push` | `images/tide-push/Dockerfile` |
-| `ghcr.io/jsquirrelz/tide-reporter` | `images/tide-reporter/Dockerfile` |
-| `ghcr.io/jsquirrelz/tide-import` | `images/tide-import/Dockerfile` |
 | `ghcr.io/jsquirrelz/tide-langgraph-verifier` | `cmd/tide-langgraph-verifier/Dockerfile` |
 | `ghcr.io/jsquirrelz/tide-egress-proxy` | `images/tide-egress-proxy/Dockerfile` |
 
@@ -507,13 +516,13 @@ Run order for a full release tag (e.g. `v0.0.11`):
 
 ```
 helmify-verify
-    ├── build-images   (parallel with pre-flight — builds + pushes all 9 images)
+    ├── build-images   (parallel with pre-flight — builds + pushes all 7 images)
     └── pre-flight
             └── release
                     └── chart-publish   (after both build-images and release succeed)
 ```
 
-The chart is only published after all 9 `build-images` matrix legs succeed — images are always pushed before the chart (D-04).
+The chart is only published after all 7 `build-images` matrix legs succeed — images are always pushed before the chart (D-04).
 
 **Image tag convention:** The `build-images` job strips the `v` prefix from the git tag via `${GITHUB_REF_NAME#v}`, so `v0.0.11` produces image tag `0.0.11`. This matches the Helm chart `appVersion` exactly — the chart's `| default .Chart.AppVersion` fallback and the published image tags resolve to the same string without any manual alignment.
 
@@ -523,13 +532,10 @@ Build and install matching local images and charts in a dedicated Kind cluster.
 Use the [small sample bootstrap](../examples/projects/small/README.md) for a
 zero-LLM-cost dispatch smoke test and the release checks in [releasing.md](releasing.md).
 
-`make acceptance-v1-smoke` derives its image tag from the chart and builds all
-nine release images from the checkout. The runner uses a dedicated Kind
-cluster and private temporary kubeconfig. Run
-`bash hack/scripts/acceptance-v1.sh --check` for an offline configuration check;
-the revised zero-cost wrapper passed a fresh local run with all ten Jobs
-succeeded. This smoke proof does not establish real-model conformance or
-validate the paid workload.
+The former `make acceptance-v1` and `acceptance-v1-smoke` runners waited for
+the removed hierarchy's `status.phase=Complete` and were deleted with it; no
+Stage acceptance runner replaces them yet. The Stage qualification drivers in
+`scripts/stage-qualification-*` are the current live proof.
 
 ### GHCR visibility (Pitfall 3 — act on first push)
 
@@ -555,15 +561,15 @@ Exits `0` if the image is published and publicly accessible; non-zero if absent 
 Two releases, two very different blast radii — order matters:
 
 ```bash
-# 1. Remove the controller + dashboard. SAFE: your Project/Milestone/Phase/
-#    Plan/Task/Wave CRs (and their status history) remain in etcd untouched.
+# 1. Remove the controller + dashboard. SAFE: your Project/Stage/Task CRs
+#    (and their status history) remain in etcd untouched.
 helm uninstall tide -n tide-system
 
 # 2. Remove the CRDs. ⚠️ DESTRUCTIVE: deleting a CustomResourceDefinition
 #    makes Kubernetes garbage-collect EVERY custom resource of that Kind,
 #    cluster-wide — all Projects in all namespaces, plus the entire child
 #    hierarchy, irreversibly. Back up first if any run history matters:
-kubectl get projects,milestones,phases,plans,tasks,waves -A -o yaml > tide-backup.yaml
+kubectl get projects,stages,tasks -A -o yaml > tide-backup.yaml
 helm uninstall tide-crds -n tide-system
 ```
 
@@ -573,11 +579,11 @@ chart-managed — delete the namespaces or the resources directly.
 
 ## Next steps
 
-- **[docs/production.md](production.md)** — READ BEFORE a real-Claude run against a repo you care about: repo-safety contract, budget safety, cluster sizing, gates, v1.0 limitations, pre-flight checklist.
+- **[docs/production.md](production.md)** — READ BEFORE a real-Claude run against a repo you care about: repo-safety contract, budget safety, cluster sizing, Stage approval, v1.0 limitations, pre-flight checklist.
 - **[docs/project-authoring.md](project-authoring.md)** — author your first Project; walks the 3-sample cost spectrum (small / medium / large).
 - **[docs/dashboard.md](dashboard.md)** — port-forward + ingress recipes; SSE behind reverse proxies.
 - **[docs/cli.md](cli.md)** — `tide` CLI verbs reference (`tide approve`, `tide resume`, `tide cancel`).
-- **[docs/gates.md](gates.md)** — per-level gate policy (auto-pass plans, approve milestones, etc.).
+- **[docs/gates.md](gates.md)** — Stage approval policy and `tide approve`.
 - **[docs/observability.md](observability.md)** — Prometheus metrics + OTel + OpenInference attribute names.
 - **[docs/rbac.md](rbac.md)** — per-Kind verbs + namespace-scoped RoleBinding template for multi-tenant installs.
 - **[docs/troubleshooting.md](troubleshooting.md)** — Symptom / Cause / Recipe table for the canonical install + first-apply + steady-state failure modes.

@@ -1,0 +1,58 @@
+{
+  "fixtureVersion": 1,
+  "name": "gated",
+  "nodes": [
+    {
+      "id": "project",
+      "uid": "fixture-project",
+      "kind": "Project",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "topologyMode": "stages",
+      "policy": {
+        "verification": true,
+        "executorConcurrency": 8
+      }
+    },
+    {
+      "id": "root",
+      "uid": "fixture-root",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "project",
+      "parentUID": "fixture-project",
+      "childMode": "tasks",
+      "policy": {
+        "approval": "required"
+      },
+      "observed": {
+        "state": "AwaitingApproval",
+        "revision": 2,
+        "approvedRevision": 1
+      }
+    },
+    {
+      "id": "one",
+      "uid": "fixture-one",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "root",
+      "parentUID": "fixture-root"
+    },
+    {
+      "id": "two",
+      "uid": "fixture-two",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "root",
+      "parentUID": "fixture-root"
+    }
+  ],
+  "expected": {
+    "valid": true
+  },
+  "notes": "Revision 1 approval cannot authorize revision 2; runtime oracle remains A05."
+}

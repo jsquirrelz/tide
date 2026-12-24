@@ -1,0 +1,35 @@
+{
+  "revision": "80c2837afdfcb6e9fb1b8ca04c012662ff1f562f",
+  "criterion": "A15",
+  "scope": "Focused Go overlay tests, Vitest, tsc -b and a local Chrome component fixture. No cluster or live stream.",
+  "checks": [
+    {
+      "file": "recovery-roster-before-pods.log",
+      "sha256": "e5f3f9e870d51839ecaf28bb92e00aec6f3067af193f704d63d437ae837779f9",
+      "observation": "FAIL before change. Two archived Task Jobs were missing."
+    },
+    {
+      "file": "recovery-roster-verified.log",
+      "sha256": "705dbb0de69a4c06f9281e53c17e5fbfb8b2e94e065ec3d9649597f6fa94fc15",
+      "observation": "PASS 18 dashboard API tests including original UID matching, Job replacement, ownership and archived executor and verifier receipts."
+    },
+    {
+      "file": "recovery-dispatch-history-fixture.log",
+      "sha256": "bffdb623f7e743b176c92740600213da9aa28ee0c699b141464302a5b15ba473",
+      "observation": "PASS 3 Stage round tests including both authors and both voters at 37 fixture cents each. Rejected a three-entry bound and a different Project UID without returning partial rows."
+    },
+    {
+      "file": "roster-ui34.log",
+      "sha256": "3f45b40c78dbc742284821f9c867195ab5d93a35889e727864cb72b0a9e8ad54",
+      "observation": "PASS 9 roster tests and TypeScript build."
+    }
+  ],
+  "chrome": {
+    "observation": "The previous archive displayed the Unix epoch. The updated component labels request and completion, shows $0.37 and offers no live Pod. Narrow case used a 390 CSS pixel pane inside a wider window. Full mobile workflow remains open.",
+    "sha256": {
+      "before.png": "bd9fad77d6d9b591c8ec8e5a4d46ca3a393ef31ff7b57104097d981848a4bd37",
+      "fixed.png": "1a675f59be63c034593398469508e6a3f5308f31eeae86b5e7fa7d22fd944150",
+      "narrow.png": "f1fb5c2515915516381e1a55e984f7e3c1122bd99d05a5d167379d257278d8fe"
+    }
+  }
+}

@@ -36,6 +36,7 @@ import (
 // instead of failing with "couldn't find remote ref". With no baseRef the
 // behavior is unchanged (HEAD), now returning HEAD's hash.
 func TestEnsureRunBranch_CreatesAtHead(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareDir, head := seedBareRepo(t, base)
 
@@ -65,6 +66,7 @@ func TestEnsureRunBranch_CreatesAtHead(t *testing.T) {
 // does not move the ref (a re-reconcile / Job retry must not reset run history),
 // and that the returned hash is the existing tip.
 func TestEnsureRunBranch_Idempotent(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareDir, _ := seedBareRepo(t, base)
 
@@ -85,6 +87,7 @@ func TestEnsureRunBranch_Idempotent(t *testing.T) {
 
 // TestEnsureRunBranch_EmptyBranchRejected guards the programmer-error case.
 func TestEnsureRunBranch_EmptyBranchRejected(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	bareDir, _ := seedBareRepo(t, base)
 	if _, err := EnsureRunBranch(bareDir, "", ""); err == nil {
@@ -213,6 +216,7 @@ func runBranchTip(t *testing.T, bareDir, runBranch string) plumbing.Hash {
 // non-default branch name resolves via refs/remotes/origin/* in a
 // production-shaped clone. Removing the remote-fallback lookup fails this test.
 func TestEnsureRunBranch_NonDefaultBranch(t *testing.T) {
+	t.Parallel()
 	rr := seedResolvableClone(t)
 	const runBranch = "tide/run-feature"
 	got, err := EnsureRunBranch(rr.bareDir, runBranch, "feature/hotfix")
@@ -230,6 +234,7 @@ func TestEnsureRunBranch_NonDefaultBranch(t *testing.T) {
 // TestEnsureRunBranch_AnnotatedTagPeeled verifies D-11: an annotated tag stamps
 // the PEELED commit hash, not the tag object hash.
 func TestEnsureRunBranch_AnnotatedTagPeeled(t *testing.T) {
+	t.Parallel()
 	rr := seedResolvableClone(t)
 	const runBranch = "tide/run-annotated"
 	got, err := EnsureRunBranch(rr.bareDir, runBranch, "v1.0.0")
@@ -244,6 +249,7 @@ func TestEnsureRunBranch_AnnotatedTagPeeled(t *testing.T) {
 // TestEnsureRunBranch_LightweightTag verifies a lightweight tag resolves to its
 // commit hash directly.
 func TestEnsureRunBranch_LightweightTag(t *testing.T) {
+	t.Parallel()
 	rr := seedResolvableClone(t)
 	const runBranch = "tide/run-lw"
 	got, err := EnsureRunBranch(rr.bareDir, runBranch, "v1.0.0-lw")
@@ -258,6 +264,7 @@ func TestEnsureRunBranch_LightweightTag(t *testing.T) {
 // TestEnsureRunBranch_FullSHA verifies a full 40-hex SHA of an existing commit
 // resolves.
 func TestEnsureRunBranch_FullSHA(t *testing.T) {
+	t.Parallel()
 	rr := seedResolvableClone(t)
 	const runBranch = "tide/run-sha"
 	got, err := EnsureRunBranch(rr.bareDir, runBranch, rr.defaultHead.String())
@@ -272,6 +279,7 @@ func TestEnsureRunBranch_FullSHA(t *testing.T) {
 // TestEnsureRunBranch_NonexistentSHA verifies a syntactically valid 40-hex SHA
 // of a nonexistent object is unresolvable with the reachability wording (D-03).
 func TestEnsureRunBranch_NonexistentSHA(t *testing.T) {
+	t.Parallel()
 	rr := seedResolvableClone(t)
 	const missing = "0123456789abcdef0123456789abcdef01234567"
 	_, err := EnsureRunBranch(rr.bareDir, "tide/run-missing-sha", missing)
@@ -289,6 +297,7 @@ func TestEnsureRunBranch_NonexistentSHA(t *testing.T) {
 // TestEnsureRunBranch_RefsQualifiedTag verifies a refs/-qualified tag resolves
 // verbatim (D-02) and still peels annotated tags.
 func TestEnsureRunBranch_RefsQualifiedTag(t *testing.T) {
+	t.Parallel()
 	rr := seedResolvableClone(t)
 	got, err := EnsureRunBranch(rr.bareDir, "tide/run-refs-tag", "refs/tags/v1.0.0")
 	if err != nil {
@@ -303,6 +312,7 @@ func TestEnsureRunBranch_RefsQualifiedTag(t *testing.T) {
 // escape-hatch nuance: refs/heads/<non-default> falls back to
 // refs/remotes/origin/<non-default> in a production clone.
 func TestEnsureRunBranch_RefsQualifiedBranchRemoteFallback(t *testing.T) {
+	t.Parallel()
 	rr := seedResolvableClone(t)
 	got, err := EnsureRunBranch(rr.bareDir, "tide/run-refs-branch", "refs/heads/feature/hotfix")
 	if err != nil {
@@ -316,6 +326,7 @@ func TestEnsureRunBranch_RefsQualifiedBranchRemoteFallback(t *testing.T) {
 // TestEnsureRunBranch_RejectsDisallowedForms verifies D-01: HEAD, short SHAs,
 // and ~/^ suffixes are rejected with a typed error naming the ref.
 func TestEnsureRunBranch_RejectsDisallowedForms(t *testing.T) {
+	t.Parallel()
 	rr := seedResolvableClone(t)
 	shortSHA := rr.defaultHead.String()[:7]
 	for i, ref := range []string{"HEAD", shortSHA, "master~1", "master^"} {
@@ -342,6 +353,7 @@ func TestEnsureRunBranch_RejectsDisallowedForms(t *testing.T) {
 // the run branch already exists, a garbage baseRef is never resolved — the call
 // returns the existing tip with no error.
 func TestEnsureRunBranch_IdempotentIgnoresBaseRef(t *testing.T) {
+	t.Parallel()
 	rr := seedResolvableClone(t)
 	const runBranch = "tide/run-idem-baseref"
 

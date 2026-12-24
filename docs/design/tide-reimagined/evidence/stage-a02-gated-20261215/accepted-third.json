@@ -1,0 +1,260 @@
+{
+  "steps": [
+    {
+      "label": "accepted",
+      "elapsedMS": 1854,
+      "uid": "9b68656c-d031-4700-b50b-14daabc34e99",
+      "project": "ddd0ffa6-494d-49b4-bb98-d74410957357",
+      "rows": [
+        {
+          "panel": "evidence",
+          "test": "artifact-state-available",
+          "evidence": {
+            "Scope state": "Accepted",
+            "Commit": "8405c2a0e0c61b21c8a6ea99451cb3e8951a0dfa",
+            "Path": "third.txt",
+            "SHA-256": "6e8d57ab5683dcc11435adf0b2e37ac5ec33a4b34dd93c380a101ee5002a057f",
+            "Source UID": "9b68656c-d031-4700-b50b-14daabc34e99",
+            "Attempt": "tide-stage-check-2901e07e85742ce255692c820eade64c560ddf05"
+          },
+          "receipts": [
+            "Executor receipt",
+            "Independent check receipt"
+          ],
+          "tabs": 4,
+          "content": 13
+        },
+        {
+          "panel": "deliverables",
+          "test": "artifact-state-available",
+          "evidence": {
+            "Scope state": "Accepted",
+            "Commit": "8405c2a0e0c61b21c8a6ea99451cb3e8951a0dfa",
+            "Path": "third.txt",
+            "SHA-256": "6e8d57ab5683dcc11435adf0b2e37ac5ec33a4b34dd93c380a101ee5002a057f",
+            "Source UID": "9b68656c-d031-4700-b50b-14daabc34e99",
+            "Attempt": "tide-stage-check-2901e07e85742ce255692c820eade64c560ddf05"
+          },
+          "receipts": [],
+          "tabs": 4,
+          "content": 13
+        }
+      ],
+      "width": 1440,
+      "scroll": 1440
+    },
+    {
+      "label": "pin-on-change",
+      "elapsedMS": 307,
+      "uid": "a50fde3a-2986-4452-ba9d-3c7b8275f0b0",
+      "project": "ddd0ffa6-494d-49b4-bb98-d74410957357",
+      "rows": [
+        {
+          "panel": "evidence",
+          "test": "artifact-state-available",
+          "evidence": {
+            "Scope state": "Accepted",
+            "Commit": "8405c2a0e0c61b21c8a6ea99451cb3e8951a0dfa",
+            "Path": "third.txt",
+            "SHA-256": "6e8d57ab5683dcc11435adf0b2e37ac5ec33a4b34dd93c380a101ee5002a057f",
+            "Source UID": "9b68656c-d031-4700-b50b-14daabc34e99",
+            "Attempt": "tide-stage-check-2901e07e85742ce255692c820eade64c560ddf05"
+          },
+          "receipts": [
+            "Executor receipt",
+            "Independent check receipt"
+          ],
+          "tabs": 4,
+          "content": 13
+        },
+        {
+          "panel": "deliverables",
+          "test": "artifact-state-absent",
+          "evidence": null,
+          "receipts": [],
+          "tabs": 0,
+          "content": 0
+        }
+      ],
+      "width": 1440,
+      "scroll": 1440
+    },
+    {
+      "label": "back",
+      "elapsedMS": 2129,
+      "uid": "9b68656c-d031-4700-b50b-14daabc34e99",
+      "project": "ddd0ffa6-494d-49b4-bb98-d74410957357",
+      "rows": [
+        {
+          "panel": "evidence",
+          "test": "artifact-state-available",
+          "evidence": {
+            "Scope state": "Accepted",
+            "Commit": "8405c2a0e0c61b21c8a6ea99451cb3e8951a0dfa",
+            "Path": "third.txt",
+            "SHA-256": "6e8d57ab5683dcc11435adf0b2e37ac5ec33a4b34dd93c380a101ee5002a057f",
+            "Source UID": "9b68656c-d031-4700-b50b-14daabc34e99",
+            "Attempt": "tide-stage-check-2901e07e85742ce255692c820eade64c560ddf05"
+          },
+          "receipts": [
+            "Executor receipt",
+            "Independent check receipt"
+          ],
+          "tabs": 4,
+          "content": 13
+        },
+        {
+          "panel": "deliverables",
+          "test": "artifact-state-available",
+          "evidence": {
+            "Scope state": "Accepted",
+            "Commit": "8405c2a0e0c61b21c8a6ea99451cb3e8951a0dfa",
+            "Path": "third.txt",
+            "SHA-256": "6e8d57ab5683dcc11435adf0b2e37ac5ec33a4b34dd93c380a101ee5002a057f",
+            "Source UID": "9b68656c-d031-4700-b50b-14daabc34e99",
+            "Attempt": "tide-stage-check-2901e07e85742ce255692c820eade64c560ddf05"
+          },
+          "receipts": [],
+          "tabs": 4,
+          "content": 13
+        }
+      ],
+      "width": 1440,
+      "scroll": 1440
+    },
+    {
+      "label": "forward",
+      "elapsedMS": 612,
+      "uid": "a50fde3a-2986-4452-ba9d-3c7b8275f0b0",
+      "project": "ddd0ffa6-494d-49b4-bb98-d74410957357",
+      "rows": [
+        {
+          "panel": "evidence",
+          "test": "artifact-state-available",
+          "evidence": {
+            "Scope state": "Accepted",
+            "Commit": "8405c2a0e0c61b21c8a6ea99451cb3e8951a0dfa",
+            "Path": "third.txt",
+            "SHA-256": "6e8d57ab5683dcc11435adf0b2e37ac5ec33a4b34dd93c380a101ee5002a057f",
+            "Source UID": "9b68656c-d031-4700-b50b-14daabc34e99",
+            "Attempt": "tide-stage-check-2901e07e85742ce255692c820eade64c560ddf05"
+          },
+          "receipts": [
+            "Executor receipt",
+            "Independent check receipt"
+          ],
+          "tabs": 4,
+          "content": 13
+        },
+        {
+          "panel": "deliverables",
+          "test": "artifact-state-absent",
+          "evidence": null,
+          "receipts": [],
+          "tabs": 0,
+          "content": 0
+        }
+      ],
+      "width": 1440,
+      "scroll": 1440
+    },
+    {
+      "label": "focus",
+      "elapsedMS": 1531,
+      "uid": "9b68656c-d031-4700-b50b-14daabc34e99",
+      "project": "ddd0ffa6-494d-49b4-bb98-d74410957357",
+      "rows": [
+        {
+          "panel": "evidence",
+          "test": "artifact-state-available",
+          "evidence": {
+            "Scope state": "Accepted",
+            "Commit": "8405c2a0e0c61b21c8a6ea99451cb3e8951a0dfa",
+            "Path": "third.txt",
+            "SHA-256": "6e8d57ab5683dcc11435adf0b2e37ac5ec33a4b34dd93c380a101ee5002a057f",
+            "Source UID": "9b68656c-d031-4700-b50b-14daabc34e99",
+            "Attempt": "tide-stage-check-2901e07e85742ce255692c820eade64c560ddf05"
+          },
+          "receipts": [
+            "Executor receipt",
+            "Independent check receipt"
+          ],
+          "tabs": 4,
+          "content": 13
+        },
+        {
+          "panel": "deliverables",
+          "test": "artifact-state-available",
+          "evidence": {
+            "Scope state": "Accepted",
+            "Commit": "8405c2a0e0c61b21c8a6ea99451cb3e8951a0dfa",
+            "Path": "third.txt",
+            "SHA-256": "6e8d57ab5683dcc11435adf0b2e37ac5ec33a4b34dd93c380a101ee5002a057f",
+            "Source UID": "9b68656c-d031-4700-b50b-14daabc34e99",
+            "Attempt": "tide-stage-check-2901e07e85742ce255692c820eade64c560ddf05"
+          },
+          "receipts": [],
+          "tabs": 4,
+          "content": 13
+        }
+      ],
+      "width": 1440,
+      "scroll": 1440
+    },
+    {
+      "label": "mobile",
+      "elapsedMS": 308,
+      "uid": "9b68656c-d031-4700-b50b-14daabc34e99",
+      "project": "ddd0ffa6-494d-49b4-bb98-d74410957357",
+      "rows": [
+        {
+          "panel": "evidence",
+          "test": "artifact-state-available",
+          "evidence": {
+            "Scope state": "Accepted",
+            "Commit": "8405c2a0e0c61b21c8a6ea99451cb3e8951a0dfa",
+            "Path": "third.txt",
+            "SHA-256": "6e8d57ab5683dcc11435adf0b2e37ac5ec33a4b34dd93c380a101ee5002a057f",
+            "Source UID": "9b68656c-d031-4700-b50b-14daabc34e99",
+            "Attempt": "tide-stage-check-2901e07e85742ce255692c820eade64c560ddf05"
+          },
+          "receipts": [
+            "Executor receipt",
+            "Independent check receipt"
+          ],
+          "tabs": 4,
+          "content": 13
+        },
+        {
+          "panel": "deliverables",
+          "test": "artifact-state-available",
+          "evidence": {
+            "Scope state": "Accepted",
+            "Commit": "8405c2a0e0c61b21c8a6ea99451cb3e8951a0dfa",
+            "Path": "third.txt",
+            "SHA-256": "6e8d57ab5683dcc11435adf0b2e37ac5ec33a4b34dd93c380a101ee5002a057f",
+            "Source UID": "9b68656c-d031-4700-b50b-14daabc34e99",
+            "Attempt": "tide-stage-check-2901e07e85742ce255692c820eade64c560ddf05"
+          },
+          "receipts": [],
+          "tabs": 4,
+          "content": 13
+        }
+      ],
+      "width": 390,
+      "scroll": 390
+    }
+  ],
+  "errors": [],
+  "visible": [
+    "explorer",
+    "workflow",
+    "agents",
+    "logs",
+    "activity",
+    "budget"
+  ],
+  "httpErrors": [],
+  "mutations": 0,
+  "exceptions": 0
+}

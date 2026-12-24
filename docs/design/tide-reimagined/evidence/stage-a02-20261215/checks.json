@@ -1,0 +1,82 @@
+{
+  "originalWindow": "FAIL",
+  "projectUID": "086c49f2-e657-4ad5-b919-bbb7b1f269f5",
+  "lastCompletedAuditCut": 56,
+  "replay": {
+    "cut": 57,
+    "insideWindow": false,
+    "countsTowardAcceptance": false,
+    "readerSHA256": "6b7e1a14b7d6b43655f7ae1457725bcf6c1af62b5e22ebff0244f8671ce108bd",
+    "inputSHA256": "3a34e245ae05082e5197308e92d5e81ebd7cc514bd45e03e7ae0ca660cd3778a",
+    "captureSHA256": "8dd0dd77158478a6237407f6a2e1acc7e2a50f10593800b32d08b01b341cbc42",
+    "resultSHA256": "c60fb15a6877ea1d03b9d1bf0dcd01523057892de5643fea164eb05ae7b76662",
+    "result": {
+      "pass": false,
+      "authority": false,
+      "history": false,
+      "finance": false,
+      "temporal": false,
+      "roleCounts": {
+        "executor": 2,
+        "outcome": 1,
+        "planner": 6,
+        "taskcheck": 2
+      },
+      "costCents": 10,
+      "tokens": 260,
+      "errors": [
+        "authority Project: root Stage independent acceptance is pending",
+        "authority Stage: stage acceptance receipt absent",
+        "authority Stage: stage acceptance receipt absent",
+        "authority Stage: stage acceptance requires authoritative observed execution",
+        "authority Stage: stage acceptance requires authoritative observed execution",
+        "authority Stage: stage acceptance requires authoritative observed execution",
+        "authority Stage: stage acceptance requires authoritative observed execution",
+        "authority Task: accepted Task requires authoritative observed execution",
+        "finance Jobs: financial Job lacks its original native role archive",
+        "finance obligations: budget: job tide-stage-outcome-2e054037b1d71776ec567ba24a084d75c0824068: nonterminal Stage Job claims settlement",
+        "finance: project pending/Unknown/total differs from full native charges",
+        "history: current API slot differs from complete native archive",
+        "history: executor coverage 2 below 3",
+        "history: native intent lacks terminal acknowledged role",
+        "history: native role lacks terminal original work or exact acknowledgement",
+        "history: outcome coverage 1 below 4",
+        "history: taskcheck coverage 2 below 3",
+        "temporal: chronology lacks every actual historical role",
+        "temporal: no overlapping independent executor pair covered by the same accepted join"
+      ],
+      "publicationOrdering": "canonical-source-bound exact immutable prerequisite causal evidence",
+      "publicationWallClockAvailable": false,
+      "terminalDisposition": false
+    }
+  },
+  "nodeCounterChangesFromCut1To57": {
+    "usage_usec": 7859225575,
+    "nr_periods": 23471,
+    "nr_throttled": 10489,
+    "throttled_usec": 2554719624,
+    "oom_kill": 0
+  },
+  "files": {
+    "artifacts-mobile.png": "0ee16b492ed7dc66e4c020d72df8a2298303a49c614ea892fea1bf05b944e0dd",
+    "artifacts.json": "7b2ae270ac299976d1c8376b647e39e81db6329af9e06dba54acf13171cbe8e9",
+    "keyboard-dependencies.png": "75f2ed879d15c2953ff3595db46de223f34640b07a46381e577c1cfd1dfec7e9",
+    "keyboard.json": "6082c2385168d70e54a9031579817d8be18743490a08be33e65f3e52754dde12",
+    "live-layout2-mobile-budget.png": "2e1f1ccf4f0e679da6ae94e4d5a3a65675959fe8e008ad20ea2ac9598bb19280",
+    "live-layout2.json": "e08087470c84c9c8b9fc144e53ae9ff03bf333ff97f0266f45a1b777242003ec",
+    "live-stream-desktop.png": "6128eb95191d5e40955929dac9d4c7b0bfb71a1619f7304daa5a287837357b8c",
+    "live-stream.json": "9b997330ada134c9e49f1a411b8f928d4620d933df3f7b1af1270a132f9528d9",
+    "outcome-unknown-desktop.png": "2340035d1eb125f7ce7bdd5f660adf3ffd33ea60468f9a3a4acf64a3852f2790",
+    "outcome-unknown-mobile.png": "0fae843beedce23cd5745c2501d677c3fa239292e3805e396f253b49542dd494",
+    "outcome-unknown.json": "91f4ea1bca701ca4c4988a1d998c345232ebfe87dc111a1c1663ac4a9f116517",
+    "reconnect-reconnected.png": "44d757f07ac59faaa7f0bee4ada796decca74945a387f795a6a05de5eb033acc",
+    "reconnect.json": "f1277c7efac8b168ef2a87d6363bdbea184d718f48a8b106024bcdf19e7a6e96",
+    "restart.json": "c32a55234d964fd7b6e0297b9194a1f8821cee232712a8181d0419d7a2e985a8",
+    "run.json": "add0aee9cf9501622769ed5337e64d366d11ddd3ed6844735104fbe468ffe35b",
+    "running-layout.json": "e30e015e7037a3479b2abb39f1b0da576fd7936dd43550f0a02aefcfcb230ffc",
+    "running.json": "4b57fe5a65d57598cbb7df67e2cd267f442e265b424dd25c5ef5822aea27fd35",
+    "verify-artifacts-provenance.png": "4589651f3b35dba29572e749f5582c06427fa0dec9220e6d6c4f0498a359e069",
+    "verify-artifacts-review.png": "7754915f35431c6a09101c2a13e03dcaf1724a28b068d0b88ae301675297e5fe",
+    "verify-artifacts.json": "dd9989a9da082138af6eefdf1eb1887f742810024c4fb8c488f2b96c54598922"
+  }
+}

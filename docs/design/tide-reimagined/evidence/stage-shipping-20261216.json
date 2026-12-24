@@ -1,0 +1,39 @@
+{
+  "source": "fc5714676c1858dcea751e9608ead94420727d6a",
+  "scope": "Dashboard build and Helm render checks only. Running and accepted Project checks with these images and live rollback remain open.",
+  "dashboard": {
+    "target": "make verify-dashboard-freshness",
+    "sourceTree": "4616d2f7ca65922d263e52a6c55714b132e85116",
+    "embeddedTree": "55fd3d839a69f7a07aa3d12b7270c57e8bb697aa",
+    "before": "b85d1ebb219d7d41036a0f9956239d3002819617",
+    "tests": 527,
+    "files": 54,
+    "gzipJSKilobytes": 342.75,
+    "assets": {
+      "assets/index-B_EK0r55.js": "bac3e5237bcc32a1c41e1d1995584836440f59fef54991e879c3812b42b7bb0c",
+      "assets/index-DHoebbFA.css": "35bfc91786661160b0f49579ea6cf5b2027f4d80655dd42764c695c291062e1b",
+      "index.html": "5746f7535c4772bb5761e50b6964df28887b087795593e7f1c76918240509d9c"
+    },
+    "logs": [
+      {
+        "file": "rescope-pre-embed-verify-dashboard-freshness.log",
+        "sha256": "909881dc3a2958aba4a9c33eb9fd17beb72903fe070cd090951e5463add3ab72",
+        "observation": "FAIL after tests passed. Fresh index-B_EK0r55.js replaced index-Cd7TP15J.js and index.html differed."
+      },
+      {
+        "file": "rescope-integrated-embed-verify-dashboard-freshness.log",
+        "sha256": "ba73e0fd8db02211604a2fe69dfa5578f68d3474720c619c421510fc6b90f04b",
+        "observation": "PASS after refreshing the bundle. Tests, gzip size, exact build comparison and telemetry marker passed. Vite warned about uncompressed chunk size."
+      }
+    ]
+  },
+  "helm": {
+    "target": "make helm-assert",
+    "chartTree": "702372fd6e6ede9cfd7e27651abec114e51d07d2",
+    "log": {
+      "file": "helm-shipping-b85d1ebb.log",
+      "sha256": "4d114a61fbcc1128db300cd3592b6df901a01bf3fc1a9990fafa1b7ebacdc7d6",
+      "observation": "PASS for the nine render permutations, Stage defaults, four scoped switch combinations, namespace refusals, planner settings and manager RBAC."
+    }
+  }
+}

@@ -1,0 +1,481 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "tideproject.k8s/v1alpha3",
+      "kind": "Project",
+      "metadata": {
+        "creationTimestamp": "2026-10-01T13:04:55Z",
+        "generation": 1,
+        "name": "stage-runtime-identity",
+        "namespace": "stage-first",
+        "resourceVersion": "42720",
+        "uid": "65921267-6696-49b1-b479-36a89700f0f7"
+      },
+      "spec": {
+        "budget": {
+          "absoluteCapCents": 100
+        },
+        "git": {
+          "baseRef": "main",
+          "credsSecretRef": "git-fixture",
+          "repoURL": "http://repo.stage-first.svc:8080/repo.git"
+        },
+        "outcomePrompt": "Create result.txt containing exactly fixture result. Independently verify the command and retained artifact before Task acceptance.",
+        "schemaRevision": "v1alpha3",
+        "stageDefaults": {
+          "approval": {
+            "mode": "automatic"
+          },
+          "integration": {
+            "enabled": true,
+            "gateCommand": "test -f README.md"
+          },
+          "planning": {
+            "enabled": true,
+            "strategy": "single"
+          },
+          "verification": {
+            "budgetCents": 20,
+            "commands": [
+              "test \"$(cat result.txt)\" = \"fixture result\""
+            ],
+            "enabled": true,
+            "maxDuration": "2m",
+            "maxRepairAttempts": 0,
+            "requiredArtifacts": [
+              "result.txt"
+            ]
+          }
+        },
+        "subagent": {
+          "endpoint": "fixture",
+          "image": "docker.io/library/tide-stage-executor-identity@sha256:24b59f30d7bf6c6d54da8a55602b8643441f53a7e333d64bafa61775566f5513",
+          "model": "fixture-coder",
+          "vendor": "openai"
+        },
+        "targetRepo": "http://repo.stage-first.svc:8080/repo.git",
+        "topologyMode": "stages"
+      },
+      "status": {
+        "boundaryPush": {},
+        "budget": {
+          "costSpentCents": 3,
+          "tokensSpent": 60,
+          "windowStart": "2026-10-01T13:05:24Z"
+        },
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-10-01T13:04:55Z",
+            "message": "Stage runtime is not available in this manager",
+            "observedGeneration": 1,
+            "reason": "StageRuntimeUnavailable",
+            "status": "False",
+            "type": "StageReady"
+          },
+          {
+            "lastTransitionTime": "2026-10-01T13:05:02Z",
+            "message": "Repository workspace is ready for Stage root admission",
+            "observedGeneration": 1,
+            "reason": "WorkspaceInitialized",
+            "status": "True",
+            "type": "WorkspaceReady"
+          },
+          {
+            "lastTransitionTime": "2026-10-01T13:05:02Z",
+            "message": "Clone Job succeeded; run branch provisioned.",
+            "observedGeneration": 1,
+            "reason": "CloneSucceeded",
+            "status": "False",
+            "type": "CloneFailed"
+          }
+        ],
+        "git": {
+          "baseSHA": "1169014db8361d188083bbaa9bd5e256f756a1a2",
+          "branchName": "tide/run-stage-runtime-identity-1790859899",
+          "cloneComplete": true
+        },
+        "loopStatus": {},
+        "stageRootAdmission": {
+          "admittedAt": "2026-10-01T13:05:02Z",
+          "artifact": {
+            "commit": "b75d93d559a85e76ff35c2fdc7e8aa55c5b65676",
+            "path": "root-manifest.json",
+            "sha256": "99c0118dcbf84af52f7180a500c5ee92a8e90ae4a1b9eac489214d8ce45dc86f",
+            "sourceUID": "65921267-6696-49b1-b479-36a89700f0f7"
+          },
+          "childMode": "stages",
+          "effectivePolicyDigest": "3a08741f85986245e485066924f8a8796fcdcc79869badc7935ad897fd84637c",
+          "key": {
+            "planDigest": "8b6be93a711eb72f9cf6bd5a23ae66e3398e2c9a20ebec7c6a2522fc420163fc",
+            "revision": 1
+          },
+          "manifest": {
+            "commit": "b75d93d559a85e76ff35c2fdc7e8aa55c5b65676",
+            "path": "root-manifest.json",
+            "sha256": "99c0118dcbf84af52f7180a500c5ee92a8e90ae4a1b9eac489214d8ce45dc86f",
+            "sourceUID": "65921267-6696-49b1-b479-36a89700f0f7"
+          },
+          "manifestDigest": "99c0118dcbf84af52f7180a500c5ee92a8e90ae4a1b9eac489214d8ce45dc86f",
+          "seal": "475629ca2c0a1507e20c2de2a5769ffbe145d6091e69a5bb052819dc10cf3892"
+        },
+        "stageRootPending": {
+          "artifact": {
+            "commit": "b75d93d559a85e76ff35c2fdc7e8aa55c5b65676",
+            "path": "root-manifest.json",
+            "sha256": "99c0118dcbf84af52f7180a500c5ee92a8e90ae4a1b9eac489214d8ce45dc86f",
+            "sourceUID": "65921267-6696-49b1-b479-36a89700f0f7"
+          },
+          "childMode": "stages",
+          "effectivePolicyDigest": "3a08741f85986245e485066924f8a8796fcdcc79869badc7935ad897fd84637c",
+          "key": {
+            "planDigest": "8b6be93a711eb72f9cf6bd5a23ae66e3398e2c9a20ebec7c6a2522fc420163fc",
+            "revision": 1
+          },
+          "manifest": {
+            "commit": "b75d93d559a85e76ff35c2fdc7e8aa55c5b65676",
+            "path": "root-manifest.json",
+            "sha256": "99c0118dcbf84af52f7180a500c5ee92a8e90ae4a1b9eac489214d8ce45dc86f",
+            "sourceUID": "65921267-6696-49b1-b479-36a89700f0f7"
+          },
+          "manifestDigest": "99c0118dcbf84af52f7180a500c5ee92a8e90ae4a1b9eac489214d8ce45dc86f"
+        }
+      }
+    },
+    {
+      "apiVersion": "tideproject.k8s/v1alpha3",
+      "kind": "Stage",
+      "metadata": {
+        "creationTimestamp": "2026-10-01T13:05:02Z",
+        "generation": 2,
+        "name": "stage-e72a98c29a7e0d68a1b005153e8bf05bd0ddde87b725bdc22bdf",
+        "namespace": "stage-first",
+        "ownerReferences": [
+          {
+            "apiVersion": "tideproject.k8s/v1alpha3",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "Project",
+            "name": "stage-runtime-identity",
+            "uid": "65921267-6696-49b1-b479-36a89700f0f7"
+          }
+        ],
+        "resourceVersion": "42415",
+        "uid": "edf41558-dacc-4e7b-b4fe-e07aff0b198b"
+      },
+      "spec": {
+        "goal": "Create result.txt containing exactly fixture result. Independently verify the command and retained artifact before Task acceptance.",
+        "parentAdmission": {
+          "childKey": "root",
+          "planDigest": "8b6be93a711eb72f9cf6bd5a23ae66e3398e2c9a20ebec7c6a2522fc420163fc",
+          "revision": 1
+        },
+        "parentRef": {
+          "kind": "Project",
+          "name": "stage-runtime-identity",
+          "uid": "65921267-6696-49b1-b479-36a89700f0f7"
+        },
+        "plan": {
+          "acceptance": [
+            {
+              "description": "result.txt contains fixture result and passes independent command/artifact checks",
+              "id": "result"
+            }
+          ],
+          "artifact": {
+            "commit": "6eebfb2f3c302f33ddfa05dab06ab3d546082db8",
+            "executionID": "tide-stage-plan-f09f29103163b25980b119a1286dd8c2d9f6689c",
+            "path": "plan.md",
+            "sha256": "c045010d1e745637d9608518dbf98fbf62a84901539517c2411833d52a1e97f8",
+            "sourceUID": "edf41558-dacc-4e7b-b4fe-e07aff0b198b"
+          },
+          "childMode": "tasks",
+          "childrenManifest": {
+            "commit": "6eebfb2f3c302f33ddfa05dab06ab3d546082db8",
+            "executionID": "tide-stage-plan-f09f29103163b25980b119a1286dd8c2d9f6689c",
+            "path": "manifest.json",
+            "sha256": "2e81741408ed05ca500b28f9638b7abcf1cb2db3042729d60e894fb73d1f3c17",
+            "sourceUID": "edf41558-dacc-4e7b-b4fe-e07aff0b198b"
+          },
+          "digest": "b5f42126fe99b8c4d63eec35a9dd576d64d87ed7236784bc406f19003d2328a9",
+          "revision": 1
+        },
+        "projectRef": {
+          "kind": "Project",
+          "name": "stage-runtime-identity",
+          "uid": "65921267-6696-49b1-b479-36a89700f0f7"
+        },
+        "title": "Project outcome"
+      },
+      "status": {
+        "admittedRevision": {
+          "admittedAt": "2026-10-01T13:05:26Z",
+          "artifact": {
+            "commit": "6eebfb2f3c302f33ddfa05dab06ab3d546082db8",
+            "executionID": "tide-stage-plan-f09f29103163b25980b119a1286dd8c2d9f6689c",
+            "path": "plan.md",
+            "sha256": "c045010d1e745637d9608518dbf98fbf62a84901539517c2411833d52a1e97f8",
+            "sourceUID": "edf41558-dacc-4e7b-b4fe-e07aff0b198b"
+          },
+          "childMode": "tasks",
+          "effectivePolicyDigest": "3a08741f85986245e485066924f8a8796fcdcc79869badc7935ad897fd84637c",
+          "key": {
+            "planDigest": "b5f42126fe99b8c4d63eec35a9dd576d64d87ed7236784bc406f19003d2328a9",
+            "revision": 1
+          },
+          "manifest": {
+            "commit": "6eebfb2f3c302f33ddfa05dab06ab3d546082db8",
+            "executionID": "tide-stage-plan-f09f29103163b25980b119a1286dd8c2d9f6689c",
+            "path": "manifest.json",
+            "sha256": "2e81741408ed05ca500b28f9638b7abcf1cb2db3042729d60e894fb73d1f3c17",
+            "sourceUID": "edf41558-dacc-4e7b-b4fe-e07aff0b198b"
+          },
+          "manifestDigest": "2e81741408ed05ca500b28f9638b7abcf1cb2db3042729d60e894fb73d1f3c17",
+          "seal": "4ad3ef26795fdcb798af7460132dcdc7f32d36b69f1b8c7f598506dbfaa22a77"
+        },
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-10-01T13:05:02Z",
+            "message": "Current containing revisions match their committed manifests and complete child UID seals",
+            "observedGeneration": 1,
+            "reason": "ContainingAdmissionVerified",
+            "status": "True",
+            "type": "ContainingAdmissionReady"
+          },
+          {
+            "lastTransitionTime": "2026-10-01T13:05:03Z",
+            "message": "Immutable planning inputs and durable attempt are recorded; planner dispatch is pending",
+            "observedGeneration": 1,
+            "reason": "PlannerIntentRecorded",
+            "status": "True",
+            "type": "PlannerIntentReady"
+          },
+          {
+            "lastTransitionTime": "2026-10-01T13:05:02Z",
+            "message": "Stage execution and acceptance are not enabled",
+            "observedGeneration": 1,
+            "reason": "StageRuntimeUnavailable",
+            "status": "False",
+            "type": "Ready"
+          }
+        ],
+        "observedGeneration": 1,
+        "pendingRevision": {
+          "artifact": {
+            "commit": "6eebfb2f3c302f33ddfa05dab06ab3d546082db8",
+            "executionID": "tide-stage-plan-f09f29103163b25980b119a1286dd8c2d9f6689c",
+            "path": "plan.md",
+            "sha256": "c045010d1e745637d9608518dbf98fbf62a84901539517c2411833d52a1e97f8",
+            "sourceUID": "edf41558-dacc-4e7b-b4fe-e07aff0b198b"
+          },
+          "childMode": "tasks",
+          "effectivePolicyDigest": "3a08741f85986245e485066924f8a8796fcdcc79869badc7935ad897fd84637c",
+          "key": {
+            "planDigest": "b5f42126fe99b8c4d63eec35a9dd576d64d87ed7236784bc406f19003d2328a9",
+            "revision": 1
+          },
+          "manifest": {
+            "commit": "6eebfb2f3c302f33ddfa05dab06ab3d546082db8",
+            "executionID": "tide-stage-plan-f09f29103163b25980b119a1286dd8c2d9f6689c",
+            "path": "manifest.json",
+            "sha256": "2e81741408ed05ca500b28f9638b7abcf1cb2db3042729d60e894fb73d1f3c17",
+            "sourceUID": "edf41558-dacc-4e7b-b4fe-e07aff0b198b"
+          },
+          "manifestDigest": "2e81741408ed05ca500b28f9638b7abcf1cb2db3042729d60e894fb73d1f3c17"
+        },
+        "plannerExecution": {
+          "attempt": 1,
+          "dispatchStartedAt": "2026-10-01T13:05:04Z",
+          "finishedAt": "2026-10-01T13:05:19Z",
+          "id": "tide-stage-plan-f09f29103163b25980b119a1286dd8c2d9f6689c",
+          "input": {
+            "commit": "f19ef76870dd2f35052f68efacb4c23659f9b267",
+            "path": "planner-input.json",
+            "sha256": "ad6c20c16726258274657933f7464ca7fdc26ecc34163b5be8b723358b1b98e8",
+            "sourceUID": "edf41558-dacc-4e7b-b4fe-e07aff0b198b"
+          },
+          "jobName": "tide-stage-plan-f09f29103163b25980b119a1286dd8c2d9f6689c",
+          "jobUID": "ca2bb683-d65d-4529-b15b-94beb0efc9d0",
+          "output": {
+            "commit": "64e5ea4bc358809107d263c3e6788999e5deaead",
+            "executionID": "tide-stage-plan-f09f29103163b25980b119a1286dd8c2d9f6689c",
+            "path": "out.json",
+            "sha256": "30f56e4a385d33a1fe33943142e83a3386b19e5183d8124da65f4115a0cc68cc",
+            "sourceUID": "edf41558-dacc-4e7b-b4fe-e07aff0b198b"
+          },
+          "ownerUID": "edf41558-dacc-4e7b-b4fe-e07aff0b198b",
+          "requestedAt": "2026-10-01T13:05:02Z",
+          "reservation": {
+            "cents": 10,
+            "reservedAt": "2026-10-01T13:05:03Z"
+          },
+          "settled": true,
+          "state": "Completed",
+          "targetRevision": 1
+        }
+      }
+    },
+    {
+      "apiVersion": "tideproject.k8s/v1alpha3",
+      "kind": "Task",
+      "metadata": {
+        "creationTimestamp": "2026-10-01T13:05:25Z",
+        "generation": 1,
+        "name": "task-53516b325a9765770bb91635c65f2ad437c50f2b09e92190a7a6",
+        "namespace": "stage-first",
+        "ownerReferences": [
+          {
+            "apiVersion": "tideproject.k8s/v1alpha3",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "Stage",
+            "name": "stage-e72a98c29a7e0d68a1b005153e8bf05bd0ddde87b725bdc22bdf",
+            "uid": "edf41558-dacc-4e7b-b4fe-e07aff0b198b"
+          }
+        ],
+        "resourceVersion": "42731",
+        "uid": "b970591a-81d3-42ca-bd3d-834a59fd4e86"
+      },
+      "spec": {
+        "declaredOutputPaths": [
+          "result.txt"
+        ],
+        "dev": {},
+        "filesTouched": [
+          "result.txt"
+        ],
+        "gates": {},
+        "projectRef": {
+          "kind": "Project",
+          "name": "stage-runtime-identity",
+          "uid": "65921267-6696-49b1-b479-36a89700f0f7"
+        },
+        "promptPath": "task-prompts/bc07261eb2994b32e5c750a9e1af44091f976c2fd1d63a1225e68e012abb01a1.md",
+        "stageRef": {
+          "childKey": "result",
+          "name": "stage-e72a98c29a7e0d68a1b005153e8bf05bd0ddde87b725bdc22bdf",
+          "planDigest": "b5f42126fe99b8c4d63eec35a9dd576d64d87ed7236784bc406f19003d2328a9",
+          "revision": 1,
+          "uid": "edf41558-dacc-4e7b-b4fe-e07aff0b198b"
+        },
+        "verification": {
+          "maxIterations": 0
+        }
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-10-01T13:05:35Z",
+            "message": "Executor dispatch or completion was observed; integration and acceptance remain independent",
+            "observedGeneration": 1,
+            "reason": "StageExecutionObserved",
+            "status": "True",
+            "type": "StageDispatchReady"
+          },
+          {
+            "lastTransitionTime": "2026-10-01T13:06:15Z",
+            "message": "Current Task integration, complete independent checks, artifacts and exact settlement are accepted",
+            "observedGeneration": 1,
+            "reason": "TaskAccepted",
+            "status": "True",
+            "type": "StageReady"
+          },
+          {
+            "lastTransitionTime": "2026-10-01T13:05:56Z",
+            "message": "Independent check dispatch or completion was observed; Task acceptance remains pending",
+            "observedGeneration": 1,
+            "reason": "StageCheckObserved",
+            "status": "True",
+            "type": "StageCheckReady"
+          }
+        ],
+        "loopStatus": {
+          "costCents": 2
+        },
+        "stageCheckExecution": {
+          "attempt": 1,
+          "dispatchStartedAt": "2026-10-01T13:05:52Z",
+          "executorID": "tide-stage-task-6ebd44ca2b714173d7194cf608231df8431ea14a",
+          "executorInput": {
+            "commit": "66eb12097e8f34d552d3a350a3676266f54f5ca6",
+            "path": "task-input.json",
+            "sha256": "c7f9829233f4477afb9fa9fd3de7a5f88edf5d72ccb043aebdbc3d182893a165",
+            "sourceUID": "b970591a-81d3-42ca-bd3d-834a59fd4e86"
+          },
+          "executorJobUID": "63613859-f172-44fe-ba6c-e26a513a9b3b",
+          "finishedAt": "2026-10-01T13:06:05Z",
+          "id": "tide-stage-check-747069fb82007cec4b9c437911384e2173de1f35",
+          "input": {
+            "commit": "1fe78566ef24816fc6a52613e53978e57ced78bf",
+            "path": "task-check-input.json",
+            "sha256": "35e2ea244e64b573835d4e74186370759075fba93cbbd36b4b4480fa9fbd7a03",
+            "sourceUID": "b970591a-81d3-42ca-bd3d-834a59fd4e86"
+          },
+          "jobName": "tide-stage-check-747069fb82007cec4b9c437911384e2173de1f35",
+          "jobUID": "99107812-932a-48b5-b10d-cf70504c6407",
+          "output": {
+            "commit": "857804ac266da0dc2253024e1ec2c798f98d622d",
+            "executionID": "tide-stage-check-747069fb82007cec4b9c437911384e2173de1f35",
+            "path": "out.json",
+            "sha256": "7800f8e8ff06cb88010194fa917feaf1fef38ab9d54d9f4bf8c5709ae0e9c774",
+            "sourceUID": "b970591a-81d3-42ca-bd3d-834a59fd4e86"
+          },
+          "ownerUID": "b970591a-81d3-42ca-bd3d-834a59fd4e86",
+          "parent": {
+            "childKey": "result",
+            "name": "stage-e72a98c29a7e0d68a1b005153e8bf05bd0ddde87b725bdc22bdf",
+            "planDigest": "b5f42126fe99b8c4d63eec35a9dd576d64d87ed7236784bc406f19003d2328a9",
+            "revision": 1,
+            "uid": "edf41558-dacc-4e7b-b4fe-e07aff0b198b"
+          },
+          "requestedAt": "2026-10-01T13:05:49Z",
+          "reservation": {
+            "cents": 10,
+            "reservedAt": "2026-10-01T13:05:52Z"
+          },
+          "settled": true,
+          "settledCostCents": 1,
+          "state": "Completed"
+        },
+        "stageExecution": {
+          "attempt": 1,
+          "dispatchStartedAt": "2026-10-01T13:05:30Z",
+          "finishedAt": "2026-10-01T13:05:44Z",
+          "id": "tide-stage-task-6ebd44ca2b714173d7194cf608231df8431ea14a",
+          "input": {
+            "commit": "66eb12097e8f34d552d3a350a3676266f54f5ca6",
+            "path": "task-input.json",
+            "sha256": "c7f9829233f4477afb9fa9fd3de7a5f88edf5d72ccb043aebdbc3d182893a165",
+            "sourceUID": "b970591a-81d3-42ca-bd3d-834a59fd4e86"
+          },
+          "jobName": "tide-stage-task-6ebd44ca2b714173d7194cf608231df8431ea14a",
+          "jobUID": "63613859-f172-44fe-ba6c-e26a513a9b3b",
+          "output": {
+            "commit": "1a12664cdbf8485fe6dbb3a0ade650013b4979d4",
+            "executionID": "tide-stage-task-6ebd44ca2b714173d7194cf608231df8431ea14a",
+            "path": "out.json",
+            "sha256": "b88a7bf4b2646a29654c20795586c9b2662e36fefc2313bf709230c6b64175a4",
+            "sourceUID": "b970591a-81d3-42ca-bd3d-834a59fd4e86"
+          },
+          "ownerUID": "b970591a-81d3-42ca-bd3d-834a59fd4e86",
+          "parent": {
+            "childKey": "result",
+            "name": "stage-e72a98c29a7e0d68a1b005153e8bf05bd0ddde87b725bdc22bdf",
+            "planDigest": "b5f42126fe99b8c4d63eec35a9dd576d64d87ed7236784bc406f19003d2328a9",
+            "revision": 1,
+            "uid": "edf41558-dacc-4e7b-b4fe-e07aff0b198b"
+          },
+          "requestedAt": "2026-10-01T13:05:27Z",
+          "reservation": {
+            "cents": 10,
+            "reservedAt": "2026-10-01T13:05:29Z"
+          },
+          "settled": true,
+          "settledCostCents": 1,
+          "state": "Completed"
+        }
+      }
+    }
+  ]
+}

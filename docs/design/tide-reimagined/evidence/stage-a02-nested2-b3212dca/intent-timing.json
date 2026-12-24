@@ -1,0 +1,96 @@
+{
+  "stageUID": "8aeb3521-56fc-4830-89ce-2e3de14aae6b",
+  "executionID": "tide-stage-outcome-29b5d42dcb766c4078891ac16cb609d55ab87e22",
+  "cuts": [
+    {
+      "sequence": 44,
+      "snapshotSHA256": "f075bb716c99f1cadd7062fca9f325d2527d6bbc3f770d64b58425f64b16024c",
+      "stageCut": {
+        "projectionSHA256": "09f5b27e0a3e46e8ba1929ab07a750e0d069e661eaa4c4b9bb86553627d32dd4",
+        "requestedVersion": "152743",
+        "resource": "stages",
+        "serverDate": "Thu, 17 Dec 2026 01:52:12 GMT",
+        "version": "152743"
+      },
+      "loopStartedAt": "2026-12-17T01:51:10Z",
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-12-17T01:36:25Z",
+          "message": "stage outcome child stage-b276c903b48bc49d751cc9b183078770fe3b06d6c2d5ff17994e UID d8fb59f2-08b7-4f8d-a092-9d1726db346b revision 1: stage acceptance receipt absent",
+          "observedGeneration": 2,
+          "reason": "OutcomeIntentHeld",
+          "status": "False",
+          "type": "OutcomeIntentReady"
+        },
+        {
+          "lastTransitionTime": "2026-12-17T01:36:25Z",
+          "message": "Independent Stage outcome dispatch requires an eligible outcome intent",
+          "observedGeneration": 2,
+          "reason": "OutcomeDispatchHeld",
+          "status": "False",
+          "type": "OutcomeDispatchReady"
+        }
+      ]
+    },
+    {
+      "sequence": 45,
+      "snapshotSHA256": "7e4adb1d47a93340970e4548767000e82c9cfbf753527661360e206f5a69fb37",
+      "stageCut": {
+        "projectionSHA256": "09f5b27e0a3e46e8ba1929ab07a750e0d069e661eaa4c4b9bb86553627d32dd4",
+        "requestedVersion": "152925",
+        "resource": "stages",
+        "serverDate": "Thu, 17 Dec 2026 01:52:42 GMT",
+        "version": "152925"
+      },
+      "loopStartedAt": "2026-12-17T01:51:10Z",
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-12-17T01:36:25Z",
+          "message": "stage outcome child stage-b276c903b48bc49d751cc9b183078770fe3b06d6c2d5ff17994e UID d8fb59f2-08b7-4f8d-a092-9d1726db346b revision 1: stage acceptance receipt absent",
+          "observedGeneration": 2,
+          "reason": "OutcomeIntentHeld",
+          "status": "False",
+          "type": "OutcomeIntentReady"
+        },
+        {
+          "lastTransitionTime": "2026-12-17T01:36:25Z",
+          "message": "Independent Stage outcome dispatch requires an eligible outcome intent",
+          "observedGeneration": 2,
+          "reason": "OutcomeDispatchHeld",
+          "status": "False",
+          "type": "OutcomeDispatchReady"
+        }
+      ]
+    },
+    {
+      "sequence": 46,
+      "snapshotSHA256": "aeb2641b396373376370ad75f94af376a60b91ef8d9cc680dae86e3177fc7907",
+      "stageCut": {
+        "projectionSHA256": "9d2df3ae745d71e807a7af23f2603ab8477cdca85c5054f10483b7f26aab4781",
+        "requestedVersion": "153521",
+        "resource": "stages",
+        "serverDate": "Thu, 17 Dec 2026 01:54:37 GMT",
+        "version": "153521"
+      },
+      "loopStartedAt": "2026-12-17T01:51:10Z",
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-12-17T01:54:21Z",
+          "message": "Immutable accepted-child input and independent outcome attempt are recorded",
+          "observedGeneration": 2,
+          "reason": "OutcomeIntentRecorded",
+          "status": "True",
+          "type": "OutcomeIntentReady"
+        },
+        {
+          "lastTransitionTime": "2026-12-17T01:36:25Z",
+          "message": "verification loop remaining duration cannot contain original worker and Job grace",
+          "observedGeneration": 2,
+          "reason": "OutcomeDispatchHeld",
+          "status": "False",
+          "type": "OutcomeDispatchReady"
+        }
+      ]
+    }
+  ]
+}

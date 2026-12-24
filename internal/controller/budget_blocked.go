@@ -36,15 +36,9 @@ limitations under the License.
 package controller
 
 import (
-	"context"
-	"fmt"
-
 	"k8s.io/apimachinery/pkg/api/meta"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
-	"github.com/jsquirrelz/tide/internal/budget"
 )
 
 // checkBudgetBlocked returns true if the Project has a BudgetBlocked=True condition,
@@ -57,60 +51,4 @@ func checkBudgetBlocked(project *tideprojectv1alpha3.Project) bool {
 		return false
 	}
 	return meta.IsStatusConditionTrue(project.Status.Conditions, tideprojectv1alpha3.ConditionBudgetBlocked)
-}
-
-// setBudgetBlockedIfNeeded stamps BudgetBlocked=True on project when the cap is
-// exceeded, or clears it to False when the cap is no longer exceeded and the
-// condition is currently True. Idempotent for the set path (exits early if already
-// set). Nil project is a safe no-op.
-//
-// reservedCents is the current total in-flight reservation from ReservationStore.TotalReserved();
-// it is included in the condition Message for operator visibility.
-//
-// Called by the TaskReconciler after each cap check. The patch error is returned
-// so callers can log it non-fatally.
-func setBudgetBlockedIfNeeded(ctx context.Context, c client.Client, project *tideprojectv1alpha3.Project, reservedCents int64) error {
-	if project == nil {
-		return nil
-	}
-
-	capExceeded := budget.IsCapExceeded(project)
-
-	if capExceeded {
-		// Idempotent check — avoid a spurious patch if already set.
-		existing := meta.FindStatusCondition(project.Status.Conditions, tideprojectv1alpha3.ConditionBudgetBlocked)
-		if existing != nil && existing.Status == metav1.ConditionTrue {
-			return nil
-		}
-		patch := client.MergeFrom(project.DeepCopy())
-		meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{
-			Type:   tideprojectv1alpha3.ConditionBudgetBlocked,
-			Status: metav1.ConditionTrue,
-			Reason: tideprojectv1alpha3.ReasonBudgetCapReached,
-			Message: fmt.Sprintf(
-				"Cost spent %d cents (+ %d reserved) exceeds cap %d cents; dispatch halted project-wide",
-				project.Status.Budget.CostSpentCents,
-				reservedCents,
-				project.Spec.Budget.AbsoluteCapCents,
-			),
-			LastTransitionTime: metav1.Now(),
-		})
-		return c.Status().Patch(ctx, project, patch)
-	}
-
-	// Cap NOT exceeded — clear the condition if it is currently True so that an
-	// operator raising the cap recovers dispatch on the next reconcile cycle.
-	existing := meta.FindStatusCondition(project.Status.Conditions, tideprojectv1alpha3.ConditionBudgetBlocked)
-	if existing == nil || existing.Status != metav1.ConditionTrue {
-		return nil // condition absent or already False — no-op
-	}
-	patch := client.MergeFrom(project.DeepCopy())
-	meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{
-		Type:               tideprojectv1alpha3.ConditionBudgetBlocked,
-		Status:             metav1.ConditionFalse,
-		Reason:             tideprojectv1alpha3.ReasonBudgetCapCleared,
-		Message:            "Budget cap is no longer exceeded; dispatch resumed.",
-		LastTransitionTime: metav1.Now(),
-	})
-	return c.Status().Patch(ctx, project, patch)
 }

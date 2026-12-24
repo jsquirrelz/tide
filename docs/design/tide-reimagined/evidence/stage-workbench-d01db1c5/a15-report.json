@@ -1,0 +1,587 @@
+{
+  "procedure": "A15",
+  "verdict": "PASS",
+  "passed": 39,
+  "failed": 0,
+  "startedFrom": {
+    "origin": "http://127.0.0.1:18080",
+    "project": {
+      "name": "stage-imported",
+      "namespace": "tide-rb-d01db1c5",
+      "uid": "a7206d17-6f07-4735-9ef5-e94b6fc92468"
+    }
+  },
+  "checks": [
+    {
+      "id": "inventory:no-conflict",
+      "verdict": "PASS",
+      "observed": [
+        200,
+        200,
+        200,
+        200
+      ],
+      "expected": ">= 4 reads, all HTTP 200 (no 409 conflict, no 503)"
+    },
+    {
+      "id": "inventory:identity",
+      "verdict": "PASS",
+      "observed": {
+        "projectUid": "a7206d17-6f07-4735-9ef5-e94b6fc92468",
+        "namespace": "tide-rb-d01db1c5"
+      },
+      "expected": {
+        "projectUid": "a7206d17-6f07-4735-9ef5-e94b6fc92468",
+        "namespace": "tide-rb-d01db1c5"
+      }
+    },
+    {
+      "id": "inventory:api-matches-cluster",
+      "verdict": "PASS",
+      "observed": "4 rows matched",
+      "expected": "4 Jobs with exact owners, roles, attempts and Pods"
+    },
+    {
+      "id": "inventory:roles",
+      "verdict": "PASS",
+      "observed": [
+        "executor",
+        "planner",
+        "verifier"
+      ],
+      "expected": [
+        "executor",
+        "planner",
+        "verifier"
+      ]
+    },
+    {
+      "id": "inventory:retries",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "inventory:coverage",
+      "verdict": "PASS",
+      "observed": "Current Jobs and Pods plus settled Jobs with retained receipts and known owners. Archived times show requests and completion. Live logs require a retained Pod.",
+      "expected": "history readable"
+    },
+    {
+      "id": "inventory:expired-archived",
+      "verdict": "PASS",
+      "observed": 0,
+      "expected": 0
+    },
+    {
+      "id": "roster:1440",
+      "verdict": "PASS",
+      "observed": {
+        "count": 4,
+        "rows": 4,
+        "archived": 0,
+        "pods": [
+          "tide-stage-check-d50d4ae2ab68fd987f1b3dd9302ef3fadf07160c-jlq6d",
+          "tide-stage-outcome-65ed20e7e77534970760c28cb2f118da6824f789gpjs",
+          "tide-stage-plan-37ebd6e4426d7782ac86ef578a143c6cb6db575e-tp2h5",
+          "tide-stage-task-ab531675590202627f1d6df9cd4b4e44b1fe7ea6-tvcwp"
+        ],
+        "width": 1440,
+        "scrollWidth": 1440
+      },
+      "expected": {
+        "count": 4,
+        "rows": 4,
+        "archived": 0,
+        "pods": [
+          "tide-stage-check-d50d4ae2ab68fd987f1b3dd9302ef3fadf07160c-jlq6d",
+          "tide-stage-outcome-65ed20e7e77534970760c28cb2f118da6824f789gpjs",
+          "tide-stage-plan-37ebd6e4426d7782ac86ef578a143c6cb6db575e-tp2h5",
+          "tide-stage-task-ab531675590202627f1d6df9cd4b4e44b1fe7ea6-tvcwp"
+        ],
+        "scrollWidth": 1440
+      }
+    },
+    {
+      "id": "roster:1280",
+      "verdict": "PASS",
+      "observed": {
+        "count": 4,
+        "rows": 4,
+        "archived": 0,
+        "pods": [
+          "tide-stage-check-d50d4ae2ab68fd987f1b3dd9302ef3fadf07160c-jlq6d",
+          "tide-stage-outcome-65ed20e7e77534970760c28cb2f118da6824f789gpjs",
+          "tide-stage-plan-37ebd6e4426d7782ac86ef578a143c6cb6db575e-tp2h5",
+          "tide-stage-task-ab531675590202627f1d6df9cd4b4e44b1fe7ea6-tvcwp"
+        ],
+        "width": 1280,
+        "scrollWidth": 1280
+      },
+      "expected": {
+        "count": 4,
+        "rows": 4,
+        "archived": 0,
+        "pods": [
+          "tide-stage-check-d50d4ae2ab68fd987f1b3dd9302ef3fadf07160c-jlq6d",
+          "tide-stage-outcome-65ed20e7e77534970760c28cb2f118da6824f789gpjs",
+          "tide-stage-plan-37ebd6e4426d7782ac86ef578a143c6cb6db575e-tp2h5",
+          "tide-stage-task-ab531675590202627f1d6df9cd4b4e44b1fe7ea6-tvcwp"
+        ],
+        "scrollWidth": 1280
+      }
+    },
+    {
+      "id": "roster:390",
+      "verdict": "PASS",
+      "observed": {
+        "count": 4,
+        "rows": 4,
+        "archived": 0,
+        "pods": [
+          "tide-stage-check-d50d4ae2ab68fd987f1b3dd9302ef3fadf07160c-jlq6d",
+          "tide-stage-outcome-65ed20e7e77534970760c28cb2f118da6824f789gpjs",
+          "tide-stage-plan-37ebd6e4426d7782ac86ef578a143c6cb6db575e-tp2h5",
+          "tide-stage-task-ab531675590202627f1d6df9cd4b4e44b1fe7ea6-tvcwp"
+        ],
+        "width": 390,
+        "scrollWidth": 390
+      },
+      "expected": {
+        "count": 4,
+        "rows": 4,
+        "archived": 0,
+        "pods": [
+          "tide-stage-check-d50d4ae2ab68fd987f1b3dd9302ef3fadf07160c-jlq6d",
+          "tide-stage-outcome-65ed20e7e77534970760c28cb2f118da6824f789gpjs",
+          "tide-stage-plan-37ebd6e4426d7782ac86ef578a143c6cb6db575e-tp2h5",
+          "tide-stage-task-ab531675590202627f1d6df9cd4b4e44b1fe7ea6-tvcwp"
+        ],
+        "scrollWidth": 390
+      }
+    },
+    {
+      "id": "stream:verifier:tide-stage-check-d50d4ae2ab68fd987f1b3dd9302ef3fadf07160c-jlq6d/subagent:ordered",
+      "verdict": "PASS",
+      "observed": {
+        "ordered": true,
+        "unparsable": 0
+      },
+      "expected": {
+        "ordered": true
+      }
+    },
+    {
+      "id": "stream:verifier:tide-stage-check-d50d4ae2ab68fd987f1b3dd9302ef3fadf07160c-jlq6d/subagent:rendered",
+      "verdict": "PASS",
+      "observed": {
+        "retained": 4,
+        "frames": 4,
+        "duplicates": 0
+      },
+      "expected": "every received frame retained once"
+    },
+    {
+      "id": "stream:verifier:tide-stage-check-d50d4ae2ab68fd987f1b3dd9302ef3fadf07160c-jlq6d/subagent:complete",
+      "verdict": "PASS",
+      "observed": {
+        "match": true,
+        "observed": {
+          "count": 4,
+          "sha256": "2516841080dded30677c90a9c1fdf77c4703c68c803d95ca6830b23e1e6b7bc9"
+        }
+      },
+      "expected": {
+        "lines": 4,
+        "sha256": "per-line digests"
+      }
+    },
+    {
+      "id": "stream:verifier:tide-stage-check-d50d4ae2ab68fd987f1b3dd9302ef3fadf07160c-jlq6d/subagent:ended",
+      "verdict": "PASS",
+      "observed": {
+        "events": [
+          "ended"
+        ],
+        "state": "tide-stage-check-d50d4ae2ab68fd987f1b3dd9302ef3fadf07160c-jlq6d/subagent · Ended · Project UID a7206d17-6f07-4735-9ef5-e94b6fc92468 · Job UID b2face63-d6d4-4a24-a47a-6af1b2334fb1 · Pod UID b9aafa4d-16dd-4709-a424-d0bd6feb3212"
+      },
+      "expected": {
+        "events": [
+          "ended"
+        ],
+        "state": "… · Ended"
+      }
+    },
+    {
+      "id": "stream:verifier:tide-stage-outcome-65ed20e7e77534970760c28cb2f118da6824f789gpjs/subagent:ordered",
+      "verdict": "PASS",
+      "observed": {
+        "ordered": true,
+        "unparsable": 0
+      },
+      "expected": {
+        "ordered": true
+      }
+    },
+    {
+      "id": "stream:verifier:tide-stage-outcome-65ed20e7e77534970760c28cb2f118da6824f789gpjs/subagent:rendered",
+      "verdict": "PASS",
+      "observed": {
+        "retained": 4,
+        "frames": 4,
+        "duplicates": 0
+      },
+      "expected": "every received frame retained once"
+    },
+    {
+      "id": "stream:verifier:tide-stage-outcome-65ed20e7e77534970760c28cb2f118da6824f789gpjs/subagent:complete",
+      "verdict": "PASS",
+      "observed": {
+        "match": true,
+        "observed": {
+          "count": 4,
+          "sha256": "bdae4ad51e7f74e6296dddd9b651c219f74a1480f4ba8d60145df43eb5992cb0"
+        }
+      },
+      "expected": {
+        "lines": 4,
+        "sha256": "per-line digests"
+      }
+    },
+    {
+      "id": "stream:verifier:tide-stage-outcome-65ed20e7e77534970760c28cb2f118da6824f789gpjs/subagent:ended",
+      "verdict": "PASS",
+      "observed": {
+        "events": [
+          "ended"
+        ],
+        "state": "tide-stage-outcome-65ed20e7e77534970760c28cb2f118da6824f789gpjs/subagent · Ended · Project UID a7206d17-6f07-4735-9ef5-e94b6fc92468 · Job UID 84bbdc09-e8f4-4e2d-8ee1-a1b583459700 · Pod UID 35955e5b-b16d-4928-abe4-03fd9b2437da"
+      },
+      "expected": {
+        "events": [
+          "ended"
+        ],
+        "state": "… · Ended"
+      }
+    },
+    {
+      "id": "stream:planner:tide-stage-plan-37ebd6e4426d7782ac86ef578a143c6cb6db575e-tp2h5/subagent:ordered",
+      "verdict": "PASS",
+      "observed": {
+        "ordered": true,
+        "unparsable": 0
+      },
+      "expected": {
+        "ordered": true
+      }
+    },
+    {
+      "id": "stream:planner:tide-stage-plan-37ebd6e4426d7782ac86ef578a143c6cb6db575e-tp2h5/subagent:rendered",
+      "verdict": "PASS",
+      "observed": {
+        "retained": 4,
+        "frames": 4,
+        "duplicates": 0
+      },
+      "expected": "every received frame retained once"
+    },
+    {
+      "id": "stream:planner:tide-stage-plan-37ebd6e4426d7782ac86ef578a143c6cb6db575e-tp2h5/subagent:complete",
+      "verdict": "PASS",
+      "observed": {
+        "match": true,
+        "observed": {
+          "count": 4,
+          "sha256": "5fe18207366429f519666e347bd278a7d08009217252bc6dc3a82e78bdff7bd4"
+        }
+      },
+      "expected": {
+        "lines": 4,
+        "sha256": "per-line digests"
+      }
+    },
+    {
+      "id": "stream:planner:tide-stage-plan-37ebd6e4426d7782ac86ef578a143c6cb6db575e-tp2h5/subagent:ended",
+      "verdict": "PASS",
+      "observed": {
+        "events": [
+          "ended"
+        ],
+        "state": "tide-stage-plan-37ebd6e4426d7782ac86ef578a143c6cb6db575e-tp2h5/subagent · Ended · Project UID a7206d17-6f07-4735-9ef5-e94b6fc92468 · Job UID bf26a318-5e89-4c4b-a011-7bd915952122 · Pod UID 1627f5ad-2677-4fb4-acf1-29c9bb83b53c"
+      },
+      "expected": {
+        "events": [
+          "ended"
+        ],
+        "state": "… · Ended"
+      }
+    },
+    {
+      "id": "stream:executor:tide-stage-task-ab531675590202627f1d6df9cd4b4e44b1fe7ea6-tvcwp/subagent:ordered",
+      "verdict": "PASS",
+      "observed": {
+        "ordered": true,
+        "unparsable": 0
+      },
+      "expected": {
+        "ordered": true
+      }
+    },
+    {
+      "id": "stream:executor:tide-stage-task-ab531675590202627f1d6df9cd4b4e44b1fe7ea6-tvcwp/subagent:rendered",
+      "verdict": "PASS",
+      "observed": {
+        "retained": 16,
+        "frames": 16,
+        "duplicates": 0
+      },
+      "expected": "every received frame retained once"
+    },
+    {
+      "id": "stream:executor:tide-stage-task-ab531675590202627f1d6df9cd4b4e44b1fe7ea6-tvcwp/subagent:complete",
+      "verdict": "PASS",
+      "observed": {
+        "match": true,
+        "observed": {
+          "count": 16,
+          "sha256": "66879b1cffb24672fddbcbaa9dcd8786cd0df8a700a01f7541336e1a3c190e8f"
+        }
+      },
+      "expected": {
+        "lines": 16,
+        "sha256": "per-line digests"
+      }
+    },
+    {
+      "id": "stream:executor:tide-stage-task-ab531675590202627f1d6df9cd4b4e44b1fe7ea6-tvcwp/subagent:ended",
+      "verdict": "PASS",
+      "observed": {
+        "events": [
+          "ended"
+        ],
+        "state": "tide-stage-task-ab531675590202627f1d6df9cd4b4e44b1fe7ea6-tvcwp/subagent · Ended · Project UID a7206d17-6f07-4735-9ef5-e94b6fc92468 · Job UID 6b25cd17-1af8-4d03-a945-f24701e1be65 · Pod UID 1ff401e9-5012-45e0-8cef-d2f7a6869002"
+      },
+      "expected": {
+        "events": [
+          "ended"
+        ],
+        "state": "… · Ended"
+      }
+    },
+    {
+      "id": "activity:ordered",
+      "verdict": "PASS",
+      "observed": {
+        "ordered": true
+      },
+      "expected": {
+        "ordered": true
+      }
+    },
+    {
+      "id": "activity:paused",
+      "verdict": "PASS",
+      "observed": "Paused snapshot · tide-rb-d01db1c5/stage-imported · Project UID a7206d17-6f07-4735-9ef5-e94b6fc92468",
+      "expected": "Paused snapshot"
+    },
+    {
+      "id": "activity:rendered",
+      "verdict": "PASS",
+      "observed": [
+        "2026-12-24T20:47:07Z",
+        "2026-12-24T20:47:02Z",
+        "2026-12-24T20:47:01Z",
+        "2026-12-24T20:47:01Z",
+        "2026-12-24T20:47:00Z",
+        "2026-12-24T20:47:00Z",
+        "2026-12-24T20:47:00Z",
+        "2026-12-24T20:46:59Z",
+        "2026-12-24T20:46:59Z",
+        "2026-12-24T20:46:59Z",
+        "2026-12-24T20:46:59Z",
+        "2026-12-24T20:46:58Z",
+        "2026-12-24T20:46:58Z",
+        "2026-12-24T20:46:58Z",
+        "2026-12-24T20:46:57Z",
+        "2026-12-24T20:46:39Z",
+        "2026-12-24T20:46:35Z",
+        "2026-12-24T20:46:34Z",
+        "2026-12-24T20:46:33Z",
+        "2026-12-24T20:46:33Z",
+        "2026-12-24T20:46:32Z",
+        "2026-12-24T20:46:32Z",
+        "2026-12-24T20:46:32Z",
+        "2026-12-24T20:46:32Z",
+        "2026-12-24T20:46:32Z",
+        "2026-12-24T20:46:32Z",
+        "2026-12-24T20:46:31Z",
+        "2026-12-24T20:46:31Z",
+        "2026-12-24T20:46:31Z",
+        "2026-12-24T20:46:31Z",
+        "2026-12-24T20:46:29Z",
+        "2026-12-24T20:46:25Z",
+        "2026-12-24T20:46:03Z",
+        "2026-12-24T20:46:03Z",
+        "2026-12-24T20:46:03Z",
+        "2026-12-24T20:46:02Z",
+        "2026-12-24T20:46:02Z",
+        "2026-12-24T20:46:02Z",
+        "2026-12-24T20:46:01Z",
+        "2026-12-24T20:46:01Z",
+        "2026-12-24T20:46:01Z",
+        "2026-12-24T20:46:01Z",
+        "2026-12-24T20:46:01Z",
+        "2026-12-24T20:46:01Z",
+        "2026-12-24T20:46:00Z",
+        "2026-12-24T20:45:57Z",
+        "2026-12-24T20:45:53Z",
+        "2026-12-24T20:45:51Z",
+        "2026-12-24T20:45:51Z",
+        "2026-12-24T20:45:51Z",
+        "2026-12-24T20:45:50Z",
+        "2026-12-24T20:45:50Z",
+        "2026-12-24T20:45:50Z",
+        "2026-12-24T20:45:49Z",
+        "2026-12-24T20:45:49Z",
+        "2026-12-24T20:45:49Z",
+        "2026-12-24T20:45:48Z",
+        "2026-12-24T20:45:48Z",
+        "2026-12-24T20:45:48Z",
+        "2026-12-24T20:45:48Z"
+      ],
+      "expected": [
+        "2026-12-24T20:47:07Z",
+        "2026-12-24T20:47:02Z",
+        "2026-12-24T20:47:01Z",
+        "2026-12-24T20:47:01Z",
+        "2026-12-24T20:47:00Z",
+        "2026-12-24T20:47:00Z",
+        "2026-12-24T20:47:00Z",
+        "2026-12-24T20:46:59Z",
+        "2026-12-24T20:46:59Z",
+        "2026-12-24T20:46:59Z",
+        "2026-12-24T20:46:59Z",
+        "2026-12-24T20:46:58Z",
+        "2026-12-24T20:46:58Z",
+        "2026-12-24T20:46:58Z",
+        "2026-12-24T20:46:57Z",
+        "2026-12-24T20:46:39Z",
+        "2026-12-24T20:46:35Z",
+        "2026-12-24T20:46:34Z",
+        "2026-12-24T20:46:33Z",
+        "2026-12-24T20:46:33Z",
+        "2026-12-24T20:46:32Z",
+        "2026-12-24T20:46:32Z",
+        "2026-12-24T20:46:32Z",
+        "2026-12-24T20:46:32Z",
+        "2026-12-24T20:46:32Z",
+        "2026-12-24T20:46:32Z",
+        "2026-12-24T20:46:31Z",
+        "2026-12-24T20:46:31Z",
+        "2026-12-24T20:46:31Z",
+        "2026-12-24T20:46:31Z",
+        "2026-12-24T20:46:29Z",
+        "2026-12-24T20:46:25Z",
+        "2026-12-24T20:46:03Z",
+        "2026-12-24T20:46:03Z",
+        "2026-12-24T20:46:03Z",
+        "2026-12-24T20:46:02Z",
+        "2026-12-24T20:46:02Z",
+        "2026-12-24T20:46:02Z",
+        "2026-12-24T20:46:01Z",
+        "2026-12-24T20:46:01Z",
+        "2026-12-24T20:46:01Z",
+        "2026-12-24T20:46:01Z",
+        "2026-12-24T20:46:01Z",
+        "2026-12-24T20:46:01Z",
+        "2026-12-24T20:46:00Z",
+        "2026-12-24T20:45:57Z",
+        "2026-12-24T20:45:53Z",
+        "2026-12-24T20:45:51Z",
+        "2026-12-24T20:45:51Z",
+        "2026-12-24T20:45:51Z",
+        "2026-12-24T20:45:50Z",
+        "2026-12-24T20:45:50Z",
+        "2026-12-24T20:45:50Z",
+        "2026-12-24T20:45:49Z",
+        "2026-12-24T20:45:49Z",
+        "2026-12-24T20:45:49Z",
+        "2026-12-24T20:45:48Z",
+        "2026-12-24T20:45:48Z",
+        "2026-12-24T20:45:48Z",
+        "2026-12-24T20:45:48Z"
+      ],
+      "note": "every retained event rendered once, in API order"
+    },
+    {
+      "id": "activity:expected-events",
+      "verdict": "PASS",
+      "observed": "50 present",
+      "expected": "every recorded Event UID present"
+    },
+    {
+      "id": "read-only:setup",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:setup",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "read-only:inventory",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:inventory",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "read-only:streams",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:streams",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "read-only:activity",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    },
+    {
+      "id": "http:activity",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": "none >= 400"
+    },
+    {
+      "id": "exceptions",
+      "verdict": "PASS",
+      "observed": [],
+      "expected": []
+    }
+  ],
+  "screenshots": [
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-d01db1c5/out/a15/inventory-1440.png",
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-d01db1c5/out/a15/inventory-1280.png",
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-d01db1c5/out/a15/inventory-390.png",
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-d01db1c5/out/a15/first-stream.png",
+    "/private/tmp/claude-501/s/065949813357/scratchpad/wb-d01db1c5/out/a15/activity.png"
+  ],
+  "mutations": [],
+  "httpErrors": [],
+  "exceptions": 0
+}

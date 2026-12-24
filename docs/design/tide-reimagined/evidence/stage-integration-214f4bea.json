@@ -1,0 +1,52 @@
+{
+  "date": "2026-12-17",
+  "source": "214f4bea9f489f40861b57cadf45550bf32c6473",
+  "command": "make test-int-fast",
+  "exit": 0,
+  "elapsedSeconds": 1691,
+  "specs": [
+    "Ran 83 of 83 Specs",
+    "Ran 481 of 481 Specs"
+  ],
+  "packages": [
+    {
+      "package": "github.com/jsquirrelz/tide/test/integration/envtest",
+      "seconds": 279.184
+    },
+    {
+      "package": "github.com/jsquirrelz/tide/internal/stage",
+      "seconds": 112.426
+    },
+    {
+      "package": "github.com/jsquirrelz/tide/pkg/git",
+      "seconds": 52.462
+    },
+    {
+      "package": "github.com/jsquirrelz/tide/internal/budget",
+      "seconds": 9.54
+    },
+    {
+      "package": "github.com/jsquirrelz/tide/internal/controller",
+      "seconds": 28.213
+    },
+    {
+      "package": "github.com/jsquirrelz/tide/internal/controller",
+      "seconds": 74.232
+    },
+    {
+      "package": "github.com/jsquirrelz/tide/internal/controller",
+      "seconds": 44.821
+    },
+    {
+      "package": "github.com/jsquirrelz/tide/internal/controller",
+      "seconds": 19.395
+    },
+    {
+      "package": "github.com/jsquirrelz/tide/internal/controller",
+      "seconds": 1002.824
+    }
+  ],
+  "generatedFiles": "Regeneration left every tracked generated file unchanged.",
+  "logSHA256": "911992a06aeabda456c4617d504bf2dea68181e555636ed0a9c03408ad562905",
+  "excluded": "The kind tier was not run."
+}

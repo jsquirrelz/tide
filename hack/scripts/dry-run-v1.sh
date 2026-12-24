@@ -2,7 +2,7 @@
 # Phase 5 D-D1 — Docker-in-Docker external-operator dry-run.
 #
 # Maps the README Quickstart against a clean ubuntu:24.04 image and times the
-# whole run. The small-sample Project reaching `Status.Phase=Complete` is the
+# whole run. The small-sample Project reaching `StageReady=True` is the
 # timer-stop target (uses the $0 stub-subagent — repeatable without LLM cost).
 #
 # CI gate behavior (Plan 05-16 wires this into release.yaml on `v*-rc.*` tags):
@@ -178,8 +178,10 @@ docker run --rm \
     # Helm install (README Quickstart path — locally-cloned chart paths).
     helm install tide-crds ./charts/tide-crds -n tide-system --create-namespace
     # RWO PVC override for single-node kind (rancher.io/local-path has no RWX) —
-    # mirrors acceptance-v1.sh + test/integration/kind/suite_test.go:480.
-    helm install tide ./charts/tide -n tide-system --set 'workspaces.pvc.accessModes={ReadWriteOnce}'
+    # mirrors test/integration/kind/suite_test.go. The manager runs Projects in
+    # one namespace, so it watches the sample's (README Quickstart).
+    helm install tide ./charts/tide -n tide-system --set 'workspaces.pvc.accessModes={ReadWriteOnce}' \\
+      --set controllerManager.manager.env.watchNamespace=tide-sample-small
     kubectl wait --for=condition=Available deploy/tide-controller-manager -n tide-system --timeout=5m
 
     # Deployment Available != webhook serving: the manager's admission webhook
@@ -211,7 +213,7 @@ type: Opaque
 data: { TIDE_SIGNING_KEY: \${SIGNING_KEY} }
 SECRET
 
-    kubectl wait --for=jsonpath='{.status.phase}'=Complete project/small-project -n tide-sample-small --timeout=10m
+    kubectl wait --for=condition=StageReady project/small-project -n tide-sample-small --timeout=10m
   " 2>&1 | tee -a "${TRANSCRIPT_PATH}"
 
 EXIT_CODE=${PIPESTATUS[0]}

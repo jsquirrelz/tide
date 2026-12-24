@@ -8,16 +8,6 @@ rules:
 - apiGroups:
   - ""
   resources:
-  - configmaps
-  verbs:
-  - create
-  - delete
-  - get
-  - list
-  - watch
-- apiGroups:
-  - ""
-  resources:
   - events
   verbs:
   - create
@@ -45,14 +35,19 @@ rules:
   - update
   - watch
 - apiGroups:
+  - coordination.k8s.io
+  resources:
+  - leases
+  verbs:
+  - create
+  - get
+  - update
+- apiGroups:
   - tideproject.k8s
   resources:
-  - milestones
-  - phases
-  - plans
   - projects
+  - stages
   - tasks
-  - waves
   verbs:
   - create
   - delete
@@ -64,28 +59,10 @@ rules:
 - apiGroups:
   - tideproject.k8s
   resources:
-  - milestones/finalizers
-  - phases/finalizers
-  - plans/finalizers
   - projects/finalizers
   - systemexperiments/finalizers
   - tasks/finalizers
-  - waves/finalizers
   verbs:
-  - update
-- apiGroups:
-  - tideproject.k8s
-  resources:
-  - milestones/status
-  - phases/status
-  - plans/status
-  - systemcandidates/status
-  - systemexperiments/status
-  - tasks/status
-  - waves/status
-  verbs:
-  - get
-  - patch
   - update
 - apiGroups:
   - tideproject.k8s
@@ -99,6 +76,17 @@ rules:
   - patch
   - update
   - watch
+- apiGroups:
+  - tideproject.k8s
+  resources:
+  - stages/status
+  - systemcandidates/status
+  - systemexperiments/status
+  - tasks/status
+  verbs:
+  - get
+  - patch
+  - update
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

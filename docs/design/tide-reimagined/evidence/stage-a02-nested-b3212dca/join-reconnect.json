@@ -1,0 +1,31 @@
+{
+  "initial": {
+    "connected": false,
+    "terminal": false,
+    "lines": 16,
+    "paused": false,
+    "matched": true,
+    "active": "BODY"
+  },
+  "reconnected": true,
+  "pause": {
+    "connected": false,
+    "terminal": false,
+    "lines": 16,
+    "paused": true,
+    "matched": true,
+    "active": "BUTTON"
+  },
+  "after": {
+    "connected": false,
+    "terminal": false,
+    "lines": 16,
+    "paused": false,
+    "matched": true,
+    "active": "BUTTON"
+  },
+  "frames": 16,
+  "httpErrors": [],
+  "mutations": 0,
+  "exceptions": 0
+}

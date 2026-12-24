@@ -67,9 +67,10 @@ var _ = Describe("BYPASS-02 clone idempotency", Label("envtest"), func() {
 
 		It("does not dispatch a clone Job when Status.Git.CloneComplete=true", func() {
 			proj := &tideprojectv1alpha3.Project{
-				ObjectMeta: metav1.ObjectMeta{Name: projectName, Namespace: "default"},
+				ObjectMeta: metav1.ObjectMeta{Name: projectName, Namespace: "default", Labels: map[string]string{"test.tideproject.k8s/schema-only": "true"}},
 				Spec: tideprojectv1alpha3.ProjectSpec{
 					SchemaRevision: "v1alpha3",
+					TopologyMode:   tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo:     "https://github.com/example/test.git",
 					Git: &tideprojectv1alpha3.GitConfig{
 						RepoURL:        "https://github.com/example/test.git",
@@ -89,7 +90,6 @@ var _ = Describe("BYPASS-02 clone idempotency", Label("envtest"), func() {
 			statusPatch := client.MergeFrom(p.DeepCopy())
 			p.Status.Git.CloneComplete = true
 			p.Status.Git.BranchName = "tide/run-test-clone-idempotency-1000000000"
-			p.Status.Phase = tideprojectv1alpha3.PhaseRunning
 			Expect(k8sClient.Status().Patch(ctx, &p, statusPatch)).To(Succeed())
 
 			r := &ProjectReconciler{
@@ -137,9 +137,10 @@ var _ = Describe("BYPASS-02 clone idempotency", Label("envtest"), func() {
 
 		It("sets Status.Git.CloneComplete=true when the clone Job reports Succeeded>0", func() {
 			proj := &tideprojectv1alpha3.Project{
-				ObjectMeta: metav1.ObjectMeta{Name: projectName, Namespace: "default"},
+				ObjectMeta: metav1.ObjectMeta{Name: projectName, Namespace: "default", Labels: map[string]string{"test.tideproject.k8s/schema-only": "true"}},
 				Spec: tideprojectv1alpha3.ProjectSpec{
 					SchemaRevision: "v1alpha3",
+					TopologyMode:   tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo:     "https://github.com/example/test.git",
 					Git: &tideprojectv1alpha3.GitConfig{
 						RepoURL:        "https://github.com/example/test.git",
@@ -162,7 +163,7 @@ var _ = Describe("BYPASS-02 clone idempotency", Label("envtest"), func() {
 			}
 
 			// Advance the project to the clone-dispatch point: simulate init Job success
-			// so the reconciler reaches reconcilePhase3Lifecycle and dispatches the clone Job.
+			// so the Stage workspace bootstrap stamps the run branch and dispatches the clone Job.
 			var p tideprojectv1alpha3.Project
 			for range 10 {
 				_, err := r.Reconcile(ctx, reconcile.Request{
@@ -261,9 +262,10 @@ var _ = Describe("BYPASS-02 clone idempotency", Label("envtest"), func() {
 
 		It("deletes a Failed clone Job and re-dispatches, setting CloneFailed", func() {
 			proj := &tideprojectv1alpha3.Project{
-				ObjectMeta: metav1.ObjectMeta{Name: projectName, Namespace: "default"},
+				ObjectMeta: metav1.ObjectMeta{Name: projectName, Namespace: "default", Labels: map[string]string{"test.tideproject.k8s/schema-only": "true"}},
 				Spec: tideprojectv1alpha3.ProjectSpec{
 					SchemaRevision: "v1alpha3",
+					TopologyMode:   tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo:     "https://github.com/example/test.git",
 					Git: &tideprojectv1alpha3.GitConfig{
 						RepoURL:        "https://github.com/example/test.git",
@@ -286,7 +288,7 @@ var _ = Describe("BYPASS-02 clone idempotency", Label("envtest"), func() {
 			}
 
 			// Advance to the clone-dispatch point: drive reconciles + succeed the
-			// init Job so reconcilePhase3Lifecycle dispatches the clone Job.
+			// init Job so the Stage workspace bootstrap dispatches the clone Job.
 			var p tideprojectv1alpha3.Project
 			for range 10 {
 				_, err := r.Reconcile(ctx, reconcile.Request{

@@ -378,3 +378,71 @@ func TestConsumeBypass(t *testing.T) {
 		}
 	})
 }
+
+// ---- chart-tier defaults (260913-ppr) ----
+
+// charts/tide/values.yaml documents budget.defaults.{absoluteCapCents,
+// rollingWindowCapCents} as install-wide caps "applied to all Projects that do
+// not specify per-Project caps". Nothing consumed them, so an operator who
+// lowered the chart default to bound a first production run got no enforcement
+// at all — on the one surface whose failure mode is real money.
+func TestEffectiveCapsAppliesChartDefaults(t *testing.T) {
+	proj := func(abs, roll int64) *tidev1alpha3.Project {
+		p := &tidev1alpha3.Project{}
+		p.Spec.Budget.AbsoluteCapCents, p.Spec.Budget.RollingWindowCapCents = abs, roll
+		return p
+	}
+	for _, tc := range []struct {
+		name              string
+		project           *tidev1alpha3.Project
+		defaults          Defaults
+		wantAbs, wantRoll int64
+		spent             int64
+		wantExceeded      bool
+	}{
+		{name: "authored cap wins over a lower default", project: proj(50000, 0),
+			defaults: Defaults{AbsoluteCapCents: 10000}, wantAbs: 50000, spent: 20000, wantExceeded: false},
+		{name: "authored cap wins over a higher default", project: proj(100, 0),
+			defaults: Defaults{AbsoluteCapCents: 10000}, wantAbs: 100, spent: 500, wantExceeded: true},
+		{name: "chart default binds an unset project cap", project: proj(0, 0),
+			defaults: Defaults{AbsoluteCapCents: 10000}, wantAbs: 10000, spent: 10001, wantExceeded: true},
+		{name: "chart rolling default binds independently", project: proj(0, 0),
+			defaults: Defaults{RollingWindowCapCents: 5000}, wantRoll: 5000, spent: 5001, wantExceeded: true},
+		{name: "per-field precedence: authored absolute + default rolling", project: proj(80000, 0),
+			defaults: Defaults{AbsoluteCapCents: 10000, RollingWindowCapCents: 5000},
+			wantAbs:  80000, wantRoll: 5000, spent: 6000, wantExceeded: true},
+		{name: "no cap anywhere stays unlimited", project: proj(0, 0),
+			defaults: Defaults{}, spent: 1 << 40, wantExceeded: false},
+		{name: "nil project is unlimited", project: nil,
+			defaults: Defaults{AbsoluteCapCents: 1}, wantExceeded: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			abs, roll := EffectiveCaps(tc.project, tc.defaults)
+			if abs != tc.wantAbs || roll != tc.wantRoll {
+				t.Errorf("EffectiveCaps = (%d,%d), want (%d,%d)", abs, roll, tc.wantAbs, tc.wantRoll)
+			}
+			if tc.project != nil {
+				tc.project.Status.Budget.CostSpentCents = tc.spent
+			}
+			if got := IsCapExceededWith(tc.project, tc.defaults); got != tc.wantExceeded {
+				t.Errorf("IsCapExceededWith = %v, want %v (spent=%d)", got, tc.wantExceeded, tc.spent)
+			}
+		})
+	}
+}
+
+// The reservation gate must bound in-flight estimates against the SAME
+// effective caps as the halt predicate; otherwise a chart default halts
+// spending only after roll-up instead of refusing the dispatch.
+func TestHasHeadroomHonorsChartDefaults(t *testing.T) {
+	p := &tidev1alpha3.Project{}
+	p.Status.Budget.CostSpentCents = 9950
+	s := NewReservationStore()
+	if !s.HasHeadroom(p, 100) {
+		t.Fatal("no cap configured anywhere must stay permissive")
+	}
+	s.Defaults = Defaults{AbsoluteCapCents: 10000}
+	if s.HasHeadroom(p, 100) {
+		t.Error("chart default cap must bound the reservation gate")
+	}
+}

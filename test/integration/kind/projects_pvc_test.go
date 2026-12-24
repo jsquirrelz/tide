@@ -197,6 +197,90 @@ func TestHelmDeploymentTemplateEmptyImageFailsRender(t *testing.T) {
 	}
 }
 
+// TestHelmDeploymentTemplateReplicasRequireLeaderElection pins the fail-open
+// that "replica enforcement" as a deployment gate was really hiding.
+//
+// The dispatch pools and the budget reservation store are per-process, so
+// scaling the manager past one replica with leader election off gives
+// concurrent reconcilers: the same Task dispatches a billable Job from every
+// replica, and each budget cap is enforced N times independently rather than
+// once. Neither half looks wrong alone — the replica count reads as ordinary
+// HA, and disabling leader election reads as a single-pod simplification — so
+// the combination has to be refused at render time.
+//
+// Standby replicas WITH leader election are correct and must keep rendering;
+// a guard that blocked those would push operators back to a single replica.
+func TestHelmDeploymentTemplateReplicasRequireLeaderElection(t *testing.T) {
+	chartDir := filepath.Join("..", "..", "..", "charts", "tide")
+
+	unsafe := exec.Command("helm", "template", "tide", chartDir,
+		"--set", "controllerManager.replicas=3",
+		"--set", "leaderElection.enabled=false",
+	)
+	out, err := unsafe.CombinedOutput()
+	if err == nil {
+		t.Fatal("replicas>1 with leaderElection.enabled=false must fail to render " +
+			"(concurrent reconcilers double-dispatch billable Jobs); it succeeded instead")
+	}
+	const wantFragment = "requires leaderElection.enabled=true"
+	if !strings.Contains(string(out), wantFragment) {
+		t.Fatalf("render error must explain the hazard (%q); got:\n%s", wantFragment, out)
+	}
+
+	for _, safe := range []struct {
+		name string
+		args []string
+	}{
+		{"standby replicas with leader election", []string{"--set", "controllerManager.replicas=3"}},
+		{"single replica without leader election", []string{"--set", "leaderElection.enabled=false"}},
+		{"defaults", nil},
+	} {
+		t.Run(safe.name, func(t *testing.T) {
+			cmd := exec.Command("helm", append([]string{"template", "tide", chartDir}, safe.args...)...)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("safe configuration must still render: %v\n%s", err, out)
+			}
+		})
+	}
+}
+
+// TestHelmDeploymentTemplateLeaderElectionIsWired pins that
+// leaderElection.enabled actually reaches --leader-elect.
+//
+// It used to be dead config: the value reached the ConfigMap, internal/config
+// never parsed it, and --leader-elect was never rendered at all, so the
+// manager's flag default (true) always won and setting it false silently did
+// nothing. A knob that reports success while changing nothing is worse than an
+// absent one — and it made the replicas guard above look like it was
+// protecting something reachable when it was not.
+//
+// The false case is the one that matters: Sprig's `default` coerces boolean
+// false to its fallback, so rendering this with `| default true` would restore
+// the silent always-true behaviour while looking correct.
+func TestHelmDeploymentTemplateLeaderElectionIsWired(t *testing.T) {
+	chartDir := filepath.Join("..", "..", "..", "charts", "tide")
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"default is on", nil, "--leader-elect=true"},
+		{"explicitly on", []string{"--set", "leaderElection.enabled=true"}, "--leader-elect=true"},
+		{"explicitly off", []string{"--set", "leaderElection.enabled=false"}, "--leader-elect=false"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.Command("helm", append([]string{"template", "tide", chartDir}, tc.args...)...)
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("helm template failed: %v\n%s", err, out)
+			}
+			if !strings.Contains(string(out), tc.want) {
+				t.Fatalf("render must carry %q so the chart knob is not dead config", tc.want)
+			}
+		})
+	}
+}
+
 // TestHelmDeploymentTemplateBudgetReserveDefaultArg verifies that helm template
 // with default values renders --budget-reserve-per-dispatch-cents=100 in the
 // manager args and does NOT render --pricing-overrides-json (D-02/D-05, Phase 14-05).

@@ -1,0 +1,332 @@
+{
+  "date": "2026-10-07T20:50:42.128Z",
+  "result": "scoped Project-link and history PASS; full A13/A18 and adoption remain unqualified",
+  "source": {
+    "base": "740f24d6f02d2bad14829405bf900fa42e14b871",
+    "codeCommits": [
+      "c066afd23b4867df54062e204959001695d15fc2",
+      "2ff3fa1276fd3af8006cd2eb4a3b38bfcd5eccbf"
+    ],
+    "mergedHead": "2c35d99a",
+    "files": {
+      "dashboard/web/src/workbench/identity.ts": "7c61fa59583661a16d8b92f1bd32d7d3833e0a7b4c47b52d697d4c4512a1df91",
+      "dashboard/web/src/workbench/identity.test.ts": "7b4edfc0b1474793d2f123a54c1e8e6de1ca436af61677be147749721ead5804",
+      "dashboard/web/src/workbench/Workbench.tsx": "4cf82526799881e0d38b6c9e897fc35dda79eb13b473b64c435e87e6b7a2f802",
+      "dashboard/web/src/workbench/Workbench.test.tsx": "032d6b021e7a8658bbbb7d3b0defb3f29421e1ae20109f16e42e44d25eba31d5"
+    },
+    "zeroApplicationDiffAfterMerge": true
+  },
+  "toolchain": {
+    "node": "22.22.1",
+    "npm": "10.9.4",
+    "vite": "6.4.2",
+    "browser": "Chrome/154.0.8037.98"
+  },
+  "checks": [
+    {
+      "log": "identity-red.log",
+      "exit": 1,
+      "executed": 43,
+      "passed": 9,
+      "failed": 34,
+      "sha256": "6865d539fba520f406ee539620e41f707dd1cef513d29a19d01ade8beb41a62e"
+    },
+    {
+      "log": "identity-green.log",
+      "exit": 0,
+      "executed": 43,
+      "passed": 43,
+      "failed": 0,
+      "sha256": "a93931288dc6373b4c8fc10e1b716cfeb24320e246c30f873159503131cd5802"
+    },
+    {
+      "log": "workbench-red.log",
+      "exit": 1,
+      "executed": 16,
+      "passed": 2,
+      "failed": 14,
+      "sha256": "d6a2fbe5a1084c9448b128b28d0d9b9fb43124d101418f82397dae45ad3406b9"
+    },
+    {
+      "log": "focused.log",
+      "exit": 0,
+      "executed": 61,
+      "passed": 61,
+      "failed": 0,
+      "sha256": "d08a5960de6f483eb673f545311871bcf09cb5a2c83dca9729325b9ec435466d"
+    },
+    {
+      "log": "frontend-test.log",
+      "exit": 0,
+      "executed": 502,
+      "passed": 502,
+      "failed": 0,
+      "sha256": "2e48d531752471989c66b7c4b314bae959663e9eaf5aeb264ed5afb3a04543c9"
+    }
+  ],
+  "lint": {
+    "command": "npm run lint",
+    "exit": 0,
+    "logSHA256": "6d7331b2288ed61fd42cacdfa5e922d5da938aacf0b87dd4cae20b5bebf0672a"
+  },
+  "build": {
+    "command": "npm run build",
+    "exit": 0,
+    "modules": 3055,
+    "seconds": 15.84,
+    "artifacts": {
+      "index.html": {
+        "bytes": 399,
+        "sha256": "d94916db9280196fef1196e02f4a237b9cba71b7089538657f27e8edb3898365"
+      },
+      "assets/index-BlUI-Rgw.js": {
+        "bytes": 1116860,
+        "sha256": "edb58dcc7dfd9eae5832d4e9b958078d292ab29fdcb1111b13c891b4c62f7154"
+      },
+      "assets/index-B67T-2eA.css": {
+        "bytes": 41689,
+        "sha256": "dc15734ebaae69936226cf5c5a6c2084b2cb83ea0e03030b301960788d977075"
+      }
+    },
+    "warnings": [
+      "existing chunk exceeds 500kB; no bundle-size remediation in this change"
+    ]
+  },
+  "browser": {
+    "command": "node /tmp/tide-link-261007-myf/browser.mjs",
+    "exit": 0,
+    "frontend": "verified production dist served by Vite preview at 127.0.0.1:5173; API proxy to original qualification Service via loopback 8080",
+    "backend": "installed fd50bfe2; no runtime image rollout",
+    "realInventoryCount": 13,
+    "project": {
+      "name": "repository-a01-two-1791152957",
+      "namespace": "stage-qualified-014c27b3",
+      "uid": "74d04e24-e649-4e0e-b2b2-8994cfd41362"
+    },
+    "before": {
+      "source": "installed dashboard loopback 8102",
+      "result": "inventory loaded; Project-only URL leaves No Project selected and six empty panes",
+      "agents": 0
+    },
+    "cases": [
+      {
+        "input": {
+          "project": "repository-a01-two-1791152957",
+          "namespace": "stage-qualified-014c27b3",
+          "projectUid": "74d04e24-e649-4e0e-b2b2-8994cfd41362"
+        },
+        "resolvedURL": "http://127.0.0.1:5173/workbench?project=repository-a01-two-1791152957&namespace=stage-qualified-014c27b3&projectUid=74d04e24-e649-4e0e-b2b2-8994cfd41362&kind=Project&resource=repository-a01-two-1791152957&uid=74d04e24-e649-4e0e-b2b2-8994cfd41362",
+        "agents": 6,
+        "alert": null
+      },
+      {
+        "input": {
+          "project": "repository-a01-two-1791152957",
+          "namespace": "stage-qualified-014c27b3",
+          "layout": "review"
+        },
+        "resolvedURL": "http://127.0.0.1:5173/workbench?layout=review&project=repository-a01-two-1791152957&namespace=stage-qualified-014c27b3&projectUid=74d04e24-e649-4e0e-b2b2-8994cfd41362&kind=Project&resource=repository-a01-two-1791152957&uid=74d04e24-e649-4e0e-b2b2-8994cfd41362",
+        "agents": 6,
+        "alert": null
+      },
+      {
+        "input": {
+          "project": "repository-a01-two-1791152957"
+        },
+        "resolvedURL": "http://127.0.0.1:5173/workbench?project=repository-a01-two-1791152957&namespace=stage-qualified-014c27b3&projectUid=74d04e24-e649-4e0e-b2b2-8994cfd41362&kind=Project&resource=repository-a01-two-1791152957&uid=74d04e24-e649-4e0e-b2b2-8994cfd41362",
+        "agents": 6,
+        "alert": null
+      },
+      {
+        "input": {
+          "project": "repository-a01-two-1791152957",
+          "namespace": "stage-qualified-014c27b3",
+          "projectUid": "stale-run"
+        },
+        "resolvedURL": "http://127.0.0.1:5173/workbench?project=repository-a01-two-1791152957&namespace=stage-qualified-014c27b3&projectUid=stale-run",
+        "agents": 0,
+        "alert": "Project UID does not match the run in inventory; its identity has not been reassigned"
+      },
+      {
+        "input": {
+          "project": "repository-a01-two-1791152957",
+          "namespace": "stage-qualified-014c27b3",
+          "projectUid": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "container": "subagent"
+        },
+        "resolvedURL": "http://127.0.0.1:5173/workbench?project=repository-a01-two-1791152957&namespace=stage-qualified-014c27b3&projectUid=74d04e24-e649-4e0e-b2b2-8994cfd41362&container=subagent",
+        "agents": 0,
+        "alert": "Workbench link has incomplete or invalid resource/dispatch identity"
+      },
+      {
+        "input": {
+          "project": "repository-a01-two-1791152957",
+          "namespace": "stage-qualified-014c27b3",
+          "projectUid": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "kind": "Task"
+        },
+        "resolvedURL": "http://127.0.0.1:5173/workbench?project=repository-a01-two-1791152957&namespace=stage-qualified-014c27b3&projectUid=74d04e24-e649-4e0e-b2b2-8994cfd41362&kind=Task",
+        "agents": 0,
+        "alert": "Workbench link has incomplete or invalid resource/dispatch identity"
+      },
+      {
+        "input": {
+          "project": "repository-a01-two-1791152957",
+          "namespace": "stage-qualified-014c27b3",
+          "projectUid": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "kind": "Stage",
+          "resource": "stage-89754242def1e2ad470e3a8db43f0f2abb95435af601a7b5c871",
+          "uid": "29353d62-8ceb-42b0-b49a-a2b2ec60c9ad"
+        },
+        "resolvedURL": "http://127.0.0.1:5173/workbench?project=repository-a01-two-1791152957&namespace=stage-qualified-014c27b3&projectUid=74d04e24-e649-4e0e-b2b2-8994cfd41362&kind=Stage&resource=stage-89754242def1e2ad470e3a8db43f0f2abb95435af601a7b5c871&uid=29353d62-8ceb-42b0-b49a-a2b2ec60c9ad",
+        "agents": 6,
+        "alert": null
+      },
+      {
+        "input": {
+          "project": "repository-a01-two-1791152957",
+          "namespace": "stage-qualified-014c27b3",
+          "projectUid": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "kind": "Task",
+          "resource": "task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb",
+          "uid": "b0d051ff-7d3b-4681-9131-37ae42395194"
+        },
+        "resolvedURL": "http://127.0.0.1:5173/workbench?project=repository-a01-two-1791152957&namespace=stage-qualified-014c27b3&projectUid=74d04e24-e649-4e0e-b2b2-8994cfd41362&kind=Task&resource=task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb&uid=b0d051ff-7d3b-4681-9131-37ae42395194",
+        "agents": 2,
+        "alert": null
+      },
+      {
+        "input": {
+          "project": "repository-a01-two-1791152957",
+          "namespace": "stage-qualified-014c27b3",
+          "projectUid": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+          "kind": "Task",
+          "resource": "task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb",
+          "uid": "b0d051ff-7d3b-4681-9131-37ae42395194",
+          "job": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7",
+          "jobUid": "f389daf3-5a66-4688-8310-75172c13f1a5",
+          "pod": "tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc",
+          "podUid": "374219df-5d19-4521-bd94-93c1229cfb01",
+          "container": "worktree-checkout"
+        },
+        "resolvedURL": "http://127.0.0.1:5173/workbench?project=repository-a01-two-1791152957&namespace=stage-qualified-014c27b3&projectUid=74d04e24-e649-4e0e-b2b2-8994cfd41362&kind=Task&resource=task-33fb87ffc72b37f72ad25f1c8321da0e856554eb398bfdecefbb&uid=b0d051ff-7d3b-4681-9131-37ae42395194&job=tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7&jobUid=f389daf3-5a66-4688-8310-75172c13f1a5&pod=tide-stage-task-88eb5fbb62f4e277412b740898477b75453682b7-n77qc&podUid=374219df-5d19-4521-bd94-93c1229cfb01&container=worktree-checkout",
+        "agents": 2,
+        "alert": null
+      }
+    ],
+    "responsive": [
+      {
+        "type": "resolved",
+        "width": 1440,
+        "height": 960,
+        "scrollWidth": 1440,
+        "agents": 6
+      },
+      {
+        "type": "resolved",
+        "width": 1280,
+        "height": 800,
+        "scrollWidth": 1280,
+        "agents": 6
+      },
+      {
+        "type": "resolved",
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "agents": 6
+      },
+      {
+        "type": "stale",
+        "width": 1440,
+        "height": 960,
+        "scrollWidth": 1440,
+        "agents": 0
+      },
+      {
+        "type": "stale",
+        "width": 1280,
+        "height": 800,
+        "scrollWidth": 1280,
+        "agents": 0
+      },
+      {
+        "type": "stale",
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "agents": 0
+      }
+    ],
+    "history": {
+      "initialLength": 12,
+      "switchAddedEntries": 1,
+      "BackProjectUID": "74d04e24-e649-4e0e-b2b2-8994cfd41362",
+      "ForwardProjectUID": "a4c28dcb-1344-40c5-8ee4-6c12e09e2f1e",
+      "sameGeometry": true,
+      "samePersistedLayout": true,
+      "samePin": true,
+      "searchPreserved": true,
+      "layoutQueryPreserved": true,
+      "BackLoadedDispatches": 6,
+      "ForwardSnapshot": "selection and original pinned content verified; screenshot captures new shared snapshot loading"
+    },
+    "exceptions": 0,
+    "runtimeConsoleErrors": 0,
+    "httpErrors": [],
+    "screenshots": {
+      "stale-link-390.png": {
+        "bytes": 30895,
+        "sha256": "6f242581c4dd569a3a817747404db143a9560543de722406076cfc4da9b61197"
+      },
+      "stale-link-1440.png": {
+        "bytes": 58009,
+        "sha256": "81ddfaf375b3e1231ffdc9d617d7b4e31e698cd0df6b2aa3e172693d1748fb53"
+      },
+      "stale-link-1280.png": {
+        "bytes": 56545,
+        "sha256": "2eab01c331bb8e68ed2f160d9e03d42af3097bd02139e7194bf3f46a90e5e45c"
+      },
+      "back-preserves-pin-layout.png": {
+        "bytes": 225808,
+        "sha256": "7eb64646a4370bd5f8e25979752f783de7a8a40924418032422622d717f7a123"
+      },
+      "after-project-1440.png": {
+        "bytes": 246601,
+        "sha256": "a77b951547d2bf16297c20df3b48e235ba3fc51c87b67fa8c25694db6bf6c48d"
+      },
+      "after-project-1280.png": {
+        "bytes": 200464,
+        "sha256": "6ec10bc76cac0b035ceb5257ea4eb9fbc94fd7ac186cc0877bea746740641e08"
+      },
+      "after-project-390.png": {
+        "bytes": 62372,
+        "sha256": "ae84a5b1a21c3d2651295cef60f4ea5ede95a678be00287fd21dccd31e5337c1"
+      },
+      "forward-retains-pinned-run.png": {
+        "bytes": 77868,
+        "sha256": "762bb240842a190612f783ec3164c277a1e5277f5e98fac70906b558c71ecf48"
+      },
+      "before-project-link.png": {
+        "bytes": 52791,
+        "sha256": "f69a9f642e909078fd5e78ed35f40b4c516735871e15f6628ac7e650dc0a6bed"
+      },
+      "exact-dispatch.png": {
+        "bytes": 273976,
+        "sha256": "e31837add4d202aadf4a3968be023b01e8140a26cc3965b4731472f456597c1f"
+      }
+    },
+    "observerSHA256": "a010c01b7d5486a3b1a71e57c84730746441dc2af7601af7ffe5531af738d970"
+  },
+  "limits": [
+    "ambiguous inventory and unavailable/loading fetches use deterministic controlled-inventory tests; no browser response substitution",
+    "name-only Project link verification is not continuing legacy-hierarchy/Stage coexistence acceptance",
+    "initial observer failed on a selector quote; next observer had only an unrelated preview favicon 404; final API/browser checks pass, earlier attempts retained privately",
+    "React act warnings in untouched frontend tests retained",
+    "canonical changed-dashboard container build and deployment not run; prior fd024333 canonical archives remain qualified only at that source",
+    "fresh A02 concurrency, representative coding and full A01-A19 remain open",
+    "Docker disk expansion request unanswered; shared settings and guards unchanged"
+  ],
+  "observerSource": "docs/design/tide-reimagined/evidence/workbench-project-link-browser-20261007.mjs",
+  "privatePacket": "/tmp/tide-link-261007-myf"
+}

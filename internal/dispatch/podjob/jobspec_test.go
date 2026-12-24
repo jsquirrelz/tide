@@ -78,13 +78,13 @@ func buildTestOptions() BuildOptions {
 }
 
 // buildPlannerTestOptions constructs a minimal BuildOptions for planner Kind tests.
-// Covers milestone-level dispatch (Phase 04.1 P1.2).
+// Covers stage-level dispatch.
 func buildPlannerTestOptions() BuildOptions {
-	ms := &tidev1alpha3.Milestone{
+	ms := &tidev1alpha3.Stage{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      "milestone-alpha",
+			Name:      "stage-alpha",
 			Namespace: "default",
-			UID:       types.UID("milestone-uid-test"),
+			UID:       types.UID("stage-uid-test"),
 		},
 	}
 	project := &tidev1alpha3.Project{
@@ -101,7 +101,7 @@ func buildPlannerTestOptions() BuildOptions {
 	return BuildOptions{
 		Kind:           JobKindPlanner,
 		ParentObj:      ms,
-		Level:          "milestone",
+		Level:          "stage",
 		Project:        project,
 		Attempt:        1,
 		SignedToken:    "test-planner-signed-token",
@@ -562,7 +562,7 @@ func TestBuildJobSpec_EnvelopeWriterCommand_DecodesB64ToInJson(t *testing.T) {
 	// Should have ENVELOPE_IN_B64 env set to a valid base64 string
 	var envB64 string
 	for _, e := range ew.Env {
-		if e.Name == "ENVELOPE_IN_B64" {
+		if e.Name == envelopeInBase64Env {
 			envB64 = e.Value
 			break
 		}
@@ -586,14 +586,14 @@ func TestBuildJobSpec_EnvelopeWriterCommand_DecodesB64ToInJson(t *testing.T) {
 func TestBuildJobSpec_Planner_NameFollowsPlannerFormat(t *testing.T) {
 	opts := buildPlannerTestOptions()
 	job := BuildJobSpec(opts)
-	want := PlannerJobName("milestone", "milestone-uid-test", 1)
+	want := PlannerJobName("stage", "stage-uid-test", 1)
 	if job.Name != want {
 		t.Errorf("planner job.Name = %q; want %q", job.Name, want)
 	}
 }
 
 // TestBuildJobSpec_Planner_LabelsContainRolePlannerAndLevel verifies the planner
-// label set: role=planner, level=milestone, milestone-uid=<uid>, task-uid=<uid>.
+// label set: role=planner, level=stage, stage-uid=<uid>, task-uid=<uid>.
 // Planner pods carry task-uid (equal to parentUID) so that PodStatusEnvelopeReader,
 // which queries by task-uid, can find planner pods using the same code path as executor
 // pods. Both the level-specific label and task-uid are required.
@@ -604,16 +604,16 @@ func TestBuildJobSpec_Planner_LabelsContainRolePlannerAndLevel(t *testing.T) {
 	if labels["tideproject.k8s/role"] != "planner" {
 		t.Errorf("planner job label role = %q; want \"planner\"", labels["tideproject.k8s/role"])
 	}
-	if labels["tideproject.k8s/level"] != "milestone" {
-		t.Errorf("planner job label level = %q; want \"milestone\"", labels["tideproject.k8s/level"])
+	if labels["tideproject.k8s/level"] != "stage" {
+		t.Errorf("planner job label level = %q; want \"stage\"", labels["tideproject.k8s/level"])
 	}
-	if labels["tideproject.k8s/milestone-uid"] != "milestone-uid-test" {
-		t.Errorf("planner job label milestone-uid = %q; want \"milestone-uid-test\"", labels["tideproject.k8s/milestone-uid"])
+	if labels["tideproject.k8s/stage-uid"] != "stage-uid-test" {
+		t.Errorf("planner job label stage-uid = %q; want \"stage-uid-test\"", labels["tideproject.k8s/stage-uid"])
 	}
 	// Planner pods MUST also carry task-uid (=parentUID) so PodStatusEnvelopeReader
 	// finds them via the shared label query. This dual-label is intentional.
-	if labels["tideproject.k8s/task-uid"] != "milestone-uid-test" {
-		t.Errorf("planner job label task-uid = %q; want \"milestone-uid-test\" (parentUID for shared reader lookup)", labels["tideproject.k8s/task-uid"])
+	if labels["tideproject.k8s/task-uid"] != "stage-uid-test" {
+		t.Errorf("planner job label task-uid = %q; want \"stage-uid-test\" (parentUID for shared reader lookup)", labels["tideproject.k8s/task-uid"])
 	}
 }
 
@@ -1167,33 +1167,33 @@ func TestBuildJobSpec_Verifier_NameUsesVerifierJobName(t *testing.T) {
 
 // TestBuildJobSpec_Verifier_NonTaskParentObj_NoPanic proves the Pitfall-1
 // nil-panic regression fix (RESEARCH.md Pitfall 1): a JobKindVerifier
-// dispatch for a non-Task level (Task: nil, ParentObj: a Plan) must build
+// dispatch for a non-Task level (Task: nil, ParentObj: a Stage) must build
 // successfully — not panic on a nil opts.Task dereference — and stamp
 // tideproject.k8s/level with the dispatched level.
 func TestBuildJobSpec_Verifier_NonTaskParentObj_NoPanic(t *testing.T) {
 	opts := buildVerifierTestOptions()
-	plan := &tidev1alpha3.Plan{
+	parent := &tidev1alpha3.Stage{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      "plan-alpha",
+			Name:      "stage-alpha",
 			Namespace: "default",
-			UID:       types.UID("plan-uid-test"),
+			UID:       types.UID("stage-uid-test"),
 		},
 	}
 	opts.Task = nil
-	opts.ParentObj = plan
-	opts.Level = "plan"
+	opts.ParentObj = parent
+	opts.Level = "stage"
 
 	job := BuildJobSpec(opts) // must not panic
 
-	wantName := VerifierJobName("plan", string(plan.UID), opts.Attempt)
+	wantName := VerifierJobName("stage", string(parent.UID), opts.Attempt)
 	if job.Name != wantName {
 		t.Errorf("verifier job.Name = %q; want %q", job.Name, wantName)
 	}
-	if got := job.Labels["tideproject.k8s/level"]; got != "plan" {
-		t.Errorf("verifier job label level = %q; want \"plan\"", got)
+	if got := job.Labels["tideproject.k8s/level"]; got != "stage" {
+		t.Errorf("verifier job label level = %q; want \"stage\"", got)
 	}
-	if got := job.Labels["tideproject.k8s/plan-uid"]; got != string(plan.UID) {
-		t.Errorf("verifier job label plan-uid = %q; want %q", got, plan.UID)
+	if got := job.Labels["tideproject.k8s/stage-uid"]; got != string(parent.UID) {
+		t.Errorf("verifier job label stage-uid = %q; want %q", got, parent.UID)
 	}
 }
 
@@ -1317,8 +1317,7 @@ func TestBuildJobSpec_OTLPEndpointEnvPresentWhenSet(t *testing.T) {
 // TestBuildJobSpec_OTLPHeadersSecretEnvPresentWhenSet verifies that
 // OTLPEndpoint + OTLPHeadersSecret together stamp OTEL_EXPORTER_OTLP_HEADERS
 // sourced via secretKeyRef {name: OTLPHeadersSecret, key:
-// OTEL_EXPORTER_OTLP_HEADERS, Optional: true} — mirrors
-// reporter_jobspec.go's ReporterOTLPHeadersSecretKey contract; degrades to
+// OTEL_EXPORTER_OTLP_HEADERS, Optional: true}; degrades to
 // unauthenticated export rather than blocking dispatch when the secret is
 // absent at runtime.
 func TestBuildJobSpec_OTLPHeadersSecretEnvPresentWhenSet(t *testing.T) {
@@ -1928,93 +1927,6 @@ func TestBuildJobSpec_ShadowUIDEnvAbsentWhenEmpty(t *testing.T) {
 
 // ---- Phase 59 FAN-04: generate-and-filter candidate-UID transport ----
 
-// TestBuildFilterEnv_EmptyProducesNoEnvVar verifies that an empty
-// BuildOptions.FilterCandidateUID (every non-filter dispatch) appends no
-// TIDE_FILTER_CANDIDATE_UID env var — empty = off, mirrors the shadow-UID
-// convention.
-func TestBuildFilterEnv_EmptyProducesNoEnvVar(t *testing.T) {
-	opts := buildVerifierTestOptions()
-	if opts.FilterCandidateUID != "" {
-		t.Fatal("test fixture invariant broken: expected empty FilterCandidateUID")
-	}
-	job := BuildJobSpec(opts)
-	env := job.Spec.Template.Spec.Containers[0].Env
-	if _, found := findEnvVar(env, "TIDE_FILTER_CANDIDATE_UID"); found {
-		t.Error("subagent carries TIDE_FILTER_CANDIDATE_UID env var when FilterCandidateUID is empty")
-	}
-}
-
-// TestBuildFilterEnv_SetProducesExactlyOneEnvVar verifies that a non-empty
-// BuildOptions.FilterCandidateUID stamps exactly one TIDE_FILTER_CANDIDATE_UID
-// env var on the subagent container with the exact value.
-func TestBuildFilterEnv_SetProducesExactlyOneEnvVar(t *testing.T) {
-	opts := buildVerifierTestOptions()
-	opts.FilterCandidateUID = "filter-candidate-uid-test"
-	job := BuildJobSpec(opts)
-	env := job.Spec.Template.Spec.Containers[0].Env
-
-	val, found := findEnvVar(env, "TIDE_FILTER_CANDIDATE_UID")
-	if !found {
-		t.Fatal("subagent missing TIDE_FILTER_CANDIDATE_UID env var when FilterCandidateUID is set")
-	}
-	if val != opts.FilterCandidateUID {
-		t.Errorf("TIDE_FILTER_CANDIDATE_UID = %q; want %q", val, opts.FilterCandidateUID)
-	}
-
-	count := 0
-	for _, e := range env {
-		if e.Name == "TIDE_FILTER_CANDIDATE_UID" {
-			count++
-		}
-	}
-	if count != 1 {
-		t.Errorf("TIDE_FILTER_CANDIDATE_UID appears %d times; want exactly 1", count)
-	}
-}
-
-// TestBuildFilterEnv_IndependentOfShadowEnv verifies that setting
-// FilterCandidateUID does not affect the shadow env vars and vice versa —
-// the two knobs are independent (Phase 59 FAN-04, D-05).
-func TestBuildFilterEnv_IndependentOfShadowEnv(t *testing.T) {
-	// FilterCandidateUID set, Shadow* left empty: no shadow env vars appear.
-	opts := buildVerifierTestOptions()
-	opts.FilterCandidateUID = "filter-candidate-uid-test"
-	job := BuildJobSpec(opts)
-	env := job.Spec.Template.Spec.Containers[0].Env
-	for _, name := range []string{"TIDE_SHADOW_CANDIDATE_UID", "TIDE_SHADOW_REFERENCE_UID"} {
-		if _, found := findEnvVar(env, name); found {
-			t.Errorf("subagent carries %s env var when only FilterCandidateUID is set", name)
-		}
-	}
-
-	// Shadow* set, FilterCandidateUID left empty: no filter env var appears.
-	opts2 := buildVerifierTestOptions()
-	opts2.ShadowCandidateUID = "candidate-uid-test"
-	opts2.ShadowReferenceUID = "reference-uid-test"
-	job2 := BuildJobSpec(opts2)
-	env2 := job2.Spec.Template.Spec.Containers[0].Env
-	if _, found := findEnvVar(env2, "TIDE_FILTER_CANDIDATE_UID"); found {
-		t.Error("subagent carries TIDE_FILTER_CANDIDATE_UID env var when only Shadow* is set")
-	}
-
-	// Both set together: all three env vars present with their own values.
-	opts3 := buildVerifierTestOptions()
-	opts3.FilterCandidateUID = "filter-candidate-uid-test"
-	opts3.ShadowCandidateUID = "candidate-uid-test"
-	opts3.ShadowReferenceUID = "reference-uid-test"
-	job3 := BuildJobSpec(opts3)
-	env3 := job3.Spec.Template.Spec.Containers[0].Env
-	if val, found := findEnvVar(env3, "TIDE_FILTER_CANDIDATE_UID"); !found || val != opts3.FilterCandidateUID {
-		t.Errorf("TIDE_FILTER_CANDIDATE_UID = %q, found=%v; want %q, found=true", val, found, opts3.FilterCandidateUID)
-	}
-	if val, found := findEnvVar(env3, "TIDE_SHADOW_CANDIDATE_UID"); !found || val != opts3.ShadowCandidateUID {
-		t.Errorf("TIDE_SHADOW_CANDIDATE_UID = %q, found=%v; want %q, found=true", val, found, opts3.ShadowCandidateUID)
-	}
-	if val, found := findEnvVar(env3, "TIDE_SHADOW_REFERENCE_UID"); !found || val != opts3.ShadowReferenceUID {
-		t.Errorf("TIDE_SHADOW_REFERENCE_UID = %q, found=%v; want %q, found=true", val, found, opts3.ShadowReferenceUID)
-	}
-}
-
 // TestBuildJobSpec_DispatchRoleLabels_SelectedByEgressNetworkPolicy pins
 // run_command's load-bearing docstring claim (60-REVIEW.md WR-03): the
 // deny-all-except-{proxy,DNS} egress NetworkPolicy
@@ -2383,5 +2295,26 @@ func TestBuildJobSpec_CredproxyUpstreamUsesEgressProxy(t *testing.T) {
 				t.Fatal("fixture must contain the credential sidecar")
 			}
 		}
+	}
+}
+
+// Completion receipts must survive an arbitrarily delayed manager. Billing
+// acknowledgement alone does not prove that outcome writes have completed.
+func TestDispatchReceiptRetention(t *testing.T) {
+	for _, kind := range []JobKind{JobKindExecutor, JobKindPlanner, JobKindVerifier} {
+		t.Run(string(kind), func(t *testing.T) {
+			opts := buildTestOptions()
+			if kind == JobKindPlanner {
+				opts = buildPlannerTestOptions()
+			}
+			opts.Kind = kind
+			job, err := BuildJobSpecChecked(opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if job.Spec.TTLSecondsAfterFinished != nil {
+				t.Fatalf("unconsumed receipt expires after %d seconds", *job.Spec.TTLSecondsAfterFinished)
+			}
+		})
 	}
 }

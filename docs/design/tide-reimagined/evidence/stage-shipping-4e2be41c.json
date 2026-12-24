@@ -1,0 +1,241 @@
+{
+  "binding": {
+    "applicationSource": "4e2be41ce694cca0a0f37bbdf1bb6493008b7c77",
+    "files": {
+      "internal/controller/stage_task_preparation.go": "f52f4d8fdad9107a54bd623e474a5b250711375cc8e5b96f9742dda2aebfed72",
+      "internal/stage/stage_acceptance_artifact.go": "77a17ac7bd09fb6f83bdf92d838e7fae78e865526955a3a2309fceed50c2817e",
+      "internal/stage/task_acceptance_artifact.go": "1ce9fd753ff1a435ab9f502d5181becc7358a9832ddcc4b46425e5e0052c5296",
+      "internal/stage/task_input.go": "245c1b6a54dbca0514e00a5011a34265bc2382809a798a2fbfc936e0da4b4d49",
+      "internal/stage/task_input_artifact.go": "d0d661c0b67bcd680a7b61a6a5b0c76cf50798fe7ee5adabb94b1fd7fffbd3ab",
+      "internal/stage/task_intent.go": "677714cc0019ef119b8a22e70229b72581eef9310d43d6e393c8df2cc6370bd5",
+      "internal/stage/task_prerequisites.go": "55427e7ae8441cf9f73aeab3914ba02a49711ea4967037b8b953128ee551a9c0"
+    },
+    "managerImage": "docker.io/library/tide-candidate-manager@sha256:3bbff82f8f32f2083d288c4055d40fa47509d805e21565ae1667cde42cbb842d"
+  },
+  "buildContext": {
+    "digestMethod": "SHA256 of each tracked relative path followed by a zero byte and the raw SHA256 digest of its file, in git ls-files order",
+    "modeSource": "Git tree",
+    "pathCount": 2229,
+    "sha256": "352daece2b704d70f5d768ae75eaf546b1e9cee7bfc51aaad2d6354bfdc6911a"
+  },
+  "cleanup": {
+    "builder": "tide-stage-20261216-1543",
+    "missingOriginalContainers": 0,
+    "missingOriginalImages": 0,
+    "missingOriginalVolumes": 0,
+    "post": [
+      "Images 4.224GB",
+      "Containers 8.58MB",
+      "Local Volumes 11.28GB",
+      "Build Cache 0B"
+    ],
+    "pre": [
+      "Images 4.473GB",
+      "Containers 8.58MB",
+      "Local Volumes 18.66GB",
+      "Build Cache 0B"
+    ],
+    "removed": [
+      "stopped dedicated builder",
+      "builder state volume",
+      "unused temporary BuildKit image"
+    ],
+    "superseded": {
+      "after": 1631457280,
+      "before": 1372024832,
+      "deferred": [],
+      "preserved": 52,
+      "removed": [
+        "docker.io/library/tide-candidate-dashboard@sha256:3e1ce07467db95e46af21962819ec91a684dd3752caa6de42c7daa6f0589db6f",
+        "docker.io/library/tide-candidate-manager@sha256:beee5e504aeeab57a62c701e6ebe5cb6e2553bf0f0bd13490bd2c90c6c45de0c",
+        "sha256:74edba6ff363a872032d81f1e3855e299b434f9a51e4c926b5d2c15ecfc1e852",
+        "sha256:e49ec9ce0e90c3607c9d09e056414adf402fb7f7abf0be53262a45f2d4cfc526"
+      ]
+    }
+  },
+  "cliSHA256": "dec943da30de665b749f37d2cea72edf350516660e4d76ef23a8c3d14967b3ae",
+  "date": "2026-12-16",
+  "embedded": {
+    "assets": {
+      "assets/index-DHoebbFA.css": "35bfc91786661160b0f49579ea6cf5b2027f4d80655dd42764c695c291062e1b",
+      "assets/index-DkvRsVSX.js": "2e4cbb8a9736161ecc74c64bec925cad37b0a4551ce9a8e2e34bd5b0e43fcb34",
+      "index.html": "8c2bd591e8be483af5274d3cd6b87e28403bffc72c3a170f89b5b7bf9789ca19"
+    },
+    "binary": "08df45d566180047c3b75b8c6cdc9b1956368b96a1983b38c505606db4fbc02f"
+  },
+  "helm": {
+    "renders": [
+      {
+        "manager": "docker.io/library/tide-candidate-manager@sha256:3bbff82f8f32f2083d288c4055d40fa47509d805e21565ae1667cde42cbb842d",
+        "rbac": "b0c5905409107766fd2b9f2fdf170789c2c686922eb64cac9117419408d21c7a",
+        "resources": 57,
+        "settings": "f7d046192dd99590e66cb67a3e05cdeca08360373c7ea5e44db316493a1806d8",
+        "switches": "11"
+      },
+      {
+        "manager": "docker.io/library/tide-candidate-manager@sha256:3bbff82f8f32f2083d288c4055d40fa47509d805e21565ae1667cde42cbb842d",
+        "rbac": "b0c5905409107766fd2b9f2fdf170789c2c686922eb64cac9117419408d21c7a",
+        "resources": 57,
+        "settings": "1189e05a1a16245fcb49998750fb6e4f4560f0f2b96dd90b7b3336aa748986fc",
+        "switches": "10"
+      },
+      {
+        "manager": "docker.io/library/tide-candidate-manager@sha256:3bbff82f8f32f2083d288c4055d40fa47509d805e21565ae1667cde42cbb842d",
+        "rbac": "b0c5905409107766fd2b9f2fdf170789c2c686922eb64cac9117419408d21c7a",
+        "resources": 57,
+        "settings": "e9ddc4ba0b894b946c65cd4e49fb52317863f684b6ca2c0a5b43d67918c259b3",
+        "switches": "01"
+      },
+      {
+        "manager": "docker.io/library/tide-candidate-manager@sha256:3bbff82f8f32f2083d288c4055d40fa47509d805e21565ae1667cde42cbb842d",
+        "rbac": "b0c5905409107766fd2b9f2fdf170789c2c686922eb64cac9117419408d21c7a",
+        "resources": 57,
+        "settings": "1eb377810748262eb1c1223cd1cca9ee8835aa9f533797f7433800402bcbf6f7",
+        "switches": "00"
+      }
+    ],
+    "scope": "Helm template with the pinned image set and namespace-scoped endpoint post-renderer. No release installed."
+  },
+  "images": {
+    "credproxy": {
+      "archiveSHA256": "bac049be38e0fbf5078ffe99a6ca17a61737c4a4d445c4785d4360386e17b1ab",
+      "configID": "sha256:c0e7e7e9189e8e2ab73faa0ec2b0c4fa006f1d03bb096be5725015c030dcc4c8",
+      "image": "docker.io/library/tide-candidate-credproxy@sha256:0ea42e2fc948a92952b17618d7ec1794744d59d8e93fc046f8628de86d464c15",
+      "logSHA256": "3bb08feae2b5b132923e4ab681be5f7ca4d22f8c77d6dcf8355dae461f65dc31",
+      "ociIndex": "sha256:0ea42e2fc948a92952b17618d7ec1794744d59d8e93fc046f8628de86d464c15",
+      "ociSHA256": "de31d1311bbc938b5e37377ad70b6fa367fe367eba3c7baa0ca1ab3e1c73f590"
+    },
+    "dashboard": {
+      "archiveSHA256": "f161773d7b6c45b7a8a325d1f7302d63044faa3b30d121b651246069d5e53061",
+      "configID": "sha256:8b1237c85d20968ffefc9b453277c889ce33fb752be30baf9b3e6eeb2b010232",
+      "image": "docker.io/library/tide-candidate-dashboard@sha256:756f4a7b9b8dbfcf41d5c090f601b26b58b2a723ad4f5d6a92c1ead7e215b0ab",
+      "logSHA256": "21a886ae1d8fe31890ad3d3874f211c280f9105f91bc6ea1808f16c026415ad3",
+      "ociIndex": "sha256:756f4a7b9b8dbfcf41d5c090f601b26b58b2a723ad4f5d6a92c1ead7e215b0ab",
+      "ociSHA256": "f06caf047943faf5d4a79e348deea944f40e6f885473d809dfc3823aef8f5c3e"
+    },
+    "git-http": {
+      "archiveSHA256": "e94e42443f09dc888f9b26060aadbc6764d62f5c3ad28b65fe64a1f9e26b0117",
+      "configID": "sha256:83a7639318a009cdd43996cd18d9736f6b9fa7856732e6ea5e004468e72894da",
+      "image": "docker.io/library/tide-candidate-git-http@sha256:4110b04cb7ab2df5e01f066d1e483533e6c23ac9cf6246a71d3aa260484292c1",
+      "logSHA256": "876230e94877eb8b28e63e1b3b4cad6f1025e105e154eaa3a3d5653d21f487b6",
+      "ociIndex": "sha256:4110b04cb7ab2df5e01f066d1e483533e6c23ac9cf6246a71d3aa260484292c1",
+      "ociSHA256": "18b8ffc8869102f210f62e21044705560552a5f4c106045d089937941fb76f88"
+    },
+    "manager": {
+      "archiveSHA256": "e9e9104dd6b2ccf7ca094d03112f47348b01e27b4c15e0cfe8ba23e661a2b36a",
+      "configID": "sha256:d2fe2edac2b45bc02dd07cc06a78430960b810ed6d1329898e73fe19f7ae7f47",
+      "image": "docker.io/library/tide-candidate-manager@sha256:3bbff82f8f32f2083d288c4055d40fa47509d805e21565ae1667cde42cbb842d",
+      "logSHA256": "856b054bb197059b1d5dc4414c3250a6f43696197d6ab7f6d1a1c31c672e80fe",
+      "ociIndex": "sha256:3bbff82f8f32f2083d288c4055d40fa47509d805e21565ae1667cde42cbb842d",
+      "ociSHA256": "a7d65e455a49e1e79f9d5e567c5da84b2d54a8aa69c01b5b79c4f489e0a6b37a"
+    },
+    "push": {
+      "archiveSHA256": "3848ecb5ca71bebe4970a4ada568ecb9744c8d7d35c700373daeac2cbdd4fd54",
+      "configID": "sha256:ad0daf56692dcf83feb3fe14e5377e8fcfe2758285e792dcec1ca5e3424c421b",
+      "image": "docker.io/library/tide-candidate-push@sha256:d353aaab55feb2e90bdee9cbee338c3b39736667f0e93f7997f823465e5573f0",
+      "logSHA256": "16d426c5a8db10e33fbe7f08cd83d7fbfd97f32609566e285b4bcf5506c30e53",
+      "ociIndex": "sha256:d353aaab55feb2e90bdee9cbee338c3b39736667f0e93f7997f823465e5573f0",
+      "ociSHA256": "b86c5684e88c52ceddb09094f5c3ee9f54e85f389ccb865113808503da8c855d"
+    },
+    "reporter": {
+      "archiveSHA256": "34664726089899aa8cd6a80495caf191c57b789f3b09d5e21c2b339298da19c7",
+      "configID": "sha256:1f97b17b7f02d49ab9d228830ac3ff5add04cb02f0595ef25fdad2b9087f75e3",
+      "image": "docker.io/library/tide-candidate-reporter@sha256:ec5470bcef539d422a1606756419bec3451ba40f9b9d8843f865e86d618fd272",
+      "logSHA256": "48a70e11385164b6ea4d158c0ef2068eaff4f5ac302ee44245d5fc8c1837f662",
+      "ociIndex": "sha256:ec5470bcef539d422a1606756419bec3451ba40f9b9d8843f865e86d618fd272",
+      "ociSHA256": "8c51f0f528cfea1f9c1a3b1ddbfd82beba63f59ab5db8ecf0c646f03a6fdc41d"
+    },
+    "worker": {
+      "archiveSHA256": "9268f989ab094ef46f397fcbaa99422a9a90d93a6b982bf7a426935f398cc353",
+      "configID": "sha256:98d39c3d1aef3356f770987311a96482794fde111753780c664fa5cd2283dd3d",
+      "image": "docker.io/library/tide-candidate-worker@sha256:535e6711e604b83b1f05d9a2396ae6815ac300a68143b3bbcad0437286233620",
+      "logSHA256": "a3a243babffb47855618d6de54c0f23f0edf0d96ea73ae62a48970f74fb16eda",
+      "ociIndex": "sha256:535e6711e604b83b1f05d9a2396ae6815ac300a68143b3bbcad0437286233620",
+      "ociSHA256": "423e6f9aef6532b8c184fcf82b87ca7d6f1f3b4f57273492915ef1572b8d3771"
+    }
+  },
+  "live": {
+    "authentication": {
+      "dashboard": {
+        "actualImageID": "docker.io/library/tide-candidate-dashboard@sha256:756f4a7b9b8dbfcf41d5c090f601b26b58b2a723ad4f5d6a92c1ead7e215b0ab",
+        "expectedImage": "docker.io/library/tide-candidate-dashboard@sha256:756f4a7b9b8dbfcf41d5c090f601b26b58b2a723ad4f5d6a92c1ead7e215b0ab",
+        "namespaceUID": "023cf636-0a2c-465b-83c6-36cb4d1179eb",
+        "podUID": "5a9a2a82-6514-4d75-83f8-b619e21e57b0",
+        "ready": true
+      },
+      "manager": {
+        "actualImageID": "docker.io/library/tide-candidate-manager@sha256:3bbff82f8f32f2083d288c4055d40fa47509d805e21565ae1667cde42cbb842d",
+        "expectedImage": "docker.io/library/tide-candidate-manager@sha256:3bbff82f8f32f2083d288c4055d40fa47509d805e21565ae1667cde42cbb842d",
+        "namespaceUID": "023cf636-0a2c-465b-83c6-36cb4d1179eb",
+        "podUID": "557253e4-63d8-4393-8635-dda659cb322e",
+        "ready": true
+      }
+    },
+    "initialPreflight": "Retained start time differed after restart. Stopped before setup and verified current start time, node, container and quotas before admission.",
+    "nodeUID": "9a7540b2-4f31-443a-b214-591ce1d551ec",
+    "preflightLimits": "2026-12-16T16:18:25.56472768Z 4000000000 6442450944",
+    "scope": "Isolated deployment with explicit Stage admission and dispatch and the read-only dashboard role",
+    "setup": {
+      "namespace": "stage-isolated-uix-4e2be41c-g",
+      "namespaceUID": "023cf636-0a2c-465b-83c6-36cb4d1179eb",
+      "projectSHA256": "9d15686addd02587dc2666c3a7cf25dbd7b3952a72df3227a808dd97cefdef54",
+      "resourcesSHA256": "80925515670e8536cd71959cfd66ead72a9f12744c915bb3886389bdf3ad9516"
+    }
+  },
+  "nativeLogSHA256": "44b096120e3204d62f1bfb8fc68adbd768a99c3e7c19a97429bceef8d6cc5c5e",
+  "nativeTests": 21,
+  "offline": {
+    "canonical": {
+      "auditSHA256": "15cf14df7e4d250aeff51a51cc619ae55a5a11f6303001645f0c8395f5107dbc",
+      "positive": true,
+      "reportSHA256": "0e6b6a2d7ad7231ba524b33cd98e40c940249e4607ef5aa5166c9e4f08a7f689",
+      "staleAcceptancePassed": false
+    },
+    "live-audit": {
+      "auditSHA256": "3a421c5b45874e525d6166c3fe5be0915566a5b27c56800ce609760a9462163c",
+      "positive": true,
+      "reportSHA256": "5c2a54431faccfdb8a2c2fdbebd90188054388a6c7f01149ad6d10a28f0f2043",
+      "staleAcceptancePassed": false
+    }
+  },
+  "platform": "linux/amd64",
+  "pythonLogSHA256": "22568a1f9447d3b050cc5cfac03b82643f1a2e4fa28131ff0c7e9a2962a13827",
+  "pythonTests": 100,
+  "source": "4e2be41ce694cca0a0f37bbdf1bb6493008b7c77",
+  "workerFiles": {
+    "requirements.txt": "b966c853db5b108fdcf9eb4c4b70b6a7ecced7ff8e7fcb9bf235ca45f7fa107e",
+    "verifier/__init__.py": "1cb8f6834d056e1ea6b00f215644df63d3a5b7122bbabb929dbbd958699ac281",
+    "verifier/__main__.py": "b5394b5ebabfb8c4770222ebf698b6afe806c6d2545dcbb3d271833710275c91",
+    "verifier/agent.py": "677fbdcf91584382c54132497d6658f2675cdfc4d331c480fccaeef328406996",
+    "verifier/childcrd.py": "6f84f03a91b908de65da1f45aaa866ea8eb0debf1dc56f6d35ed04974a5cee99",
+    "verifier/command_capture.py": "dc57b0feef08b369d79aa6d576a0871dda11e1ae40038f4bbaf4830f2d796405",
+    "verifier/commit.py": "43dffcb855979dfb0c5d21a62b92933e3afe34531a05f1e991fb871503a00a56",
+    "verifier/envelope.py": "3dc70a61c26f466954088d1cd95bdc8da199635288490f24312ab163f62d58ab",
+    "verifier/executor_evidence.py": "a24e4a0b7b9927e8424d4efe55a573ae5cfc0146bbaaa539e770115bc31aae2c",
+    "verifier/executor_prompt.py": "e5ffcd8d7f8578b6a2aa14950fce124633bccb8e357d52d1bc43614727f286a5",
+    "verifier/filter_evidence.py": "a4e75346852761791e62189d712fc9d009ee9753172b22641b2dde8baf1f4d4b",
+    "verifier/inference.py": "f8d6f5d9a3bd52d0bdb4865e355d53d825adf42fd24747f0530363016a91e8fa",
+    "verifier/mcp_client.py": "8804a94d9036a940d12934ce5e3e8c70938a60302f63e23550795f504e3c72aa",
+    "verifier/memory_client.py": "c15c97178295f5032615a200f1c703a70bfe9250031682e278aaf6e3bd664a5a",
+    "verifier/models/__init__.py": "4b3acc9926dca2ad58e2a6dafed98a718c00ddb1f93dbc0e15be333beeec8d0e",
+    "verifier/models/milestone_spec.py": "f9bb3b2a30d44b5c2e000c35701969b2ce2304eba6d44405b431a00b62f6e7e0",
+    "verifier/models/phase_spec.py": "9e11190d65648c92648bdae2284b6c595cadc07eaa9b20b0e7003a12259a2196",
+    "verifier/models/plan_spec.py": "db08002cf2286cd139c9d00e2d1d6734501f0bf7026ef0d457d8bd02e6c4e6d9",
+    "verifier/models/stage_planner_emission.py": "7ef8aa0887d5956a5b3ffafa86651afcf97aefa61901156ba2ec5b920a19eec6",
+    "verifier/models/task_spec.py": "6e471a7a3702ba06b8173f93f159f3d4c09f1fc51a786f132f11b911ab030aee",
+    "verifier/models/wave_spec.py": "43010e16bfea2dd8f59f2a4f83d68a6ddd2d9dd244e962029ab52964d59dacc8",
+    "verifier/params.py": "4b84d76a86a770fedaf100712647780da7c2a2e6eb7f6bec38b5580a6e5245c4",
+    "verifier/planner_prompt.py": "8781d7e03c98aa938d51bab4f284dc32d080ab1e7027e1dad8c983144560b190",
+    "verifier/pricing.py": "2ffbddc685e7f92f55f12640341350dab76ba090af05158f048e2b5a2e25e49d",
+    "verifier/redact.py": "660e667b01c3ec6f008ddb2596517eac98806fd23fd90b6d5f2438b28ca9b0b2",
+    "verifier/reduce_prompt.py": "8bef1d1db1696fbd67c44a5708a9005efd442d9bb0a9490cbcfabc4c10850bc2",
+    "verifier/sandbox.py": "4012097a292ffcaefc150a34ae6b54c9597ca65d0db23c02eaf8ef45ac20ffcd",
+    "verifier/shadow_evidence.py": "7b6e93c2553737e54741b4300805805db243387d11c1cc751455ad51346fec5b",
+    "verifier/stage_emission.py": "29a138a06ca5850c02fab141e5fac5d3ab084684cc6917f55df009b17b85c2e3",
+    "verifier/stage_outcome_check.py": "9cb52aca260e623e7376062d04c7c079357d1f6b29859462a06439fac59f3324",
+    "verifier/stage_task_check.py": "a1e32c099415c5556a02d8694350ae4e5f89695049a7d7631b2c3662a46b2982",
+    "verifier/tools.py": "f818b9987bdb4592e90bc039bb7116519de278a4523f6c975479e0ab43c7b70c",
+    "verifier/tracing.py": "7c3329d694adaf8a8b36490744ed5aee0ed19fb8541d3ca7a213c590083a42de",
+    "verifier/verdict.py": "7ad852f840ed5dee8230a225cc69d9b11c06984b15c70523eb7dfe74135f5b9d"
+  }
+}

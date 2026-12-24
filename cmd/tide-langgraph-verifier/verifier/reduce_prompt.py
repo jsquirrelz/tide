@@ -3,9 +3,8 @@ role (Phase 63 plan 08 — MIG-06's removal prerequisite) — the Python
 successor to internal/subagent/common/templates/task_reduce.tmpl.
 
 Deliberately a compiled-in Python string, NOT a render of the Go
-task_reduce.tmpl template — mirrors the planner_prompt.py / executor_prompt.py
-divide (see planner_prompt.py's own module doc comment): the Go template is
-the CLI reduce judge's own contract (it directs the model to WRITE its
+task_reduce.tmpl template — mirrors executor_prompt.py's divide: the Go
+template is the CLI reduce judge's own contract (it directs the model to WRITE its
 decision to a file via a Write tool) and would misdirect this image's
 zero-tool reduce dispatch, whose winner and rationale return through a
 structured ToolStrategy response instead (Task 2, agent.ReduceDecision).

@@ -252,7 +252,7 @@ jobs:
           # v1.0.0/v1.0.0-rc.7 shared-commit push).
           GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
 
-  # Gate 4 — build and push all 8 component images to ghcr.io (IMG-01).
+  # Gate 4 — build and push all 7 component images to ghcr.io (IMG-01).
   #
   # D-01: goreleaser stays CLI+chart only — no `dockers:` or `docker_manifests:`
   # sections in .goreleaser.yaml. Image publish is handled here via
@@ -261,7 +261,7 @@ jobs:
   # D-04 placement: runs in parallel with `pre-flight` (both need helmify-verify)
   # so images are ready before `chart-publish` fires. The `chart-publish` job
   # gains `needs: [build-images, release]` — a chart is only published after all
-  # 8 matrix jobs succeed and goreleaser has created the GitHub Release. A matrix
+  # 7 matrix jobs succeed and goreleaser has created the GitHub Release. A matrix
   # failure leaves the chart unpublished (no dangling chart with missing images —
   # T-06-03-02 mitigation).
   #
@@ -278,7 +278,7 @@ jobs:
   # tide-push, tide-stub-subagent, and tide-egress-proxy's Dockerfiles.
   # 30-minute timeout covers QEMU-emulated package installs with safe margin.
   #
-  # GHA cache: per-component scope prevents the 8 matrix jobs from clobbering
+  # GHA cache: per-component scope prevents the 7 matrix jobs from clobbering
   # each other's cache entries (type=gha,scope=${{ matrix.component }}).
   build-images:
     name: Build and push component images (IMG-01)
@@ -306,12 +306,6 @@ jobs:
             context: .
           - component: tide-push
             dockerfile: images/tide-push/Dockerfile
-            context: .
-          - component: tide-reporter
-            dockerfile: images/tide-reporter/Dockerfile
-            context: .
-          - component: tide-import
-            dockerfile: images/tide-import/Dockerfile
             context: .
           # Phase 48 EVAL-01/02 — not yet chart-referenced (Phase 53 wires the
           # chart); built/publishable here regardless so verify-chart-images-
@@ -369,7 +363,7 @@ jobs:
 
   # Gate 5 — Helm OCI chart publish to ghcr.io (D-X5).
   #
-  # Runs AFTER both `build-images` (all 8 matrix jobs) AND `release` succeed
+  # Runs AFTER both `build-images` (all 7 matrix jobs) AND `release` succeed
   # (D-04: images published before the chart that references them; a matrix
   # failure leaves the chart unpublished — T-06-03-02 partial-manifest mitigation).
   #

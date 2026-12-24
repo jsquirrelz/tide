@@ -111,6 +111,16 @@ func makeTestBoundPVC(ctx context.Context, name, ns string) {
 	Expect(k8sClient.Status().Update(ctx, pvcPatch)).To(Succeed())
 }
 
+// stampBudgetSpend patches project.Status.Budget.CostSpentCents to simulate
+// usage rolling up past a cap.
+func stampBudgetSpend(ctx context.Context, projectName string, spentCents int64) {
+	var proj tideprojectv1alpha3.Project
+	Expect(k8sClient.Get(ctx, types.NamespacedName{Name: projectName, Namespace: "default"}, &proj)).To(Succeed())
+	sp := client.MergeFrom(proj.DeepCopy())
+	proj.Status.Budget.CostSpentCents = spentCents
+	Expect(k8sClient.Status().Patch(ctx, &proj, sp)).To(Succeed())
+}
+
 var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), func() {
 	ctx := context.Background()
 
@@ -130,9 +140,11 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-create-init-job",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
+					Git:        &tideprojectv1alpha3.GitConfig{RepoURL: "https://github.com/example/repo.git", CredsSecretRef: "test-creds"},
 				},
 			}
 			Expect(k8sClient.Create(ctx, project)).To(Succeed())
@@ -143,28 +155,26 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 
 			name := types.NamespacedName{Name: project.Name, Namespace: project.Namespace}
 
-			// Reconcile 1: add the finalizer. Regression (debug medium-http-completion-wedge):
-			// the finalizer Update changes neither generation nor annotations, so the
-			// For()-level predicate.Or(GenerationChangedPredicate, AnnotationChangedPredicate)
-			// filters out the resulting Update event. The reconcile MUST self-requeue or the
-			// Project parks at empty Status.Phase forever (never reaching the init-Job seam).
+			// One reconcile adds the finalizer and continues into workspace
+			// bootstrap: a Stage Project never parks between the two.
 			res, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
 			Expect(err).NotTo(HaveOccurred())
-			Expect(res.Requeue).To(BeTrue(), //nolint:staticcheck // SA1019: asserting the controller sets the legacy Requeue field after finalizer add (the fix under test).
-				"finalizer-add reconcile must Requeue (predicate filters the finalizer Update event)")
-			// Reconcile 2: execute seam body — should create the init Job.
-			_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-			Expect(err).NotTo(HaveOccurred())
+			Expect(res.RequeueAfter).To(Equal(30*time.Second), "pending initialization is polled")
 
 			// Re-fetch project to get the UID.
 			fetched := &tideprojectv1alpha3.Project{}
 			Expect(k8sClient.Get(ctx, name, fetched)).To(Succeed())
+			Expect(fetched.Finalizers).To(ContainElement(projectFinalizer))
+			ready := meta.FindStatusCondition(fetched.Status.Conditions, "WorkspaceReady")
+			Expect(ready).NotTo(BeNil())
+			Expect(ready.Reason).To(Equal("Initializing"))
 
 			expectedJobName := "tide-init-" + string(fetched.UID)
 			var job batchv1.Job
 			Eventually(func() error {
 				return k8sClient.Get(ctx, types.NamespacedName{Name: expectedJobName, Namespace: ns}, &job)
 			}, 10*time.Second, 250*time.Millisecond).Should(Succeed(), "init Job should be created")
+			Expect(metav1.IsControlledBy(&job, fetched)).To(BeTrue(), "init Job must be owned by its Project")
 
 			// Verify busybox mkdir command.
 			Expect(job.Spec.Template.Spec.Containers).To(HaveLen(1))
@@ -215,9 +225,11 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-init-idempotent",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
+					Git:        &tideprojectv1alpha3.GitConfig{RepoURL: "https://github.com/example/repo.git", CredsSecretRef: "test-creds"},
 				},
 			}
 			Expect(k8sClient.Create(ctx, project)).To(Succeed())
@@ -227,15 +239,11 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 			reconciler.SharedPVCName = pvcName
 			name := types.NamespacedName{Name: project.Name, Namespace: project.Namespace}
 
-			// Reconcile 1: add finalizer.
-			_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-			Expect(err).NotTo(HaveOccurred())
-			// Reconcile 2: creates init Job.
-			_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-			Expect(err).NotTo(HaveOccurred())
-			// Reconcile 3: should be idempotent — AlreadyExists handled gracefully.
-			_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-			Expect(err).NotTo(HaveOccurred())
+			// Every reconcile after the first observes the pending init Job.
+			for range 3 {
+				_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+				Expect(err).NotTo(HaveOccurred())
+			}
 
 			// Re-fetch project to get UID.
 			fetched := &tideprojectv1alpha3.Project{}
@@ -253,7 +261,7 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 			Expect(count).To(Equal(1), "exactly one init Job should exist after multiple reconciles")
 		})
 
-		It("TestProjectReconciler_OnInitJobSuccess_SetsPhaseInitialized", func() {
+		It("TestProjectReconciler_OnInitJobSuccess_StampsBranchAndDispatchesClone", func() {
 			ns := "default"
 			pvcName := "tide-projects-success"
 			makeTestBoundPVC(ctx, pvcName, ns)
@@ -268,158 +276,49 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-init-success",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
+					Git:        &tideprojectv1alpha3.GitConfig{RepoURL: "https://github.com/example/repo.git", CredsSecretRef: "test-creds"},
 				},
 			}
 			Expect(k8sClient.Create(ctx, project)).To(Succeed())
 			DeferCleanup(func() { _ = k8sClient.Delete(ctx, project) })
 
 			reconciler := newTestProjectReconciler()
+			reconciler.Deps.TidePushImage = "ghcr.io/jsquirrelz/tide-push:test"
 			reconciler.SharedPVCName = pvcName
 			name := types.NamespacedName{Name: project.Name, Namespace: project.Namespace}
 
-			// Reconcile 1: add finalizer.
+			// Reconcile 1: finalizer and init Job.
 			_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
 			Expect(err).NotTo(HaveOccurred())
 
 			fetched := &tideprojectv1alpha3.Project{}
 			Expect(k8sClient.Get(ctx, name, fetched)).To(Succeed())
+			Expect(makeFakeJobTerminal(ctx, k8sClient, "tide-init-"+string(fetched.UID), ns, true)).To(Succeed())
 
-			// Pre-create a Succeeded init Job.
-			completedJob := buildSucceededInitJob(fetched, pvcName)
-			Expect(k8sClient.Create(ctx, completedJob)).To(Succeed())
-			// Patch Job status to Succeeded.
-			// K8s 1.36 requires: SuccessCriteriaMet=True before Complete=True,
-			// and startTime is required for finished jobs.
-			now := metav1.Now()
-			jobPatch := completedJob.DeepCopy()
-			jobPatch.Status = batchv1.JobStatus{
-				Succeeded:      1,
-				StartTime:      &now,
-				CompletionTime: &now,
-				Conditions: []batchv1.JobCondition{
-					{
-						Type:               batchv1.JobSuccessCriteriaMet,
-						Status:             corev1.ConditionTrue,
-						LastProbeTime:      now,
-						LastTransitionTime: now,
-						Reason:             "CompletionsReached",
-					},
-					{
-						Type:               batchv1.JobComplete,
-						Status:             corev1.ConditionTrue,
-						LastProbeTime:      now,
-						LastTransitionTime: now,
-					},
-				},
+			// Reconcile 2 stamps the run branch; reconcile 3 dispatches the clone.
+			for range 2 {
+				_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
+				Expect(err).NotTo(HaveOccurred())
 			}
-			Expect(k8sClient.Status().Update(ctx, jobPatch)).To(Succeed())
-
-			// Reconcile 2: seam body sees Succeeded Job and sets Initialized.
-			_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-			Expect(err).NotTo(HaveOccurred())
 
 			Expect(k8sClient.Get(ctx, name, fetched)).To(Succeed())
-			Expect(fetched.Status.Phase).To(Equal("Initialized"),
-				"Phase should be Initialized after init Job success")
+			Expect(fetched.Status.Git.BranchName).To(HavePrefix("tide/run-test-init-success-"),
+				"init Job success must stamp the run branch")
+			Expect(fetched.Status.Phase).To(BeEmpty(), "a Stage Project never enters a legacy phase")
+			var clone batchv1.Job
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: "tide-clone-" + string(fetched.UID), Namespace: ns}, &clone)).To(Succeed())
+			Expect(metav1.IsControlledBy(&clone, fetched)).To(BeTrue(), "clone Job must be owned by its Project")
+			ready := meta.FindStatusCondition(fetched.Status.Conditions, "WorkspaceReady")
+			Expect(ready).NotTo(BeNil())
+			Expect(ready.Status).To(Equal(metav1.ConditionFalse))
+			Expect(ready.Reason).To(Equal("Cloning"))
 		})
 
-		It("TestProjectReconciler_OnInitJobSuccess_DoesNotRevertPhaseFromComplete", func() {
-			ns := "default"
-			pvcName := "tide-projects-no-revert"
-			makeTestBoundPVC(ctx, pvcName, ns)
-			DeferCleanup(func() {
-				pvc := &corev1.PersistentVolumeClaim{}
-				pvc.Name = pvcName
-				pvc.Namespace = ns
-				_ = k8sClient.Delete(ctx, pvc)
-			})
-
-			project := &tideprojectv1alpha3.Project{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-no-revert-from-complete",
-					Namespace: ns,
-				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
-					TargetRepo: "https://github.com/example/repo.git",
-				},
-			}
-			Expect(k8sClient.Create(ctx, project)).To(Succeed())
-			DeferCleanup(func() { _ = k8sClient.Delete(ctx, project) })
-
-			reconciler := newTestProjectReconciler()
-			reconciler.SharedPVCName = pvcName
-			name := types.NamespacedName{Name: project.Name, Namespace: project.Namespace}
-
-			// Reconcile 1: add finalizer.
-			_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-			Expect(err).NotTo(HaveOccurred())
-
-			fetched := &tideprojectv1alpha3.Project{}
-			Expect(k8sClient.Get(ctx, name, fetched)).To(Succeed())
-
-			// Pre-create a Succeeded init Job (mirror lines 243-271 of the canonical test).
-			completedJob := buildSucceededInitJob(fetched, pvcName)
-			Expect(k8sClient.Create(ctx, completedJob)).To(Succeed())
-			now := metav1.Now()
-			jobPatch := completedJob.DeepCopy()
-			jobPatch.Status = batchv1.JobStatus{
-				Succeeded:      1,
-				StartTime:      &now,
-				CompletionTime: &now,
-				Conditions: []batchv1.JobCondition{
-					{
-						Type:               batchv1.JobSuccessCriteriaMet,
-						Status:             corev1.ConditionTrue,
-						LastProbeTime:      now,
-						LastTransitionTime: now,
-						Reason:             "CompletionsReached",
-					},
-					{
-						Type:               batchv1.JobComplete,
-						Status:             corev1.ConditionTrue,
-						LastProbeTime:      now,
-						LastTransitionTime: now,
-					},
-				},
-			}
-			Expect(k8sClient.Status().Update(ctx, jobPatch)).To(Succeed())
-
-			// Reconcile 2: seam body observes Succeeded Job → Phase=Initialized.
-			_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-			Expect(err).NotTo(HaveOccurred())
-
-			Expect(k8sClient.Get(ctx, name, fetched)).To(Succeed())
-			Expect(fetched.Status.Phase).To(Equal("Initialized"),
-				"Phase should be Initialized after init Job success")
-
-			// Cascade 13 contract: manually advance Phase to Complete (simulating
-			// the push_lease_test's forcePushReady helper). The init Job is STILL
-			// Succeeded in the cluster — a subsequent Reconcile will re-enter
-			// handleInitJobCompletion's isJobSucceeded branch.
-			statusPatch := client.MergeFrom(fetched.DeepCopy())
-			fetched.Status.Phase = tideprojectv1alpha3.PhaseComplete
-			Expect(k8sClient.Status().Patch(ctx, fetched, statusPatch)).To(Succeed())
-
-			// Sanity check the patch landed.
-			Expect(k8sClient.Get(ctx, name, fetched)).To(Succeed())
-			Expect(fetched.Status.Phase).To(Equal("Complete"),
-				"pre-flight: Phase should be Complete after manual patch")
-
-			// Reconcile 3: handleInitJobCompletion fires AGAIN (init Job still
-			// Succeeded). Without the cascade-13 guard, this would re-stomp
-			// Phase back to Initialized. With the guard, Phase stays at Complete.
-			_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
-			Expect(err).NotTo(HaveOccurred())
-
-			Expect(k8sClient.Get(ctx, name, fetched)).To(Succeed())
-			Expect(fetched.Status.Phase).To(Equal("Complete"),
-				"Cascade 13: Phase MUST NOT revert from Complete to Initialized — handleInitJobCompletion must be idempotent against forward-progressed Phase states")
-		})
-
-		It("TestProjectReconciler_OnInitJobFailure_SetsPhaseInitFailed", func() {
+		It("TestProjectReconciler_OnInitJobFailure_SetsInitializationFailed", func() {
 			ns := "default"
 			pvcName := "tide-projects-initfail"
 			makeTestBoundPVC(ctx, pvcName, ns)
@@ -434,9 +333,11 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-init-fail",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
+					Git:        &tideprojectv1alpha3.GitConfig{RepoURL: "https://github.com/example/repo.git", CredsSecretRef: "test-creds"},
 				},
 			}
 			Expect(k8sClient.Create(ctx, project)).To(Succeed())
@@ -446,21 +347,19 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 			reconciler.SharedPVCName = pvcName
 			name := types.NamespacedName{Name: project.Name, Namespace: project.Namespace}
 
-			// Reconcile 1: add finalizer.
+			// Reconcile 1: finalizer and init Job.
 			_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
 			Expect(err).NotTo(HaveOccurred())
 
 			fetched := &tideprojectv1alpha3.Project{}
 			Expect(k8sClient.Get(ctx, name, fetched)).To(Succeed())
 
-			// Pre-create a Failed init Job.
-			failedJob := buildFailedInitJob(fetched, pvcName)
-			Expect(k8sClient.Create(ctx, failedJob)).To(Succeed())
-			// Patch Job status to Failed.
+			// Fail the init Job.
 			// K8s 1.36 requires: FailureTarget=True before Failed=True, and startTime.
+			var failedJob batchv1.Job
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: "tide-init-" + string(fetched.UID), Namespace: ns}, &failedJob)).To(Succeed())
 			failNow := metav1.Now()
-			failPatch := failedJob.DeepCopy()
-			failPatch.Status = batchv1.JobStatus{
+			failedJob.Status = batchv1.JobStatus{
 				Failed:    3,
 				StartTime: &failNow,
 				Conditions: []batchv1.JobCondition{
@@ -480,15 +379,19 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 					},
 				},
 			}
-			Expect(k8sClient.Status().Update(ctx, failPatch)).To(Succeed())
+			Expect(k8sClient.Status().Update(ctx, &failedJob)).To(Succeed())
 
-			// Reconcile 2: seam body sees Failed Job and sets InitFailed.
+			// Reconcile 2: the failed init Job is published, not retried.
 			_, err = reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
 			Expect(err).NotTo(HaveOccurred())
 
 			Expect(k8sClient.Get(ctx, name, fetched)).To(Succeed())
-			Expect(fetched.Status.Phase).To(Equal("InitFailed"),
-				"Phase should be InitFailed after init Job failure")
+			ready := meta.FindStatusCondition(fetched.Status.Conditions, "WorkspaceReady")
+			Expect(ready).NotTo(BeNil())
+			Expect(ready.Status).To(Equal(metav1.ConditionFalse))
+			Expect(ready.Reason).To(Equal("InitializationFailed"),
+				"init Job failure must surface as InitializationFailed")
+			Expect(fetched.Status.Git.BranchName).To(BeEmpty(), "a failed init must not stamp the run branch")
 		})
 	})
 
@@ -508,8 +411,9 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-budget-exceeded",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
 					Budget: tideprojectv1alpha3.BudgetConfig{
 						AbsoluteCapCents: 100,
@@ -557,11 +461,12 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-bypass-oneshot",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 					Annotations: map[string]string{
 						"tideproject.k8s/bypass-budget": "true",
 					},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
 					Budget: tideprojectv1alpha3.BudgetConfig{
 						AbsoluteCapCents: 100,
@@ -625,11 +530,12 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-bypass-ttl",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 					Annotations: map[string]string{
 						"tideproject.k8s/bypass-budget-until": futureTime,
 					},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
 					Budget: tideprojectv1alpha3.BudgetConfig{
 						AbsoluteCapCents: 100,
@@ -706,11 +612,12 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-bypass04-raise-abs",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 					Annotations: map[string]string{
 						"tideproject.k8s/bypass-budget": "true",
 					},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
 					Budget: tideprojectv1alpha3.BudgetConfig{
 						AbsoluteCapCents:      100,
@@ -794,11 +701,12 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-bypass04-rolling",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 					Annotations: map[string]string{
 						"tideproject.k8s/bypass-budget": "true",
 					},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
 					Budget: tideprojectv1alpha3.BudgetConfig{
 						AbsoluteCapCents:      500,
@@ -886,11 +794,12 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-cr01-window-reset",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 					Annotations: map[string]string{
 						"tideproject.k8s/bypass-budget": "true",
 					},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
 					Budget: tideprojectv1alpha3.BudgetConfig{
 						AbsoluteCapCents:      5000,
@@ -982,9 +891,11 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-no-pvc",
 					Namespace: ns,
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
+					Git:        &tideprojectv1alpha3.GitConfig{RepoURL: "https://github.com/example/repo.git", CredsSecretRef: "test-creds"},
 				},
 			}
 			Expect(k8sClient.Create(ctx, project)).To(Succeed())
@@ -999,7 +910,7 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 			_, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
 			Expect(err).NotTo(HaveOccurred())
 
-			// Reconcile 2: seam body — missing PVC should trigger RequeueAfter:30s.
+			// Reconcile 2: missing PVC should trigger RequeueAfter:30s.
 			result, err := reconciler.Reconcile(ctx, reconcile.Request{NamespacedName: name})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result.RequeueAfter).To(Equal(30*time.Second),
@@ -1008,6 +919,9 @@ var _ = Describe("ProjectReconciler init + budget", Label("envtest", "phase2"), 
 			// No init Job should have been created.
 			fetched := &tideprojectv1alpha3.Project{}
 			Expect(k8sClient.Get(ctx, name, fetched)).To(Succeed())
+			ready := meta.FindStatusCondition(fetched.Status.Conditions, "WorkspaceReady")
+			Expect(ready).NotTo(BeNil())
+			Expect(ready.Reason).To(Equal("WaitingForPVC"))
 			var jobList batchv1.JobList
 			Expect(k8sClient.List(ctx, &jobList, client.InNamespace(ns))).To(Succeed())
 			for _, j := range jobList.Items {
@@ -1027,8 +941,9 @@ var _ = Describe("Project Controller", func() {
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "valid-project",
 					Namespace: "default",
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
 				},
 			}
@@ -1043,8 +958,9 @@ var _ = Describe("Project Controller", func() {
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "invalid-project",
 					Namespace: "default",
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "not-a-valid-url",
 				},
 			}
@@ -1059,16 +975,18 @@ var _ = Describe("Project Controller", func() {
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "finalizer-set",
 					Namespace: "default",
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
 				},
 			}
 			Expect(k8sClient.Create(ctx, project)).To(Succeed())
 
 			reconciler := &ProjectReconciler{
-				Client: k8sClient,
-				Scheme: k8sClient.Scheme(),
+				Client:           k8sClient,
+				Scheme:           k8sClient.Scheme(),
+				SettlementReader: k8sClient,
 			}
 
 			name := types.NamespacedName{Name: project.Name, Namespace: project.Namespace}
@@ -1093,16 +1011,18 @@ var _ = Describe("Project Controller", func() {
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "finalizer-lifecycle",
 					Namespace: "default",
+					Labels:    map[string]string{"test.tideproject.k8s/schema-only": "true"},
 				},
-				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3",
+				Spec: tideprojectv1alpha3.ProjectSpec{SchemaRevision: "v1alpha3", TopologyMode: tideprojectv1alpha3.TopologyModeStages,
 					TargetRepo: "https://github.com/example/repo.git",
 				},
 			}
 			Expect(k8sClient.Create(ctx, project)).To(Succeed())
 
 			reconciler := &ProjectReconciler{
-				Client: k8sClient,
-				Scheme: k8sClient.Scheme(),
+				Client:           k8sClient,
+				Scheme:           k8sClient.Scheme(),
+				SettlementReader: k8sClient,
 			}
 			name := types.NamespacedName{Name: project.Name, Namespace: project.Namespace}
 
@@ -1134,355 +1054,174 @@ var _ = Describe("Project Controller", func() {
 	})
 })
 
-// buildSucceededInitJob builds a pre-created init Job for testing — Spec only,
-// caller patches Status separately since envtest requires separate status updates.
-func buildSucceededInitJob(project *tideprojectv1alpha3.Project, _ string) *batchv1.Job {
-	backoffLimit := int32(2)
-	ttl := int32(300)
-	return &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "tide-init-" + string(project.UID),
-			Namespace: project.Namespace,
-		},
-		Spec: batchv1.JobSpec{
-			BackoffLimit:            &backoffLimit,
-			TTLSecondsAfterFinished: &ttl,
-			Template: corev1.PodTemplateSpec{
-				Spec: corev1.PodSpec{
-					RestartPolicy: corev1.RestartPolicyNever,
-					Containers: []corev1.Container{
-						{
-							Name:    "init",
-							Image:   "busybox:1.36",
-							Command: []string{"sh", "-c", "mkdir -p /workspace/repo /workspace/artifacts /workspace/envelopes"},
-						},
-					},
-				},
-			},
-		},
-	}
-}
-
-// buildFailedInitJob builds a pre-created init Job for testing — Spec only.
-func buildFailedInitJob(project *tideprojectv1alpha3.Project, _ string) *batchv1.Job {
-	backoffLimit := int32(2)
-	ttl := int32(300)
-	return &batchv1.Job{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "tide-init-" + string(project.UID),
-			Namespace: project.Namespace,
-		},
-		Spec: batchv1.JobSpec{
-			BackoffLimit:            &backoffLimit,
-			TTLSecondsAfterFinished: &ttl,
-			Template: corev1.PodTemplateSpec{
-				Spec: corev1.PodSpec{
-					RestartPolicy: corev1.RestartPolicyNever,
-					Containers: []corev1.Container{
-						{
-							Name:    "init",
-							Image:   "busybox:1.36",
-							Command: []string{"sh", "-c", "exit 1"},
-						},
-					},
-				},
-			},
-		},
-	}
-}
-
 // ===== POST-IMPORTCOMPLETE ADOPTION GUARD TESTS (RESUME-PARTIAL-02) =====
-
-// newDispatchReadyReconciler builds a ProjectReconciler with a non-empty
-// SigningKey so reconcileProjectPlannerDispatch proceeds past the signing-key
-// early-return (line ~1000). Without a real credproxy setup the Job creation
-// will fail validation, but we need to prove the guard fires (or doesn't) BEFORE
-// dispatch is attempted.
-func newDispatchReadyReconciler() *ProjectReconciler {
-	return &ProjectReconciler{
-		Client: k8sClient,
-		Scheme: k8sClient.Scheme(),
-		Deps: PlannerReconcilerDeps{
-			Dispatcher: &stubDispatcher{},
-			SigningKey: []byte("test-signing-key-for-import-guard"),
-		},
-		MaxConcurrentReconciles: 1,
-	}
-}
-
-var _ = Describe("ProjectReconciler post-ImportComplete adoption guard", Label("envtest", "phase30"), func() {
-	ctx := context.Background()
-	const ns = "default"
-
-	// -------------------------------------------------------------------------
-	// Test 1 (RESUME-PARTIAL-02): post-ImportComplete project planner must NOT
-	// re-dispatch when owned Milestones already exist.
-	// -------------------------------------------------------------------------
-	It("does not create a planner Job when ImportComplete=True and an owned Milestone exists", func() {
-		const projName = "import-guard-with-milestone"
-		const msName = "ms-import-guard-owned"
-
-		// 1. Create the Project with ImportSource set (required to enter the guard).
-		project := &tideprojectv1alpha3.Project{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      projName,
-				Namespace: ns,
-			},
-			Spec: tideprojectv1alpha3.ProjectSpec{
-				SchemaRevision: "v1alpha3",
-				TargetRepo:     "https://github.com/example/repo.git",
-				ImportSource: &tideprojectv1alpha3.ImportSourceRef{
-					SeedManifestConfigMap: "seed-cm-guard-test",
-					SalvagedPVCSubPath:    "old-uid/workspace",
-				},
-			},
-		}
-		Expect(k8sClient.Create(ctx, project)).To(Succeed())
-		DeferCleanup(func() {
-			p := &tideprojectv1alpha3.Project{}
-			if err := k8sClient.Get(ctx, types.NamespacedName{Name: projName, Namespace: ns}, p); err == nil {
-				p.Finalizers = nil
-				_ = k8sClient.Update(ctx, p)
-				_ = k8sClient.Delete(ctx, p)
-			}
-		})
-
-		// Re-fetch to get the assigned UID.
-		fetched := &tideprojectv1alpha3.Project{}
-		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: projName, Namespace: ns}, fetched)).To(Succeed())
-
-		// 2. Stamp ImportComplete=True on Project.Status.Conditions.
-		statusPatch := fetched.DeepCopy()
-		meta.SetStatusCondition(&statusPatch.Status.Conditions, metav1.Condition{
-			Type:               tideprojectv1alpha3.ConditionImportComplete,
-			Status:             metav1.ConditionTrue,
-			Reason:             tideprojectv1alpha3.ReasonImportSucceeded,
-			Message:            "Import completed",
-			LastTransitionTime: metav1.Now(),
-		})
-		Expect(k8sClient.Status().Update(ctx, statusPatch)).To(Succeed())
-		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: projName, Namespace: ns}, fetched)).To(Succeed())
-
-		// 3. Create an owned Milestone with a real controller owner reference pointing
-		// to this Project's UID. This mirrors what reconcileCreatingCRs does via
-		// owner.EnsureOwnerRef (import_controller.go:405). The guard must use
-		// metav1.IsControlledBy (UID-bound), not Spec.ProjectRef (WR-01 fix).
-		tru := true
-		ms := &tideprojectv1alpha3.Milestone{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      msName,
-				Namespace: ns,
-				OwnerReferences: []metav1.OwnerReference{{
-					APIVersion:         tideprojectv1alpha3.GroupVersion.String(),
-					Kind:               "Project",
-					Name:               projName,
-					UID:                fetched.UID,
-					Controller:         &tru,
-					BlockOwnerDeletion: &tru,
-				}},
-			},
-			Spec: tideprojectv1alpha3.MilestoneSpec{
-				ProjectRef: projName,
-			},
-		}
-		Expect(k8sClient.Create(ctx, ms)).To(Succeed())
-		DeferCleanup(func() {
-			m := &tideprojectv1alpha3.Milestone{}
-			if err := k8sClient.Get(ctx, types.NamespacedName{Name: msName, Namespace: ns}, m); err == nil {
-				m.Finalizers = nil
-				_ = k8sClient.Update(ctx, m)
-				_ = k8sClient.Delete(ctx, m)
-			}
-		})
-
-		// 4. Call reconcileProjectPlannerDispatch directly with a SigningKey-wired reconciler.
-		reconciler := newDispatchReadyReconciler()
-		result, err := reconciler.reconcileProjectPlannerDispatch(ctx, fetched)
-
-		// 5. Assert: the guard fired — returns ctrl.Result{}, nil (not an error, not a requeue).
-		Expect(err).NotTo(HaveOccurred(), "adoption guard must not return an error")
-		Expect(result).To(Equal(ctrl.Result{}),
-			"adoption guard must return empty Result (no requeue) when import is complete and Milestone exists")
-
-		// 6. Assert: NO tide-project-<uid>-1 planner Job was created.
-		expectedJobName := "tide-project-" + string(fetched.UID) + "-1"
-		var jobList batchv1.JobList
-		Expect(k8sClient.List(ctx, &jobList, client.InNamespace(ns))).To(Succeed())
-		for _, j := range jobList.Items {
-			Expect(j.Name).NotTo(Equal(expectedJobName),
-				"import adopted project must not create a project planner Job post-ImportComplete")
-		}
-	})
-
-	// -------------------------------------------------------------------------
-	// Test 2 (RESUME-PARTIAL-02 no-regression): post-ImportComplete with ZERO
-	// owned Milestones must NOT trip the new guard — dispatch proceeds.
-	// -------------------------------------------------------------------------
-	It("does not suppress dispatch when ImportComplete=True but no owned Milestones exist", func() {
-		const projName = "import-guard-no-milestones"
-
-		// 1. Create the Project with ImportSource set.
-		project := &tideprojectv1alpha3.Project{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      projName,
-				Namespace: ns,
-			},
-			Spec: tideprojectv1alpha3.ProjectSpec{
-				SchemaRevision: "v1alpha3",
-				TargetRepo:     "https://github.com/example/repo.git",
-				ImportSource: &tideprojectv1alpha3.ImportSourceRef{
-					SeedManifestConfigMap: "seed-cm-no-ms",
-					SalvagedPVCSubPath:    "old-uid/workspace",
-				},
-			},
-		}
-		Expect(k8sClient.Create(ctx, project)).To(Succeed())
-		DeferCleanup(func() {
-			p := &tideprojectv1alpha3.Project{}
-			if err := k8sClient.Get(ctx, types.NamespacedName{Name: projName, Namespace: ns}, p); err == nil {
-				p.Finalizers = nil
-				_ = k8sClient.Update(ctx, p)
-				_ = k8sClient.Delete(ctx, p)
-			}
-		})
-
-		// Re-fetch to get the assigned UID.
-		fetched := &tideprojectv1alpha3.Project{}
-		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: projName, Namespace: ns}, fetched)).To(Succeed())
-
-		// 2. Stamp ImportComplete=True on Project.Status.Conditions.
-		statusPatch := fetched.DeepCopy()
-		meta.SetStatusCondition(&statusPatch.Status.Conditions, metav1.Condition{
-			Type:               tideprojectv1alpha3.ConditionImportComplete,
-			Status:             metav1.ConditionTrue,
-			Reason:             tideprojectv1alpha3.ReasonImportSucceeded,
-			Message:            "Import completed",
-			LastTransitionTime: metav1.Now(),
-		})
-		Expect(k8sClient.Status().Update(ctx, statusPatch)).To(Succeed())
-		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: projName, Namespace: ns}, fetched)).To(Succeed())
-
-		// No Milestones created — the guard should not fire.
-		reconciler := newDispatchReadyReconciler()
-
-		// 3. Call reconcileProjectPlannerDispatch. The adoption guard returns
-		// ctrl.Result{}, nil ONLY when a Milestone is found (it fired). With zero
-		// Milestones, the guard does NOT fire and the function falls through to the
-		// dispatch path. The dispatch path will error (minimal test setup — no
-		// CredproxyImage, etc.), but the key invariant is: the function must NOT
-		// return ctrl.Result{}, nil (which is the guard-only early-return signature).
-		// Any error or non-zero result proves the guard was not triggered.
-		result, err := reconciler.reconcileProjectPlannerDispatch(ctx, fetched)
-
-		// 4. Assert: the guard did NOT suppress dispatch by returning early.
-		// The guard-specific return is ctrl.Result{}, nil (empty result, nil error).
-		// A non-nil error OR a non-zero result both prove the guard was NOT triggered
-		// and execution fell through to the actual dispatch path.
-		guardFiredEarly := err == nil && result == (ctrl.Result{})
-		Expect(guardFiredEarly).To(BeFalse(),
-			"with ImportComplete=True and zero owned Milestones, the adoption guard must not suppress dispatch; "+
-				"guard-only return is ctrl.Result{},nil — got result=%v err=%v", result, err)
-	})
-
-	// -------------------------------------------------------------------------
-	// Test 3 (WR-01 pinning): a Milestone whose Spec.ProjectRef matches
-	// project.Name but is NOT owned by this Project (foreign owner ref) must
-	// NOT suppress dispatch — the guard must use IsControlledBy (UID-bound), not
-	// a free-form name-string match.
-	// -------------------------------------------------------------------------
-	It("does not suppress dispatch when a same-namespace Milestone matches ProjectRef but is owned by a different Project", func() {
-		const projName = "import-guard-foreign-ms"
-		const msName = "ms-import-guard-foreign-owned"
-
-		// 1. Create the Project with ImportSource set.
-		project := &tideprojectv1alpha3.Project{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      projName,
-				Namespace: ns,
-			},
-			Spec: tideprojectv1alpha3.ProjectSpec{
-				SchemaRevision: "v1alpha3",
-				TargetRepo:     "https://github.com/example/repo.git",
-				ImportSource: &tideprojectv1alpha3.ImportSourceRef{
-					SeedManifestConfigMap: "seed-cm-foreign-ms",
-					SalvagedPVCSubPath:    "old-uid/workspace",
-				},
-			},
-		}
-		Expect(k8sClient.Create(ctx, project)).To(Succeed())
-		DeferCleanup(func() {
-			p := &tideprojectv1alpha3.Project{}
-			if err := k8sClient.Get(ctx, types.NamespacedName{Name: projName, Namespace: ns}, p); err == nil {
-				p.Finalizers = nil
-				_ = k8sClient.Update(ctx, p)
-				_ = k8sClient.Delete(ctx, p)
-			}
-		})
-
-		// Re-fetch to get the assigned UID.
-		fetched := &tideprojectv1alpha3.Project{}
-		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: projName, Namespace: ns}, fetched)).To(Succeed())
-
-		// 2. Stamp ImportComplete=True on Project.Status.Conditions.
-		statusPatch := fetched.DeepCopy()
-		meta.SetStatusCondition(&statusPatch.Status.Conditions, metav1.Condition{
-			Type:               tideprojectv1alpha3.ConditionImportComplete,
-			Status:             metav1.ConditionTrue,
-			Reason:             tideprojectv1alpha3.ReasonImportSucceeded,
-			Message:            "Import completed",
-			LastTransitionTime: metav1.Now(),
-		})
-		Expect(k8sClient.Status().Update(ctx, statusPatch)).To(Succeed())
-		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: projName, Namespace: ns}, fetched)).To(Succeed())
-
-		// 3. Create a Milestone whose Spec.ProjectRef matches projName but whose
-		// OwnerReferences point to a DIFFERENT (foreign/deleted) Project UID.
-		// This simulates a stale Milestone from a prior Project incarnation: same name
-		// collision in the namespace but NOT owned by the current Project object.
-		foreignUID := types.UID("foreign-project-uid-not-this-one")
-		tru := true
-		ms := &tideprojectv1alpha3.Milestone{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      msName,
-				Namespace: ns,
-				OwnerReferences: []metav1.OwnerReference{{
-					APIVersion:         tideprojectv1alpha3.GroupVersion.String(),
-					Kind:               "Project",
-					Name:               projName,
-					UID:                foreignUID, // points to a DIFFERENT Project UID
-					Controller:         &tru,
-					BlockOwnerDeletion: &tru,
-				}},
-			},
-			Spec: tideprojectv1alpha3.MilestoneSpec{
-				ProjectRef: projName, // same name as current project — the collision case
-			},
-		}
-		Expect(k8sClient.Create(ctx, ms)).To(Succeed())
-		DeferCleanup(func() {
-			m := &tideprojectv1alpha3.Milestone{}
-			if err := k8sClient.Get(ctx, types.NamespacedName{Name: msName, Namespace: ns}, m); err == nil {
-				m.Finalizers = nil
-				_ = k8sClient.Update(ctx, m)
-				_ = k8sClient.Delete(ctx, m)
-			}
-		})
-
-		// 4. Call reconcileProjectPlannerDispatch directly.
-		reconciler := newDispatchReadyReconciler()
-		result, err := reconciler.reconcileProjectPlannerDispatch(ctx, fetched)
-
-		// 5. Assert: the guard must NOT fire for a foreign-owned Milestone.
-		// The guard-only early return is ctrl.Result{}, nil. The dispatch path
-		// returns an error in the minimal test setup (no CredproxyImage), which
-		// proves fall-through.
-		guardFiredEarly := err == nil && result == (ctrl.Result{})
-		Expect(guardFiredEarly).To(BeFalse(),
-			"WR-01: adoption guard must use IsControlledBy (UID-bound), not Spec.ProjectRef; "+
-				"a foreign-owned Milestone with matching ProjectRef must NOT suppress dispatch; "+
-				"got result=%v err=%v", result, err)
-	})
-})
 
 // Ensure ctrl is used to avoid unused import errors.
 var _ ctrl.Result
+
+func TestStageProjectStaysOutsideLegacyLifecycle(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	scheme := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	if err := batchv1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	project := &tideprojectv1alpha3.Project{ObjectMeta: metav1.ObjectMeta{Name: "stage-mode", Namespace: "fixture", UID: "stage-project"}, Spec: tideprojectv1alpha3.ProjectSpec{TopologyMode: tideprojectv1alpha3.TopologyModeStages}}
+	c := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(project).WithObjects(project).Build()
+	r := &ProjectReconciler{Client: c, Scheme: scheme}
+	for range 3 {
+		if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(project)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got tideprojectv1alpha3.Project
+	if err := c.Get(ctx, client.ObjectKeyFromObject(project), &got); err != nil {
+		t.Fatal(err)
+	}
+	condition := meta.FindStatusCondition(got.Status.Conditions, "StageReady")
+	if condition == nil || condition.Status != metav1.ConditionFalse || condition.Reason != "StageRuntimeUnavailable" {
+		t.Fatalf("missing closed Stage runtime condition: %+v", condition)
+	}
+	for _, gate := range []string{"StageAdmissionEnabled", "StageDispatchEnabled"} {
+		observed := meta.FindStatusCondition(got.Status.Conditions, gate)
+		if observed == nil || observed.Status != metav1.ConditionFalse || observed.ObservedGeneration != got.Generation {
+			t.Fatalf("missing disabled manager gate %s: %+v", gate, observed)
+		}
+	}
+	if len(got.Finalizers) != 1 || got.Finalizers[0] != projectFinalizer {
+		t.Fatal("Stage Project lacks accounting deletion protection")
+	}
+	if got.Status.Phase != "" {
+		t.Fatal("Stage Project entered a legacy phase")
+	}
+	var jobs batchv1.JobList
+	if err := c.List(ctx, &jobs); err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs.Items) != 0 {
+		t.Fatal("Stage Project dispatched legacy work")
+	}
+}
+
+func TestStageProjectGateObservations(t *testing.T) {
+	t.Parallel()
+	project := &tideprojectv1alpha3.Project{ObjectMeta: metav1.ObjectMeta{Generation: 4}}
+	project.Status.Budget.CostSpentCents = 39
+	accepted := metav1.Condition{Type: "StageReady", Status: metav1.ConditionTrue,
+		Reason: stageProjectAcceptedReason, ObservedGeneration: project.Generation}
+	for _, gates := range [][2]bool{{true, true}, {false, true}, {true, false}, {false, false}} {
+		restarted := ProjectReconciler{StageAdmissionEnabled: gates[0], StageDispatchEnabled: gates[1]}
+		if !restarted.setStageProjectConditions(project, accepted) || restarted.setStageProjectConditions(project, accepted) {
+			t.Fatalf("gate change must publish exactly once for %v", gates)
+		}
+		for index, gate := range []string{"StageAdmissionEnabled", "StageDispatchEnabled"} {
+			got := meta.FindStatusCondition(project.Status.Conditions, gate)
+			if got == nil || got.ObservedGeneration != project.Generation || (got.Status == metav1.ConditionTrue) != gates[index] || got.Status == metav1.ConditionUnknown {
+				t.Fatalf("incorrect gate %s for %v: %+v", gate, gates, got)
+			}
+		}
+		if !meta.IsStatusConditionTrue(project.Status.Conditions, accepted.Type) || project.Status.Budget.CostSpentCents != 39 {
+			t.Fatal("gate change invalidated acceptance or accounting")
+		}
+	}
+}
+
+// With dispatch off, settled executor work waits for the manager switch. The
+// reason must name it only when nothing else is pending.
+func TestStageTaskNamesDisabledDispatch(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	scheme := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	started := metav1.Now()
+	execution := func(state string, settled bool) *tideprojectv1alpha3.StageTaskExecution {
+		return &tideprojectv1alpha3.StageTaskExecution{State: state, Settled: settled, DispatchStartedAt: &started}
+	}
+	check := func(state string, settled bool) *tideprojectv1alpha3.StageTaskCheckExecution {
+		return &tideprojectv1alpha3.StageTaskCheckExecution{State: state, Settled: settled, DispatchStartedAt: &started, Parent: tideprojectv1alpha3.TaskStageRef{Name: "stage", UID: "stage-uid", Revision: 1}}
+	}
+	prepared := execution("Requested", false)
+	prepared.DispatchStartedAt = nil
+	for name, tc := range map[string]struct {
+		enabled bool
+		work    *tideprojectv1alpha3.StageTaskExecution
+		check   *tideprojectv1alpha3.StageTaskCheckExecution
+		reason  string
+	}{
+		"prepared executor":          {work: prepared, reason: "StageDispatchDisabled"},
+		"settled executor":           {work: execution("Completed", true), reason: "StageDispatchDisabled"},
+		"settled check":              {work: execution("Completed", true), check: check("Completed", true), reason: "StageDispatchDisabled"},
+		"running executor":           {work: execution("Running", false), reason: "TaskAcceptancePending"},
+		"running check":              {work: execution("Completed", true), check: check("Running", false), reason: "TaskAcceptancePending"},
+		"failed executor":            {work: execution("Failed", true), reason: "TaskExecutorFailed"},
+		"unknown check":              {work: execution("Completed", true), check: check("Unknown", true), reason: "TaskCheckUnknown"},
+		"unknown check, enabled":     {enabled: true, work: execution("Completed", true), check: check("Unknown", true), reason: "TaskCheckUnknown"},
+		"unsettled unknown check":    {enabled: true, work: execution("Completed", true), check: check("Unknown", false), reason: "TaskAcceptancePending"},
+		"settled executor, enabled":  {enabled: true, work: execution("Completed", true), reason: "TaskAcceptancePending"},
+		"no execution before launch": {reason: "StageRuntimeUnavailable"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			task := &tideprojectv1alpha3.Task{ObjectMeta: metav1.ObjectMeta{Name: "stage-task", Namespace: "fixture", UID: "stage-task-uid"}, Spec: tideprojectv1alpha3.TaskSpec{StageRef: &tideprojectv1alpha3.TaskStageRef{Name: "stage", UID: "stage-uid"}}}
+			task.Status.StageExecution, task.Status.StageCheckExecution = tc.work, tc.check
+			c := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(task).WithObjects(task).Build()
+			r := &TaskReconciler{Client: c, Scheme: scheme, StageTaskDispatchEnabled: tc.enabled}
+			if err := c.Get(ctx, client.ObjectKeyFromObject(task), task); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.observeStageTaskAdmission(ctx, task, ""); err != nil {
+				t.Fatal(err)
+			}
+			ready := meta.FindStatusCondition(task.Status.Conditions, "StageReady")
+			if ready == nil || ready.Status != metav1.ConditionFalse || ready.Reason != tc.reason {
+				t.Fatalf("want %s: %+v", tc.reason, ready)
+			}
+			// Stopped work names its reviewed replacement, never a pending wait.
+			if tc.reason == "TaskCheckUnknown" && !strings.Contains(ready.Message, "tide rescope stage/stage") {
+				t.Fatalf("stopped check names no replacement: %s", ready.Message)
+			}
+		})
+	}
+}
+
+func TestStageTaskStaysOutsideLegacyLifecycle(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	scheme := runtime.NewScheme()
+	if err := tideprojectv1alpha3.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	if err := batchv1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	task := &tideprojectv1alpha3.Task{ObjectMeta: metav1.ObjectMeta{Name: "stage-task", Namespace: "fixture", UID: "stage-task-uid"}, Spec: tideprojectv1alpha3.TaskSpec{StageRef: &tideprojectv1alpha3.TaskStageRef{Name: "stage", UID: "stage-uid"}}}
+	c := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(task).WithObjects(task).Build()
+	r := &TaskReconciler{Client: c, Scheme: scheme}
+	for range 3 {
+		if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got tideprojectv1alpha3.Task
+	if err := c.Get(ctx, client.ObjectKeyFromObject(task), &got); err != nil {
+		t.Fatal(err)
+	}
+	condition := meta.FindStatusCondition(got.Status.Conditions, "StageReady")
+	if condition == nil || condition.Status != metav1.ConditionFalse || condition.Reason != "StageRuntimeUnavailable" {
+		t.Fatalf("missing Stage runtime condition: %+v", condition)
+	}
+	if len(got.Finalizers) != 0 || len(got.OwnerReferences) != 0 {
+		t.Fatal("Stage Task entered legacy initialization")
+	}
+	var jobs batchv1.JobList
+	if err := c.List(ctx, &jobs); err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs.Items) != 0 {
+		t.Fatal("Stage Task dispatched legacy work")
+	}
+}

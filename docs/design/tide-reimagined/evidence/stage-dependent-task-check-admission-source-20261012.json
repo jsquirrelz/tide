@@ -1,0 +1,1541 @@
+{
+  "schemaVersion": 1,
+  "recordedUTC": "2026-10-12T17:11:58.639359+00:00",
+  "status": "SOURCE_COMPLETE_DEPLOYMENT_NOT_YET_QUALIFIED",
+  "source": {
+    "redCommit": "9b1b0efb89b534022b039a2654b2d12b06e3868e",
+    "greenCommit": "810b3c8a1a39c8a2b885ee554ef4c441ce9625a2",
+    "integratedCommit": "5b1cab3f5e51fbe02e8ce158ed3fc308f90bb6ff",
+    "normalHooks": true,
+    "pathScopedChartHooksSkipped": true,
+    "SHA256": {
+      "internal/controller/stage_task_check_preparation.go": "d39e4c72f0b08bc5727d3e5e6bba53428d62874e9a63318e44d6f1c6bce0e1a6",
+      "internal/controller/stage_task_check_dispatch_api_test.go": "b77d7c6d6bb751923289f61234443df85148a80d1958e98394b9c84d69ebc074"
+    },
+    "change": "A new independent ObserveNativeRead encloses only the synchronous retained/current input and original-window proof in verifyStageTaskCheckDispatchInput. Final uncached native fences complete before unchanged Project headroom and Lease checks. No state is shared between calls or mutation boundaries."
+  },
+  "originalRuntime": {
+    "receipt": "stage-parser-candidate-runtime-20261012.json",
+    "resultSHA256": "988179f246a9f6f2b60c08143dd1cc99cc268119033fe4fe1afd2f584d26ab50",
+    "originalBoundedResult": "FAIL",
+    "durationSeconds": 2400.0131797790527,
+    "snapshots": 827,
+    "acceptedTasks": 2,
+    "acceptedStages": 2,
+    "independentExecutorGapSeconds": 22,
+    "fixtureCents": 22,
+    "tokens": 240,
+    "unknownCount": 1,
+    "dependentCheckUnknownCents": 10,
+    "suspendedJobSnapshots": 93,
+    "controllingPodObserved": false,
+    "verificationWindowSeconds": 720,
+    "workerSeconds": 480,
+    "jobGraceSeconds": 60,
+    "jobDeadlineSeconds": 540,
+    "rootAndProjectAccepted": false,
+    "threeSeparateTerminalNativeAuditExits": [
+      1,
+      1,
+      1
+    ],
+    "reservationRederivationCents": 0,
+    "wholeLoopAccountingPASS": false
+  },
+  "corpus": {
+    "originalSnapshotsIndependentlyVerified": 7,
+    "originalNativeFilesIndependentlyVerified": 308,
+    "originalAttemptCount": 13,
+    "originalQualifiedInputCount": 1175,
+    "originalQualifiedInputFingerprint": "5852abaf62cbd794f7ceda1c858ce33ee73e736756f441f19ee52e1869cb17a6",
+    "candidateQualifiedDifferences": [
+      {
+        "path": "internal/controller/stage_task_check_dispatch_api_test.go",
+        "originalSHA256": "da7f16ce0f614542eb81a0222e695016166b8eeec9e6c6f244f606f617a89072",
+        "candidateSHA256": "b77d7c6d6bb751923289f61234443df85148a80d1958e98394b9c84d69ebc074"
+      },
+      {
+        "path": "internal/controller/stage_task_check_preparation.go",
+        "originalSHA256": "75f68f66f60e384830f4592552f86b3e96b4bf63f4cf6b8c824ef6ff9bd4627c",
+        "candidateSHA256": "d39e4c72f0b08bc5727d3e5e6bba53428d62874e9a63318e44d6f1c6bce0e1a6"
+      }
+    ],
+    "candidateEntriesSHA256": "e933ee0fc5d4565482c0e76af3a39908dba0d060e050d841865753fc8b66bebf",
+    "candidateEntriesDigestAlgorithm": "SHA256 of UTF-8 json.dumps(ordered path/hash pairs,separators=(comma,colon)), without newline; this explicitly labeled entries digest is not the prior canonical-fingerprint algorithm",
+    "historicalCatalogAuthority": "Not contemporaneously captured. Owned diagnostic copies omit the authenticated future Unknown settlement ref; pre-intent additionally omits the future check-input ref. Immutable objects are preserved and exact input publication is reproduced. Historical reference membership/absence is inferred, not authenticated."
+  },
+  "measurementClassification": "supplemental count3 source-only reconstructed historical catalog/API diagnostic; fresh local fake API/PVC/credentials/Lease/Job; fixed historical check clock, host reservation/dispatch write clocks; not original/live activation proof",
+  "measurementSetup": "fresh storage/LRU0/API/lease for every trial; setup outside timing; identical source/corpus/profile hooks, added forwarding counters for Update/Delete/DeleteAllOf/Status.Patch and per-callback API-kind deltas",
+  "completeWriteCount3": {
+    "requested": {
+      "baselineMedianSeconds": 18.102556807,
+      "candidateMedianSeconds": 12.315918364,
+      "wallReductionPercent": 31.965862638599152,
+      "freshVerifyCallbacks": 14,
+      "nonLeaseAPIKindsAndAllListsAndDurableWriteSequenceMatch": true,
+      "leaseWritesByTrial": {
+        "baseline": [
+          3,
+          3,
+          3
+        ],
+        "candidate": [
+          3,
+          3,
+          3
+        ]
+      },
+      "leaseGetsByTrial": {
+        "baseline": [
+          58,
+          58,
+          58
+        ],
+        "candidate": [
+          58,
+          58,
+          58
+        ]
+      },
+      "baseline": [
+        {
+          "elapsedSeconds": 18.102556807,
+          "initialNativeReads": 2366,
+          "uniqueObjects": 99,
+          "error": "<nil>",
+          "returnedJob": true,
+          "jobSuspend": false,
+          "jobDeadlineSeconds": 540,
+          "finalCheckState": "Running",
+          "apiGets": {
+            "*v1.Job": 94,
+            "*v1.Lease": 58,
+            "*v1.PersistentVolumeClaim": 35,
+            "*v1.Pod": 70,
+            "*v1.Secret": 278,
+            "*v1alpha3.Project": 787,
+            "*v1alpha3.Stage": 1697,
+            "*v1alpha3.Task": 704
+          },
+          "apiLists": {
+            "*v1.JobList": 50,
+            "*v1.PodList": 14,
+            "*v1alpha3.ProjectList": 49,
+            "*v1alpha3.StageList": 156,
+            "*v1alpha3.TaskList": 156
+          },
+          "writesByKind": {
+            "create *v1.Lease": 1,
+            "update *v1.Lease": 3,
+            "status *v1alpha3.Task": 3,
+            "create *v1.Job": 1,
+            "patch *v1.Job": 1
+          },
+          "durableNonLeaseWrites": [
+            "status *v1alpha3.Task",
+            "status *v1alpha3.Task",
+            "create *v1.Job",
+            "status *v1alpha3.Task",
+            "patch *v1.Job"
+          ],
+          "rawSHA256": "731789ef6c47ff6cb6bc0cec34d06315112356f29546cb73af54288ebd429961"
+        },
+        {
+          "elapsedSeconds": 18.270317868,
+          "initialNativeReads": 2366,
+          "uniqueObjects": 99,
+          "error": "<nil>",
+          "returnedJob": true,
+          "jobSuspend": false,
+          "jobDeadlineSeconds": 540,
+          "finalCheckState": "Running",
+          "apiGets": {
+            "*v1.Job": 94,
+            "*v1.Lease": 58,
+            "*v1.PersistentVolumeClaim": 35,
+            "*v1.Pod": 70,
+            "*v1.Secret": 278,
+            "*v1alpha3.Project": 787,
+            "*v1alpha3.Stage": 1697,
+            "*v1alpha3.Task": 704
+          },
+          "apiLists": {
+            "*v1.JobList": 50,
+            "*v1.PodList": 14,
+            "*v1alpha3.ProjectList": 49,
+            "*v1alpha3.StageList": 156,
+            "*v1alpha3.TaskList": 156
+          },
+          "writesByKind": {
+            "create *v1.Lease": 1,
+            "update *v1.Lease": 3,
+            "status *v1alpha3.Task": 3,
+            "create *v1.Job": 1,
+            "patch *v1.Job": 1
+          },
+          "durableNonLeaseWrites": [
+            "status *v1alpha3.Task",
+            "status *v1alpha3.Task",
+            "create *v1.Job",
+            "status *v1alpha3.Task",
+            "patch *v1.Job"
+          ],
+          "rawSHA256": "3074aa2b4f401b40d19856ccc28ed02f011790376cc0d358055441d1a3741ecb"
+        },
+        {
+          "elapsedSeconds": 17.686860353,
+          "initialNativeReads": 2366,
+          "uniqueObjects": 99,
+          "error": "<nil>",
+          "returnedJob": true,
+          "jobSuspend": false,
+          "jobDeadlineSeconds": 540,
+          "finalCheckState": "Running",
+          "apiGets": {
+            "*v1.Job": 94,
+            "*v1.Lease": 58,
+            "*v1.PersistentVolumeClaim": 35,
+            "*v1.Pod": 70,
+            "*v1.Secret": 278,
+            "*v1alpha3.Project": 787,
+            "*v1alpha3.Stage": 1697,
+            "*v1alpha3.Task": 704
+          },
+          "apiLists": {
+            "*v1.JobList": 50,
+            "*v1.PodList": 14,
+            "*v1alpha3.ProjectList": 49,
+            "*v1alpha3.StageList": 156,
+            "*v1alpha3.TaskList": 156
+          },
+          "writesByKind": {
+            "create *v1.Lease": 1,
+            "update *v1.Lease": 3,
+            "status *v1alpha3.Task": 3,
+            "create *v1.Job": 1,
+            "patch *v1.Job": 1
+          },
+          "durableNonLeaseWrites": [
+            "status *v1alpha3.Task",
+            "status *v1alpha3.Task",
+            "create *v1.Job",
+            "status *v1alpha3.Task",
+            "patch *v1.Job"
+          ],
+          "rawSHA256": "85f2cd7a67f66d92cbc909439725ebd4b18f0e38dc56de88773e6c820d9fe1c6"
+        }
+      ],
+      "candidate": [
+        {
+          "elapsedSeconds": 12.084612335,
+          "initialNativeReads": 1400,
+          "uniqueObjects": 99,
+          "error": "<nil>",
+          "returnedJob": true,
+          "jobSuspend": false,
+          "jobDeadlineSeconds": 540,
+          "finalCheckState": "Running",
+          "apiGets": {
+            "*v1.Job": 94,
+            "*v1.Lease": 58,
+            "*v1.PersistentVolumeClaim": 35,
+            "*v1.Pod": 70,
+            "*v1.Secret": 278,
+            "*v1alpha3.Project": 787,
+            "*v1alpha3.Stage": 1697,
+            "*v1alpha3.Task": 704
+          },
+          "apiLists": {
+            "*v1.JobList": 50,
+            "*v1.PodList": 14,
+            "*v1alpha3.ProjectList": 49,
+            "*v1alpha3.StageList": 156,
+            "*v1alpha3.TaskList": 156
+          },
+          "writesByKind": {
+            "create *v1.Lease": 1,
+            "update *v1.Lease": 3,
+            "status *v1alpha3.Task": 3,
+            "create *v1.Job": 1,
+            "patch *v1.Job": 1
+          },
+          "durableNonLeaseWrites": [
+            "status *v1alpha3.Task",
+            "status *v1alpha3.Task",
+            "create *v1.Job",
+            "status *v1alpha3.Task",
+            "patch *v1.Job"
+          ],
+          "rawSHA256": "f0f5c5f173c90b9729f00c830641fabc8af06cd090b79c91d25d5786643a9ae2"
+        },
+        {
+          "elapsedSeconds": 12.315918364,
+          "initialNativeReads": 1400,
+          "uniqueObjects": 99,
+          "error": "<nil>",
+          "returnedJob": true,
+          "jobSuspend": false,
+          "jobDeadlineSeconds": 540,
+          "finalCheckState": "Running",
+          "apiGets": {
+            "*v1.Job": 94,
+            "*v1.Lease": 58,
+            "*v1.PersistentVolumeClaim": 35,
+            "*v1.Pod": 70,
+            "*v1.Secret": 278,
+            "*v1alpha3.Project": 787,
+            "*v1alpha3.Stage": 1697,
+            "*v1alpha3.Task": 704
+          },
+          "apiLists": {
+            "*v1.JobList": 50,
+            "*v1.PodList": 14,
+            "*v1alpha3.ProjectList": 49,
+            "*v1alpha3.StageList": 156,
+            "*v1alpha3.TaskList": 156
+          },
+          "writesByKind": {
+            "create *v1.Lease": 1,
+            "update *v1.Lease": 3,
+            "status *v1alpha3.Task": 3,
+            "create *v1.Job": 1,
+            "patch *v1.Job": 1
+          },
+          "durableNonLeaseWrites": [
+            "status *v1alpha3.Task",
+            "status *v1alpha3.Task",
+            "create *v1.Job",
+            "status *v1alpha3.Task",
+            "patch *v1.Job"
+          ],
+          "rawSHA256": "f3a4451d03873cbd35a893b5f69981972245d223535ce4497491fac35192cd90"
+        },
+        {
+          "elapsedSeconds": 12.685615133,
+          "initialNativeReads": 1400,
+          "uniqueObjects": 99,
+          "error": "<nil>",
+          "returnedJob": true,
+          "jobSuspend": false,
+          "jobDeadlineSeconds": 540,
+          "finalCheckState": "Running",
+          "apiGets": {
+            "*v1.Job": 94,
+            "*v1.Lease": 58,
+            "*v1.PersistentVolumeClaim": 35,
+            "*v1.Pod": 70,
+            "*v1.Secret": 278,
+            "*v1alpha3.Project": 787,
+            "*v1alpha3.Stage": 1697,
+            "*v1alpha3.Task": 704
+          },
+          "apiLists": {
+            "*v1.JobList": 50,
+            "*v1.PodList": 14,
+            "*v1alpha3.ProjectList": 49,
+            "*v1alpha3.StageList": 156,
+            "*v1alpha3.TaskList": 156
+          },
+          "writesByKind": {
+            "create *v1.Lease": 1,
+            "update *v1.Lease": 3,
+            "status *v1alpha3.Task": 3,
+            "create *v1.Job": 1,
+            "patch *v1.Job": 1
+          },
+          "durableNonLeaseWrites": [
+            "status *v1alpha3.Task",
+            "status *v1alpha3.Task",
+            "create *v1.Job",
+            "status *v1alpha3.Task",
+            "patch *v1.Job"
+          ],
+          "rawSHA256": "4181149cc047d9513e6bce3af28d4b773515b5b5e149e76cfa90ea31eb678567"
+        }
+      ],
+      "finalUncachedReadsPerCallback": {
+        "baseline": {
+          "looseOpens": 141,
+          "packOpens": 1,
+          "catalogs": 5
+        },
+        "candidate": {
+          "looseOpens": 98,
+          "packOpens": 1,
+          "catalogs": 1
+        },
+        "sameObjectIdentitySet": true
+      }
+    },
+    "reserved": {
+      "baselineMedianSeconds": 15.728619725,
+      "candidateMedianSeconds": 10.761539877,
+      "wallReductionPercent": 31.579883898553597,
+      "freshVerifyCallbacks": 12,
+      "nonLeaseAPIKindsAndAllListsAndDurableWriteSequenceMatch": true,
+      "leaseWritesByTrial": {
+        "baseline": [
+          3,
+          3,
+          3
+        ],
+        "candidate": [
+          3,
+          3,
+          3
+        ]
+      },
+      "leaseGetsByTrial": {
+        "baseline": [
+          52,
+          52,
+          52
+        ],
+        "candidate": [
+          52,
+          52,
+          52
+        ]
+      },
+      "baseline": [
+        {
+          "elapsedSeconds": 15.664809314,
+          "initialNativeReads": 2030,
+          "uniqueObjects": 99,
+          "error": "<nil>",
+          "returnedJob": true,
+          "jobSuspend": false,
+          "jobDeadlineSeconds": 540,
+          "finalCheckState": "Running",
+          "apiGets": {
+            "*v1.Job": 84,
+            "*v1.Lease": 52,
+            "*v1.PersistentVolumeClaim": 33,
+            "*v1.Pod": 60,
+            "*v1.Secret": 272,
+            "*v1alpha3.Project": 674,
+            "*v1alpha3.Stage": 1455,
+            "*v1alpha3.Task": 607
+          },
+          "apiLists": {
+            "*v1.JobList": 42,
+            "*v1.PodList": 12,
+            "*v1alpha3.ProjectList": 43,
+            "*v1alpha3.StageList": 132,
+            "*v1alpha3.TaskList": 132
+          },
+          "writesByKind": {
+            "create *v1.Lease": 1,
+            "update *v1.Lease": 3,
+            "status *v1alpha3.Task": 2,
+            "create *v1.Job": 1,
+            "patch *v1.Job": 1
+          },
+          "durableNonLeaseWrites": [
+            "status *v1alpha3.Task",
+            "create *v1.Job",
+            "status *v1alpha3.Task",
+            "patch *v1.Job"
+          ],
+          "rawSHA256": "5d878fad7ce356d50f1a1690aec3fc2ad531bf653e9a9a5eb904af16f1ea76c1"
+        },
+        {
+          "elapsedSeconds": 16.034681269,
+          "initialNativeReads": 2030,
+          "uniqueObjects": 99,
+          "error": "<nil>",
+          "returnedJob": true,
+          "jobSuspend": false,
+          "jobDeadlineSeconds": 540,
+          "finalCheckState": "Running",
+          "apiGets": {
+            "*v1.Job": 84,
+            "*v1.Lease": 52,
+            "*v1.PersistentVolumeClaim": 33,
+            "*v1.Pod": 60,
+            "*v1.Secret": 272,
+            "*v1alpha3.Project": 674,
+            "*v1alpha3.Stage": 1455,
+            "*v1alpha3.Task": 607
+          },
+          "apiLists": {
+            "*v1.JobList": 42,
+            "*v1.PodList": 12,
+            "*v1alpha3.ProjectList": 43,
+            "*v1alpha3.StageList": 132,
+            "*v1alpha3.TaskList": 132
+          },
+          "writesByKind": {
+            "create *v1.Lease": 1,
+            "update *v1.Lease": 3,
+            "status *v1alpha3.Task": 2,
+            "create *v1.Job": 1,
+            "patch *v1.Job": 1
+          },
+          "durableNonLeaseWrites": [
+            "status *v1alpha3.Task",
+            "create *v1.Job",
+            "status *v1alpha3.Task",
+            "patch *v1.Job"
+          ],
+          "rawSHA256": "82606180e5ebbcd22989e1cba596566bcdc344e7a58fb40ed95558bd3fa2abbc"
+        },
+        {
+          "elapsedSeconds": 15.728619725,
+          "initialNativeReads": 2030,
+          "uniqueObjects": 99,
+          "error": "<nil>",
+          "returnedJob": true,
+          "jobSuspend": false,
+          "jobDeadlineSeconds": 540,
+          "finalCheckState": "Running",
+          "apiGets": {
+            "*v1.Job": 84,
+            "*v1.Lease": 52,
+            "*v1.PersistentVolumeClaim": 33,
+            "*v1.Pod": 60,
+            "*v1.Secret": 272,
+            "*v1alpha3.Project": 674,
+            "*v1alpha3.Stage": 1455,
+            "*v1alpha3.Task": 607
+          },
+          "apiLists": {
+            "*v1.JobList": 42,
+            "*v1.PodList": 12,
+            "*v1alpha3.ProjectList": 43,
+            "*v1alpha3.StageList": 132,
+            "*v1alpha3.TaskList": 132
+          },
+          "writesByKind": {
+            "create *v1.Lease": 1,
+            "update *v1.Lease": 3,
+            "status *v1alpha3.Task": 2,
+            "create *v1.Job": 1,
+            "patch *v1.Job": 1
+          },
+          "durableNonLeaseWrites": [
+            "status *v1alpha3.Task",
+            "create *v1.Job",
+            "status *v1alpha3.Task",
+            "patch *v1.Job"
+          ],
+          "rawSHA256": "1d0c2d4c00f4990de1a12a4997f0ca702f7576d71b9a17aa1786e68436c0dca4"
+        }
+      ],
+      "candidate": [
+        {
+          "elapsedSeconds": 10.761539877,
+          "initialNativeReads": 1202,
+          "uniqueObjects": 99,
+          "error": "<nil>",
+          "returnedJob": true,
+          "jobSuspend": false,
+          "jobDeadlineSeconds": 540,
+          "finalCheckState": "Running",
+          "apiGets": {
+            "*v1.Job": 84,
+            "*v1.Lease": 52,
+            "*v1.PersistentVolumeClaim": 33,
+            "*v1.Pod": 60,
+            "*v1.Secret": 272,
+            "*v1alpha3.Project": 674,
+            "*v1alpha3.Stage": 1455,
+            "*v1alpha3.Task": 607
+          },
+          "apiLists": {
+            "*v1.JobList": 42,
+            "*v1.PodList": 12,
+            "*v1alpha3.ProjectList": 43,
+            "*v1alpha3.StageList": 132,
+            "*v1alpha3.TaskList": 132
+          },
+          "writesByKind": {
+            "create *v1.Lease": 1,
+            "update *v1.Lease": 3,
+            "status *v1alpha3.Task": 2,
+            "create *v1.Job": 1,
+            "patch *v1.Job": 1
+          },
+          "durableNonLeaseWrites": [
+            "status *v1alpha3.Task",
+            "create *v1.Job",
+            "status *v1alpha3.Task",
+            "patch *v1.Job"
+          ],
+          "rawSHA256": "23aa040593990c10182a794ef2d453a0cf9b987aeb93c97206b24de73fa4d5e2"
+        },
+        {
+          "elapsedSeconds": 10.633841193,
+          "initialNativeReads": 1202,
+          "uniqueObjects": 99,
+          "error": "<nil>",
+          "returnedJob": true,
+          "jobSuspend": false,
+          "jobDeadlineSeconds": 540,
+          "finalCheckState": "Running",
+          "apiGets": {
+            "*v1.Job": 84,
+            "*v1.Lease": 52,
+            "*v1.PersistentVolumeClaim": 33,
+            "*v1.Pod": 60,
+            "*v1.Secret": 272,
+            "*v1alpha3.Project": 674,
+            "*v1alpha3.Stage": 1455,
+            "*v1alpha3.Task": 607
+          },
+          "apiLists": {
+            "*v1.JobList": 42,
+            "*v1.PodList": 12,
+            "*v1alpha3.ProjectList": 43,
+            "*v1alpha3.StageList": 132,
+            "*v1alpha3.TaskList": 132
+          },
+          "writesByKind": {
+            "create *v1.Lease": 1,
+            "update *v1.Lease": 3,
+            "status *v1alpha3.Task": 2,
+            "create *v1.Job": 1,
+            "patch *v1.Job": 1
+          },
+          "durableNonLeaseWrites": [
+            "status *v1alpha3.Task",
+            "create *v1.Job",
+            "status *v1alpha3.Task",
+            "patch *v1.Job"
+          ],
+          "rawSHA256": "ed66b9a900e9a86f629ebee7cdad1407309eeb3135793d875e253c637eba1f72"
+        },
+        {
+          "elapsedSeconds": 10.845704354,
+          "initialNativeReads": 1202,
+          "uniqueObjects": 99,
+          "error": "<nil>",
+          "returnedJob": true,
+          "jobSuspend": false,
+          "jobDeadlineSeconds": 540,
+          "finalCheckState": "Running",
+          "apiGets": {
+            "*v1.Job": 84,
+            "*v1.Lease": 52,
+            "*v1.PersistentVolumeClaim": 33,
+            "*v1.Pod": 60,
+            "*v1.Secret": 272,
+            "*v1alpha3.Project": 674,
+            "*v1alpha3.Stage": 1455,
+            "*v1alpha3.Task": 607
+          },
+          "apiLists": {
+            "*v1.JobList": 42,
+            "*v1.PodList": 12,
+            "*v1alpha3.ProjectList": 43,
+            "*v1alpha3.StageList": 132,
+            "*v1alpha3.TaskList": 132
+          },
+          "writesByKind": {
+            "create *v1.Lease": 1,
+            "update *v1.Lease": 3,
+            "status *v1alpha3.Task": 2,
+            "create *v1.Job": 1,
+            "patch *v1.Job": 1
+          },
+          "durableNonLeaseWrites": [
+            "status *v1alpha3.Task",
+            "create *v1.Job",
+            "status *v1alpha3.Task",
+            "patch *v1.Job"
+          ],
+          "rawSHA256": "e55de48443bc51629cffeacb4b6d9b11ffd791a6e5f4d8f17ee9ad3dc60c2662"
+        }
+      ],
+      "finalUncachedReadsPerCallback": {
+        "baseline": {
+          "looseOpens": 141,
+          "packOpens": 1,
+          "catalogs": 5
+        },
+        "candidate": {
+          "looseOpens": 98,
+          "packOpens": 1,
+          "catalogs": 1
+        },
+        "sameObjectIdentitySet": true
+      }
+    }
+  },
+  "initialCPUCount3": {
+    "requested": {
+      "baselineMedianSeconds": 18.357494932,
+      "candidateMedianSeconds": 12.618983038,
+      "freshDispatchCallbacks": 14,
+      "nonLeaseGetAndAllListAndRecordedDurableWriteInventoryIdentical": true,
+      "leaseGets": [
+        59,
+        58,
+        58,
+        58,
+        58,
+        58
+      ],
+      "perCallbackAPIGetDeltaIncludesAsynchronousLeaseReads": true,
+      "allWritesComplete": false,
+      "nativeInitialReads": [
+        2366,
+        1400
+      ],
+      "uniqueObjects": [
+        99,
+        99
+      ],
+      "finalCatalogs": [
+        71,
+        15
+      ]
+    },
+    "reserved": {
+      "baselineMedianSeconds": 15.790430021,
+      "candidateMedianSeconds": 10.676989882,
+      "freshDispatchCallbacks": 12,
+      "nonLeaseGetAndAllListAndRecordedDurableWriteInventoryIdentical": true,
+      "leaseGets": [
+        52,
+        52,
+        52,
+        52,
+        52,
+        52
+      ],
+      "perCallbackAPIGetDeltaIncludesAsynchronousLeaseReads": true,
+      "allWritesComplete": false,
+      "nativeInitialReads": [
+        2030,
+        1202
+      ],
+      "uniqueObjects": [
+        99,
+        99
+      ],
+      "finalCatalogs": [
+        61,
+        13
+      ]
+    }
+  },
+  "plainSingleControls": {
+    "baseline": {
+      "preIntentSeconds": 23.266874995,
+      "requestedSeconds": 16.169038923,
+      "reservedSeconds": 15.595041391,
+      "log": "/tmp/tide-dependent-task-check-admission-20261012/baseline-control-benchmark.log"
+    },
+    "candidate": {
+      "preIntentSeconds": 17.557394354,
+      "requestedSeconds": 11.640474421,
+      "reservedSeconds": 11.335918071,
+      "log": "/tmp/tide-dependent-task-check-admission-20261012/candidate-control-benchmark.log"
+    }
+  },
+  "negativeDiagnosticBoundaries": {
+    "marked": "started Task check Job is missing; execution recovery is required",
+    "bound": "task check Job token lacks authenticated runtime validity: credproxy: token expired",
+    "terminalCatalog": "task check window current archive differs from acknowledgement",
+    "originalManager": "task integration check window exhausted: original duration cannot contain worker and Job grace"
+  },
+  "regression": {
+    "ownership": {
+      "agent_id": "/root/gsd_f97_executor",
+      "worktree_path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-f97-source",
+      "branch": "worktree-agent-261012-f97-source",
+      "expected_base": "aa0416278e5c37b54c57c9f06b8e1e38a84e77b1"
+    },
+    "red": {
+      "command": "KUBEBUILDER_ASSETS=<existing1.36.2> go test ./internal/controller -count=1 -v -run ^TestControllers$ -ginkgo.focus=handles Task dispatch through Project reconciliation -ginkgo.v -timeout=20m",
+      "log": "red-composed-api-third.log",
+      "exit": 1,
+      "selectedSpecs": 1,
+      "suiteSpecs": 458,
+      "passed": 0,
+      "failed": 1,
+      "filtered": 457,
+      "reason": "retained check input commit initial reads actual4 expected1",
+      "packageSeconds": 52.003,
+      "sourceCommit": "aa0416278e5c37b54c57c9f06b8e1e38a84e77b1",
+      "testCommit": "9b1b0efb"
+    },
+    "invalidEarlierRuns": [
+      {
+        "log": "red-composed-api.log",
+        "exit": 0,
+        "reason": "zero selected specs; no RED/GREEN proof"
+      },
+      {
+        "log": "red-composed-api-second.log",
+        "exit": 1,
+        "selected": 1,
+        "reason": "test fixture passed estimate0; rejected authentic unreserved financial validation before count assertion"
+      }
+    ],
+    "green": {
+      "log": "green-composed-api.log",
+      "exit": 0,
+      "selectedSpecs": 1,
+      "suiteSpecs": 458,
+      "passed": 1,
+      "failed": 0,
+      "filtered": 457,
+      "packageSeconds": 66.433,
+      "checks": [
+        "two independent calls within same Lease/context; native input reads exactly1",
+        "detached returned prompt",
+        "Task RV drift",
+        "Project RV drift",
+        "mid-observation native reference drift",
+        "verification error wins over final catalog drift",
+        "missing loose native input object after prior success",
+        "missing Project branch after prior success",
+        "reservation/create/bind/activate lost-response recovery"
+      ]
+    }
+  },
+  "verification": [
+    {
+      "name": "reverted-fix-red",
+      "args": [
+        "go",
+        "test",
+        "-overlay=/tmp/tide-dependent-task-check-admission-20261012/overlay-reverted-fix.json",
+        "./internal/controller",
+        "-count=1",
+        "-v",
+        "-run",
+        "^TestControllers$",
+        "-ginkgo.focus=handles Task dispatch through Project reconciliation",
+        "-ginkgo.v",
+        "-timeout=20m"
+      ],
+      "exit": 1,
+      "seconds": 90.23569989600219,
+      "log": "/tmp/tide-dependent-task-check-admission-20261012/reverted-fix-red.log",
+      "goPassedNodes": 0,
+      "goFailedNodes": 1,
+      "goSkippedNodes": 0,
+      "ginkgoInventories": [
+        "Ran 1 of 458 Specs in 49.442 seconds"
+      ],
+      "ginkgoResults": [
+        "FAIL! -- 0 Passed | 1 Failed | 0 Pending | 457 Skipped"
+      ],
+      "failedNames": [
+        "TestControllers (49.47s)"
+      ],
+      "nonVerboseUnitCountLimit": false,
+      "packagePASSLines": [],
+      "packageNoTestsLines": [],
+      "goSkippedNames": []
+    },
+    {
+      "name": "focused-stage",
+      "args": [
+        "go",
+        "test",
+        "./internal/stage",
+        "-run",
+        "^Test(TaskCheckInput|TaskCheckSettlementLimitsRepeatedNativeInputReads|NativeObservationFilesystemCatalogBoundary|ManifestJSONComposition)",
+        "-count=1",
+        "-v",
+        "-timeout=20m"
+      ],
+      "exit": 0,
+      "seconds": 17.76587326399749,
+      "log": "/tmp/tide-dependent-task-check-admission-20261012/focused-stage.log",
+      "goPassedNodes": 50,
+      "goFailedNodes": 0,
+      "goSkippedNodes": 0,
+      "ginkgoInventories": [],
+      "ginkgoResults": [],
+      "failedNames": [],
+      "nonVerboseUnitCountLimit": false,
+      "packagePASSLines": [
+        "ok  \tgithub.com/jsquirrelz/tide/internal/stage\t3.525s"
+      ],
+      "packageNoTestsLines": [],
+      "goSkippedNames": []
+    },
+    {
+      "name": "focused-controller-check",
+      "args": [
+        "go",
+        "test",
+        "./internal/controller",
+        "-run",
+        "^TestStageTaskCheck",
+        "-count=1",
+        "-v",
+        "-timeout=20m"
+      ],
+      "exit": 0,
+      "seconds": 58.54162366699893,
+      "log": "/tmp/tide-dependent-task-check-admission-20261012/focused-controller-check.log",
+      "goPassedNodes": 128,
+      "goFailedNodes": 0,
+      "goSkippedNodes": 0,
+      "ginkgoInventories": [],
+      "ginkgoResults": [],
+      "failedNames": [],
+      "nonVerboseUnitCountLimit": false,
+      "packagePASSLines": [
+        "ok  \tgithub.com/jsquirrelz/tide/internal/controller\t45.483s"
+      ],
+      "packageNoTestsLines": [],
+      "goSkippedNames": []
+    },
+    {
+      "name": "lint-fix-first-missing-embed",
+      "args": [
+        "make",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/bin",
+        "lint-fix"
+      ],
+      "exit": 2,
+      "seconds": 59.32954212999903,
+      "log": "/tmp/tide-dependent-task-check-admission-20261012/lint-fix-first-missing-embed.log",
+      "goPassedNodes": 0,
+      "goFailedNodes": 0,
+      "goSkippedNodes": 0,
+      "ginkgoInventories": [],
+      "ginkgoResults": [],
+      "failedNames": [],
+      "nonVerboseUnitCountLimit": false,
+      "packagePASSLines": [],
+      "packageNoTestsLines": [],
+      "goSkippedNames": []
+    },
+    {
+      "name": "prepare-embedded-fixture",
+      "args": [
+        "make",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/bin",
+        "demo-fixture"
+      ],
+      "exit": 0,
+      "seconds": 0.3124413409968838,
+      "log": "/tmp/tide-dependent-task-check-admission-20261012/prepare-embedded-fixture.log",
+      "goPassedNodes": 0,
+      "goFailedNodes": 0,
+      "goSkippedNodes": 0,
+      "ginkgoInventories": [],
+      "ginkgoResults": [],
+      "failedNames": [],
+      "nonVerboseUnitCountLimit": false,
+      "packagePASSLines": [],
+      "packageNoTestsLines": [],
+      "goSkippedNames": []
+    },
+    {
+      "name": "lint-fix",
+      "args": [
+        "make",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/bin",
+        "lint-fix"
+      ],
+      "exit": 0,
+      "seconds": 374.14513989398256,
+      "log": "/tmp/tide-dependent-task-check-admission-20261012/lint-fix.log",
+      "goPassedNodes": 0,
+      "goFailedNodes": 0,
+      "goSkippedNodes": 0,
+      "ginkgoInventories": [],
+      "ginkgoResults": [],
+      "failedNames": [],
+      "nonVerboseUnitCountLimit": false,
+      "packagePASSLines": [],
+      "packageNoTestsLines": [],
+      "goSkippedNames": []
+    },
+    {
+      "name": "make-test",
+      "args": [
+        "make",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/bin",
+        "test"
+      ],
+      "exit": 0,
+      "seconds": 184.1577768480056,
+      "log": "/tmp/tide-dependent-task-check-admission-20261012/make-test.log",
+      "goPassedNodes": 0,
+      "goFailedNodes": 0,
+      "goSkippedNodes": 0,
+      "ginkgoInventories": [],
+      "ginkgoResults": [],
+      "failedNames": [],
+      "nonVerboseUnitCountLimit": true,
+      "packagePASSLines": [
+        "ok  \tgithub.com/jsquirrelz/tide/api/v1alpha3\t2.620s\tcoverage: 3.4% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/cmd/credproxy\t5.033s\tcoverage: 0.0% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/cmd/dashboard\t4.242s\tcoverage: 43.5% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/cmd/dashboard/api\t16.890s\tcoverage: 80.2% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/cmd/dashboard/gitfetch\t18.293s\tcoverage: 82.4% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/cmd/dashboard/hub\t3.479s\tcoverage: 90.7% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/cmd/manager\t7.301s\tcoverage: 14.5% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/cmd/stub-subagent\t14.073s\tcoverage: 53.0% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/cmd/tide\t17.478s\tcoverage: 66.7% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/cmd/tide-demo-init\t19.373s\tcoverage: 58.0% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/cmd/tide-demo-init/fixture\t17.628s\tcoverage: 50.0% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/cmd/tide-import\t4.820s\tcoverage: 60.5% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/cmd/tide-push\t62.075s\tcoverage: 64.5% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/cmd/tide-reporter\t22.412s\tcoverage: 76.3% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/budget\t42.939s\tcoverage: 72.8% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/config\t20.970s\tcoverage: 82.9% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/credproxy\t22.416s\tcoverage: 79.6% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/dispatch/podjob\t46.059s\tcoverage: 83.8% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/eval\t16.636s\tcoverage: [no statements]",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/finalizer\t15.379s\tcoverage: 100.0% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/gates\t16.980s\tcoverage: 82.3% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/gitleaks\t17.088s\tcoverage: 71.0% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/harness\t20.316s\tcoverage: 79.5% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/harness/redact\t17.916s\tcoverage: 77.8% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/mcp\t18.305s\tcoverage: 87.1% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/memory\t18.792s\tcoverage: 78.9% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/metrics\t15.584s\tcoverage: 100.0% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/otelinit\t13.739s\tcoverage: 86.7% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/owner\t13.114s\tcoverage: 66.7% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/pool\t13.350s\tcoverage: 88.0% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/pricing\t12.946s\tcoverage: 100.0% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/reporter\t13.485s\tcoverage: 83.8% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/subagent/common\t11.878s\tcoverage: 100.0% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/systemloop\t25.835s\tcoverage: 80.1% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/webhook/v1alpha3\t22.892s\tcoverage: 40.4% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/pkg/bundle\t14.084s\tcoverage: 73.8% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/pkg/dag\t14.397s\tcoverage: 98.2% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/pkg/dispatch\t14.950s\tcoverage: 92.5% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/pkg/otelai\t14.112s\tcoverage: 98.8% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/test/schema\t14.790s\tcoverage: [no statements]",
+        "ok  \tgithub.com/jsquirrelz/tide/tools/analyzers/crosspool\t17.969s\tcoverage: 93.9% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/tools/analyzers/dagimports\t17.346s\tcoverage: 90.0% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/tools/analyzers/metriccardinality\t15.924s\tcoverage: 82.1% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/tools/analyzers/providerfirewall\t16.602s\tcoverage: 93.8% of statements",
+        "ok  \tgithub.com/jsquirrelz/tide/internal/controller\t12.876s\tcoverage: 36.1% of statements"
+      ],
+      "packageNoTestsLines": [
+        "?   \tgithub.com/jsquirrelz/tide/cmd/dashboard/embed\t[no test files]",
+        "?   \tgithub.com/jsquirrelz/tide/internal/dispatch\t[no test files]"
+      ],
+      "goSkippedNames": []
+    },
+    {
+      "name": "stage-protocol",
+      "args": [
+        "make",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/bin",
+        "test-stage-protocol"
+      ],
+      "exit": 0,
+      "seconds": 723.822065942979,
+      "log": "/tmp/tide-dependent-task-check-admission-20261012/stage-protocol.log",
+      "goPassedNodes": 1752,
+      "goFailedNodes": 0,
+      "goSkippedNodes": 1,
+      "ginkgoInventories": [],
+      "ginkgoResults": [],
+      "failedNames": [],
+      "nonVerboseUnitCountLimit": false,
+      "packagePASSLines": [
+        "ok  \tgithub.com/jsquirrelz/tide/internal/stage\t719.571s"
+      ],
+      "packageNoTestsLines": [],
+      "goSkippedNames": [
+        "TestOutcomeOutputWorkerWireRoundTrip (0.75s)"
+      ]
+    },
+    {
+      "name": "native-git-protocol",
+      "args": [
+        "make",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/bin",
+        "test-native-git-protocol"
+      ],
+      "exit": 0,
+      "seconds": 121.85420922294725,
+      "log": "/tmp/tide-dependent-task-check-admission-20261012/native-git-protocol.log",
+      "goPassedNodes": 173,
+      "goFailedNodes": 0,
+      "goSkippedNodes": 0,
+      "ginkgoInventories": [],
+      "ginkgoResults": [],
+      "failedNames": [],
+      "nonVerboseUnitCountLimit": false,
+      "packagePASSLines": [
+        "ok  \tgithub.com/jsquirrelz/tide/pkg/git\t118.613s"
+      ],
+      "packageNoTestsLines": [],
+      "goSkippedNames": []
+    },
+    {
+      "name": "financial-protocol",
+      "args": [
+        "make",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/bin",
+        "test-financial-protocol"
+      ],
+      "exit": 0,
+      "seconds": 43.944622040959075,
+      "log": "/tmp/tide-dependent-task-check-admission-20261012/financial-protocol.log",
+      "goPassedNodes": 42,
+      "goFailedNodes": 0,
+      "goSkippedNodes": 0,
+      "ginkgoInventories": [],
+      "ginkgoResults": [],
+      "failedNames": [],
+      "nonVerboseUnitCountLimit": false,
+      "packagePASSLines": [
+        "ok  \tgithub.com/jsquirrelz/tide/internal/budget\t31.710s"
+      ],
+      "packageNoTestsLines": [],
+      "goSkippedNames": []
+    },
+    {
+      "name": "controller-task-protocol",
+      "args": [
+        "make",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/bin",
+        "test-controller-task-protocol"
+      ],
+      "exit": 0,
+      "seconds": 66.80502611002885,
+      "log": "/tmp/tide-dependent-task-check-admission-20261012/controller-task-protocol.log",
+      "goPassedNodes": 312,
+      "goFailedNodes": 0,
+      "goSkippedNodes": 0,
+      "ginkgoInventories": [],
+      "ginkgoResults": [],
+      "failedNames": [],
+      "nonVerboseUnitCountLimit": false,
+      "packagePASSLines": [
+        "ok  \tgithub.com/jsquirrelz/tide/internal/controller\t51.363s"
+      ],
+      "packageNoTestsLines": [],
+      "goSkippedNames": []
+    },
+    {
+      "name": "controller-api",
+      "args": [
+        "make",
+        "LOCALBIN=/Users/justinsearles/Projects/tide/bin",
+        "test-controller-api"
+      ],
+      "exit": 0,
+      "seconds": 925.123467189027,
+      "log": "/tmp/tide-dependent-task-check-admission-20261012/controller-api.log",
+      "goPassedNodes": 1,
+      "goFailedNodes": 0,
+      "goSkippedNodes": 0,
+      "ginkgoInventories": [
+        "Ran 458 of 458 Specs in 909.662 seconds"
+      ],
+      "ginkgoResults": [
+        "SUCCESS! -- 458 Passed | 0 Failed | 0 Pending | 0 Skipped"
+      ],
+      "failedNames": [],
+      "nonVerboseUnitCountLimit": false,
+      "packagePASSLines": [
+        "ok  \tgithub.com/jsquirrelz/tide/internal/controller\t913.069s"
+      ],
+      "packageNoTestsLines": [],
+      "goSkippedNames": []
+    },
+    {
+      "name": "affected-controller-race",
+      "args": [
+        "go",
+        "test",
+        "-race",
+        "./internal/controller",
+        "-run",
+        "^TestStageTaskCheck",
+        "-count=1",
+        "-v",
+        "-timeout=20m"
+      ],
+      "exit": 0,
+      "seconds": 340.8960992419743,
+      "log": "/tmp/tide-dependent-task-check-admission-20261012/affected-controller-race.log",
+      "goPassedNodes": 128,
+      "goFailedNodes": 0,
+      "goSkippedNodes": 0,
+      "ginkgoInventories": [],
+      "ginkgoResults": [],
+      "failedNames": [],
+      "nonVerboseUnitCountLimit": false,
+      "packagePASSLines": [
+        "ok  \tgithub.com/jsquirrelz/tide/internal/controller\t261.972s"
+      ],
+      "packageNoTestsLines": [],
+      "goSkippedNames": []
+    },
+    {
+      "name": "affected-stage-race",
+      "args": [
+        "go",
+        "test",
+        "-race",
+        "./internal/stage",
+        "-run",
+        "^Test(TaskCheckInput|TaskCheckSettlementLimitsRepeatedNativeInputReads|NativeObservationFilesystemCatalogBoundary|ManifestJSONComposition)",
+        "-count=1",
+        "-v",
+        "-timeout=20m"
+      ],
+      "exit": 0,
+      "seconds": 35.43856130196946,
+      "log": "/tmp/tide-dependent-task-check-admission-20261012/affected-stage-race.log",
+      "goPassedNodes": 50,
+      "goFailedNodes": 0,
+      "goSkippedNodes": 0,
+      "ginkgoInventories": [],
+      "ginkgoResults": [],
+      "failedNames": [],
+      "nonVerboseUnitCountLimit": false,
+      "packagePASSLines": [
+        "ok  \tgithub.com/jsquirrelz/tide/internal/stage\t10.158s"
+      ],
+      "packageNoTestsLines": [],
+      "goSkippedNames": []
+    },
+    {
+      "name": "affected-api-race",
+      "args": [
+        "go",
+        "test",
+        "-race",
+        "./internal/controller",
+        "-run",
+        "^TestControllers$",
+        "-count=1",
+        "-v",
+        "-ginkgo.focus=handles Task (dispatch|acceptance) through Project reconciliation",
+        "-ginkgo.v",
+        "-timeout=20m"
+      ],
+      "exit": 0,
+      "seconds": 328.33905048295856,
+      "log": "/tmp/tide-dependent-task-check-admission-20261012/affected-api-race.log",
+      "goPassedNodes": 1,
+      "goFailedNodes": 0,
+      "goSkippedNodes": 0,
+      "ginkgoInventories": [
+        "Ran 2 of 458 Specs in 308.930 seconds"
+      ],
+      "ginkgoResults": [
+        "SUCCESS! -- 2 Passed | 0 Failed | 0 Pending | 456 Skipped"
+      ],
+      "failedNames": [],
+      "nonVerboseUnitCountLimit": false,
+      "packagePASSLines": [
+        "ok  \tgithub.com/jsquirrelz/tide/internal/controller\t314.512s"
+      ],
+      "packageNoTestsLines": [],
+      "goSkippedNames": []
+    }
+  ],
+  "historicalOutcomeRaceFailuresNotCleared": [
+    "TestStageOutcomeCompletionExpiredSuspendedAttemptRecoversOriginalCharge",
+    "TestStageOutcomeCompleteAdmissionPreservesNativeBoundaries",
+    "TestStageOutcomeDispatchComposesOriginalAuthority",
+    "TestStageOutcomeDispatchFinancialAndWorkerGates",
+    "TestStageOutcomeDispatchHoldsOriginalLoopDeadline",
+    "TestStageOutcomeDispatchRechecksSuspensionStatus"
+  ],
+  "parentReview": {
+    "originalResultSHA256": "988179f246a9f6f2b60c08143dd1cc99cc268119033fe4fe1afd2f584d26ab50",
+    "originalSnapshotsVerified": 7,
+    "originalNativeFilesVerified": 308,
+    "testedSourceSHA256": {
+      "internal/controller/stage_task_check_preparation.go": "d39e4c72f0b08bc5727d3e5e6bba53428d62874e9a63318e44d6f1c6bce0e1a6",
+      "internal/controller/stage_task_check_dispatch_api_test.go": "b77d7c6d6bb751923289f61234443df85148a80d1958e98394b9c84d69ebc074"
+    },
+    "measurement": {
+      "requested": {
+        "baselineMedianSeconds": 18.102556807,
+        "candidateMedianSeconds": 12.315918364,
+        "wallReductionPercent": 31.965862638599152,
+        "freshVerifyCallbacks": 14,
+        "nonLeaseAPIKindsAndAllListsAndDurableWriteSequenceMatch": true,
+        "leaseWritesByTrial": {
+          "baseline": [
+            3,
+            3,
+            3
+          ],
+          "candidate": [
+            3,
+            3,
+            3
+          ]
+        },
+        "leaseGetsByTrial": {
+          "baseline": [
+            58,
+            58,
+            58
+          ],
+          "candidate": [
+            58,
+            58,
+            58
+          ]
+        }
+      },
+      "reserved": {
+        "baselineMedianSeconds": 15.728619725,
+        "candidateMedianSeconds": 10.761539877,
+        "wallReductionPercent": 31.579883898553597,
+        "freshVerifyCallbacks": 12,
+        "nonLeaseAPIKindsAndAllListsAndDurableWriteSequenceMatch": true,
+        "leaseWritesByTrial": {
+          "baseline": [
+            3,
+            3,
+            3
+          ],
+          "candidate": [
+            3,
+            3,
+            3
+          ]
+        },
+        "leaseGetsByTrial": {
+          "baseline": [
+            52,
+            52,
+            52
+          ],
+          "candidate": [
+            52,
+            52,
+            52
+          ]
+        }
+      }
+    },
+    "gateLogs": [
+      {
+        "name": "reverted-fix-red",
+        "exit": 1,
+        "SHA256": "bb16a64b3ef0903b01c3073c34df0f6ca273f6ed530303cc486fa559ddc4ed40",
+        "goPassedNodes": 0,
+        "goSkippedNodes": 0,
+        "ginkgoInventories": [
+          "Ran 1 of 458 Specs in 49.442 seconds"
+        ],
+        "ginkgoResults": [
+          "FAIL! -- 0 Passed | 1 Failed | 0 Pending | 457 Skipped"
+        ]
+      },
+      {
+        "name": "focused-stage",
+        "exit": 0,
+        "SHA256": "f052b1965a9eec659c60eb2edcd54e71db6dae1937d1d8048266f43633fe7b41",
+        "goPassedNodes": 50,
+        "goSkippedNodes": 0,
+        "ginkgoInventories": [],
+        "ginkgoResults": []
+      },
+      {
+        "name": "focused-controller-check",
+        "exit": 0,
+        "SHA256": "7767ec37f03385ecef356efc08bc0185b3a14ac296bc0c9d7124232ec6ffb06d",
+        "goPassedNodes": 128,
+        "goSkippedNodes": 0,
+        "ginkgoInventories": [],
+        "ginkgoResults": []
+      },
+      {
+        "name": "lint-fix-first-missing-embed",
+        "exit": 2,
+        "SHA256": "f5032afc9b4b5d24f2d62fea493ea5e813e961843f6d4142b68d941529788e9a",
+        "goPassedNodes": 0,
+        "goSkippedNodes": 0,
+        "ginkgoInventories": [],
+        "ginkgoResults": []
+      },
+      {
+        "name": "prepare-embedded-fixture",
+        "exit": 0,
+        "SHA256": "d41ae0e7acd64718df1b1d48adfde2a8857ba8179124c85dad214fefa66a578f",
+        "goPassedNodes": 0,
+        "goSkippedNodes": 0,
+        "ginkgoInventories": [],
+        "ginkgoResults": []
+      },
+      {
+        "name": "lint-fix",
+        "exit": 0,
+        "SHA256": "bd13df1debef9449fd7ee290c9ed1d0d660c5951186e8069b82abee89025e391",
+        "goPassedNodes": 0,
+        "goSkippedNodes": 0,
+        "ginkgoInventories": [],
+        "ginkgoResults": []
+      },
+      {
+        "name": "make-test",
+        "exit": 0,
+        "SHA256": "eb2824713b429a9ff6bc7b12132756d998447b8a79399057108daaa5bc60c86e",
+        "goPassedNodes": 0,
+        "goSkippedNodes": 0,
+        "ginkgoInventories": [],
+        "ginkgoResults": []
+      },
+      {
+        "name": "stage-protocol",
+        "exit": 0,
+        "SHA256": "2bb91f6271cd4234b5653d853cf0d5692a29d291e288c9bda7d0d25c263a93e5",
+        "goPassedNodes": 1752,
+        "goSkippedNodes": 1,
+        "ginkgoInventories": [],
+        "ginkgoResults": []
+      },
+      {
+        "name": "native-git-protocol",
+        "exit": 0,
+        "SHA256": "c7b6188aeb2a91bf3c83c648777d2a4a3749944eb86feb527f0be77df38ea1ad",
+        "goPassedNodes": 173,
+        "goSkippedNodes": 0,
+        "ginkgoInventories": [],
+        "ginkgoResults": []
+      },
+      {
+        "name": "financial-protocol",
+        "exit": 0,
+        "SHA256": "b6f69c87d4ed37f6bb95c17b27d2ff1534bbb72f7ce7be4f9cdb4eef4bd261ce",
+        "goPassedNodes": 42,
+        "goSkippedNodes": 0,
+        "ginkgoInventories": [],
+        "ginkgoResults": []
+      },
+      {
+        "name": "controller-task-protocol",
+        "exit": 0,
+        "SHA256": "2a739cb41091db719f070c16cf62b72e3bc1a66234dc8a702d8e0c77d9ffaa55",
+        "goPassedNodes": 312,
+        "goSkippedNodes": 0,
+        "ginkgoInventories": [],
+        "ginkgoResults": []
+      },
+      {
+        "name": "controller-api",
+        "exit": 0,
+        "SHA256": "18902e5ac3f3ff96052d3dd5f8d1984ef30e97aae467265e1d510cdf2dd0b312",
+        "goPassedNodes": 1,
+        "goSkippedNodes": 0,
+        "ginkgoInventories": [
+          "Ran 458 of 458 Specs in 909.662 seconds"
+        ],
+        "ginkgoResults": [
+          "SUCCESS! -- 458 Passed | 0 Failed | 0 Pending | 0 Skipped"
+        ]
+      },
+      {
+        "name": "affected-controller-race",
+        "exit": 0,
+        "SHA256": "c7ca97ebf6b35c6746fd86b7e8ded69d77607a016575390d3c829a2a4bcf152f",
+        "goPassedNodes": 128,
+        "goSkippedNodes": 0,
+        "ginkgoInventories": [],
+        "ginkgoResults": []
+      },
+      {
+        "name": "affected-stage-race",
+        "exit": 0,
+        "SHA256": "6886bf7afd1227af39620736cc8b67d4a8324b1a48fd82519fe6975907c4c6e3",
+        "goPassedNodes": 50,
+        "goSkippedNodes": 0,
+        "ginkgoInventories": [],
+        "ginkgoResults": []
+      },
+      {
+        "name": "affected-api-race",
+        "exit": 0,
+        "SHA256": "ea941b91c607cc2f849b4047afe7a88b8c5a8e6e4c1ae5527148b4a086c74147",
+        "goPassedNodes": 1,
+        "goSkippedNodes": 0,
+        "ginkgoInventories": [
+          "Ran 2 of 458 Specs in 308.930 seconds"
+        ],
+        "ginkgoResults": [
+          "SUCCESS! -- 2 Passed | 0 Failed | 0 Pending | 456 Skipped"
+        ]
+      }
+    ],
+    "unrelatedDirtySHA256": {
+      ".planning/.continue-here.md": "43d2cff1c8b17e387ab0a1d41626ddc4953aec8111fff641d255884a2f1c8535",
+      ".planning/debug/chaos-release-writer.md": "fa1521144a9b4a62389261fa49d8db09a9c02ddc0249bc1da899b27ca69ecf06",
+      ".planning/debug/verifier-cap-race.md": "9f7ac7a0069d9ca1b2ffee063cdc24fe0ae38a240c355243e712e9e211c5b22d"
+    },
+    "otherWorktreeHeads": {
+      ".claude/worktrees/agent-ad4d8739e7daff291": "2b718f1f2a34c650c8dc437015db159519e8b629",
+      ".claude/worktrees/phase-43-discuss": "f6fbda6de178a5932144541698ccf6b2bf029dc7",
+      ".worktrees/pr3-debug": "03568938b0de8876b1e750fee520c4cb704b398e"
+    },
+    "exactExecutorSummaryRescuedSHA256": "9ac0d9bd1c2c664a8085fe5324b90f91e01f9abc2b7d448d35caaa2cd0c525e8",
+    "sourceReview": "one synchronous native read; fresh independent observations; final uncached objects/catalog before unchanged headroom/lease; existing window/worker/history/error strings preserved",
+    "initialParentReviewFailures": [
+      "initial inline reviewer incorrectly required exit0 for intentional reverted RED and initial missing-fixture lint; corrected to verify exact expected outcomes",
+      "raw Ginkgo colors interrupted normalized result strings; reviewer now strips ANSI codes before matching; raw logs unchanged"
+    ]
+  },
+  "cleanup": {
+    "method": "manifest-only SDK cleanup",
+    "ownership": {
+      "agent_id": "/root/gsd_f97_executor",
+      "worktree_path": "/Users/justinsearles/Projects/tide/.worktrees/agent-261012-f97-source",
+      "branch": "worktree-agent-261012-f97-source",
+      "expected_base": "aa0416278e5c37b54c57c9f06b8e1e38a84e77b1"
+    },
+    "status": "merged_removed",
+    "exactExecutorSummaryRescuedSHA256": "9ac0d9bd1c2c664a8085fe5324b90f91e01f9abc2b7d448d35caaa2cd0c525e8",
+    "firstAttempt": "SDK returned exit0 but ok=false/worktree_dirty for its uncommitted SUMMARY. Exact bytes were rescued before removing only the owned duplicate and retrying successfully."
+  },
+  "limits": [
+    "Lease initial renewal, actual periodic renewal and final release are recorded; elapsed-time-dependent renewal counts can differ naturally.",
+    "Callback API kind deltas include concurrent Lease renewals. Non-Lease Get and all List kinds are compared exactly.",
+    "Counters record actually issued writes before forwarding. All supported trials return nil and an unsuspended Job.",
+    "Initial count3 receipt lacks Client.Update interception; it remains immutable and explicitly incomplete for all writes.",
+    "No real API network latency, authentic original activation, original per-phase native catalog or runtime causation measurement.",
+    "Initial profiling omitted Client.Update interception and one baseline trial had an extra asynchronous Lease Get. The separate complete-write count3 supplement closes write coverage; initial receipts remain unchanged.",
+    "Forwarding native counters add an independent catalog scan compared with normal storage. Plain single controls exclude native/profile hooks but retain fake API counting.",
+    "Fixed historical check clock, host reservation/mark clocks, inferred catalogs and local fake API/credentials/PVC/Lease/Job are diagnostics. No measured real API network latency or live-window causation.",
+    "CPU profiles include setup outside the benchmark timer. Inclusive/exclusive wall measurements are not exclusive CPU.",
+    "Actual marked diagnostic rejects missing Job; bound diagnostic rejects the original old token under current host time, without claiming it expired at the captured original instant.",
+    "Stage protocol has one optional actual Python worker-output round-trip SKIP. Nonverbose unit recipe emits package results, not individual test counts.",
+    "Two exploratory Python ref/path mistakes and one private adapter gofmt syntax error are recorded in the task conversation, not separate raw helper logs. Required source-gate execution logs and counts are retained.",
+    "Parent reviewer initially assumed all retained verification attempts should exit0 and then compared ANSI-colored logs to normalized strings; both reviewer assumptions were corrected without altering original evidence.",
+    "All A01\u2013A19 full procedures, different-depth concurrency, complete root/Project and financial/history acceptance, accepted-browser/session reliability and representative coding remain incomplete.",
+    "Initial SUMMARY verifier flagged failure because its regex scans from Self-check to end and matched retained failed-runtime/remaining-goal text. Scoped source-delivery self-check moved to the end; every runtime failure and goal limitation remains in its prior section. Initial verifier receipt retained."
+  ],
+  "privatePackets": [
+    "/tmp/tide-dependent-task-check-admission-20261012",
+    "/tmp/tide-dependent-check-admission-20261012",
+    "/tmp/tide-stage-candidate-8ld-20261012"
+  ],
+  "privateReceiptSHA256": {
+    "corpus-provenance.json": "328b543710a2add124c77850a9f9f1178a5801e44bfe306f6f799071aeca7b4d",
+    "corpus-negative-digest.json": "31ec433adad62993079fa9433e3ec9ac75e6c35dcd23f0b1799de237766adde8",
+    "reconstructed-catalog.json": "d61a5e4b9d6c2244cfcbe616f9f37df03a8fd32dfe5dce12a74744c76af317cc",
+    "derived-corpus.json": "062c52836aa570d628db15e73bf38a77d014d1802f67763a4400e97d5eacc2d9",
+    "go-no-go.json": "664afe004c0deafd1a285860689860e5228dca30bac82c8f6a3498c12b3aacbd",
+    "red-green-receipt.json": "a3f5233f0514d2cedcb88c4a3be40adeb05da4ad0a69176e081c642323adad3c",
+    "verification-results.json": "ab6e73d6aa93d3f8bf85875fddf05b45f3cedfc9da85523249eb3d5c759091a1",
+    "test2json-conversion-receipt.json": "5578a1ea59c069b668073754f9c96ae1d07d2496632e89ab31342693a6e86d35",
+    "regression-inventory.json": "b3b019c9abddfc96572acb3af4d4e2470dfea52c702337222e86dba06e288493",
+    "baseline-full-path.json": "54b63f8046151907df2e20706271af93ad403bdbd6d55ae95858af6a6ac936f3",
+    "complete-writes-full-path.json": "0416198175e7373f56c9243c6903375c7f40dfe9ab22462a3ec1ab564e994931",
+    "complete-writes-measurement-commands.json": "83cd35fca8c90516b95c7385a3a28fd68574f276cb0ba0f7dfdca2429c2fab54",
+    "source-commits.json": "1a293b0450a5e3b0ec3246a4678f01446eb625b4108ccdc66332104790d4e864",
+    "final-source-authentication.json": "7c386a86e8d6b31b7f28b799ef3a17fa0bffb955e5288773bf347d612e23a3d5",
+    "final-integrity-check.json": "3dfb0981f646da07b7fc41fafc2559285afafa7df933d1d6720c6f7a0a6335eb",
+    "candidate-qualified-entries.json": "8ea7dd40190b62fd6975aee7e96f9267c208931fc60dfbeebaf34717aef39d58",
+    "profile-harness-source-hashes.json": "b498b450f4127b7f489ebca1d9a384db83711b14e1255aec4a14af1e55451e26"
+  },
+  "runtimeActionsPerformedByThisSourceDelivery": false,
+  "fullAdoptionGoalComplete": false,
+  "next": "Canonical clean current-source builds and exact image/source/asset authentication, then one genuinely fresh unchanged 2400-second fixture and sequential deployed-browser/native qualification with original caps/windows and preserved histories."
+}

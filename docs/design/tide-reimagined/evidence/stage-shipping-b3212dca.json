@@ -1,0 +1,137 @@
+{
+  "builderRetired": true,
+  "cliSHA256": "94ba3f76783d7795bb356674368dd099eccd0722c181e8986ab30350265cee1b",
+  "dashboard": {
+    "assets": {
+      "assets/index-Bk5eDp0y.js": "aa150822bb5fd06b468b222d342d9a4c625db38e747e98e2be8129ae2517877b",
+      "assets/index-DHoebbFA.css": "35bfc91786661160b0f49579ea6cf5b2027f4d80655dd42764c695c291062e1b",
+      "index.html": "1c68e5d0ed1d0d0fd0432510164ac37a7fea2fabce86b02e8e8de5cc34bca50c"
+    },
+    "binary": "8dd3b670bb372406e351a50264c367299952178c75da41729aee547283280296"
+  },
+  "dedicatedImageCache": {
+    "addedEntries": 14,
+    "bytesReclaimed": 1368035328,
+    "verifiedRetainedArchives": 17
+  },
+  "helmRenders": [
+    {
+      "manager": "docker.io/library/tide-candidate-manager@sha256:3775e50c39f70a130efcf9f289f0cb74f8e03fa82da678f73536df71fa3124e4",
+      "rbac": "b0c5905409107766fd2b9f2fdf170789c2c686922eb64cac9117419408d21c7a",
+      "resources": 57,
+      "settings": "ebe1ab3ab2d4b0e60cc8465678345da02e1f11b62561e8af485b989c97fbc38e",
+      "switches": "11"
+    },
+    {
+      "manager": "docker.io/library/tide-candidate-manager@sha256:3775e50c39f70a130efcf9f289f0cb74f8e03fa82da678f73536df71fa3124e4",
+      "rbac": "b0c5905409107766fd2b9f2fdf170789c2c686922eb64cac9117419408d21c7a",
+      "resources": 57,
+      "settings": "ffdc56cea88cb29c7693e5ede487d44a923e2eab7ae9819876dfa2ef08c2dee2",
+      "switches": "10"
+    },
+    {
+      "manager": "docker.io/library/tide-candidate-manager@sha256:3775e50c39f70a130efcf9f289f0cb74f8e03fa82da678f73536df71fa3124e4",
+      "rbac": "b0c5905409107766fd2b9f2fdf170789c2c686922eb64cac9117419408d21c7a",
+      "resources": 57,
+      "settings": "82955fa5a3c6f06a89c07ba525d3261943f34c7be805cc17cb798de0893707be",
+      "switches": "01"
+    },
+    {
+      "manager": "docker.io/library/tide-candidate-manager@sha256:3775e50c39f70a130efcf9f289f0cb74f8e03fa82da678f73536df71fa3124e4",
+      "rbac": "b0c5905409107766fd2b9f2fdf170789c2c686922eb64cac9117419408d21c7a",
+      "resources": 57,
+      "settings": "a8be3115e6385f4e8c3f27bf0d64db5d4636f32e0a9df2a6132bb5fd7e339c10",
+      "switches": "00"
+    }
+  ],
+  "images": {
+    "credproxy": {
+      "buildLogSHA256": "449b42ed5585cb4d712ee0c47857e9dbd7781dcaf24f94cceebfded0e318c02d",
+      "configID": "sha256:57f55f7c75666ddd00b50f652fd81ddc0944bdead2d64e4b9aa3844b6aba16c9",
+      "image": "docker.io/library/tide-candidate-credproxy@sha256:324592b03307ae5b947d36a5b271d63521fd66abb7398520e2ac7d6d30378c6d",
+      "importSHA256": "a040ef2e93ac4e9df4896b8b31fdcaa45409ae706febf493a3c977a57bce3827",
+      "ociSHA256": "5f1103d793c4b8bbd3150e7b5ef13b9e344f011b89dc1acb6064076bc13359e7"
+    },
+    "dashboard": {
+      "buildLogSHA256": "ab16ebdf218041db88d4ad5023748e11cac02a0ab85eb3af35e69df1c91065f2",
+      "configID": "sha256:4de31a6aa785bd5709c46929b3859e33ffc0ff5fcd41871ea792bc4b4db8d6e8",
+      "image": "docker.io/library/tide-candidate-dashboard@sha256:c8b40b4b8d613e1ddc3e776e133c8c04de80cd74ae1f2a8be3a2b77694bde0d1",
+      "importSHA256": "87adca779b33c93c721ec4757f5f69800dbf26b1bd60e34da5537ddc65719e00",
+      "ociSHA256": "a522bb258e319c3aa4377b11b27df9a385b3901b4b3cbea235bf7fb618e75132"
+    },
+    "git-http": {
+      "buildLogSHA256": "028ee122968b5a1aa9d121dd3a4dd3bf6ded32a332383b9a9e11ecd5af3a3031",
+      "configID": "sha256:c8ec61c6532ecfb5ddb3a4b7084dca7a81b8e0967e3243ce799d5349fac93d84",
+      "image": "docker.io/library/tide-candidate-git-http@sha256:fb6bdb42563cf3a39f507211ca927bcc41c3eceb523cd7209a3400a0fb4c4ff4",
+      "importSHA256": "f5f1831e07afa36ca50a237fedf88d47f3fb25ea9d72e6c33f9993dc0fe20524",
+      "ociSHA256": "3f40fdc0449f6f98b2bf7c1d56e95b434b51e8fc944f7056ffc5254ecd247594"
+    },
+    "manager": {
+      "buildLogSHA256": "cf37acff4153a18695a2b246d73c032f97d64cfe812732472e51466b28e24604",
+      "configID": "sha256:2cd21285807d11b7dc536b6a427f63b0085935eb6e35c411f92a0279e30ed793",
+      "image": "docker.io/library/tide-candidate-manager@sha256:3775e50c39f70a130efcf9f289f0cb74f8e03fa82da678f73536df71fa3124e4",
+      "importSHA256": "62d85a50c104851f086ba98daabec7d41d9254a3dcec4c631a7a4db96ca402aa",
+      "ociSHA256": "0e71f6ffe4da0387cc8da0306e2bf09db013624492d467fcc3653619c9dec84e"
+    },
+    "push": {
+      "buildLogSHA256": "399d135781395d769089da851094853d6dbf9d88b1adde15a8a9e264fbb82689",
+      "configID": "sha256:8a6d0b94bcbc02364440ba704cc51469ad23d277d3a81f3eadfc15b40da81a3b",
+      "image": "docker.io/library/tide-candidate-push@sha256:a3b38f55b2f0466fefb0e5595833f7685d6ec743f41343f94bbe8e5850db8db1",
+      "importSHA256": "44c9de6f0f8497691ea5037485ac5012a4ada6b08633088e042f35939ed679de",
+      "ociSHA256": "89c92c1db21dda95ae9029f5b7d1cb0f2da2efcc60685b75f8e535fc525b3547"
+    },
+    "reporter": {
+      "buildLogSHA256": "f5947cb4c9493188c69f99aef6c3183eb5ce6ecd0174fa061e13afbbc26eede9",
+      "configID": "sha256:6d5f6217934173581c21e829224b25d1787f1230904fb2bfe6f2e40ee2ca2d5e",
+      "image": "docker.io/library/tide-candidate-reporter@sha256:81f52a2d4e1e6089e459da34923c1f2393e3c2b56b280d2e59aa7659959289e6",
+      "importSHA256": "c7f9ce3dddd8fbc8f4a2e31f6ed6002d838d0ac6fe4b7fe1f5a65ba40f90b5e3",
+      "ociSHA256": "63a1096f95e880383178b97377cfd42137e718d9072ba6a35439ec58a6dd8c3c"
+    },
+    "worker": {
+      "buildLogSHA256": "18dbae2024d1f787f3e254d4ac223158ba7b8498307ec4507731aca1fa74c29f",
+      "configID": "sha256:ede6b69f400b350927e2704471096e72566762137869163cfb7d20894e09e64a",
+      "image": "docker.io/library/tide-candidate-worker@sha256:3ef87de14981879a0d126c62da23f6a41709ff85c5861a66eb39d81892cbd455",
+      "importSHA256": "7ffec152c7d76da16c71bfd3356dd06d2cacbd131447e4afa3c8446129947072",
+      "ociSHA256": "17b3bc5e8033bef69534775d97d89649a528315327cc3a0e6f82cb457e99ccd8"
+    }
+  },
+  "nodeUid": "9a7540b2-4f31-443a-b214-591ce1d551ec",
+  "scope": "Local linux/amd64 images built with shipping Dockerfiles, checked in containerd by config ID and repo digest. Helm render checks do not demonstrate live rollback.",
+  "source": "b3212dca8c97e06fc6c7b1ad5fbd12df4a6a96f9",
+  "verifiedWorkerFiles": {
+    "requirements.txt": "b966c853db5b108fdcf9eb4c4b70b6a7ecced7ff8e7fcb9bf235ca45f7fa107e",
+    "verifier/__init__.py": "1cb8f6834d056e1ea6b00f215644df63d3a5b7122bbabb929dbbd958699ac281",
+    "verifier/__main__.py": "b5394b5ebabfb8c4770222ebf698b6afe806c6d2545dcbb3d271833710275c91",
+    "verifier/agent.py": "677fbdcf91584382c54132497d6658f2675cdfc4d331c480fccaeef328406996",
+    "verifier/childcrd.py": "6f84f03a91b908de65da1f45aaa866ea8eb0debf1dc56f6d35ed04974a5cee99",
+    "verifier/command_capture.py": "dc57b0feef08b369d79aa6d576a0871dda11e1ae40038f4bbaf4830f2d796405",
+    "verifier/commit.py": "43dffcb855979dfb0c5d21a62b92933e3afe34531a05f1e991fb871503a00a56",
+    "verifier/envelope.py": "3dc70a61c26f466954088d1cd95bdc8da199635288490f24312ab163f62d58ab",
+    "verifier/executor_evidence.py": "a24e4a0b7b9927e8424d4efe55a573ae5cfc0146bbaaa539e770115bc31aae2c",
+    "verifier/executor_prompt.py": "e5ffcd8d7f8578b6a2aa14950fce124633bccb8e357d52d1bc43614727f286a5",
+    "verifier/filter_evidence.py": "a4e75346852761791e62189d712fc9d009ee9753172b22641b2dde8baf1f4d4b",
+    "verifier/inference.py": "f8d6f5d9a3bd52d0bdb4865e355d53d825adf42fd24747f0530363016a91e8fa",
+    "verifier/mcp_client.py": "8804a94d9036a940d12934ce5e3e8c70938a60302f63e23550795f504e3c72aa",
+    "verifier/memory_client.py": "c15c97178295f5032615a200f1c703a70bfe9250031682e278aaf6e3bd664a5a",
+    "verifier/models/__init__.py": "4b3acc9926dca2ad58e2a6dafed98a718c00ddb1f93dbc0e15be333beeec8d0e",
+    "verifier/models/milestone_spec.py": "f9bb3b2a30d44b5c2e000c35701969b2ce2304eba6d44405b431a00b62f6e7e0",
+    "verifier/models/phase_spec.py": "9e11190d65648c92648bdae2284b6c595cadc07eaa9b20b0e7003a12259a2196",
+    "verifier/models/plan_spec.py": "db08002cf2286cd139c9d00e2d1d6734501f0bf7026ef0d457d8bd02e6c4e6d9",
+    "verifier/models/stage_planner_emission.py": "7ef8aa0887d5956a5b3ffafa86651afcf97aefa61901156ba2ec5b920a19eec6",
+    "verifier/models/task_spec.py": "6e471a7a3702ba06b8173f93f159f3d4c09f1fc51a786f132f11b911ab030aee",
+    "verifier/models/wave_spec.py": "43010e16bfea2dd8f59f2a4f83d68a6ddd2d9dd244e962029ab52964d59dacc8",
+    "verifier/params.py": "4b84d76a86a770fedaf100712647780da7c2a2e6eb7f6bec38b5580a6e5245c4",
+    "verifier/planner_prompt.py": "8781d7e03c98aa938d51bab4f284dc32d080ab1e7027e1dad8c983144560b190",
+    "verifier/pricing.py": "2ffbddc685e7f92f55f12640341350dab76ba090af05158f048e2b5a2e25e49d",
+    "verifier/redact.py": "660e667b01c3ec6f008ddb2596517eac98806fd23fd90b6d5f2438b28ca9b0b2",
+    "verifier/reduce_prompt.py": "8bef1d1db1696fbd67c44a5708a9005efd442d9bb0a9490cbcfabc4c10850bc2",
+    "verifier/sandbox.py": "4012097a292ffcaefc150a34ae6b54c9597ca65d0db23c02eaf8ef45ac20ffcd",
+    "verifier/shadow_evidence.py": "7b6e93c2553737e54741b4300805805db243387d11c1cc751455ad51346fec5b",
+    "verifier/stage_emission.py": "29a138a06ca5850c02fab141e5fac5d3ab084684cc6917f55df009b17b85c2e3",
+    "verifier/stage_outcome_check.py": "9cb52aca260e623e7376062d04c7c079357d1f6b29859462a06439fac59f3324",
+    "verifier/stage_task_check.py": "a1e32c099415c5556a02d8694350ae4e5f89695049a7d7631b2c3662a46b2982",
+    "verifier/tools.py": "f818b9987bdb4592e90bc039bb7116519de278a4523f6c975479e0ab43c7b70c",
+    "verifier/tracing.py": "7c3329d694adaf8a8b36490744ed5aee0ed19fb8541d3ca7a213c590083a42de",
+    "verifier/verdict.py": "7ad852f840ed5dee8230a225cc69d9b11c06984b15c70523eb7dfe74135f5b9d"
+  }
+}

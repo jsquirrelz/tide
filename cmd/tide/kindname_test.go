@@ -34,19 +34,19 @@ func TestParseKindName(t *testing.T) {
 		errSubstr string
 	}{
 		{
-			name: "valid phase target", arg: "phase/23-foo",
-			wantKind: "phase", wantName: "23-foo",
+			name: "valid phase target", arg: "task/23-foo",
+			wantKind: "task", wantName: "23-foo",
 		},
 		{
-			name: "reject uppercase kind - no case folding", arg: "Phase/23-foo",
+			name: "reject uppercase kind - no case folding", arg: "Task/23-foo",
 			wantErr: true, errSubstr: "<kind>/<name>",
 		},
 		{
-			name: "reject missing slash", arg: "phase",
+			name: "reject missing slash", arg: "task",
 			wantErr: true, errSubstr: "<kind>/<name>",
 		},
 		{
-			name: "reject trailing slash empty name", arg: "phase/",
+			name: "reject trailing slash empty name", arg: "task/",
 			wantErr: true, errSubstr: "<kind>/<name>",
 		},
 		{
@@ -54,7 +54,7 @@ func TestParseKindName(t *testing.T) {
 			wantErr: true, errSubstr: "<kind>/<name>",
 		},
 		{
-			name: "reject double slash extra segment", arg: "phase/a/b",
+			name: "reject double slash extra segment", arg: "task/a/b",
 			wantErr: true, errSubstr: "<kind>/<name>",
 		},
 		{
@@ -62,19 +62,19 @@ func TestParseKindName(t *testing.T) {
 			wantErr: true, errSubstr: "allowed kinds",
 		},
 		{
-			name: "reject uppercase name - DNS-1123", arg: "phase/UPPER",
+			name: "reject uppercase name - DNS-1123", arg: "task/UPPER",
 			wantErr: true, errSubstr: "DNS-1123",
 		},
 		{
-			name: "reject leading-hyphen name - DNS-1123", arg: "phase/-lead",
+			name: "reject leading-hyphen name - DNS-1123", arg: "task/-lead",
 			wantErr: true, errSubstr: "DNS-1123",
 		},
 		{
-			name: "reject trailing-hyphen name - DNS-1123", arg: "phase/trail-",
+			name: "reject trailing-hyphen name - DNS-1123", arg: "task/trail-",
 			wantErr: true, errSubstr: "DNS-1123",
 		},
 		{
-			name: "reject 254-char name - DNS-1123 length", arg: "phase/" + strings.Repeat("a", 254),
+			name: "reject 254-char name - DNS-1123 length", arg: "task/" + strings.Repeat("a", 254),
 			wantErr: true, errSubstr: "DNS-1123",
 		},
 		{
@@ -83,22 +83,26 @@ func TestParseKindName(t *testing.T) {
 			// local validation must never be stricter than the server it is
 			// anticipating, or the object becomes unaddressable by every verb
 			// sharing this helper.
-			name: "accept dotted name - DNS-1123 subdomain, not label", arg: "phase/v1.2-cleanup",
-			wantKind: "phase", wantName: "v1.2-cleanup",
+			name: "accept dotted name - DNS-1123 subdomain, not label", arg: "task/v1.2-cleanup",
+			wantKind: "task", wantName: "v1.2-cleanup",
 		},
 		{
-			name: "reject leading-dot name - still not a valid subdomain", arg: "phase/.leading",
+			name: "reject leading-dot name - still not a valid subdomain", arg: "task/.leading",
 			wantErr: true, errSubstr: "DNS-1123",
 		},
 		{
-			name: "reject kind excluded from this verb's allow-list", arg: "task/t1",
-			allowed: []string{"milestone", "phase", "plan"},
+			name: "reject removed hierarchy kind", arg: "phase/p1",
 			wantErr: true, errSubstr: "allowed kinds",
 		},
 		{
-			name: "kind allowed for this verb parses normally", arg: "plan/p1",
-			allowed:  []string{"milestone", "phase", "plan"},
-			wantKind: "plan", wantName: "p1",
+			name: "reject kind excluded from this verb's allow-list", arg: "stage/s1",
+			allowed: []string{"task"},
+			wantErr: true, errSubstr: "allowed kinds",
+		},
+		{
+			name: "kind allowed for this verb parses normally", arg: "task/t1",
+			allowed:  []string{"task"},
+			wantKind: "task", wantName: "t1",
 		},
 	}
 
@@ -126,35 +130,19 @@ func TestParseKindName(t *testing.T) {
 
 func TestGetNodeReturnsTypedObjectPerKind(t *testing.T) {
 	ns := "default"
-	ms := &tidev1alpha3.Milestone{
-		ObjectMeta: metav1.ObjectMeta{Name: "ms-alpha", Namespace: ns},
-		Spec:       tidev1alpha3.MilestoneSpec{ProjectRef: "proj-1"},
-	}
-	ph := &tidev1alpha3.Phase{
-		ObjectMeta: metav1.ObjectMeta{Name: "ph-1", Namespace: ns},
-		Spec:       tidev1alpha3.PhaseSpec{MilestoneRef: "ms-alpha"},
-	}
-	pl := &tidev1alpha3.Plan{
-		ObjectMeta: metav1.ObjectMeta{Name: "pl-1", Namespace: ns},
-		Spec:       tidev1alpha3.PlanSpec{PhaseRef: "ph-1"},
-	}
+	st := &tidev1alpha3.Stage{ObjectMeta: metav1.ObjectMeta{Name: "st-1", Namespace: ns}}
 	tk := &tidev1alpha3.Task{
 		ObjectMeta: metav1.ObjectMeta{Name: "tk-1", Namespace: ns},
 		Spec: tidev1alpha3.TaskSpec{
-			PlanRef: "pl-1", FilesTouched: []string{"a"}, PromptPath: "p",
-			DeclaredOutputPaths: []string{"a"},
+			FilesTouched: []string{"a"}, PromptPath: "p", DeclaredOutputPaths: []string{"a"},
 		},
 	}
-	pj := makeProject("proj-1")
 
-	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(ms, ph, pl, tk, pj).Build()
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(st, tk).Build()
 
 	cases := []struct{ kind, name string }{
-		{"milestone", "ms-alpha"},
-		{"phase", "ph-1"},
-		{"plan", "pl-1"},
+		{"stage", "st-1"},
 		{"task", "tk-1"},
-		{"project", "proj-1"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.kind, func(t *testing.T) {
@@ -171,7 +159,7 @@ func TestGetNodeReturnsTypedObjectPerKind(t *testing.T) {
 
 func TestGetNodeNotFoundIsFriendly(t *testing.T) {
 	c := fake.NewClientBuilder().WithScheme(testScheme(t)).Build()
-	_, err := GetNode(context.Background(), c, "default", KindName{Kind: "phase", Name: "missing"})
+	_, err := GetNode(context.Background(), c, "default", KindName{Kind: "task", Name: "missing"})
 	if err == nil {
 		t.Fatal("expected not-found error")
 	}

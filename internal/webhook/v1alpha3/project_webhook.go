@@ -18,7 +18,9 @@ package v1alpha3
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -34,13 +36,13 @@ var projectlog = logf.Log.WithName("project-webhook-v1alpha3") //nolint:logcheck
 // Phase 04.1 P4.2: rejects PathPrefix values matching admin/billing surfaces
 // regardless of operator configuration (defense in depth alongside the
 // runtime credproxy enforcer).
-func SetupProjectWebhookWithManager(mgr ctrl.Manager) error {
+func SetupProjectWebhookWithManager(mgr ctrl.Manager, stageAdmissionNamespace string) error {
 	return ctrl.NewWebhookManagedBy(mgr, &tideprojectv1alpha3.Project{}).
-		WithValidator(&ProjectCustomValidator{}).
+		WithValidator(&ProjectCustomValidator{StageAdmissionEnabled: stageAdmissionNamespace != "", StageAdmissionNamespace: stageAdmissionNamespace}).
 		Complete()
 }
 
-// +kubebuilder:webhook:path=/validate-tideproject-k8s-v1alpha3-project,mutating=false,failurePolicy=fail,sideEffects=None,groups=tideproject.k8s,resources=projects,verbs=create;update,versions=v1alpha3,name=vproject-v1alpha3.kb.io,admissionReviewVersions=v1
+// +kubebuilder:webhook:path=/validate-tideproject-k8s-v1alpha3-project,mutating=false,failurePolicy=fail,sideEffects=None,groups=tideproject.k8s,resources=projects;projects/status,verbs=create;update,versions=v1alpha3,name=vproject-v1alpha3.kb.io,admissionReviewVersions=v1
 
 // ProjectCustomValidator validates v1alpha3.Project objects.
 //
@@ -48,17 +50,47 @@ func SetupProjectWebhookWithManager(mgr ctrl.Manager) error {
 // matching admin/billing surfaces is rejected at admission regardless of
 // operator configuration. The hardcoded denylist is the primary gate; the
 // runtime credproxy enforcer is the secondary fail-safe.
-type ProjectCustomValidator struct{}
+type ProjectCustomValidator struct {
+	// StageAdmissionEnabled controls Stage-mode creation and new root seals. Existing work
+	// must remain writable for settlement and recovery while admission is disabled.
+	// Manager defaults remain false; isolated development requires explicit opt-in.
+	StageAdmissionEnabled bool
+	// Namespace confines enabled development admission; status recovery remains writable.
+	StageAdmissionNamespace string
+}
+
+// errLegacyTopology refuses a Project without Stage topology. Absence no longer
+// selects the removed Milestone/Phase/Plan/Wave hierarchy; it is never
+// converted to Stage mode either, because the mode is immutable.
+var errLegacyTopology = errors.New(`spec.topologyMode must be "stages": the Milestone/Phase/Plan/Wave hierarchy was removed`)
 
 // ValidateCreate is invoked on every Project POST.
 func (v *ProjectCustomValidator) ValidateCreate(_ context.Context, obj *tideprojectv1alpha3.Project) (admission.Warnings, error) {
 	projectlog.V(1).Info("ValidateCreate (P4.2 denylist enforcement)", "name", obj.GetName())
+	if obj.Spec.TopologyMode != tideprojectv1alpha3.TopologyModeStages {
+		return nil, errLegacyTopology
+	}
+	if !allowsStageAdmission(v.StageAdmissionEnabled, v.StageAdmissionNamespace, obj.Namespace) {
+		return nil, fmt.Errorf("stage admission is disabled")
+	}
 	return v.validate(obj)
 }
 
 // ValidateUpdate is invoked on every Project PUT/PATCH.
-func (v *ProjectCustomValidator) ValidateUpdate(_ context.Context, _ *tideprojectv1alpha3.Project, newObj *tideprojectv1alpha3.Project) (admission.Warnings, error) {
+func (v *ProjectCustomValidator) ValidateUpdate(_ context.Context, oldObj *tideprojectv1alpha3.Project, newObj *tideprojectv1alpha3.Project) (admission.Warnings, error) {
 	projectlog.V(1).Info("ValidateUpdate (P4.2 denylist enforcement)", "name", newObj.GetName())
+	if oldObj.Spec.TopologyMode.Effective() != newObj.Spec.TopologyMode.Effective() {
+		return nil, fmt.Errorf("project topology mode is immutable")
+	}
+	if newObj.Spec.TopologyMode == tideprojectv1alpha3.TopologyModeStages {
+		if oldObj.Status.StageRootAdmission != nil && !reflect.DeepEqual(oldObj.Spec.StageRootManifest, newObj.Spec.StageRootManifest) {
+			return nil, fmt.Errorf("admitted Stage root manifest is immutable")
+		}
+		if !allowsStageAdmission(v.StageAdmissionEnabled, v.StageAdmissionNamespace, newObj.Namespace) &&
+			!reflect.DeepEqual(oldObj.Status.StageRootAdmission, newObj.Status.StageRootAdmission) {
+			return nil, fmt.Errorf("stage admission is disabled; a new Project root seal cannot be published")
+		}
+	}
 	return v.validate(newObj)
 }
 
@@ -87,4 +119,10 @@ func (v *ProjectCustomValidator) validate(project *tideprojectv1alpha3.Project) 
 		}
 	}
 	return nil, nil
+}
+
+// Enabled development admission requires an exact nonempty namespace.
+// Manager defaults and an empty scope both remain fail-closed.
+func allowsStageAdmission(enabled bool, namespace, objectNamespace string) bool {
+	return enabled && namespace != "" && namespace == objectNamespace
 }

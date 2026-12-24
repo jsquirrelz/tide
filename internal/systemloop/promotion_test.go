@@ -188,15 +188,15 @@ func TestPromotion_FieldRouting_VendorAndImage(t *testing.T) {
 			exp := newPromotionTestExperiment("exp")
 			project := newPromotionTestProject("proj")
 			candidate := newPromotionTestCandidate("runtime", &tideprojectv1alpha3.PromotionTarget{
-				Level: "plan", Field: tc.field, Value: tc.value,
+				Level: "task", Field: tc.field, Value: tc.value,
 			})
 			c := newPromotionFakeClient(t, exp, project)
 
 			if err := ApplyPromotion(context.Background(), c, exp, candidate, project); err != nil {
 				t.Fatalf("ApplyPromotion: %v", err)
 			}
-			if got := tc.get(project.Spec.Subagent.Levels.Plan); got != tc.value {
-				t.Errorf("Levels.Plan.%s = %q, want %q", tc.field, got, tc.value)
+			if got := tc.get(project.Spec.Subagent.Levels.Task); got != tc.value {
+				t.Errorf("Levels.Task.%s = %q, want %q", tc.field, got, tc.value)
 			}
 			if exp.Status.Promotion.Field != tc.field {
 				t.Errorf("Promotion.Field = %q, want %q", exp.Status.Promotion.Field, tc.field)
@@ -424,7 +424,7 @@ func TestPromotionRollback_RoundTrip_NilTier(t *testing.T) {
 	project := newPromotionTestProject("proj")
 	preSpec := project.Spec.DeepCopy()
 	candidate := newPromotionTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
-		Level: "milestone", Field: "model", Value: "claude-opus-5",
+		Level: "task", Field: "model", Value: "claude-opus-5",
 	})
 	c := newPromotionFakeClient(t, exp, project)
 
@@ -446,12 +446,12 @@ func TestPromotionRollback_RoundTrip_NilTier(t *testing.T) {
 func TestPromotionRollback_RoundTrip_SetTier(t *testing.T) {
 	exp := newPromotionTestExperiment("exp")
 	project := newPromotionTestProject("proj")
-	project.Spec.Subagent.Levels.Phase = &tideprojectv1alpha3.LevelConfig{
+	project.Spec.Subagent.Levels.Task = &tideprojectv1alpha3.LevelConfig{
 		Model: "claude-haiku-4-5", Vendor: "anthropic",
 	}
 	preSpec := project.Spec.DeepCopy()
 	candidate := newPromotionTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
-		Level: "phase", Field: "model", Value: "claude-sonnet-4-6",
+		Level: "task", Field: "model", Value: "claude-sonnet-4-6",
 	})
 	c := newPromotionFakeClient(t, exp, project)
 
@@ -705,7 +705,7 @@ var _ = Describe("ExperimentReconciler AwaitingApproval/Succeeded human-decision
 
 	It("falls back to resolving the live candidate for legacy experiments that predate the snapshot fields", func() {
 		candidate := newApprovalTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
-			Level: "plan", Field: "model", Value: "claude-haiku-4-5",
+			Level: "task", Field: "model", Value: "claude-haiku-4-5",
 		})
 		r, exp, project := reachAwaitingApproval(candidate, "exp-legacy")
 
@@ -729,8 +729,8 @@ var _ = Describe("ExperimentReconciler AwaitingApproval/Succeeded human-decision
 
 		var gotProject tideprojectv1alpha3.Project
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &gotProject)).To(Succeed())
-		Expect(gotProject.Spec.Subagent.Levels.Plan).NotTo(BeNil())
-		Expect(gotProject.Spec.Subagent.Levels.Plan.Model).To(Equal("claude-haiku-4-5"))
+		Expect(gotProject.Spec.Subagent.Levels.Task).NotTo(BeNil())
+		Expect(gotProject.Spec.Subagent.Levels.Task.Model).To(Equal("claude-haiku-4-5"))
 	})
 
 	It("re-applies a recorded-but-unapplied promotion FROM THE RECORD on approve retry (crash window between record and apply)", func() {
@@ -871,7 +871,7 @@ var _ = Describe("ExperimentReconciler AwaitingApproval/Succeeded human-decision
 
 	It("round trip: promote via annotation then rollback via annotation restores Project.Spec.Subagent", func() {
 		candidate := newApprovalTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
-			Level: "phase", Field: "model", Value: "claude-sonnet-4-6",
+			Level: "task", Field: "model", Value: "claude-sonnet-4-6",
 		})
 		r, exp, project := reachAwaitingApproval(candidate, "exp-roundtrip")
 
@@ -910,6 +910,70 @@ var _ = Describe("ExperimentReconciler AwaitingApproval/Succeeded human-decision
 		var postProject tideprojectv1alpha3.Project
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &postProject)).To(Succeed())
 		Expect(reflect.DeepEqual(*preSpec, postProject.Spec)).To(BeTrue())
+	})
+
+	// ApplyRollback reverts the Project spec and persists RolledBackAt, then
+	// the one-shot rollback annotation is consumed in its own patch, and only
+	// then does the terminal status write land. reconcileSucceeded gated
+	// solely on that annotation, so a failure between the consume and the
+	// terminal write left the arm permanently unreachable: the Project is
+	// really rolled back while the experiment reads Succeeded /
+	// "promotion approved and applied" forever. Status.RolledBackAt is
+	// persisted BEFORE the consume precisely so it can serve as the resume
+	// detector — it just had no readers.
+	It("completes a rollback whose terminal write was lost after the annotation was consumed", func() {
+		candidate := newApprovalTestCandidate("config", &tideprojectv1alpha3.PromotionTarget{
+			Level: "task", Field: "model", Value: "claude-sonnet-4-6",
+		})
+		r, exp, project := reachAwaitingApproval(candidate, "exp-rollback-resume")
+
+		var preProject tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &preProject)).To(Succeed())
+		preSpec := preProject.Spec.DeepCopy()
+
+		approvePatch := client.MergeFrom(exp.DeepCopy())
+		exp.Annotations = map[string]string{gates.AnnotationApprovePrefix + "system": "true"}
+		Expect(k8sClient.Patch(ctx, exp, approvePatch)).To(Succeed())
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+
+		var succeeded tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &succeeded)).To(Succeed())
+		Expect(succeeded.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
+
+		// Reproduce the interrupted state directly: the rollback was applied
+		// (spec reverted, RolledBackAt stamped) and the annotation consumed,
+		// but the terminal status patch never landed.
+		var live tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &live)).To(Succeed())
+		message, aErr := ApplyRollback(ctx, k8sClient, &succeeded, &live)
+		Expect(aErr).NotTo(HaveOccurred())
+		Expect(message).NotTo(BeEmpty())
+
+		var interrupted tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &interrupted)).To(Succeed())
+		Expect(interrupted.Status.RolledBackAt).NotTo(BeNil())
+		Expect(interrupted.Status.Phase).To(Equal(tideprojectv1alpha3.LevelPhaseSucceeded))
+		Expect(interrupted.Annotations).NotTo(HaveKey(tideprojectv1alpha3.AnnotationSystemRollback))
+
+		// The Project really is reverted — the experiment must not keep
+		// claiming the promotion is applied.
+		var revertedProject tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &revertedProject)).To(Succeed())
+		Expect(reflect.DeepEqual(*preSpec, revertedProject.Spec)).To(BeTrue())
+
+		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(exp)})
+		Expect(err).NotTo(HaveOccurred())
+
+		var got tideprojectv1alpha3.SystemExperiment
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(exp), &got)).To(Succeed())
+		Expect(got.Status.Phase).To(Equal(tideprojectv1alpha3.SystemExperimentPhaseRolledBack),
+			"a reverted Project must not be reported as an applied promotion")
+
+		// The recovery must not re-run the revert against a now-different spec.
+		var finalProject tideprojectv1alpha3.Project
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), &finalProject)).To(Succeed())
+		Expect(reflect.DeepEqual(*preSpec, finalProject.Spec)).To(BeTrue())
 	})
 
 	It("ignores a replayed approve annotation against an already-Succeeded experiment", func() {

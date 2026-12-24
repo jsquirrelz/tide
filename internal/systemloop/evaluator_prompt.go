@@ -84,19 +84,14 @@ func RenderSystemEvaluatorPrompt(evalCtx SystemEvalContext) (string, error) {
 	return buf.String(), nil
 }
 
-// ShadowFloorContext is the render-data contract for
-// templates/system_shadow.tmpl — Phase 57 D-03/D-04's absolute-floor
-// shadow-pair judgment of ONE candidate (the LangGraph sibling) with the
-// incumbent CLI sibling supplied only as a regression-spotting reference,
-// never a score to beat. Like SystemEvalContext, this is a deliberate
-// deviation from common.LoadPromptTemplate's documented "context is an
-// EnvelopeIn value" note: a shadow-pair floor judgment compares two
-// declared fan-out siblings, neither of which an EnvelopeIn carries. The
-// loader contract itself (filename convention + embed.FS) is unchanged;
-// only the execution context type differs for this (role, level) tuple.
+// ShadowFloorContext is the resolved shadow pair (Phase 57 D-03/D-04): ONE
+// candidate (the LangGraph sibling) with the incumbent CLI sibling supplied
+// only as a regression-spotting reference, never a score to beat.
+// deriveShadowFloorContext builds it and newExecutorShadowFloorContext
+// converts it into the render data of system_shadow_executor.tmpl.
 type ShadowFloorContext struct {
-	// Rung is the planner rung under judgment: project|milestone|phase|plan
-	// (D-06's bottom-up promotion order).
+	// Rung is the rung under judgment (ShadowPairRef.Rung; "task" is the
+	// only value the CRD admits).
 	Rung string
 
 	// FixturePrompt is bounded prose describing the fixture both shadow-pair
@@ -112,10 +107,9 @@ type ShadowFloorContext struct {
 	// BuildOptions.ShadowCandidateUID (TIDE_SHADOW_CANDIDATE_UID); NEVER
 	// rendered by the template (quick task 260729-lge2). The manager no
 	// longer reads sibling envelopes cross-namespace — the pod-side
-	// deterministic pre-step (shadow_evidence.py) reads this sibling's own
-	// out.json from the evaluator pod's OWN mounted project PVC and
-	// substitutes the __CANDIDATE_CHILD_EVIDENCE__ token before the agent
-	// runs.
+	// deterministic pre-step (executor_evidence.py) reads this sibling's
+	// evidence from the evaluator pod's OWN mounted project PVC and
+	// substitutes the template's evidence tokens before the agent runs.
 	CandidateUID string
 
 	// ReferenceBranch is the incumbent CLI sibling's committed branch —
@@ -136,46 +130,15 @@ type ShadowFloorContext struct {
 	ReferenceImage string
 }
 
-// RenderShadowFloorPrompt loads templates/system_shadow.tmpl via
-// common.LoadPromptTemplate("shadow", "system") and executes it against
-// floorCtx, returning the rendered prompt body.
-//
-// Two facts the next reader will otherwise get wrong:
-//
-//  1. "shadow" is a TEMPLATE-SELECTION key only. The dispatched envelope's
-//     Role stays "verifier" and Level stays "system" — the image's
-//     entrypoint (cmd/tide-langgraph-verifier/verifier/__main__.py) writes a
-//     verdict for a pure-judgment dispatch only on the level == "system"
-//     branch, so a different envelope Level would silently produce no
-//     verdict at all.
-//  2. This renderer never replaces RenderSystemEvaluatorPrompt. Both
-//     coexist: RenderSystemEvaluatorPrompt renders the comparative
-//     candidate-vs-baseline judgment (templates/system_verifier.tmpl),
-//     RenderShadowFloorPrompt renders the absolute-floor shadow-pair
-//     judgment (templates/system_shadow.tmpl). Plan 57-12 selects between
-//     them at dispatch time.
-func RenderShadowFloorPrompt(floorCtx ShadowFloorContext) (string, error) {
-	tmpl, err := common.LoadPromptTemplate("shadow", "system")
-	if err != nil {
-		return "", fmt.Errorf("systemloop: load shadow floor prompt template: %w", err)
-	}
-	var buf bytes.Buffer
-	if err := tmpl.Execute(&buf, floorCtx); err != nil {
-		return "", fmt.Errorf("systemloop: render shadow floor prompt template: %w", err)
-	}
-	return buf.String(), nil
-}
-
 // ExecutorShadowFloorContext is the render-data contract for
 // templates/system_shadow_executor.tmpl — Phase 60 MIG-05's absolute-floor
 // shadow-pair judgment of ONE candidate (the LangGraph executor sibling)
 // against the four locked D-05 agent-loop dimensions (tool-loop behavior,
 // commit-protocol fidelity, diff correctness, tool-error recovery), with the
 // incumbent CLI executor sibling supplied only as a regression-spotting
-// reference, never a score to beat — mirrors ShadowFloorContext's identical
-// floor semantics one rung down. Like ShadowFloorContext, this is a
-// deliberate deviation from common.LoadPromptTemplate's documented "context
-// is an EnvelopeIn value" note: the loader contract itself (filename
+// reference, never a score to beat. This is a deliberate deviation from
+// common.LoadPromptTemplate's documented "context is an EnvelopeIn value"
+// note: the loader contract itself (filename
 // convention + embed.FS) is unchanged; only the execution context type
 // differs for this (role, level) tuple.
 //
@@ -266,12 +229,8 @@ type ExecutorShadowFloorContext struct {
 // via common.LoadPromptTemplate("shadow_executor", "system") and executes it
 // against floorCtx, returning the rendered prompt body.
 //
-// "shadow_executor" is a TEMPLATE-SELECTION key only, mirroring "shadow"'s
-// identical convention (RenderShadowFloorPrompt's own doc comment) — the
-// dispatched envelope's Role stays "verifier" and Level stays "system".
-// This renderer never replaces RenderShadowFloorPrompt: both coexist,
-// selected by the caller's floorCtx.Rung (Phase 60's dispatch-selection
-// branch in internal/systemloop/experiment_controller.go).
+// "shadow_executor" is a TEMPLATE-SELECTION key only — the dispatched
+// envelope's Role stays "verifier" and Level stays "system".
 func RenderExecutorShadowFloorPrompt(floorCtx ExecutorShadowFloorContext) (string, error) {
 	tmpl, err := common.LoadPromptTemplate("shadow_executor", "system")
 	if err != nil {

@@ -1,6 +1,6 @@
 ---
 id: 260910-jvl
-status: incomplete
+status: complete
 production_gate: BLOCKED
 ---
 
@@ -159,22 +159,243 @@ iteration, next-round creation and old-reduce parking still need a bounded
 checkpoint; this slice does not enable indiscriminate rung retries. F-68 receipt
 collection can still lose evidence before settlement and remains open.
 
-## Remaining work
+## Completion — 2026-09-12
 
-Paused at the user's request after the verified reduce checkpoint. Resume from
-[the handoff](../../.continue-here.md); this task remains incomplete.
+All three plan tasks are satisfied. F-66/F-63/F-67/F-69 accounting recovery
+and the complete F-68 receipt-binding/cohort/retention/collector sweep are
+implemented with local RED/GREEN evidence; the F-71/F-72/F-73 runtime
+prerequisites are fixed and runtime-confirmed; filter and tournament runtime
+qualification is complete (happy-path baselines plus both receipt-fault
+matrices); F-70 is fixed with the bounded regeneration decision checkpoint
+and runtime-qualified end-to-end via `--regen-recovery`. The rebuilt manager
+(image config 8536957b814b) requalified the combined baseline. Exact
+evidence, hashes and lap history are in VERIFICATION.
 
-1. Finish F-67's outstanding-obligation classification across startup, endpoint
-   admission and subtree readers; startup gating is now implemented. Finish F-68 across remaining planner/reduce fallback, Job receipt retention
-   and binding the remaining readers to their dispatches. Qualify historical
-   missing estimates and panel configuration changes without inventing provider charges.
-2. Qualify stable Project attribution and the remaining higher-level
-   terminal/loop/halt recovery. Reproduce and fix F-70 with a bounded filter
-   regeneration decision before advancing the parent iteration.
-3. Rebuild the manager and rerun affected combined accounting/recovery cases in
-   an owned Kind/Cilium cluster (Task 3); continue 260910-hvk's negative/recovery,
-   trust, resource and approved third-party matrix afterward.
+Carried open, tracked in [development findings](../../../docs/development-findings.md)
+and 260910-hvk rather than this task: historical Project attribution under
+mutable ancestor references, higher-level terminal/loop/halt multiwrite
+recovery, the combined negative/trust matrix (scope/bypass/limits/aliases/
+stale-registrar/cold-trust on the combined path), the approved public
+third-party server, memory M2/M3 and live inference. Production remains
+BLOCKED; nothing here is a promotion.
 
 M2 memory and M3 representative/live inference remain subsequent requirements.
 No paid calls or cloud/account operations occurred. No cluster was created or
 modified in this slice. User-owned `.playwright-mcp/` remains untouched.
+
+## Filter and tournament receipt completeness — 2026-09-11
+
+Production filter and tournament collectors now read original terminal Jobs
+through the uncached completion reader and bind Pods to their controlling Job
+UIDs. Job checks include candidate, Project, filter role, fixed dispatch attempt,
+seat index and current controlling reduce Task. Every readable seat retains its
+usage independently of its outcome. Missing Pods use the original per-Job
+estimate as explicitly unknown usage; tournament estimates are individual seat
+estimates, unlike ordinary Task panels' shared estimate.
+
+Unavailable outcomes block candidate approval, including quorum. Valid dissent
+still follows the configured reduction policy. Failed API reads, missing Jobs,
+nonterminal Jobs and ownership ambiguity return no consumable partial results.
+Filter collection now propagates retryable errors before settlement and outcome
+processing. Combined candidate usage is checked for accounting overflow.
+
+Eight of ten initial production-reader collector cases failed before the fix:
+filter missing/malformed outcomes lost known usage, stale Pods could vote and
+bill, tournament quorum could approve a missing outcome, and a missing current
+Pod prevented collection despite its terminal Job. All 30 final collector cases
+pass, including transport errors, mismatched candidate/Project/reduce ownership,
+missing/nonterminal Jobs, duplicate Pods, known zero and valid dissent. Existing
+filter/tournament/reduce and completed-panel tests pass too. Required lint reports
+zero issues; full `make test` exits 0 (controller 107.411s, podjob 24.766s).
+Generation made no tracked changes. Lint also required consolidating the existing
+ENVELOPE_IN_B64 literals into one constant; its value and behavior are unchanged.
+
+This is collector and unit/envtest evidence, not a manager restart or provider
+bill reconciliation. Original Job retention, pinned panel configuration,
+unbound single/planner readers, historical attribution, F-67, F-70 and combined
+runtime qualification remain open. No Kind cluster, cloud/account operation or
+paid inference was used.
+
+## F-67 obligation accounting — 2026-09-12
+
+One classifier now supplies startup reconstruction, named-endpoint admission and
+Job-derived subtree accounting. It retains queued and terminal-unsettled estimates,
+excludes durable acknowledgements, deduplicates ordinary panels and preserves
+filter/tournament keys. Project-scoped costs publish atomically behind the existing
+uncached startup gate. CLI and subtree views include intermediate planner/verifier
+sources. Missing or ambiguous evidence and failed reads keep accounting closed.
+
+Settlement retains one original Job-bound acknowledgement before replacing source
+markers and clearing pending state. Interrupted writes retry without another debit;
+retained proof survives later attempts and source deletion. Regression work also
+corrected stale-cache acknowledgement retention, reduce attempt-zero identity and
+repair admission before source status advances. See VERIFICATION for RED/GREEN,
+required lint/full Go and race evidence.
+
+Required lint (zero issues), full Go/unit-envtest and budget/endpoint race checks
+passed. This completes the bounded F-67 implementation slice; Task 2 remains in progress for remaining F-68 and F-70 work. Combined
+restart qualification, M0–M3 and production remain open. No deployment or paid
+operation occurred.
+
+## F-68 single-executor/planner receipts — 2026-09-12
+
+Task executor and all four planner levels now bind production receipts to freshly
+read original Jobs and controlling Pod UIDs. Higher-attempt stale Pods cannot
+supply receipts; duplicate ownership and API/identity ambiguity retry without
+settling. Missing usage retains original estimates/profiles, known usage survives
+malformed outcomes, and missing outcomes cannot report success. The synchronous
+backend uses an uncached completion reader; candidate salvage also binds Jobs.
+
+RED tests additionally exposed planner emission retry skipping a seven-cent
+receipt, stale backend cache accepting replacement and lost deadline metadata.
+Each correction has a passing regression. VERIFICATION records the five-source
+identity matrix, reader cases, actual planner handlers, existing Task settlement
+faults and required final checks. Task 2 stays in progress: single-verifier
+binding, cohort/Job retention, F-70 and combined restart qualification remain.
+Production stays BLOCKED; no live cluster or paid operation was used.
+
+Final validation passed: zero-issue `make lint-fix`, full `make test` (controller
+114.828s), and focused receipt/settlement race checks (controller 16.404s,
+podjob 5.447s). Generation produced no tracked drift. The bounded
+single-executor/planner goal is complete at this checkpoint; broader gates above
+remain open.
+
+## F-68 single-verifier binding — 2026-09-12
+
+All five single-verifier levels now use the original-Job/controlling-Pod reader
+before settlement. Missing usage retains original estimates; malformed outcomes
+retain readable usage and cannot approve. Identity/API ambiguity retries.
+Forty added verifier source cases and the expanded receipt matrix pass, along
+with required zero-issue lint, full Go/unit-envtest and focused race checks.
+Exact evidence is in VERIFICATION. No generated drift or live operations.
+
+F-68 stays active for pinned cohort configuration, Job/receipt retention and
+legacy evidence qualification. Current dispatch Jobs retain a ten-minute TTL;
+Task panel completion still consumes current configuration. Preserve receipts
+through outcome consumption as well as billing acknowledgement.
+
+## F-68 Task verifier cohort checkpoint — 2026-09-12
+
+Task verifier dispatch now persists original source/Project/attempt, K, resolved
+panel seats and reduction policy before Job creation. Authoritative readiness,
+retry and completion use that bounded checkpoint. Existing Jobs with no original
+checkpoint fail closed instead of adopting current defaults. Two config-removal
+RED cases now pass; nine checkpoint fault cases, the 56-case receipt/settlement
+matrix, zero-issue lint, full Go/unit-envtest and focused race checks pass. Exact
+commands/results are in VERIFICATION.
+
+F-68 remains active for Job/receipt retention through outcome consumption,
+shared panel/reduce and legacy metadata completeness, reduce-cohort configuration
+qualification and combined restart evidence. No live operations occurred.
+
+## F-68 dispatch receipt retention — 2026-09-12
+
+The shared dispatch Job builder now omits completion TTLs; owning resources
+control cleanup. Startup removes legacy non-System dispatch TTLs with uncached
+identity checks and optimistic patches before publishing reservations. Failed or
+uncertain operations preserve the closed barrier and prior snapshot. A billing
+acknowledgement alone never enables receipt expiry. Long-lived sources retain
+more Job/Pod history; source deletion still follows ordinary garbage collection.
+
+Three Job-spec RED cases and eight recovery cases pass, as do required lint,
+full Go/unit-envtest and focused race checks. Exact evidence is in VERIFICATION.
+No generated drift or live operations. Remaining F-68 work: tournament cohort
+configuration, shared panel-reader completeness, legacy reconciliation and actual
+combined TTL/restart qualification. Already deleted receipts cannot be restored.
+
+## F-68 shared panel completeness — 2026-09-12
+
+Shared panel reads now reject hidden duplicate Pods, malformed controlling
+owners, incomplete/inconsistent original Job metadata and unavailable exit codes.
+Task cohort reads require exact owner/source/Project/attempt/role/seat identity.
+A missing representative Job cannot enable a production label-reader fallback.
+Readable usage survives unavailable outcomes; identity/API ambiguity retries.
+
+Seventeen new observed failures are covered by lasting regressions. The expanded
+reader/source matrices, existing Task and reduce settlement coverage, required
+zero-issue lint, full Go/unit-envtest and focused race checks pass. VERIFICATION
+records exact evidence. F-68 remains active for tournament cohort configuration
+and final legacy/runtime qualification. No live operations occurred.
+
+## F-68 tournament cohort checkpoint — 2026-09-12
+
+Tournament dispatch/collection now uses a bounded source checkpoint for original
+source/Project/attempt, resolved seats, reduction policy and candidate identities
+and eligibility. Uncached reads and optimistic writes precede Job creation;
+changed membership/identity and legacy Jobs without configuration fail closed.
+Already-landed decisions/usage retain their existing recovery path.
+
+A RED handler case charged 7 cents instead of the original cohort's 21; it now
+settles all seats. Thirteen checkpoint fault cases, required zero-issue lint,
+full Go/unit-envtest and focused race checks pass. Exact evidence and the 64 KiB
+metadata bound are in VERIFICATION. F-68 remains active for final legacy audit
+and runtime/restart qualification; no cluster or live provider operation occurred.
+
+## F-73 runtime confirmation — filter and tournament baselines — 2026-09-12
+
+The manager was rebuilt from the committed F-73 correction and both round
+baselines passed end-to-end on owned Kind/Cilium clusters with the staged
+runtime archive. The filter round completed 2 of 2 evaluator seats and the
+tournament round 6 of 6, where the prior manager failed every evaluator with
+HTTP 502 direct inference dial timeouts. Both runs preserved the authored Plan
+request, debited the production ledger exactly once against one correlated
+authorized upstream attempt, replaced backend credentials and passed the
+independent committed-result checker. All 20 report records passed in each
+run; cluster removal and source-snapshot integrity were independently
+confirmed. The 51 offline runner tests passed before either run. Exact
+evidence, timings and report hashes are in VERIFICATION.
+
+These baselines inject no faults. F-68 filter/tournament receipt-fault
+recovery, F-70 regeneration recovery, combined restart qualification and the
+260910-hvk matrix remain open. Production stays BLOCKED; no paid inference or
+cloud/account operation was used.
+
+## F-68 filter/tournament receipt-fault recovery — 2026-09-12
+
+The combined runner gained `--round-recovery {filter,tournament}` and both
+modes passed all 25 checks on owned Kind/Cilium clusters. Tournament: six real
+seat receipts held uncharged before the panel-landed write, hold stable across
+a manager restart, one original seat Pod removed, settlement adding exactly
+the persisted panel usage once (known seats kept their usage; only the missing
+seat used its per-Job estimate as one unknown dispatch), the candidate with
+the unavailable outcome BLOCKED, the remaining valid candidate winning with
+its merge output carried, and a final restart changing nothing. Filter: the
+reduce charge held with its bounded pending record, stable across restart,
+then acknowledged once without re-adding the committed cost.
+
+Two tournament laps failed on harness defects fixed RED-first (the carried
+winner is the merge output Task, not the candidate; settlement observers must
+wait out the write between acknowledgement and pending clear) — the product
+passed every stage in all laps. Offline runner suite: 64 passing. Exact
+evidence, hashes and lap history are in VERIFICATION.
+
+Filter/tournament runtime qualification is COMPLETE. F-70, combined
+restart/negative/trust cases (260910-hvk), M0–M3 and production remain open.
+No paid inference or cloud/account operation was used.
+
+## F-70 bounded regeneration decision checkpoint — 2026-09-12
+
+Rung filter regeneration now records one bounded per-attempt decision on the
+reduce CR — regenerate with its round and iteration, or exhaust — before the
+seam iteration ever advances. Recovery replays the recorded branch
+idempotently instead of holding forever or spending a second lap: the seam
+advances only while behind, the seed create is AlreadyExists-safe, and
+exhaustion re-escalates the same terminal. An unadvanced seam with no
+checkpoint derives fresh; a demonstrable legacy round owned by the seam is
+adopted; only genuinely ambiguous legacy evidence still holds closed.
+
+Four interrupted-write regressions failed against the prior hold and pass
+with the checkpoint; a fifth pins the ambiguous-legacy hold. Zero-issue lint,
+full Go/unit-envtest (controller 104.694s), focused race checks and clean
+generation are recorded in VERIFICATION.
+
+F-70 then passed OWNED-CLUSTER RUNTIME qualification via the new
+`--regen-recovery` mode: fixture-blocked first-round evaluators drove a real
+zero-clear; the recorded decision held uncharged while the seed create was
+denied, survived a manager restart byte-identical, replayed the same round
+after release, and the regeneration candidates' winner carried the run to a
+green completion — with a final restart preserving decision, iteration and
+outcome. The rebuilt F-70 manager also requalified the plain filter baseline
+(20/20). A recurring Docker Desktop missing-image transient wasted two lap
+starts and is now retried boundedly in the runner preflight. All evidence,
+hashes and lap history are in VERIFICATION.

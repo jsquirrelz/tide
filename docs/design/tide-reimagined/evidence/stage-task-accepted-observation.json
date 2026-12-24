@@ -1,0 +1,390 @@
+{
+  "recordedAt": "2026-10-06T13:42:18.679288+00:00",
+  "result": "Focused accepted-read PASS; broader source qualification FAIL at original completion package20m; candidate build/runtime NOT RUN",
+  "sourceBase": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+  "sourceCheckpoint": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+  "changedPaths": [
+    "internal/controller/stage_task_acceptance_authority.go",
+    "internal/controller/stage_task_acceptance_api_test.go",
+    "internal/controller/stage_task_acceptance_observation_test.go"
+  ],
+  "change": "One independent bounded native observation encompasses existing current accepted Task proof, exact independent checker evidence and final API fence; copied evidence does not survive return",
+  "originalObservationBodyByteExact": true,
+  "originalObservationBodySHA256": "8718d0d8fae53e5b48209a2979d19614542c37ef1a9f32d8aadb0e1feef41dfe",
+  "financialAndDispatchSourcesExact": 77,
+  "focusedBefore": {
+    "exit": 1,
+    "executedScenarios": 1,
+    "observedInitialInputCommitTraversals": 3,
+    "manifestSHA256": "4f326f7dd71485f4857e6e4692b1dac2601c774a4d14abf62b91b88d41359865",
+    "receiptSHA256": "f51e9c7cd6970130beef808aacde7ed416b9e87050824b810d31fe121f87b2f1"
+  },
+  "focusedAfter": {
+    "exit": 0,
+    "executedScenarios": 1,
+    "expectedInitialInputCommitTraversalsPerFreshObservation": 1,
+    "freshObservationCount": 2,
+    "catalogChangeInjectedAndRejected": true,
+    "manifestSHA256": "ebc144781fc26fd9fca92c0f3e3cc3b279b802c925c4cd560ced5017974342c2",
+    "receiptSHA256": "69f4552523469102136bd75d28e9e6787962a78716e21509fd52f0bf747f05f3"
+  },
+  "diagnosticMeasurements": {
+    "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+    "executedEnvtestScenarios": 2,
+    "readProbeObservations": 26,
+    "maxGets": 637,
+    "maxLists": 220,
+    "envtestWholeElapsedSeconds": 144.0906289368868,
+    "postObserverCPUProfile": {
+      "startedAt": "2026-10-06T13:25:15.561101+00:00",
+      "sourceCommit": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+      "managerPod": {
+        "name": "stage-manager-5c8fc8d899-zm6m8",
+        "uid": "c395014b-d678-48bc-a3cd-fab307acf0b1",
+        "imageID": "docker.io/library/tide-stage-qualified-manager@sha256:6245aaed0fb1e434d1bd1680dc33f0a42f3c3688b03cf5ce2eb466525abf9044",
+        "restartCount": 0
+      },
+      "projectUID": "596d0368-8a47-45e1-8fbe-ddc3ee1f3201",
+      "backendWrites": 0,
+      "observedPhase": "post-observer-verified",
+      "triggeredFromOriginalLocalCapture": false,
+      "originalObserverTerminalRequired": true,
+      "requestedCPUProfileSeconds": 15,
+      "result": "PASS read-only fenced CPU/goroutine capture",
+      "limitation": "Post-observer retained-state read-only CPU/goroutine diagnostic; not original live admission profiling, throughput evidence or acceptance",
+      "goroutinesBefore": {
+        "bytes": 282080,
+        "SHA256": "b8937f4029b259617f5ce88fc1e384b72226c13e3fa5403703c57879d1c0ca07"
+      },
+      "CPU": {
+        "bytes": 146584,
+        "SHA256": "4ff95d48ce676fe4427785c6977b8accf6300829c4a3619c0305c5ef6c114f0c"
+      },
+      "goroutinesAfter": {
+        "bytes": 277472,
+        "SHA256": "5e9f771f5ee52a338a2ed848167b813579ea707b50fc770e804a784c1ecad881"
+      },
+      "podFencedBeforeAfter": true,
+      "exit": 0,
+      "outputs": {
+        "top": {
+          "exit": 0,
+          "outputSHA256": "cd52340b4c115a58cb47a52244ad04086e1db6dcb4d20ba5a15a8c59bf086f24"
+        },
+        "cumulative": {
+          "exit": 0,
+          "outputSHA256": "a6f49ead154460d1c983c372022ecf38ded86d141643bc711984df30fe6863fb"
+        }
+      },
+      "finishedAt": "2026-10-06T13:25:33.093389+00:00",
+      "elapsedSeconds": 17.53135400917381,
+      "ownedPortForwardTerminal": true
+    },
+    "profileCPUSeconds": 38.1,
+    "profileWallSeconds": 15,
+    "cumulativePercentages": {
+      "TaskReconciliation": 48.53,
+      "TaskAcceptance": 33.54,
+      "ClientList": 20.92,
+      "ReadProjectInventory": 14.86,
+      "CanonicalJSON": 11.65
+    },
+    "nestedPercentagesNotAdditive": true
+  },
+  "managerAPIReaderConfigFinding": {
+    "source": "Installed controller-runtime v0.24.1/pkg/client/config/config.go GetConfigWithContext, manager ctrl.GetConfigOrDie wiring",
+    "defaultQPS": -1,
+    "clientThrottleDisabledByDefault": true,
+    "ledgerClientSeparateQPS": 10,
+    "ledgerClientSeparateBurst": 32,
+    "configuredRuntimeValuesNotInstrumented": true,
+    "notProven": "API/server-side queuing and host resource attribution"
+  },
+  "privateHarnessLimits": {
+    "zeroMatchRun": "Original anchored Ginkgo focus omitted suite prefix; exit0 ran0 scenarios and was dispositioned NOT RUN; corrected probe requires exact nonzero executed count",
+    "profilePreflightFailures": "Absent owned output parent and obsolete historical identity key; both occurred before a profiling request or backend mutation; helper bytes and failures retained",
+    "focusedSourceMetadata": "fd50 in private focused runner headers is the base; manifests authenticate the uncommitted candidate, not an fd50 qualification claim",
+    "supportAuditDependencyOrdering": "First retained-input audit was invoked before yielded archive preparation wrote its receipt; exit1 with no mutation. Original archive completed; ordered audit then PASS. Original tool failure retained; helper unchanged"
+  },
+  "requiredSourceQualification": {
+    "lint-fix": {
+      "exit": 0,
+      "elapsedSeconds": 211.40617443155497,
+      "finishedAt": "2026-10-06T13:42:50.773278+00:00",
+      "command": [
+        "make",
+        "lint-fix"
+      ],
+      "changedSourcePaths": [
+        "internal/controller/stage_task_acceptance_api_test.go",
+        "internal/controller/stage_task_acceptance_authority.go",
+        "internal/controller/stage_task_acceptance_observation_test.go"
+      ],
+      "unrelatedSourceExact": true,
+      "logSHA256": "e5dd6e40c8f2f6f81765e9e468482d1def5ca95b597a69b96a350e04ad658665",
+      "sourceManifestSHA256": "ebc144781fc26fd9fca92c0f3e3cc3b279b802c925c4cd560ced5017974342c2"
+    },
+    "test": {
+      "sourceCommit": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+      "exit": 0,
+      "elapsedSeconds": 194.99993441533297,
+      "finishedAt": "2026-10-06T13:48:28.809472+00:00",
+      "topLevelPasses": 2118,
+      "subtestPasses": 2375,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 45,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [
+        "Ran 42 of 42 Specs in 12.101 seconds\u001b[0m",
+        "42 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m",
+        "Ran 9 of 9 Specs in 8.222 seconds\u001b[0m",
+        "9 Passed\u001b[0m | \u001b[38;5;9m\u001b[1m0 Failed\u001b[0m | \u001b[38;5;11m\u001b[1m0 Pending\u001b[0m | \u001b[38;5;14m\u001b[1m0 Skipped\u001b[0m"
+      ],
+      "sourceExact": true,
+      "logSHA256": "b8dde5e6b71a84828583d12d41892d631a0f662b2bb5c038cadfdc5fbc239ad9",
+      "ownedServers": 4,
+      "ownedServersAbsent": true,
+      "unitWallSeconds": 175.7738975463435,
+      "ci300sWallPassed": true
+    },
+    "test-controller-stage-protocol": {
+      "sourceCommit": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+      "exit": 0,
+      "elapsedSeconds": 300.9563322737813,
+      "finishedAt": "2026-10-06T13:53:31.640595+00:00",
+      "topLevelPasses": 61,
+      "subtestPasses": 176,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "0881541f6f6ecf98e18f023a9a228b9f62f1dbfcd250abd2761eceacbdac195f",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-controller-task-protocol": {
+      "sourceCommit": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+      "exit": 0,
+      "elapsedSeconds": 86.09790304861963,
+      "finishedAt": "2026-10-06T13:54:59.301068+00:00",
+      "topLevelPasses": 56,
+      "subtestPasses": 256,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "eb12761911c9b232a31b8948cc5281a3a4bab384739a21234a6db68b2a7fede0",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "test-controller-outcome-protocol": {
+      "sourceCommit": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+      "exit": 0,
+      "elapsedSeconds": 532.0914363292977,
+      "finishedAt": "2026-10-06T14:03:52.992202+00:00",
+      "topLevelPasses": 24,
+      "subtestPasses": 82,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 1,
+      "failures": [],
+      "timeouts": [],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "8e23a19017f19974d3163c2cdb32240e50b1868a628653b936d8b8cc320cb4bd",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    },
+    "snapshotAt": "2026-10-06T14:08:03.751536+00:00",
+    "remaining": "Original runner terminal exit2; complete458 API NOT RUN because completion failed",
+    "test-controller-outcome-completion": {
+      "sourceCommit": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+      "exit": 2,
+      "elapsedSeconds": 1226.802722390741,
+      "finishedAt": "2026-10-06T14:24:21.743832+00:00",
+      "topLevelPasses": 25,
+      "subtestPasses": 84,
+      "topLevelSkips": [],
+      "subtestSkips": [],
+      "packagePasses": 0,
+      "failures": [
+        "FAIL\tgithub.com/jsquirrelz/tide/internal/controller\t1203.134s",
+        "FAIL\nmake: *** [test-controller-outcome-completion] Error 1"
+      ],
+      "timeouts": [
+        "panic: test timed out after 20m0s"
+      ],
+      "ginkgoSummaries": [],
+      "sourceExact": true,
+      "logSHA256": "bc2c3a153e044cfbf50237d638e10bb9e6f50340043117f5d878bdd3da8a2189",
+      "ownedServers": 0,
+      "ownedServersAbsent": true
+    }
+  },
+  "canonicalCandidateBuild": "NOT RUN",
+  "freshCandidateRuntime": "NOT RUN",
+  "installedRuntime": "fd50bfe2; complete A02 FAIL retained in stage-outcome-pod-inventory-fence.json",
+  "fullBrowser": "NOT RUN",
+  "representativeCoding": "NOT RUN",
+  "fullAdoptionGoalComplete": false,
+  "limits": [
+    "Native traversal count is a focused regression, not a measured Kind speedup",
+    "Original independent API checks and financial admission sources stay exact",
+    "No native proof survives return or grants publication/dispatch authority",
+    "Only two scenarios execute; full458-spec suite is not rerun by diagnostic",
+    "Injected lost responses and holds intentionally set probe failed=true; these are not scenario test failures",
+    "Reader surfaces exclude Client.Get, writes and background manager work",
+    "Envtest timings do not establish Kind admission gap cause",
+    "Post-observer retained-state profile does not establish original live admission timing or speedup",
+    "Initial zero-match selection and private profiling preflight failures are retained separately"
+  ],
+  "privateEvidenceHashes": {
+    "diagnostic-summary.json": "95e269f16c510bf0884ab9feeffb5e958cb341d63fa68987ca7f2d6a14adf843",
+    "candidate-focused-qualification.json": "1b5405241005ff943defe583050969878eadf1ab41de7147689dd2a2f2498a36",
+    "before-fix-focused-result.json": "f51e9c7cd6970130beef808aacde7ed416b9e87050824b810d31fe121f87b2f1",
+    "after-fix-focused-result.json": "69f4552523469102136bd75d28e9e6787962a78716e21509fd52f0bf747f05f3",
+    "source-qualification-archive-preparation-snapshot.json": "e9283fbc7dec893b8c741c53d37239486f918be43b9cfc6a625f62b71f81c1b3",
+    "repository-build-source.json": "4899664c7d9aecdb378b5586c24643d839eb0c7ccee03187afebcac899555ee8",
+    "retained-component-input-audit.json": "3af47e26347b7f250534b35f628b298a17a15a687414b976b197ce75bfbc4319",
+    "build-harness-preparation.json": "8c2012f77d707d69d39d047e4f5b7755f393683ac14fd5cd0dff7546aa7fe34a",
+    "archive-support-audit-ordering-disposition.json": "65e07da178faca7468316f1b991ddba43f93d9680b34db3acdf70dd7a4f7198e",
+    "source-qualification-preservation-snapshot.json": "c01101c52eedfe6bd6afd1e76c3aedf154cfb1838606a2a8d85f62e976c50856",
+    "build-preparation-preservation.json": "df70b2c9b01fd5387746878b3da60df4a9b79abd28dbfd1b7d919b5dacd7ad47",
+    "source-guard-incomplete-gates-check.json": "3433b4877d4d298ded61d59e5f9ac9ebfe40858f2cbf000ac3de55664532428b",
+    "candidate-build-capacity-projection.json": "bdbc8593210af2d6cfe88aad340130aa2ae84f92af064ae562a6f989be83843e",
+    "required-accepted-observation-tier-results.json": "92c350c819d147e7621e15db32dc922a1a79780aeb06ccb2b67657c749145f28",
+    "completion-timeout-diagnosis.json": "a220eb37c76420468babdbb359a0b79324e797626b2fded9abe744f170f2e863"
+  },
+  "sourceCheckpointVerification": {
+    "recordedAt": "2026-10-06T13:44:57.508754+00:00",
+    "exit": 0,
+    "sourceCheckpoint": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+    "sourceBase": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+    "paths": [
+      "internal/controller/stage_task_acceptance_authority.go",
+      "internal/controller/stage_task_acceptance_api_test.go",
+      "internal/controller/stage_task_acceptance_observation_test.go"
+    ],
+    "sourceExact": true,
+    "protectedPlanningAndRefsExact": true,
+    "indexEmpty": true,
+    "normalHooks": true,
+    "explicitHookOverrides": false,
+    "qualification": "Focused real-API regression beforeFAIL3traversals/afterPASS1perfreshobservation pluscatalog-change rejection; lint-fixPASS. Broader required source checks, canonical archive builds and fresh concurrent acceptance pending. Installed fd50 complete A02 FAIL unchanged; no Kind latency improvement claimed."
+  },
+  "updatedAt": "2026-10-06T15:02:59.414149+00:00",
+  "cleanSourcePreparation": {
+    "sourceCommit": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+    "sourceArchiveSHA256": "8409e1d58e3f6592aa2f73039a189c1241469477d4266b609fc4c2429ae39a95",
+    "inputManifestSHA256": "ebc144781fc26fd9fca92c0f3e3cc3b279b802c925c4cd560ced5017974342c2",
+    "matchingArchiveEntries": 1655,
+    "ignoredFrontendBuildOutputs": [
+      "dashboard/web/dist/assets/index-B67T-2eA.css",
+      "dashboard/web/dist/assets/index-CF4sq44k.js",
+      "dashboard/web/dist/index.html"
+    ],
+    "committedEmbeddedOutputsMatch": true,
+    "developmentOverlayCount": 0,
+    "chartSourceUnchangedFromQualified014c": true,
+    "sourceQualification": "Focused/lint/ordinary unit/Stage protocol/Task protocol PASS; outcome admission RUNNING, completion/API NOT RUN at archive preparation; application build NOT RUN",
+    "recordedAt": "2026-10-06T13:56:21.468786+00:00"
+  },
+  "retainedSupportInputQualification": {
+    "result": "PASS",
+    "components": {
+      "worker": {
+        "trackedInputCount": 79,
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "freshBuildPerformed": false,
+        "currentInputSHA256": "e7c5227e0d7ea81853fb8840e133a80e7407dc9e8aec49721e4d7359b0f5adb7"
+      },
+      "credproxy": {
+        "trackedInputCount": 75,
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "freshBuildPerformed": false,
+        "currentInputSHA256": "a58b8176b69e42bfe5d1eb169b3295f4e755a5890cc6b82ef015a96476f62da1"
+      },
+      "push": {
+        "trackedInputCount": 50,
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "freshBuildPerformed": false,
+        "currentInputSHA256": "8065146fd94b3e7670399b8c5fe35414cc777fbc180b4bc3d5d296443f2c6e93"
+      },
+      "reporter": {
+        "trackedInputCount": 121,
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "freshBuildPerformed": false,
+        "currentInputSHA256": "eceaa9532b7de047b9b534968a4fb20a253a17ae958144bae7ff4e73362db77c"
+      },
+      "gitHTTP": {
+        "trackedInputCount": 4,
+        "originalBuildSource": "4750e2fd25853c707ddf0e3db52cd3b49c1af9a3",
+        "freshBuildPerformed": false,
+        "currentInputSHA256": "b5ffadb54e31a7dfda4e47edce5cc43f4fd58ccef72e9379cb352467540aadf2"
+      }
+    },
+    "qualificationLimit": "Five retained dependencies, not five fresh builds; manager/dashboard current canonical builds remain NOT RUN"
+  },
+  "buildPreparation": {
+    "syntax": "PASS",
+    "builderCreated": false,
+    "applicationCompilation": "NOT RUN",
+    "candidateRuntime": "NOT RUN",
+    "originalBuildBoundSecondsPerRole": 1800,
+    "requiredSourceGateCount": 7,
+    "requiresComplete458API": true,
+    "scope": "Prepared canonical CLI/manager/dashboard tooling only; no Docker/backend mutation"
+  },
+  "prebuildPreservation": {
+    "recordedAt": "2026-10-06T14:05:56.657176+00:00",
+    "exit": 0,
+    "candidateSource": "47073f19fe9dc6c5792b79c4273937fe05976f8f",
+    "installedSource": "fd50bfe2dc92ee5af985e049f9ddc40f9a2d0c1a",
+    "runtimeObservedAt": "2026-10-06T14:04:32.602226+00:00",
+    "financialScopesExact": 94,
+    "acceptedConditionsExact": 39,
+    "nonPodDeclarationsExact": 225,
+    "nonRuntimePodSpecificationsExact": 122,
+    "nativeRepositoriesExact": 35,
+    "nativeReferencesExact": 1205,
+    "lastFailedA02Included": true,
+    "runtimeUIDsPinsAndZeroRestartsExact": true,
+    "engineImages": 263,
+    "engineContainers": 3,
+    "engineVolumes": 13,
+    "originalEngineInventoryAndSelectedBuilderExact": true,
+    "dockerVMOrdinaryAvailableBytes": 707522560,
+    "hostAvailableBytes": 5781626880,
+    "unchangedImportGuardBytes": 625229824,
+    "capacityAboveImportGuard": true,
+    "versions": {
+      "dockerClient": "29.5.2",
+      "buildx": "github.com/docker/buildx v0.34.0-desktop.1 e655a179805a207c4e98cfbd36e978cd0edfb8f9",
+      "kubectlClient": "v1.34.1",
+      "go": "go version go1.26.3 darwin/amd64"
+    },
+    "sourceExact": true,
+    "backendMutationCalls": 0,
+    "applicationBuild": "NOT RUN",
+    "candidateRuntime": "NOT RUN",
+    "scope": "Read-only prebuild preservation including last failed Project; source gates and preimport/rollout rechecks required separately"
+  },
+  "buildCapacityProjection": {
+    "recordedAt": "2026-10-06T14:08:03.751536+00:00",
+    "hostAvailableAtLatestObservation": 5781626880,
+    "historicalPrivateCacheAllocationBytes": 4972154880,
+    "originalHostGuardBytes": 1310720000,
+    "projectedSameAllocationPlusGuardBytes": 6282874880,
+    "projectionShortfallBytes": 501248000,
+    "scope": "Historical peak projection, not a failed build; actual builder setup/build guards and import capacity must be rechecked after source suites; no cleanup/reset executed"
+  },
+  "originalRunnerTerminal": true
+}

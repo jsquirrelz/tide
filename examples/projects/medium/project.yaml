@@ -45,6 +45,7 @@ spec:
   # Required as of Phase 40 Plan 40-03: v1alpha3 is the sole served version and
   # the controller fail-closes any object lacking this explicit opt-in.
   schemaRevision: v1alpha3
+  topologyMode: stages
   # In-cluster anonymous git remote served by git-http-server Deployment + ClusterIP Service.
   # Transport: go-git HTTP (pure-Go, no git binary in tide-push; the LangGraph
   # subagent image DOES ship git, for its worktree/tool-loop operations).
@@ -118,23 +119,6 @@ spec:
   git:
     repoURL: http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git
     credsSecretRef: tide-secrets
-
-  # All gates set to `auto` so the medium sample runs end-to-end without
-  # human interruption. Operators inspecting the run watch
-  # Project.Status.phase + the dashboard; gate-policy demos are a docs/
-  # concern, not this sample's purpose.
-  gates:
-    milestone: auto
-    phase: auto
-    plan: auto
-    task: auto
-    pauseBetweenWaves: false
-
-  # Phase 2 D-E1: file-touch admission in strict mode. The PLAN.md the
-  # planner authors must declare its file touches precisely; admission
-  # rejects on mismatch.
-  planAdmission:
-    fileTouchMode: strict
 
   # Phase 2 SUB-04 cap. 3 attempts per task is the v1 default.
   maxAttemptsPerTask: 3

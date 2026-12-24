@@ -1,0 +1,92 @@
+[
+  {
+    "sequence": 25,
+    "projectUID": "3958449d-c0e8-4882-b87d-76aab800160d",
+    "tasks": {
+      "second": {
+        "uid": "fd05a743-5ef6-497e-9733-f6cad4a1cdd4",
+        "status": "False",
+        "reason": "TaskAcceptancePending",
+        "transition": "2026-12-17T00:56:53Z",
+        "requested": null,
+        "job": null
+      },
+      "third": {
+        "uid": "d4ab4d11-1e7c-4d32-b4c1-92a8eabe480b",
+        "status": "False",
+        "reason": "TaskAcceptancePending",
+        "transition": "2026-12-17T00:56:51Z",
+        "requested": "2026-12-17T00:57:31Z",
+        "job": "d9cd4e67-fce1-42ff-9300-728a3e964c4a"
+      },
+      "first": {
+        "uid": "12652687-77bc-4299-8613-0a2caf3ab069",
+        "status": "False",
+        "reason": "TaskAcceptancePending",
+        "transition": "2026-12-17T00:56:49Z",
+        "requested": "2026-12-17T00:57:08Z",
+        "job": "624a2c56-a736-46a9-9a4d-175507b34cb6"
+      }
+    }
+  },
+  {
+    "sequence": 33,
+    "projectUID": "3958449d-c0e8-4882-b87d-76aab800160d",
+    "tasks": {
+      "second": {
+        "uid": "fd05a743-5ef6-497e-9733-f6cad4a1cdd4",
+        "status": "False",
+        "reason": "TaskAcceptancePending",
+        "transition": "2026-12-17T00:56:53Z",
+        "requested": null,
+        "job": null
+      },
+      "third": {
+        "uid": "d4ab4d11-1e7c-4d32-b4c1-92a8eabe480b",
+        "status": "True",
+        "reason": "TaskAccepted",
+        "transition": "2026-12-17T01:04:25Z",
+        "requested": "2026-12-17T00:57:31Z",
+        "job": "d9cd4e67-fce1-42ff-9300-728a3e964c4a"
+      },
+      "first": {
+        "uid": "12652687-77bc-4299-8613-0a2caf3ab069",
+        "status": "True",
+        "reason": "TaskAccepted",
+        "transition": "2026-12-17T01:02:40Z",
+        "requested": "2026-12-17T00:57:08Z",
+        "job": "624a2c56-a736-46a9-9a4d-175507b34cb6"
+      }
+    }
+  },
+  {
+    "sequence": 34,
+    "projectUID": "3958449d-c0e8-4882-b87d-76aab800160d",
+    "tasks": {
+      "second": {
+        "uid": "fd05a743-5ef6-497e-9733-f6cad4a1cdd4",
+        "status": "False",
+        "reason": "TaskAcceptancePending",
+        "transition": "2026-12-17T00:56:53Z",
+        "requested": "2026-12-17T01:04:32Z",
+        "job": null
+      },
+      "third": {
+        "uid": "d4ab4d11-1e7c-4d32-b4c1-92a8eabe480b",
+        "status": "True",
+        "reason": "TaskAccepted",
+        "transition": "2026-12-17T01:04:25Z",
+        "requested": "2026-12-17T00:57:31Z",
+        "job": "d9cd4e67-fce1-42ff-9300-728a3e964c4a"
+      },
+      "first": {
+        "uid": "12652687-77bc-4299-8613-0a2caf3ab069",
+        "status": "True",
+        "reason": "TaskAccepted",
+        "transition": "2026-12-17T01:02:40Z",
+        "requested": "2026-12-17T00:57:08Z",
+        "job": "624a2c56-a736-46a9-9a4d-175507b34cb6"
+      }
+    }
+  }
+]

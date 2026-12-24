@@ -1,0 +1,129 @@
+{
+  "result": "PASS",
+  "scope": "Dependency identity and Git/TLS transport only; no inference request, fixture admission or runtime acceptance",
+  "backendMutations": 0,
+  "inferenceRequests": 0,
+  "projectsCreated": 0,
+  "managerSource": "4b32e5ca",
+  "managerImage": "docker.io/library/tide-stage-qualified-manager@sha256:37808aa8e001692282f255ab431fe00eef95517c5e4ad05a9662d4f772158647",
+  "listenerRecoveryStillRequired": true,
+  "dependencyFenceSHA256": "7a2de861374e078db0fc3b375c72bdcc7c6cde4121a9aa72dd02f0569b726bb8",
+  "seedCommit": "d6b2f144aa4942628129ba1c182c248c5e621df3",
+  "tls": {
+    "version": "TLSv1.3",
+    "leafSHA256": "a33907e461a4cdeb230ebf0a134f5cdc1d8a934e644fe691a444a49e61fb6751",
+    "hostnameVerified": true
+  },
+  "commands": [
+    {
+      "name": "inventory-before",
+      "exit": 0,
+      "elapsedSeconds": 1.7756953062489629,
+      "logSHA256": "babe6fd72281831f49a2f7e0c8c89a0447079c8ecdd91cce361e1e6051faac0c"
+    },
+    {
+      "name": "ca-before",
+      "exit": 0,
+      "elapsedSeconds": 0.20957527216523886,
+      "logSHA256": "123ef0c91f068459a5b0252b8217ae6f3ffcfd43fa8923101e9083c6f4c50a17"
+    },
+    {
+      "name": "key-metadata-before",
+      "exit": 0,
+      "elapsedSeconds": 0.17641818802803755,
+      "logSHA256": "85370bf7d4bbd4cafb21a33f6e4534c61c234c4da546692ed7f223f14eb120d2"
+    },
+    {
+      "name": "git",
+      "exit": 0,
+      "elapsedSeconds": 0.5159958358854055,
+      "logSHA256": "6b6a38923c9da8eb33952581304f01c3d4c90d38794c9b50ea381a1b4c01acd1"
+    },
+    {
+      "name": "tls",
+      "exit": 0,
+      "elapsedSeconds": 0.6944187236949801,
+      "logSHA256": "28fc11441f3efcd04f5526bc4171ca3d1ce560c93856825ce47bacab8482861d"
+    },
+    {
+      "name": "inventory-after",
+      "exit": 0,
+      "elapsedSeconds": 1.1927361460402608,
+      "logSHA256": "babe6fd72281831f49a2f7e0c8c89a0447079c8ecdd91cce361e1e6051faac0c"
+    },
+    {
+      "name": "ca-after",
+      "exit": 0,
+      "elapsedSeconds": 0.5140573875978589,
+      "logSHA256": "123ef0c91f068459a5b0252b8217ae6f3ffcfd43fa8923101e9083c6f4c50a17"
+    },
+    {
+      "name": "key-metadata-after",
+      "exit": 0,
+      "elapsedSeconds": 0.2012530155479908,
+      "logSHA256": "85370bf7d4bbd4cafb21a33f6e4534c61c234c4da546692ed7f223f14eb120d2"
+    }
+  ],
+  "elapsedSeconds": 5.437304603867233,
+  "finishedAt": "2026-10-06T03:11:00.825586+00:00",
+  "expectedPacketSHA256": "92219e75ba90af881eaec0d6fc3d776d8333bed8d57d3e6dc99b78b6ea07c2e5",
+  "procedureSHA256": "dc903476a501526c06c573d919d7c5f2510e737f03e67c976a07ce91c86aa3a1",
+  "classification": "Scoped dependency identity/transport PASS on retained 4b32e5ca installation; repeat immediately before any fresh candidate fixture admission",
+  "procedure": "/tmp/tide-task-creation-reference-retry-20261005/preflight_fixture_dependencies.py",
+  "expectedPacket": "/tmp/tide-task-creation-reference-retry-20261005/fixture-preflight-expected-private.json",
+  "offlineGuardCountercases": {
+    "procedure": "Offline dependency mutations only",
+    "liveRuntimeQualification": false,
+    "backendMutations": 0,
+    "baselineAccepted": true,
+    "countercases": [
+      {
+        "case": "missing-ready",
+        "rejected": true,
+        "reason": "dependency listener is not ready: inference"
+      },
+      {
+        "case": "ambiguous-endpoint",
+        "rejected": true,
+        "reason": "Service has missing or ambiguous ready endpoints: inference"
+      },
+      {
+        "case": "changed-profile",
+        "rejected": true,
+        "reason": "manager configuration changed"
+      },
+      {
+        "case": "changed-manager-source",
+        "rejected": true,
+        "reason": "manager source mismatch"
+      },
+      {
+        "case": "changed-manager-config",
+        "rejected": true,
+        "reason": "manager configuration changed"
+      },
+      {
+        "case": "replaced-seed-pvc",
+        "rejected": true,
+        "reason": "dependency UID changed: fixture-git"
+      },
+      {
+        "case": "replaced-key",
+        "rejected": true,
+        "reason": "key Secret missing or replaced"
+      },
+      {
+        "case": "changed-ca",
+        "rejected": true,
+        "reason": "CA certificate changed"
+      }
+    ]
+  },
+  "qualificationLimits": [
+    "No HTTP inference request or provider response qualification",
+    "No fresh Project admitted; no concurrent or browser acceptance claim",
+    "TLS probe originates in the inference Pod; Git probe originates in the current manager Pod",
+    "Recovered Git listener required; original seed-init Pod remains unready",
+    "Repeat against exact new source/image immediately before fresh fixture admission; this receipt cannot qualify a later rollout"
+  ]
+}

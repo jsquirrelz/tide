@@ -41,6 +41,7 @@ spec:
   # Required as of Phase 40 Plan 40-03: v1alpha3 is the sole served version and
   # the controller fail-closes any object lacking this explicit opt-in.
   schemaRevision: v1alpha3
+  topologyMode: stages
   # TIDE operates against its own repo — TIDE-on-TIDE dogfood run.
   # Phase 3 D-B6: TIDE clones, authors artifacts on a per-run branch, and pushes
   # back to this remote (never to main per D-B6 contract).
@@ -163,21 +164,6 @@ spec:
   git:
     repoURL: https://github.com/jsquirrelz/tide.git
     credsSecretRef: tide-secrets
-
-  # Human oversight at the top two levels; plan and task proceed automatically.
-  # Dogfood runs are real multi-phase work — milestone/phase: approve keeps a
-  # human in the loop before TIDE descends into each level.
-  # One edit (milestone: auto, phase: auto) to switch to fully-autonomous.
-  gates:
-    milestone: approve
-    phase: approve
-    plan: auto
-    task: auto
-    pauseBetweenWaves: false
-
-  # Phase 2 D-E1: strict file-touch admission.
-  planAdmission:
-    fileTouchMode: strict
 
   # Phase 2 SUB-04: 3 attempts per task (v1 default — recovers transient 429s,
   # surfaces genuinely-broken tasks quickly).

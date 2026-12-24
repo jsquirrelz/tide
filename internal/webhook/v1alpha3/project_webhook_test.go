@@ -22,15 +22,33 @@ import (
 	"testing"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // TestProjectWebhook is the top-level test group for the v1alpha3 ProjectCustomValidator.
 
+// stageAdmittingValidator admits Stage Projects in "default", so create-path
+// tests reach the provider-route validation.
+func stageAdmittingValidator() *ProjectCustomValidator {
+	return &ProjectCustomValidator{StageAdmissionEnabled: true, StageAdmissionNamespace: "default"}
+}
+
+func TestProjectWebhook_RejectsLegacyTopologyOnCreate(t *testing.T) {
+	for _, mode := range []tideprojectv1alpha3.ProjectTopologyMode{"", tideprojectv1alpha3.TopologyModeLegacy} {
+		p := &tideprojectv1alpha3.Project{ObjectMeta: metav1.ObjectMeta{Namespace: "default"}, Spec: tideprojectv1alpha3.ProjectSpec{TopologyMode: mode}}
+		if _, err := stageAdmittingValidator().ValidateCreate(context.Background(), p); err == nil || !strings.Contains(err.Error(), "hierarchy was removed") {
+			t.Errorf("topologyMode %q: expected legacy refusal; got %v", mode, err)
+		}
+	}
+}
+
 func TestProjectWebhook_RejectsAdminPath(t *testing.T) {
-	v := &ProjectCustomValidator{}
+	v := stageAdmittingValidator()
 	p := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "default"},
 		Spec: tideprojectv1alpha3.ProjectSpec{
-			TargetRepo: "https://github.com/example/repo",
+			TopologyMode: tideprojectv1alpha3.TopologyModeStages,
+			TargetRepo:   "https://github.com/example/repo",
 			Providers: []tideprojectv1alpha3.ProviderConfig{
 				{Name: "anthropic", AllowedRoutes: []tideprojectv1alpha3.RouteSpec{
 					{Method: "POST", PathPrefix: "/v1/admin/users"},
@@ -45,10 +63,12 @@ func TestProjectWebhook_RejectsAdminPath(t *testing.T) {
 }
 
 func TestProjectWebhook_RejectsBillingPath(t *testing.T) {
-	v := &ProjectCustomValidator{}
+	v := stageAdmittingValidator()
 	p := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "default"},
 		Spec: tideprojectv1alpha3.ProjectSpec{
-			TargetRepo: "https://github.com/example/repo",
+			TopologyMode: tideprojectv1alpha3.TopologyModeStages,
+			TargetRepo:   "https://github.com/example/repo",
 			Providers: []tideprojectv1alpha3.ProviderConfig{
 				{Name: "anthropic", AllowedRoutes: []tideprojectv1alpha3.RouteSpec{
 					{Method: "GET", PathPrefix: "/v1/billing"},
@@ -63,10 +83,12 @@ func TestProjectWebhook_RejectsBillingPath(t *testing.T) {
 }
 
 func TestProjectWebhook_RejectsBillingSubpath(t *testing.T) {
-	v := &ProjectCustomValidator{}
+	v := stageAdmittingValidator()
 	p := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "default"},
 		Spec: tideprojectv1alpha3.ProjectSpec{
-			TargetRepo: "https://github.com/example/repo",
+			TopologyMode: tideprojectv1alpha3.TopologyModeStages,
+			TargetRepo:   "https://github.com/example/repo",
 			Providers: []tideprojectv1alpha3.ProviderConfig{
 				{Name: "anthropic", AllowedRoutes: []tideprojectv1alpha3.RouteSpec{
 					{Method: "POST", PathPrefix: "/v1/billing/invoices"},
@@ -81,10 +103,12 @@ func TestProjectWebhook_RejectsBillingSubpath(t *testing.T) {
 }
 
 func TestProjectWebhook_AcceptsValidRoute(t *testing.T) {
-	v := &ProjectCustomValidator{}
+	v := stageAdmittingValidator()
 	p := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "default"},
 		Spec: tideprojectv1alpha3.ProjectSpec{
-			TargetRepo: "https://github.com/example/repo",
+			TopologyMode: tideprojectv1alpha3.TopologyModeStages,
+			TargetRepo:   "https://github.com/example/repo",
 			Providers: []tideprojectv1alpha3.ProviderConfig{
 				{Name: "anthropic", AllowedRoutes: []tideprojectv1alpha3.RouteSpec{
 					{Method: "POST", PathPrefix: "/v1/files"},
@@ -99,10 +123,12 @@ func TestProjectWebhook_AcceptsValidRoute(t *testing.T) {
 }
 
 func TestProjectWebhook_AcceptsEmptyAllowedRoutes(t *testing.T) {
-	v := &ProjectCustomValidator{}
+	v := stageAdmittingValidator()
 	p := &tideprojectv1alpha3.Project{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "default"},
 		Spec: tideprojectv1alpha3.ProjectSpec{
-			TargetRepo: "https://github.com/example/repo",
+			TopologyMode: tideprojectv1alpha3.TopologyModeStages,
+			TargetRepo:   "https://github.com/example/repo",
 		},
 	}
 	_, err := v.ValidateCreate(context.Background(), p)
@@ -140,5 +166,44 @@ func TestProjectWebhook_ValidateDelete_IsNoop(t *testing.T) {
 	_, err := v.ValidateDelete(context.Background(), p)
 	if err != nil {
 		t.Errorf("expected no error on delete; got %v", err)
+	}
+}
+
+func TestProjectStageAdmissionBoundary(t *testing.T) {
+	stage := &tideprojectv1alpha3.Project{Spec: tideprojectv1alpha3.ProjectSpec{TopologyMode: tideprojectv1alpha3.TopologyModeStages}}
+	stage.Namespace = "default"
+	disabled := &ProjectCustomValidator{}
+	if _, err := disabled.ValidateCreate(context.Background(), stage); err == nil || !strings.Contains(err.Error(), "stage admission is disabled") {
+		t.Fatalf("Stage creation was not held: %v", err)
+	}
+	enabled := &ProjectCustomValidator{StageAdmissionEnabled: true, StageAdmissionNamespace: "default"}
+	if _, err := enabled.ValidateCreate(context.Background(), stage); err != nil {
+		t.Fatalf("enabled admission rejected Stage topology: %v", err)
+	}
+	updated := stage.DeepCopy()
+	updated.Status.Budget.CostSpentCents = 100
+	if _, err := disabled.ValidateUpdate(context.Background(), stage, updated); err != nil {
+		t.Fatalf("disabled new admission blocked existing settlement update: %v", err)
+	}
+	updated.Status.StageRootAdmission = &tideprojectv1alpha3.StageAdmissionRecord{Seal: "new"}
+	if _, err := disabled.ValidateUpdate(context.Background(), stage, updated); err == nil {
+		t.Fatal("disabled admission allowed a root seal")
+	}
+	if _, err := enabled.ValidateUpdate(context.Background(), stage, updated); err != nil {
+		t.Fatal(err)
+	}
+	settled := updated.DeepCopy()
+	settled.Status.Budget.CostSpentCents++
+	if _, err := disabled.ValidateUpdate(context.Background(), updated, settled); err != nil {
+		t.Fatal("rollback blocked existing sealed work", err)
+	}
+	legacy := &tideprojectv1alpha3.Project{}
+	if _, err := enabled.ValidateUpdate(context.Background(), legacy, stage); err == nil {
+		t.Fatal("legacy Project switched controller families")
+	}
+	explicit := legacy.DeepCopy()
+	explicit.Spec.TopologyMode = tideprojectv1alpha3.TopologyModeLegacy
+	if _, err := disabled.ValidateUpdate(context.Background(), legacy, explicit); err != nil {
+		t.Fatalf("explicit legacy changed effective mode: %v", err)
 	}
 }

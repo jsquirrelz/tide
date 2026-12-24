@@ -1,0 +1,152 @@
+{
+  "binding": {
+    "applicationSource": "b3212dca8c97e06fc6c7b1ad5fbd12df4a6a96f9",
+    "files": {
+      "internal/controller/stage_task_preparation.go": "f52f4d8fdad9107a54bd623e474a5b250711375cc8e5b96f9742dda2aebfed72",
+      "internal/stage/stage_acceptance_artifact.go": "77a17ac7bd09fb6f83bdf92d838e7fae78e865526955a3a2309fceed50c2817e",
+      "internal/stage/task_acceptance_artifact.go": "1ce9fd753ff1a435ab9f502d5181becc7358a9832ddcc4b46425e5e0052c5296",
+      "internal/stage/task_input.go": "245c1b6a54dbca0514e00a5011a34265bc2382809a798a2fbfc936e0da4b4d49",
+      "internal/stage/task_input_artifact.go": "d0d661c0b67bcd680a7b61a6a5b0c76cf50798fe7ee5adabb94b1fd7fffbd3ab",
+      "internal/stage/task_intent.go": "677714cc0019ef119b8a22e70229b72581eef9310d43d6e393c8df2cc6370bd5",
+      "internal/stage/task_prerequisites.go": "55427e7ae8441cf9f73aeab3914ba02a49711ea4967037b8b953128ee551a9c0"
+    },
+    "managerImage": "docker.io/library/tide-candidate-manager@sha256:3775e50c39f70a130efcf9f289f0cb74f8e03fa82da678f73536df71fa3124e4"
+  },
+  "canonicalReplay": {
+    "acceptedPositive": true,
+    "logSHA256": "5747c1c60f47b093229b6dd61fb1e97b54cb5aa57de5d46378e5787f3260f21f",
+    "rejectedStaleAcceptance": true
+  },
+  "checks": {
+    "dashboard-frontend": {
+      "exitCode": 0,
+      "logSHA256": "b76bc17e208a38f2a619ce509ce2e10f6ae12ce36f43bf5317c655ea91a2bfb1"
+    },
+    "helm-lint-tide": {
+      "exitCode": 0,
+      "logSHA256": "bb42626d8f3c9a57e38149a27041a044a3d86dd1227f257eb3e63a972721c8db"
+    },
+    "helm-lint-tide-crds": {
+      "exitCode": 0,
+      "logSHA256": "29edade04215ae0bc66931569211148e50e8b83469ac5e3bb302e550404710c7"
+    },
+    "lint": {
+      "exitCode": 0,
+      "logSHA256": "8c0dfb1117ec11f8a26edd5cedd0a3cd864e4fa7ef933ca01df86c21e1611ec4"
+    },
+    "lint-fix": {
+      "exitCode": 0,
+      "logSHA256": "16af4177568807ce79ff213dea93f2c93a69ccfcd0f7855c0f3e15b5132cdaea"
+    },
+    "live-tests": {
+      "exitCode": 0,
+      "logSHA256": "55a4c77d12198a3bafdaa3a99318d1babbf158d3261548f2d667376820b24553",
+      "summary": "OK"
+    },
+    "native-verified": {
+      "exitCode": 0,
+      "logSHA256": "1b0176618e22ea11b15b02e67ee43a4042bc57cbd262b8b0b192a3aea01790de",
+      "summary": "ok  \tgithub.com/jsquirrelz/tide/test/qualification/stagecpu/nativeaudit\t153.969s"
+    },
+    "test": {
+      "exitCode": 0,
+      "logSHA256": "874bc68d49c922cc91e4561b7d63c50b8981ecbda2eae2a8b3e8081e4850bb65"
+    },
+    "verify-chart-images-published": {
+      "exitCode": 0,
+      "logSHA256": "11a62154b9a000a7724514016b44252ff0bfa00b3f437aa7fc8ee82753120910"
+    },
+    "verify-dashboard-freshness": {
+      "exitCode": 0,
+      "logSHA256": "a5b688e0940efacf5838c0a7c6d70858609ed326b946b04d64a8326639249254"
+    },
+    "verify-docs": {
+      "exitCode": 0,
+      "logSHA256": "5915a27a4344fafdf49b96fc7e151411a9803186a4fc6fe9f635ce7c734e0c15"
+    },
+    "verify-langgraph-pins": {
+      "exitCode": 0,
+      "logSHA256": "28a50e58ee2afb4b739d37ac95e00915e8f097686d5019e90063b123e1ebda07"
+    },
+    "verify-license": {
+      "exitCode": 0,
+      "logSHA256": "f9c4a10a5bbd1e89bee00f6f8cd7314a431111dc935a293a16874ef93aec6c38"
+    },
+    "verify-no-aggregates": {
+      "exitCode": 0,
+      "logSHA256": "3ae287a017e0b126564f891fcd02ba9c16db31aaffc039cbc01bf4cd6496cd60"
+    },
+    "verify-no-blocking": {
+      "exitCode": 0,
+      "logSHA256": "214718ac8624833b40b80bbac57cc2f0dd195e05c38a0c79f7a2fe8a4cadec90"
+    },
+    "verify-no-legacy-api-refs": {
+      "exitCode": 0,
+      "logSHA256": "099d465f8ff80a5e65270723c8ee601886968327c62be59ef5d9c06f7a81be61"
+    },
+    "verify-no-rbac-wildcards": {
+      "exitCode": 0,
+      "logSHA256": "00669bd7f8f256eb381b9cea252e3289ab9a0cd9d7179be7024cc635acf6f823"
+    },
+    "verify-no-sqlite-dep": {
+      "exitCode": 0,
+      "logSHA256": "ecfd2dced5b50dcaf4efa3076eede9044d0cad26c49a02c8718989b5217ce92e"
+    },
+    "verify-rbac-marker-discipline": {
+      "exitCode": 0,
+      "logSHA256": "78a4d3466f54869ab9e0fbab652722791df66bfda55b14763770dff4dd4e6af4"
+    },
+    "verify-version-consistency": {
+      "exitCode": 0,
+      "logSHA256": "4def6b8e39100fbefa79a92897e1b646d3d7b75a026ed2a911c04c49416c585c"
+    }
+  },
+  "frontend": {
+    "filesPerRun": 55,
+    "passedTestsPerRun": 531,
+    "runs": 2
+  },
+  "liveReplay": {
+    "acceptedPositive": true,
+    "logSHA256": "ced3addd01d444f9d821ea78d4283996fc9c84ceaa815a129b60d8ae3620a5b3",
+    "rejectedStaleAcceptance": true
+  },
+  "regression": {
+    "afterLogSHA256": "7aaa6f6de1c29da14952bd60e0933443b98479802fe21a95145a42cfe2ea9b78",
+    "before": "native retained references changed during observation",
+    "beforeLogSHA256": "5be64f082f5ed1f083663a7512dacacf20cceddcb7ac844210c579dabb06f3bb",
+    "name": "TestStageAcceptanceObservationDoesNotAcquireWriterLease",
+    "passed": [
+      "TestStageTaskJobBindingRechecksStatusRace",
+      "TestStageTaskJobBindLostResponses",
+      "TestStageTaskJobBindRejectsUnsafeCreation",
+      "TestStageTaskJobBindNeverReplacesBoundJob",
+      "TestStageTaskJobBindFencesObservedJob",
+      "TestStageTaskJobBindMissingUnboundJobNeverRecreates",
+      "TestStageTaskJobBindRecoversActivatedJob",
+      "TestStageTaskJobBindRetriesNativeReferenceChangeBeforeCreate",
+      "TestStageTaskJobBindNativeRetryRejectsChangedAuthority",
+      "TestStageAcceptanceObservationRetryBoundary",
+      "TestStageOutcomeCompletionSettlementReadObservation",
+      "TestStageAcceptanceControllerPublishesAfterOriginalLoopExpiry",
+      "TestStageAcceptanceControllerInvalidatesChangedChildEvidence",
+      "TestStageAcceptanceObservationDoesNotAcquireWriterLease",
+      "TestStageAcceptanceControllerRecoversAcceptedConditionResponse",
+      "TestStageAcceptanceControllerHoldsNewPublication"
+    ]
+  },
+  "scope": "Integrated source and read-only observer verification. Full race, integration, live acceptance and rollout are separate.",
+  "shippingInputs": {
+    "count": 2229,
+    "sha256": "9dfbc60540176b9038cff9fdd868941735d51287beada9618e40f6b2d1159f3a"
+  },
+  "source": {
+    "fileCount": 4475,
+    "revision": "b3212dca8c97e06fc6c7b1ad5fbd12df4a6a96f9",
+    "sha256": "82cde6586cf86059817fa69eb03ff9273a2af8ee85bb263c07742e96e7457118"
+  },
+  "unit": {
+    "cachedPackages": 10,
+    "passedPackages": 47
+  }
+}

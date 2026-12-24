@@ -15,21 +15,10 @@ limitations under the License.
 */
 
 // Package dag is a pure-Go, stdlib-only implementation of Kahn's algorithm
-// in layered form. It is consumed twice in TIDE:
-//
-//  1. Planning DAG: nodes are artifacts to author (MILESTONE.md, phase briefs,
-//     PLAN.md). Edges are "this artifact's authoring requires another
-//     artifact's interface." Used by Milestone/Phase reconcilers (Phase 2/3).
-//
-//  2. Execution DAG: nodes are Tasks. Edges are declared task dependencies.
-//     Used by the Plan admission webhook (Phase 2) and the WaveReconciler
-//     (Phase 2).
-//
-// Per DAG-03, callers wrap pkg/dag outputs in their respective domain types
-// (PlanningWave, ExecutionWave) rather than passing the raw [][]NodeID
-// around. This keeps the two DAGs typed apart at the API level while sharing
-// the algorithm. Phase 1 ships pkg/dag as a leaf package; Phase 2 introduces
-// the wrappers.
+// in layered form. internal/stage uses it to reject cycles in Stage and Task
+// dependency graphs and to derive execution waves: each wave is a set of
+// nodes whose dependencies all lie in earlier waves, so its members may run
+// in parallel. Waves are derived on demand, never stored.
 //
 // Per DAG-05, this package MUST NOT import:
 //   - k8s.io/*       (any)

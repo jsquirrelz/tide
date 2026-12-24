@@ -58,54 +58,24 @@ func atoiOrDefault(key string, fallback int) int {
 	return n
 }
 
-// resolvePerLevelModels returns the four-key map from level name
-// ("milestone"|"phase"|"plan"|"task") to the model identifier used as the
-// last-fallback in dispatch_helpers.ResolveProvider (D-C2).
-//
-// Defaults match D-C4 — phase brief lock-in:
-//
-//	milestone → claude-opus-4-8    (heavy planning, lowest fan-out)
-//	phase     → claude-sonnet-4-6
-//	plan      → claude-sonnet-4-6
-//	task      → claude-haiku-4-5   (highest fan-out, cost-bounded)
-//
-// Override per-level via env vars (set by the manager Deployment from Helm
-// values.yaml subagent.levels.{level}.model):
-//
-//	TIDE_DEFAULT_MODEL_MILESTONE
-//	TIDE_DEFAULT_MODEL_PHASE
-//	TIDE_DEFAULT_MODEL_PLAN
-//	TIDE_DEFAULT_MODEL_TASK
+// resolvePerLevelModels returns the map from level name to the model
+// identifier used as the last-fallback in dispatch_helpers.ResolveProvider
+// (D-C2). Only "task" carries a chart default (claude-haiku-4-5: highest
+// fan-out, cost-bounded), overridable via TIDE_DEFAULT_MODEL_TASK (Helm
+// values.yaml subagent.levels.task.model).
 func resolvePerLevelModels() map[string]string {
 	return map[string]string{
-		"milestone": envOrDefault("TIDE_DEFAULT_MODEL_MILESTONE", "claude-opus-4-8"),
-		"phase":     envOrDefault("TIDE_DEFAULT_MODEL_PHASE", "claude-sonnet-4-6"),
-		"plan":      envOrDefault("TIDE_DEFAULT_MODEL_PLAN", "claude-sonnet-4-6"),
-		"task":      envOrDefault("TIDE_DEFAULT_MODEL_TASK", "claude-haiku-4-5"),
+		"task": envOrDefault("TIDE_DEFAULT_MODEL_TASK", "claude-haiku-4-5"),
 	}
 }
 
-// resolvePerLevelVendors returns the four-key map from level name
-// ("milestone"|"phase"|"plan"|"task") to the vendor identifier used as the
-// last-fallback in dispatch_helpers.resolveVendor (Phase 54 MIG-03 D-02).
-//
-// Unlike resolvePerLevelModels, every level defaults flat to "anthropic"
-// (D-02 — no level differs by default; existing Projects must resolve
-// byte-identically).
-//
-// Override per-level via env vars (set by the manager Deployment from Helm
-// values.yaml subagent.levels.{level}.vendor):
-//
-//	TIDE_DEFAULT_VENDOR_MILESTONE
-//	TIDE_DEFAULT_VENDOR_PHASE
-//	TIDE_DEFAULT_VENDOR_PLAN
-//	TIDE_DEFAULT_VENDOR_TASK
+// resolvePerLevelVendors returns the map from level name to the vendor
+// identifier used as the last-fallback in dispatch_helpers.resolveVendor
+// (Phase 54 MIG-03 D-02). "task" defaults to "anthropic", overridable via
+// TIDE_DEFAULT_VENDOR_TASK (Helm values.yaml subagent.levels.task.vendor).
 func resolvePerLevelVendors() map[string]string {
 	return map[string]string{
-		"milestone": envOrDefault("TIDE_DEFAULT_VENDOR_MILESTONE", "anthropic"),
-		"phase":     envOrDefault("TIDE_DEFAULT_VENDOR_PHASE", "anthropic"),
-		"plan":      envOrDefault("TIDE_DEFAULT_VENDOR_PLAN", "anthropic"),
-		"task":      envOrDefault("TIDE_DEFAULT_VENDOR_TASK", "anthropic"),
+		"task": envOrDefault("TIDE_DEFAULT_VENDOR_TASK", "anthropic"),
 	}
 }
 
@@ -141,9 +111,8 @@ func resolveFanoutDefaults() controller.FanoutDefaults {
 // (CLAUDE_SUBAGENT_IMAGE env var); per-level models come from
 // resolvePerLevelModels (TIDE_DEFAULT_MODEL_* env vars).
 //
-// Called once at Manager startup; the result is stamped onto each up-stack
-// reconciler's HelmProviderDefaults field (MilestoneReconciler /
-// PhaseReconciler / PlanReconciler).
+// Called once at Manager startup; the result is stamped onto
+// PlannerReconcilerDeps.HelmProviderDefaults (Project and Stage reconcilers).
 func tideHelmProviderDefaults(claudeImage string) controller.ProviderDefaults {
 	return controller.ProviderDefaults{
 		Image:           claudeImage,

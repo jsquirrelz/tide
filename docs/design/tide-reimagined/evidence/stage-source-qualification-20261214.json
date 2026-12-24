@@ -1,0 +1,412 @@
+{
+  "recordedAt": "2026-12-15T04:31:40-05:00",
+  "scope": "Source qualification and deterministic local Chrome checks. No new deployed A01–A19 pass.",
+  "adoptionComplete": false,
+  "independentLiveConcurrencyProven": false,
+  "source": {
+    "base": "d22ae9908ca9a247aa462f5d2cd6d062c4d24147",
+    "license": "8e63d39ed12adc6a4bb3684c5cb1edb500ba0401",
+    "cleanGoArchive": "498c9fb8459f0003dfc1f097c427120a79bb0519",
+    "unitAndFastIntegration": "e1cab7d58535abb67e91b6fce9ca045e486ae50c",
+    "observer": "8390e8a51fb033b3cd3b886ed87c492e2f9bc0b6",
+    "testedRevision": "498c9fb8459f0003dfc1f097c427120a79bb0519",
+    "toolchain": [
+      "go1.26.3 darwin/amd64",
+      "envtest Kubernetes 1.36.2",
+      "Helm v3.16.3",
+      "Node v22.22.1",
+      "Python 3.13.0"
+    ],
+    "steps": [
+      "git archive <cleanGoArchive>",
+      "make demo-fixture",
+      "go mod tidy -diff",
+      "go build -o <directory>/ ./cmd/..."
+    ],
+    "binarySHA256": {
+      "credproxy": "ebd9c15cbbba8e3bfbde94737b80b9d3ecbd44f0757466d7412cd28114db8264",
+      "dashboard": "8c2406d0a52b5051d180e017424a32b12c8ef77414bb382ff23667e464a18d68",
+      "fixture": "ecf9e05a6a02310742d1b59db86077e5e3b86dbd2b7e2b3ef5354ad48a0807bf",
+      "manager": "419177f7dc59d338b1b72090bb0c1e7af1eb2503f7a88c50c0bc2b491b5f3bb0",
+      "mcp-policy": "5832f5400bc536010a36b5670457b64f44fd9d08bd618d40547536f55ae12a3a",
+      "stub-subagent": "6ce465ab53809c4648a0b086febb4c06a83cf3460875513c34cf90b874dbf0d3",
+      "tide": "734bafabdd101864e7c6d32735befffe981a39ac73f4ae09a8174409e58f63a1",
+      "tide-demo-init": "516e00c6b7cd2ec109155dd255595dc281761ba397741fd71284398e0d47678e",
+      "tide-import": "c3917055c4707c6ad9d3d6e5e049668f062fcd5e901277ac4b6b7d3d4a1a9857",
+      "tide-lint": "4d8ac5719c0047f4d1897753659e3ab5bdfd19ffa604c0ed9ecac2880d9fedc4",
+      "tide-memory": "9b42ed46c19bdafd75d8dde0c09bff7a32b880581c8ca770d75e251419b4830a",
+      "tide-push": "65458cc61b850f5b9325464c94f8c143f8d684438341145b2fee0963815933e7",
+      "tide-reporter": "3c310f37d8743882deaabf5480eebe143f5eb600137beaad5be44ebb96dd75d9",
+      "tide-stage-audit": "e859f86f67784ba0567d86e03229849bc1d094ece7ca307b496f403f20d4d8ff"
+    }
+  },
+  "checks": {
+    "race": [
+      {
+        "command": "GOFLAGS=-p=2 GOMAXPROCS=4 timeout 1500s go test -race -count=1 -v -json -timeout=20m ./internal/stage/...",
+        "status": "PASS",
+        "started": "2026-12-14T23:43:43.703644-05:00",
+        "lastEvent": "2026-12-14T23:57:26.211032-05:00",
+        "seconds": 822.423,
+        "topLevelPasses": 316,
+        "skipped": [
+          "TestOutcomeOutputWorkerWireRoundTrip",
+          "TestExportStageCPUFullFixture"
+        ],
+        "failed": [],
+        "raceReported": false,
+        "jsonLogSHA256": "8462a8ee2cfa996918c8a82dfeeff7e69937b1b3c7e6bb9f2b80d9f3c8761a7a"
+      },
+      {
+        "command": "GOGC=250 GOFLAGS=-p=2 GOMAXPROCS=4 timeout 1500s go test -parallel=3 -race -count=1 -v -json -timeout=20m ./internal/controller/... -run '^Test(Stage|Native)'",
+        "status": "PASS",
+        "started": "2026-12-15T04:14:15.453273-05:00",
+        "lastEvent": "2026-12-15T04:29:54.124749-05:00",
+        "seconds": 938.729,
+        "topLevelPasses": 189,
+        "skipped": [
+          "TestStageOutcomeAdmissionProfile",
+          "TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection",
+          "TestStageTaskExecutorAdmissionCapturedDiagnostic"
+        ],
+        "failed": [],
+        "raceReported": false,
+        "jsonLogSHA256": "3e93f5a44b5acdc5126a1217053cc45f8f5fee7f04f37bcfb428c38a2712dcd2",
+        "lostResponsePasses": 14,
+        "finalReadCounts": [
+          "looseObjects=48 packedObjects=1 packOpens=44 catalogTraversals=44",
+          "looseObjects=48 packedObjects=1 packOpens=1 catalogTraversals=1"
+        ]
+      }
+    ],
+    "earlierFailures": [
+      "Two Stage runs reached their original 20-minute watchdog.",
+      "The prior controller run failed TestStageOutcomeDispatchLostResponses and TestStageOutcomeCompletionExpiryPreservesCurrentOrConflictingWork.",
+      "A later run recovered all 14 lost responses but other dispatch cases exceeded the original grace under load. Two long power interruptions affected controller and SSE tests. See the fresh results.",
+      "The first exclusive rerun reported 11 failures, including an expired shared setup Lease. The fixture now renews the original acquisition via AdmissionLease.Run. Timed admissions run at most two per group."
+    ],
+    "observation": {
+      "regression": "TestNativeStageAcceptanceObservationBoundsCatalogScans",
+      "before": 6,
+      "after": 2,
+      "unit": "reference catalog traversals on the instrumented storer per acceptance observation",
+      "separateUncachedFilesystemCheck": true,
+      "fixtureIsolation": "Separate API objects and on-disk Git repositories. Clock-sensitive lost-response recovery runs sequentially."
+    },
+    "lint": "make lint-fix lint verify-test-tiers",
+    "inventory": {
+      "total": 2743,
+      "counts": {
+        "test-controller-api": 1,
+        "test-controller-outcome-completion": 27,
+        "test-controller-outcome-protocol": 29,
+        "test-controller-stage-protocol": 65,
+        "test-controller-task-protocol": 71,
+        "test-envtest": 1,
+        "test-financial-protocol": 9,
+        "test-native-git-protocol": 76,
+        "test-stage-protocol": 318,
+        "unit": 2146
+      },
+      "completeAndDisjoint": true
+    },
+    "releaseChecks": "make -k fmt-check verify-chart-images-published verify-langgraph-schema helm-lint-validate helm-assert verify-no-aggregates verify-no-legacy-api-refs verify-no-sqlite-dep verify-no-blocking verify-no-rbac-wildcards verify-rbac-marker-discipline verify-license verify-docs verify-version-consistency verify-langgraph-pins",
+    "otherChecks": [
+      "make verify-chart-reproducible",
+      "make test-per-ns-rb",
+      "make verify-dashboard-freshness"
+    ],
+    "stageImportEnvtest": "CLI preview, changed-review refusal, create-only Project, duplicate refusal, retained source 39 cents, new Project 0 cents, original root seal preserved across two Lease holders",
+    "suppliedPlanEnvtest": "Disabled admission, enabled admission with no planner execution and exact child containment",
+    "nativeReader": {
+      "pinnedSourceSHA256": {
+        "internal/controller/stage_task_preparation.go": "69eed37d8984c7908d795ad4463344829ed616b1b109d072853beb932515403c",
+        "internal/stage/stage_acceptance_artifact.go": "ec795f50a8c543eba4637ebff26961ca9a5c61d38f18ee9c0434ace40992d09e",
+        "internal/stage/task_acceptance_artifact.go": "23d19d6a8f80663ff44bbc6693e4321bf694f5c60e9b90fcd95d78e42e2647fb",
+        "internal/stage/task_input.go": "64be89737cbcd5b400c7fa291ce270e11bb7fde300b03f4a5f51010ba7341df0",
+        "internal/stage/task_input_artifact.go": "d0d661c0b67bcd680a7b61a6a5b0c76cf50798fe7ee5adabb94b1fd7fffbd3ab",
+        "internal/stage/task_intent.go": "677714cc0019ef119b8a22e70229b72581eef9310d43d6e393c8df2cc6370bd5",
+        "internal/stage/task_prerequisites.go": "320bcc4661a3429223f3ce48262c56216d64f15507f7870a4d8d08a52aa6691a"
+      },
+      "offlineHarnessTests": 94,
+      "skips": 0,
+      "scope": "Bound historical replay and local controls only. No deployed different-depth run or candidate image attestation."
+    },
+    "helm": {
+      "installAndUpgradeRenderCount": 10,
+      "defaultWatchNamespace": "",
+      "defaultAdmission": false,
+      "defaultDispatch": false,
+      "scopedCombinations": [
+        [
+          "--stage-admission-enabled=false",
+          "--stage-dispatch-enabled=false"
+        ],
+        [
+          "--stage-admission-enabled=false",
+          "--stage-dispatch-enabled=true"
+        ],
+        [
+          "--stage-admission-enabled=true",
+          "--stage-dispatch-enabled=false"
+        ],
+        [
+          "--stage-admission-enabled=true",
+          "--stage-dispatch-enabled=true"
+        ]
+      ],
+      "deniedUnscopedOrNonBoolean": 4,
+      "failClosedUpdateWebhooks": [
+        "projects/status",
+        "stages/status"
+      ],
+      "runtimeRestarts": "NOT RUN"
+    },
+    "verifier": {
+      "localPytestPasses": 677,
+      "lintConfig": "PASS",
+      "localImage": "sha256:211a918339ca43b1678da3324f91c54c5dc1fba1f184ce160085f5d3d579a187",
+      "imageCreated": "2026-09-12",
+      "readOnlyProbe": "FAIL",
+      "passedProbes": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "failure": "Probe g. Bubblewrap could not create a user namespace. Fresh verifier image build not qualified."
+    },
+    "sseIdleTimeoutReplays": 20,
+    "unit": {
+      "command": "GOFLAGS=\"-p=2 -count=1\" make test",
+      "status": "PASS",
+      "packagePasses": 47,
+      "cached": false
+    },
+    "integration": {
+      "command": "make test-int-fast",
+      "status": "PASS",
+      "groups": [
+        {
+          "package": "github.com/jsquirrelz/tide/test/integration/envtest",
+          "seconds": 82.431
+        },
+        {
+          "package": "github.com/jsquirrelz/tide/internal/stage",
+          "seconds": 163.449
+        },
+        {
+          "package": "github.com/jsquirrelz/tide/pkg/git",
+          "seconds": 58.274
+        },
+        {
+          "package": "github.com/jsquirrelz/tide/internal/budget",
+          "seconds": 10.903
+        },
+        {
+          "package": "github.com/jsquirrelz/tide/internal/controller",
+          "seconds": 23.09
+        },
+        {
+          "package": "github.com/jsquirrelz/tide/internal/controller",
+          "seconds": 86.284
+        },
+        {
+          "package": "github.com/jsquirrelz/tide/internal/controller",
+          "seconds": 42.827
+        },
+        {
+          "package": "github.com/jsquirrelz/tide/internal/controller",
+          "seconds": 21.412
+        },
+        {
+          "package": "github.com/jsquirrelz/tide/internal/controller",
+          "seconds": 476.464
+        }
+      ],
+      "envtestSpecs": 63,
+      "controllerAPISpecs": 466,
+      "outcomeCompletionEarlierSeconds": 119.726,
+      "comparison": "Same selector, different host load. Observations only."
+    },
+    "testCleanup": {
+      "changed": [
+        "CONTRIBUTING.md",
+        "Makefile",
+        "hack/scripts/run_stage_race.py",
+        "internal/controller/stage_outcome_completion_test.go",
+        "internal/controller/stage_outcome_dispatch_test.go",
+        "internal/controller/stage_outcome_job_test.go"
+      ],
+      "repeat": [
+        "make lint-fix lint",
+        "make test",
+        "make verify-test-tiers fmt-check",
+        "make test-controller-outcome-protocol test-controller-outcome-completion"
+      ],
+      "groups": [
+        {
+          "package": "github.com/jsquirrelz/tide/internal/controller",
+          "seconds": 99.327
+        },
+        {
+          "package": "github.com/jsquirrelz/tide/internal/controller",
+          "seconds": 53.627
+        }
+      ],
+      "timedCasesPerGroup": 2,
+      "runner": "make test-stage-race",
+      "demo": [
+        "pass",
+        "outer watchdog",
+        "failed subtest",
+        "all skipped",
+        "build error",
+        "Go timeout",
+        "real log replay"
+      ],
+      "scope": "The runner used command stand-ins and retained JSON streams for review. Actual package checks ran directly with matching arguments, serially.",
+      "firstFailureIdentified": "TestStageOutcomeUnstartedDeletionWriteCuts/terminal_after=false: project admission lease ownership was lost"
+    }
+  },
+  "workbench": {
+    "scope": "Chrome, embedded SPA, eight fixture dispatches and a local deterministic stream",
+    "vitestPassesPerRun": 522,
+    "runs": 2,
+    "layout": {
+      "views": [
+        {
+          "width": 1440,
+          "height": 960,
+          "scrollWidth": 1440,
+          "panes": [
+            "explorer",
+            "workflow",
+            "agents",
+            "logs",
+            "activity",
+            "budget"
+          ],
+          "sources": 8,
+          "separators": [
+            "23%",
+            "45%",
+            "56%"
+          ]
+        },
+        {
+          "width": 1280,
+          "height": 800,
+          "scrollWidth": 1280,
+          "panes": [
+            "explorer",
+            "workflow",
+            "agents",
+            "logs",
+            "activity",
+            "budget"
+          ],
+          "sources": 8,
+          "separators": [
+            "23%",
+            "45%",
+            "56%"
+          ]
+        },
+        {
+          "width": 390,
+          "height": 844,
+          "scrollWidth": 390,
+          "panes": [
+            "explorer"
+          ],
+          "sources": 8,
+          "separators": []
+        }
+      ],
+      "resized": [
+        {
+          "before": "23%",
+          "home": "18%",
+          "end": "50%"
+        }
+      ],
+      "sourcesReached": 8,
+      "httpErrors": [],
+      "mutations": 0,
+      "exceptions": 0
+    },
+    "stream": {
+      "first": {
+        "time": 1797309754.208,
+        "lines": 2,
+        "last": 1797309754.168,
+        "width": 1440,
+        "scrollWidth": 1440,
+        "frames": 2
+      },
+      "last": {
+        "time": 1797309754.47,
+        "lines": 3,
+        "last": 1797309754.391,
+        "width": 1440,
+        "scrollWidth": 1440,
+        "frames": 3
+      },
+      "httpErrors": [],
+      "mutations": 0,
+      "exceptions": 0
+    },
+    "screenshotsSHA256": {
+      "workbench-fixture-20261214-1280.png": "44c7e9765cc0be22aeaa8e1ca5213c13568fdaffdc79d93976cf5edfe2f2fa18",
+      "workbench-fixture-20261214-1440.png": "43c054f42d82516dd3eb70f690283612e70a1b58c875c3d98be7966a3324928e",
+      "workbench-fixture-20261214-390.png": "ccd53ce7383b02345bf125e0246b8fdb159bed6b57093d39a49b356934fe1045"
+    }
+  },
+  "cluster": {
+    "dedicatedTideTestAvailable": false,
+    "prep": "Manager build interrupted for capacity. Exit 130. Five temporary image tags restored.",
+    "dockerFreeKiB": 871604,
+    "afterPowerRestorationKiB": 871564,
+    "minimumBackingBytes": 1250459648,
+    "clusterCreated": false,
+    "liveRun": "NOT RUN"
+  },
+  "coding": {
+    "case": "stage-coding-20261214.json",
+    "frozenRegression": "reproduced on base",
+    "providerCalls": 0,
+    "acceptedCommit": null
+  },
+  "logSHA256": {
+    "scan-red.log": "c1d6c75e87b4656eb906c1d030979abd9548a292a0eef6b802967bc0f82a5bc6",
+    "scan-after.log": "e6e65aee6a78baafd59c115fcce6777c8a0ef4a6105ce22f104980832c63a390",
+    "lint-tiers-fixed.log": "de74cdcc0cd95e293bf327e0747800cccd492f4ce86ae3620c829185c692254b",
+    "static-integrated.log": "a7b18975baaa5199dbf14eed92613e712e8f5167ece87f34116b4390f93dcf65",
+    "chart-verified.log": "09677c6e088d64f89825e6165c8f253f62c3318b075a5c94a2113c7940a7be4d",
+    "reader-workbench.log": "96dbf15d28e339b1d4461e5fceaa8996047797e4025d4b20d490930757788056",
+    "dashboard-integrated.log": "6fed54248dd1cfdd17e96c74056a3f7166c28d57664ae779b62825e611192d82",
+    "cli-import.log": "5cce8cf4c5552b5edc437c202a6546147900cc5a5584d6eb3109f6240b053554",
+    "supplied-api.log": "5e59e356293f1c1a9809e82793d2b4d3d23f54002c861180537fc3d56304d56c",
+    "api-full.log": "9d3daf1215e41db0ecf69f2cdd04cec40584e775d4360683079c113e091343ae",
+    "kind-prep.log": "cfe124809da7c4e7d3e6dbba9807133d167ece20a68d090a6cbf4bc26ebd0ab0",
+    "frozen-regression.log": "eafcf63ce394fd79c53333456affb871466485b9dbaa841d1f4d615229ba8d5e",
+    "clean-final-build.log": "c83d3f4d3ace4b634dc0220ebe84b79ff4c8642c8d1b6c719246ba559183ee4b",
+    "per-ns.log": "c4974e76086705e5315d80c2649b598feda2510e8b1ead006aa0276eb69a27be",
+    "verifier-readonly.log": "78a403dc2709426fa3a375d314c5bd8d994e1d82b6ae5990b460a7719f500155",
+    "langgraph-final.log": "1c582691ef9a585c3b2edbf5cb204be6b2cc49f127fc3bd0036bb42835aee145",
+    "sse-after-power.log": "67af2654d177568be27f1b1762d7cb6c688162373ff8c46775e27be761c2e55a",
+    "cli-root-after.log": "2f5d77d53763b0d5e4b1bd470ed4a5e8e7ac9a574be2b1c3585d0248623930f0",
+    "final-lint.log": "de74cdcc0cd95e293bf327e0747800cccd492f4ce86ae3620c829185c692254b",
+    "controller-race-recovery.jsonl": "e77ad5efaaf3119eae4c3048a230c1adef8d8a4995826369876baab1def14786",
+    "controller-race-exclusive.jsonl": "6843c1bc54992d1d41fa280f51cabf7dc807ba527b00f6f9f4080f7e8f6b7b4b",
+    "runner-tiers.log": "2b1dc08a0b5a91a6f9b2fb19f44598db6e7e921cef598d4299ce7aee03c85d0c",
+    "paired-unit.log": "7f4755716ec3998b484d960b32481b2189b7d9a50ce2651fd5430d143babbd02",
+    "paired-integration.log": "11d3a387ab82b56c51e1e9b79ee2ff9f6a7dd4433911643ce820488cedcdc886",
+    "lint-paired.log": "43f846b467d08624aa8f430c847188c5c2e5a9d9d5af3218a79a830295570e2d",
+    "unit-awake.log": "0217d4223a034fec5626be8a2bb3fde5c022b89464be311630763ffe64855424",
+    "test-int-integrated.log": "df4bcdef7fd1215e7d9b3e2b6865e885163751f5f551a4a02acae9e41520bbec"
+  }
+}

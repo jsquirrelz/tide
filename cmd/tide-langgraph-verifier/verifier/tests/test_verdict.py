@@ -639,19 +639,20 @@ def test_run_commands_out_of_band_records_timeout_as_nonzero(
     Phase 63 plan 63-14: the return element widened from a two-tuple
     (command, exit_code) to a three-tuple (command, exit_code, output) — a
     timed-out command's output is an explicit timeout marker, never empty."""
-    # Shrink the timeout so a trivially-hanging command trips it fast.
-    monkeypatch.setattr(entrypoint.tools, "GATE_COMMAND_TIMEOUT_SECONDS", 0.2)
+    # Shrink the timeout so a hanging command trips it fast, yet leave a
+    # loaded host room to start a shell for the command that finishes.
+    monkeypatch.setattr(entrypoint.tools, "GATE_COMMAND_TIMEOUT_SECONDS", 2.5)
 
     results = entrypoint._run_commands_out_of_band(
-        ["true", "sleep 5"], str(fixture_worktree)
+        ["true", "sleep 30"], str(fixture_worktree)
     )
 
     assert len(results) == 2
     assert results[0][0] == "true"
     assert results[0][1] == 0
-    assert results[1][0] == "sleep 5"
+    assert results[1][0] == "sleep 30"
     assert results[1][1] == 124
-    assert "timed out after 0.2s" in results[1][2]
+    assert "timed out after 2.5s" in results[1][2]
 
     # And the timed-out command forces a non-APPROVED verdict with a
     # gate-command blocker finding (structured, not a crash).
@@ -660,7 +661,7 @@ def test_run_commands_out_of_band_records_timeout_as_nonzero(
     gate_findings = [f for f in decision.findings if f.dimension == "gate-command"]
     assert len(gate_findings) == 1
     assert "exit_code=124" in gate_findings[0].evidence
-    assert "timed out after 0.2s" in gate_findings[0].evidence
+    assert "timed out after 2.5s" in gate_findings[0].evidence
 
 
 def test_timed_out_gate_command_writes_structured_verdict_not_crash(
@@ -699,6 +700,78 @@ def test_timed_out_gate_command_writes_structured_verdict_not_crash(
 
     stub = json.loads(stub_path.read_text())
     assert stub["gateDecision"] in ("REPAIRABLE", "BLOCKED")
+
+
+def _run_verifier(tmp_path: Path, envelope_in_dict, run_agent_fn, **overrides) -> dict:
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(envelope_in_dict(
+        provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"}, **overrides,
+    )))
+    assert entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(tmp_path / "termination-log"),
+        build_model=lambda env: object(),
+        run_agent_fn=run_agent_fn,
+    ) == 0
+    return json.loads((tmp_path / "out.json").read_text())
+
+
+def test_verifier_tool_returns_the_recorded_gate_result(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    """A verifier's worktree cannot change, so the model must see the recorded
+    run. A second run can only spend time or, by timing out, contradict the
+    evidence (live coding pass, 2026-12-24: recorded exit 0, the tool's own run
+    exit 124, correct work rejected)."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    monkeypatch.setenv("TIDE_GATE_COMMAND", "leak-guard")
+    runs = tmp_path / "runs"
+    command = f"echo ran >> {runs}; echo recorded-output"
+    seen: list[str] = []
+
+    def _judge(model, prompt, *, usage_sink=None) -> str:  # noqa: ARG001
+        seen.append(entrypoint.tools.run_gate_command.invoke({}))
+        return _approved_llm_result()
+
+    out = _run_verifier(tmp_path, envelope_in_dict, _judge, verify={"gateCommand": command, "commands": [command]})
+
+    assert runs.read_text().splitlines() == ["ran"]
+    assert "exit_code=0" in seen[0] and "recorded-output" in seen[0]
+    assert out["verdict"]["verdict"] == "APPROVED"
+
+
+def test_gate_commands_may_use_the_job_wall_clock(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    """A test suite longer than a minute must be verifiable: the commands get
+    the Job's wall clock less what the model needs, and share it in turn."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    monkeypatch.setenv("TIDE_GATE_COMMAND", "leak-guard")
+    clock = [1000.0]
+    monkeypatch.setattr(entrypoint.tools.time, "monotonic", lambda: clock[0])
+    bounds: list[float] = []
+
+    def _staged(command, source_dir, timeout):  # noqa: ARG001
+        bounds.append(timeout)
+        clock[0] += 500
+        return 0, "exit_code=0"
+
+    monkeypatch.setattr(entrypoint.tools, "run_command_in_staged_copy", _staged)
+    _run_verifier(
+        tmp_path, envelope_in_dict, lambda model, prompt, *, usage_sink=None: _approved_llm_result(),
+        caps={"wallClockSeconds": 900, "iterations": 10, "inputTokens": 1, "outputTokens": 1},
+        verify={"gateCommand": "first", "commands": ["first", "second", "third"]},
+    )
+
+    reserve = entrypoint.tools.GATE_MODEL_RESERVE_SECONDS
+    floor = entrypoint.tools.GATE_COMMAND_TIMEOUT_SECONDS
+    assert bounds == [900 - reserve, 900 - reserve - 500, floor]
+
+
+@pytest.mark.parametrize("caps", [None, {}, {"wallClockSeconds": 0}, {"wallClockSeconds": "900"}, {"wallClockSeconds": True}])
+def test_gate_timeout_without_a_usable_wall_clock_is_the_floor(caps) -> None:
+    entrypoint.tools.begin_gate_commands((caps or {}).get("wallClockSeconds"))
+    assert entrypoint.tools.gate_command_timeout() == entrypoint.tools.GATE_COMMAND_TIMEOUT_SECONDS
 
 
 def test_tide_gate_command_env_set_from_canonical_gate_command_before_agent_runs(

@@ -95,23 +95,6 @@ spec:
                 required:
                 - absoluteCapCents
                 type: object
-              failureProfile:
-                allOf:
-                - enum:
-                  - strict
-                  - conservative
-                - enum:
-                  - strict
-                  - conservative
-                default: strict
-                description: |-
-                  FailureProfile controls how a task execution failure affects non-dependent
-                  work in later waves. strict (default): non-dependents continue dispatching
-                  (enforced automatically by the indegree model — a failed task never reaches
-                  Succeeded, so only its dependents are blocked). conservative: first failure
-                  stamps ConditionFailureHalt and halts all new dispatch project-wide until
-                  `tide resume --retry-failed` is run.
-                type: string
               fanout:
                 description: |-
                   Fanout declares the cost/OOM rails for the tidepool fan-out primitive
@@ -133,42 +116,6 @@ spec:
                     description: Levels carries per-level fan-out rail overrides; any
                       subset is valid.
                     properties:
-                      milestone:
-                        description: |-
-                          Milestone optionally overrides the fan-out rails for Milestone-level
-                          generate-and-filter rounds (Phase 59 FAN-04).
-                        properties:
-                          maxShape:
-                            description: MaxShape overrides the per-shape ceiling for
-                              this level.
-                            format: int32
-                            minimum: 2
-                            type: integer
-                        type: object
-                      phase:
-                        description: |-
-                          Phase optionally overrides the fan-out rails for Phase-level
-                          generate-and-filter rounds (Phase 59 FAN-04).
-                        properties:
-                          maxShape:
-                            description: MaxShape overrides the per-shape ceiling for
-                              this level.
-                            format: int32
-                            minimum: 2
-                            type: integer
-                        type: object
-                      project:
-                        description: |-
-                          Project optionally overrides the fan-out rails for Project-level
-                          generate-and-filter rounds (Phase 59 FAN-04).
-                        properties:
-                          maxShape:
-                            description: MaxShape overrides the per-shape ceiling for
-                              this level.
-                            format: int32
-                            minimum: 2
-                            type: integer
-                        type: object
                       task:
                         description: Task optionally overrides the fan-out rails for
                           Task-level tidepools.
@@ -188,48 +135,6 @@ spec:
                     format: int32
                     minimum: 2
                     type: integer
-                type: object
-              gates:
-                description: Gates declares per-level human gate policy (Phase 4).
-                properties:
-                  milestone:
-                    description: |-
-                      GatePolicy is one of "auto" | "approve" | "pause" — per-level human gate.
-                      Phase 1 ships the field shape; Phase 4 consumes.
-                    enum:
-                    - auto
-                    - approve
-                    - pause
-                    type: string
-                  pauseBetweenWaves:
-                    type: boolean
-                  phase:
-                    description: |-
-                      GatePolicy is one of "auto" | "approve" | "pause" — per-level human gate.
-                      Phase 1 ships the field shape; Phase 4 consumes.
-                    enum:
-                    - auto
-                    - approve
-                    - pause
-                    type: string
-                  plan:
-                    description: |-
-                      GatePolicy is one of "auto" | "approve" | "pause" — per-level human gate.
-                      Phase 1 ships the field shape; Phase 4 consumes.
-                    enum:
-                    - auto
-                    - approve
-                    - pause
-                    type: string
-                  task:
-                    description: |-
-                      GatePolicy is one of "auto" | "approve" | "pause" — per-level human gate.
-                      Phase 1 ships the field shape; Phase 4 consumes.
-                    enum:
-                    - auto
-                    - approve
-                    - pause
-                    type: string
                 type: object
               git:
                 description: |-
@@ -300,29 +205,6 @@ spec:
                 - credsSecretRef
                 - repoURL
                 type: object
-              importSource:
-                description: |-
-                  ImportSource declares envelope salvage source for this Project.
-                  When non-nil, ImportController runs the one-shot UID-rewrite import
-                  state machine and all five planner-dispatch sites park until
-                  ImportComplete=True (Phase 28 D-01/D-02).
-                properties:
-                  salvagedPVCSubPath:
-                    description: |-
-                      SalvagedPVCSubPath is the sub-path within the shared tide-projects PVC
-                      where the salvaged envelopes reside, e.g. "<oldProjectUID>/workspace".
-                    minLength: 1
-                    type: string
-                  seedManifestConfigMap:
-                    description: |-
-                      SeedManifestConfigMap names a ConfigMap in the project namespace
-                      carrying the seed manifest JSON (FQ-name → oldUID + initial status).
-                    minLength: 1
-                    type: string
-                required:
-                - salvagedPVCSubPath
-                - seedManifestConfigMap
-                type: object
               maxAttemptsPerTask:
                 description: |-
                   MaxAttemptsPerTask caps the number of dispatch attempts per Task before
@@ -378,6 +260,41 @@ spec:
                 - gatewayRef
                 - servers
                 type: object
+              memory:
+                description: |-
+                  Memory opts into the independent scoped memory service. Absent
+                  disables memory; the gateway and inference paths never depend on it.
+                properties:
+                  maxPromptTokens:
+                    default: 1500
+                    description: |-
+                      MaxPromptTokens caps recalled content offered to the model per
+                      dispatch. The runtime may cap further from the model context budget.
+                    maximum: 8192
+                    minimum: 0
+                    type: integer
+                  mode:
+                    description: |-
+                      Mode selects the memory scope. Only project-scoped memory exists;
+                      "off" is equivalent to omitting the field and keeps the shape
+                      forward-compatible with narrower modes.
+                    enum:
+                    - project
+                    - "off"
+                    type: string
+                  recall:
+                    default: optional
+                    description: |-
+                      Recall declares whether missing memory fails the dispatch. Optional
+                      recall degrades with a visible receipt when the service is
+                      unavailable; required recall fails closed.
+                    enum:
+                    - optional
+                    - required
+                    type: string
+                required:
+                - mode
+                type: object
               outcomePrompt:
                 description: |-
                   OutcomePrompt is the human-authored outcome statement that TIDE turns
@@ -386,20 +303,6 @@ spec:
                   it (small samples can leave it empty for the smoke-test path).
                   Multi-line YAML literals (`|`) are the conventional shape.
                 type: string
-              planAdmission:
-                description: PlanAdmission controls file-touch policy during plan validation
-                  (Phase 2+).
-                properties:
-                  fileTouchMode:
-                    description: |-
-                      FileTouchMode determines how file-touch mismatches are handled:
-                        "strict" — reject plans whose file touches deviate from declarations.
-                        "warn"   — admit but annotate the mismatch on Plan.Status.
-                    enum:
-                    - strict
-                    - warn
-                    type: string
-                type: object
               providerSecretRef:
                 description: ProviderSecretRef is the name of the K8s Secret carrying
                   provider credentials (Phase 2+).
@@ -547,6 +450,177 @@ spec:
                     0'
                 - message: secretRefs.gitCredentials is obsolete; use spec.git.credsSecretRef
                   rule: '!has(self.gitCredentials) || size(self.gitCredentials) == 0'
+              stageDefaults:
+                description: StagePolicy contains authored overrides, without admission
+                  defaults that erase inheritance.
+                properties:
+                  approval:
+                    description: StageApprovalPolicy requires review of the exact material
+                      revision when requested.
+                    properties:
+                      mode:
+                        enum:
+                        - automatic
+                        - required
+                        type: string
+                    type: object
+                  integration:
+                    description: StageIntegrationPolicy does not waive independently
+                      required acceptance evidence.
+                    properties:
+                      enabled:
+                        type: boolean
+                      gateCommand:
+                        maxLength: 4096
+                        minLength: 1
+                        type: string
+                      maxInfrastructureAttempts:
+                        format: int32
+                        maximum: 3
+                        minimum: 1
+                        type: integer
+                    type: object
+                  planning:
+                    description: StagePlanningPolicy selects a capability independent
+                      of containment depth.
+                    properties:
+                      candidates:
+                        description: The resolved count is additionally bounded by installation
+                          capability rails.
+                        format: int32
+                        minimum: 2
+                        type: integer
+                      enabled:
+                        type: boolean
+                      prompt:
+                        maxLength: 16384
+                        type: string
+                      strategy:
+                        enum:
+                        - single
+                        - generateAndFilter
+                        - tournament
+                        type: string
+                    type: object
+                  verification:
+                    description: StageVerificationPolicy preserves explicit zero budgets
+                      and zero additional repairs.
+                    properties:
+                      budgetCents:
+                        format: int64
+                        minimum: 0
+                        type: integer
+                      commands:
+                        description: Pointer slices distinguish an explicit replacement
+                          with [] from inheritance.
+                        items:
+                          maxLength: 4096
+                          minLength: 1
+                          type: string
+                        maxItems: 16
+                        type: array
+                      enabled:
+                        type: boolean
+                      gateCommand:
+                        maxLength: 4096
+                        minLength: 1
+                        type: string
+                      maxDuration:
+                        type: string
+                        x-kubernetes-validations:
+                        - message: duration must be positive and at most 24 hours
+                          rule: duration(self) > duration('0s') && duration(self) <=
+                            duration('24h')
+                      maxRepairAttempts:
+                        format: int32
+                        maximum: 5
+                        minimum: 0
+                        type: integer
+                      onExhaustion:
+                        enum:
+                        - escalate
+                        - requireApproval
+                        type: string
+                      requiredArtifacts:
+                        items:
+                          maxLength: 1024
+                          minLength: 1
+                          type: string
+                        maxItems: 32
+                        type: array
+                    type: object
+                type: object
+              stageLimits:
+                description: StageLimits can tighten the qualified product ceilings
+                  for future admission.
+                properties:
+                  maxActiveStages:
+                    format: int32
+                    maximum: 64
+                    minimum: 1
+                    type: integer
+                  maxActiveTasks:
+                    format: int32
+                    maximum: 256
+                    minimum: 1
+                    type: integer
+                  maxChildren:
+                    format: int32
+                    maximum: 16
+                    minimum: 1
+                    type: integer
+                  maxDependencies:
+                    format: int32
+                    maximum: 32
+                    minimum: 1
+                    type: integer
+                  maxDepth:
+                    format: int32
+                    maximum: 4
+                    minimum: 1
+                    type: integer
+                  maxExpandedEdges:
+                    format: int32
+                    maximum: 4096
+                    minimum: 1
+                    type: integer
+                  maxManifestBytes:
+                    format: int32
+                    maximum: 262144
+                    minimum: 1
+                    type: integer
+                type: object
+              stageRootManifest:
+                description: StageArtifactRef identifies committed content. Materializing
+                  output is not a valid ref.
+                properties:
+                  commit:
+                    description: Repository object format is verified against the actual
+                      repository on reads.
+                    pattern: ^([a-f0-9]{40}|[a-f0-9]{64})$
+                    type: string
+                  executionID:
+                    maxLength: 253
+                    minLength: 1
+                    type: string
+                  path:
+                    maxLength: 1024
+                    minLength: 1
+                    pattern: ^([^./][^/]*|[.][^./][^/]*|[.][.][^/]+)(/([^./][^/]*|[.][^./][^/]*|[.][.][^/]+))*$
+                    type: string
+                  sha256:
+                    pattern: ^[a-f0-9]{64}$
+                    type: string
+                  sourceUID:
+                    maxLength: 128
+                    minLength: 1
+                    type: string
+                required:
+                - commit
+                - path
+                - sha256
+                - sourceUID
+                type: object
               subagent:
                 description: |-
                   Subagent declares provider+model selection for planner/executor dispatch
@@ -565,102 +639,9 @@ spec:
                   levels:
                     description: Levels carries per-level overrides; any subset is valid.
                     properties:
-                      milestone:
-                        description: |-
-                          Milestone optionally overrides settings for the planner that authors
-                          MILESTONE.md (the Project-level planning dispatch).
-                        properties:
-                          endpoint:
-                            description: Endpoint selects an operator-managed named
-                              inference profile.
-                            pattern: ^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$
-                            type: string
-                          image:
-                            description: |-
-                              Image is the per-level subagent container image override, active
-                              since v1.0.1 Phase 13 (resolveImage: Levels.<level>.Image →
-                              Spec.Subagent.Image → chart default). The image IS the framework
-                              selector (Phase 54 D-03) — e.g. a Claude Code CLI image vs. a
-                              LangGraph image — orthogonal to Vendor (the LLM provider entity).
-                            type: string
-                          model:
-                            description: Model identifier for this level (e.g., "claude-haiku-4-5").
-                            type: string
-                          params:
-                            additionalProperties:
-                              type: string
-                            description: |-
-                              Params carries per-vendor tuning passthrough (temperature, thinking
-                              budget, etc.). Validation lives in the provider's Subagent impl.
-                            type: object
-                          vendor:
-                            description: |-
-                              Vendor overrides the LLM provider ENTITY for this level (Phase 54
-                              MIG-03 D-01/D-02) — "anthropic", "openai", "amazon", "google", or
-                              "xai". LangGraph is a framework, never a Vendor value (D-01); the
-                              framework/runtime choice is carried by Image, not Vendor (D-03).
-                              Recognized != enabled — an unset field falls through to
-                              Spec.Subagent.Vendor → chart default → compiled "anthropic" (D-02/
-                              D-05/D-06 — see SubagentConfig.Vendor for the full precedence chain
-                              and dispatch-time enabled-registry gate).
-                            enum:
-                            - anthropic
-                            - openai
-                            - amazon
-                            - google
-                            - xai
-                            type: string
-                        type: object
-                      phase:
-                        description: |-
-                          Phase optionally overrides settings for the planner that authors phase
-                          briefs.
-                        properties:
-                          endpoint:
-                            description: Endpoint selects an operator-managed named
-                              inference profile.
-                            pattern: ^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$
-                            type: string
-                          image:
-                            description: |-
-                              Image is the per-level subagent container image override, active
-                              since v1.0.1 Phase 13 (resolveImage: Levels.<level>.Image →
-                              Spec.Subagent.Image → chart default). The image IS the framework
-                              selector (Phase 54 D-03) — e.g. a Claude Code CLI image vs. a
-                              LangGraph image — orthogonal to Vendor (the LLM provider entity).
-                            type: string
-                          model:
-                            description: Model identifier for this level (e.g., "claude-haiku-4-5").
-                            type: string
-                          params:
-                            additionalProperties:
-                              type: string
-                            description: |-
-                              Params carries per-vendor tuning passthrough (temperature, thinking
-                              budget, etc.). Validation lives in the provider's Subagent impl.
-                            type: object
-                          vendor:
-                            description: |-
-                              Vendor overrides the LLM provider ENTITY for this level (Phase 54
-                              MIG-03 D-01/D-02) — "anthropic", "openai", "amazon", "google", or
-                              "xai". LangGraph is a framework, never a Vendor value (D-01); the
-                              framework/runtime choice is carried by Image, not Vendor (D-03).
-                              Recognized != enabled — an unset field falls through to
-                              Spec.Subagent.Vendor → chart default → compiled "anthropic" (D-02/
-                              D-05/D-06 — see SubagentConfig.Vendor for the full precedence chain
-                              and dispatch-time enabled-registry gate).
-                            enum:
-                            - anthropic
-                            - openai
-                            - amazon
-                            - google
-                            - xai
-                            type: string
-                        type: object
-                      plan:
-                        description: |-
-                          Plan optionally overrides settings for the planner that authors
-                          PLAN.md and the task DAG (two dispatches share this one slot).
+                      stage:
+                        description: Stage overrides Stage authoring at every nesting
+                          depth.
                         properties:
                           endpoint:
                             description: Endpoint selects an operator-managed named
@@ -788,555 +769,15 @@ spec:
                   git binary absent from production images.
                 minLength: 1
                 type: string
-              verification:
+              topologyMode:
                 description: |-
-                  Verification declares per-level default verification contracts
-                  (Phase 52 D-01). Task/Plan resolve their own Spec.Verification field
-                  first; an absent field falls back to the matching entry here. See
-                  VerificationDefaults' doc comment for the Pitfall-4 Draft-only
-                  authoring convention.
-                properties:
-                  milestone:
-                    description: |-
-                      VerificationSpec is the planner-authored, immutable-once-locked
-                      verification contract for a Task (Phase 51 TASK-01/D-01). Mirrors the
-                      Gates/Caps standalone-type precedent — NOT inline TaskSpec fields — so the
-                      identical VerificationSpec shape generalizes to Plan.Spec/Project.Spec with
-                      a Task > Plan > Project precedence in Phase 52 (this phase is Task-scoped
-                      only; Plan/Project fields are OUT OF SCOPE here).
-  
-                      Design note (RESEARCH Pitfall 2 / Open Question 1): the governing Phase/
-                      Version fields live HERE on spec — not on TaskStatus — because a CEL
-                      x-kubernetes-validations transition rule reading oldSelf can only see the
-                      prior state of its own spec subtree; a spec-level rule cannot reference
-                      status. Only the observed LockedSHA (a coarse dispatch-time anchor) lives on
-                      TaskStatus.
-  
-                      Scope of the CEL rule below (LO-04): it enforces the CORE invariant — a
-                      Locked contract cannot be silently mutated while staying Locked. It does NOT
-                      enforce version monotonicity (the `version > oldSelf.version` bump is
-                      documented but unchecked), and it permits changing the pass-criteria fields
-                      in the SAME update that flips phase to 'Superseded' (no content-freeze across
-                      the Locked->Superseded transition). Those are edge gaps in the supersede
-                      lifecycle, not the core no-silent-mutation guarantee.
-                    properties:
-                      commands:
-                        description: |-
-                          Commands lists additional acceptance-signal commands beyond
-                          GateCommand. Plan 06 resolves this list onto the transported
-                          VerifyContext.Commands list; the Plan 02 verifier executes EACH
-                          command out-of-band (exit codes parsed, any non-zero dominates any
-                          LLM APPROVED — TASK-04). Not decorative.
-                        items:
-                          type: string
-                        type: array
-                      gateCommand:
-                        description: |-
-                          GateCommand is the single canonical primary pass-criterion command —
-                          resolves onto pkg/dispatch.VerifyContext.GateCommand at verifier
-                          dispatch time (Plan 06). This is planner-authored data EXECUTED FOR
-                          REAL downstream, NOT decorative/status text: the independent verifier
-                          runs it and parses the exit code (TASK-04); a non-zero exit dominates
-                          any LLM judge's APPROVED verdict.
-                        type: string
-                      maxIterations:
-                        default: 0
-                        description: |-
-                          MaxIterations bounds the Task loop's repeat policy: the maximum
-                          number of evaluator-driven fresh attempts the loop may dispatch
-                          before halting (D-07/TASK-05).
-  
-                          NOT omitempty, with an explicit default of 0: 0 is a MEANINGFUL value
-                          (the Phase/Milestone/Project escalate-levels resolve to maxIterations:0),
-                          not "unset". With omitempty a stored 0 vanishes on a controller's Go
-                          round-trip Update() while the apiserver's stored copy keeps it, so the
-                          VerificationSpec CEL `self == oldSelf` immutability rule below sees
-                          present-0 vs absent and fails "verification is immutable once Locked" on
-                          every reconcile — blocking a Locked phase/milestone/project contract
-                          from ever progressing (a live-proof finding; envtest's fake client does
-                          not enforce CEL). The default forces the apiserver to store a present 0
-                          even when the field is omitted at apply time, so stored and
-                          round-tripped forms are byte-identical and the rule holds.
-                        format: int32
-                        minimum: 0
-                        type: integer
-                      onExhaustion:
-                        description: |-
-                          OnExhaustion declares the bounded exit path once MaxIterations is
-                          reached without an APPROVED evaluation. In Phase 51 BOTH enum values
-                          resolve IDENTICALLY to ConditionVerifyHalt + await `tide resume` —
-                          per-value differentiation (a future LoopPolicy.EscalationPolicy) is
-                          Phase 52 scope. Declared-but-uniform-now, never unenforced: both
-                          values halt dispatch today.
-                        enum:
-                        - escalate
-                        - requireApproval
-                        type: string
-                      phase:
-                        description: |-
-                          Phase is the lifecycle state governing immutability: Draft is freely
-                          editable, Locked is immutable except for a Locked->Superseded
-                          transition (which mints a new version to carry further edits),
-                          Superseded is a terminal historical record. Transition rules are
-                          skipped on CREATE (no oldSelf) — a Draft-at-create is unconstrained.
-                        enum:
-                        - Draft
-                        - Locked
-                        - Superseded
-                        type: string
-                      requiredArtifacts:
-                        description: |-
-                          RequiredArtifacts lists workspace-relative paths the verifier
-                          confirms exist.
-                        items:
-                          type: string
-                        type: array
-                      version:
-                        description: |-
-                          Version is the monotonic version number, incremented each time a
-                          Locked contract is superseded by a new Draft.
-                        format: int32
-                        minimum: 1
-                        type: integer
-                    type: object
-                    x-kubernetes-validations:
-                    - message: verification is immutable once Locked; supersede to a
-                        new version to change it
-                      rule: oldSelf.phase != 'Locked' || self == oldSelf || self.phase
-                        == 'Superseded'
-                  phase:
-                    description: |-
-                      VerificationSpec is the planner-authored, immutable-once-locked
-                      verification contract for a Task (Phase 51 TASK-01/D-01). Mirrors the
-                      Gates/Caps standalone-type precedent — NOT inline TaskSpec fields — so the
-                      identical VerificationSpec shape generalizes to Plan.Spec/Project.Spec with
-                      a Task > Plan > Project precedence in Phase 52 (this phase is Task-scoped
-                      only; Plan/Project fields are OUT OF SCOPE here).
-  
-                      Design note (RESEARCH Pitfall 2 / Open Question 1): the governing Phase/
-                      Version fields live HERE on spec — not on TaskStatus — because a CEL
-                      x-kubernetes-validations transition rule reading oldSelf can only see the
-                      prior state of its own spec subtree; a spec-level rule cannot reference
-                      status. Only the observed LockedSHA (a coarse dispatch-time anchor) lives on
-                      TaskStatus.
-  
-                      Scope of the CEL rule below (LO-04): it enforces the CORE invariant — a
-                      Locked contract cannot be silently mutated while staying Locked. It does NOT
-                      enforce version monotonicity (the `version > oldSelf.version` bump is
-                      documented but unchecked), and it permits changing the pass-criteria fields
-                      in the SAME update that flips phase to 'Superseded' (no content-freeze across
-                      the Locked->Superseded transition). Those are edge gaps in the supersede
-                      lifecycle, not the core no-silent-mutation guarantee.
-                    properties:
-                      commands:
-                        description: |-
-                          Commands lists additional acceptance-signal commands beyond
-                          GateCommand. Plan 06 resolves this list onto the transported
-                          VerifyContext.Commands list; the Plan 02 verifier executes EACH
-                          command out-of-band (exit codes parsed, any non-zero dominates any
-                          LLM APPROVED — TASK-04). Not decorative.
-                        items:
-                          type: string
-                        type: array
-                      gateCommand:
-                        description: |-
-                          GateCommand is the single canonical primary pass-criterion command —
-                          resolves onto pkg/dispatch.VerifyContext.GateCommand at verifier
-                          dispatch time (Plan 06). This is planner-authored data EXECUTED FOR
-                          REAL downstream, NOT decorative/status text: the independent verifier
-                          runs it and parses the exit code (TASK-04); a non-zero exit dominates
-                          any LLM judge's APPROVED verdict.
-                        type: string
-                      maxIterations:
-                        default: 0
-                        description: |-
-                          MaxIterations bounds the Task loop's repeat policy: the maximum
-                          number of evaluator-driven fresh attempts the loop may dispatch
-                          before halting (D-07/TASK-05).
-  
-                          NOT omitempty, with an explicit default of 0: 0 is a MEANINGFUL value
-                          (the Phase/Milestone/Project escalate-levels resolve to maxIterations:0),
-                          not "unset". With omitempty a stored 0 vanishes on a controller's Go
-                          round-trip Update() while the apiserver's stored copy keeps it, so the
-                          VerificationSpec CEL `self == oldSelf` immutability rule below sees
-                          present-0 vs absent and fails "verification is immutable once Locked" on
-                          every reconcile — blocking a Locked phase/milestone/project contract
-                          from ever progressing (a live-proof finding; envtest's fake client does
-                          not enforce CEL). The default forces the apiserver to store a present 0
-                          even when the field is omitted at apply time, so stored and
-                          round-tripped forms are byte-identical and the rule holds.
-                        format: int32
-                        minimum: 0
-                        type: integer
-                      onExhaustion:
-                        description: |-
-                          OnExhaustion declares the bounded exit path once MaxIterations is
-                          reached without an APPROVED evaluation. In Phase 51 BOTH enum values
-                          resolve IDENTICALLY to ConditionVerifyHalt + await `tide resume` —
-                          per-value differentiation (a future LoopPolicy.EscalationPolicy) is
-                          Phase 52 scope. Declared-but-uniform-now, never unenforced: both
-                          values halt dispatch today.
-                        enum:
-                        - escalate
-                        - requireApproval
-                        type: string
-                      phase:
-                        description: |-
-                          Phase is the lifecycle state governing immutability: Draft is freely
-                          editable, Locked is immutable except for a Locked->Superseded
-                          transition (which mints a new version to carry further edits),
-                          Superseded is a terminal historical record. Transition rules are
-                          skipped on CREATE (no oldSelf) — a Draft-at-create is unconstrained.
-                        enum:
-                        - Draft
-                        - Locked
-                        - Superseded
-                        type: string
-                      requiredArtifacts:
-                        description: |-
-                          RequiredArtifacts lists workspace-relative paths the verifier
-                          confirms exist.
-                        items:
-                          type: string
-                        type: array
-                      version:
-                        description: |-
-                          Version is the monotonic version number, incremented each time a
-                          Locked contract is superseded by a new Draft.
-                        format: int32
-                        minimum: 1
-                        type: integer
-                    type: object
-                    x-kubernetes-validations:
-                    - message: verification is immutable once Locked; supersede to a
-                        new version to change it
-                      rule: oldSelf.phase != 'Locked' || self == oldSelf || self.phase
-                        == 'Superseded'
-                  plan:
-                    description: |-
-                      VerificationSpec is the planner-authored, immutable-once-locked
-                      verification contract for a Task (Phase 51 TASK-01/D-01). Mirrors the
-                      Gates/Caps standalone-type precedent — NOT inline TaskSpec fields — so the
-                      identical VerificationSpec shape generalizes to Plan.Spec/Project.Spec with
-                      a Task > Plan > Project precedence in Phase 52 (this phase is Task-scoped
-                      only; Plan/Project fields are OUT OF SCOPE here).
-  
-                      Design note (RESEARCH Pitfall 2 / Open Question 1): the governing Phase/
-                      Version fields live HERE on spec — not on TaskStatus — because a CEL
-                      x-kubernetes-validations transition rule reading oldSelf can only see the
-                      prior state of its own spec subtree; a spec-level rule cannot reference
-                      status. Only the observed LockedSHA (a coarse dispatch-time anchor) lives on
-                      TaskStatus.
-  
-                      Scope of the CEL rule below (LO-04): it enforces the CORE invariant — a
-                      Locked contract cannot be silently mutated while staying Locked. It does NOT
-                      enforce version monotonicity (the `version > oldSelf.version` bump is
-                      documented but unchecked), and it permits changing the pass-criteria fields
-                      in the SAME update that flips phase to 'Superseded' (no content-freeze across
-                      the Locked->Superseded transition). Those are edge gaps in the supersede
-                      lifecycle, not the core no-silent-mutation guarantee.
-                    properties:
-                      commands:
-                        description: |-
-                          Commands lists additional acceptance-signal commands beyond
-                          GateCommand. Plan 06 resolves this list onto the transported
-                          VerifyContext.Commands list; the Plan 02 verifier executes EACH
-                          command out-of-band (exit codes parsed, any non-zero dominates any
-                          LLM APPROVED — TASK-04). Not decorative.
-                        items:
-                          type: string
-                        type: array
-                      gateCommand:
-                        description: |-
-                          GateCommand is the single canonical primary pass-criterion command —
-                          resolves onto pkg/dispatch.VerifyContext.GateCommand at verifier
-                          dispatch time (Plan 06). This is planner-authored data EXECUTED FOR
-                          REAL downstream, NOT decorative/status text: the independent verifier
-                          runs it and parses the exit code (TASK-04); a non-zero exit dominates
-                          any LLM judge's APPROVED verdict.
-                        type: string
-                      maxIterations:
-                        default: 0
-                        description: |-
-                          MaxIterations bounds the Task loop's repeat policy: the maximum
-                          number of evaluator-driven fresh attempts the loop may dispatch
-                          before halting (D-07/TASK-05).
-  
-                          NOT omitempty, with an explicit default of 0: 0 is a MEANINGFUL value
-                          (the Phase/Milestone/Project escalate-levels resolve to maxIterations:0),
-                          not "unset". With omitempty a stored 0 vanishes on a controller's Go
-                          round-trip Update() while the apiserver's stored copy keeps it, so the
-                          VerificationSpec CEL `self == oldSelf` immutability rule below sees
-                          present-0 vs absent and fails "verification is immutable once Locked" on
-                          every reconcile — blocking a Locked phase/milestone/project contract
-                          from ever progressing (a live-proof finding; envtest's fake client does
-                          not enforce CEL). The default forces the apiserver to store a present 0
-                          even when the field is omitted at apply time, so stored and
-                          round-tripped forms are byte-identical and the rule holds.
-                        format: int32
-                        minimum: 0
-                        type: integer
-                      onExhaustion:
-                        description: |-
-                          OnExhaustion declares the bounded exit path once MaxIterations is
-                          reached without an APPROVED evaluation. In Phase 51 BOTH enum values
-                          resolve IDENTICALLY to ConditionVerifyHalt + await `tide resume` —
-                          per-value differentiation (a future LoopPolicy.EscalationPolicy) is
-                          Phase 52 scope. Declared-but-uniform-now, never unenforced: both
-                          values halt dispatch today.
-                        enum:
-                        - escalate
-                        - requireApproval
-                        type: string
-                      phase:
-                        description: |-
-                          Phase is the lifecycle state governing immutability: Draft is freely
-                          editable, Locked is immutable except for a Locked->Superseded
-                          transition (which mints a new version to carry further edits),
-                          Superseded is a terminal historical record. Transition rules are
-                          skipped on CREATE (no oldSelf) — a Draft-at-create is unconstrained.
-                        enum:
-                        - Draft
-                        - Locked
-                        - Superseded
-                        type: string
-                      requiredArtifacts:
-                        description: |-
-                          RequiredArtifacts lists workspace-relative paths the verifier
-                          confirms exist.
-                        items:
-                          type: string
-                        type: array
-                      version:
-                        description: |-
-                          Version is the monotonic version number, incremented each time a
-                          Locked contract is superseded by a new Draft.
-                        format: int32
-                        minimum: 1
-                        type: integer
-                    type: object
-                    x-kubernetes-validations:
-                    - message: verification is immutable once Locked; supersede to a
-                        new version to change it
-                      rule: oldSelf.phase != 'Locked' || self == oldSelf || self.phase
-                        == 'Superseded'
-                  project:
-                    description: |-
-                      VerificationSpec is the planner-authored, immutable-once-locked
-                      verification contract for a Task (Phase 51 TASK-01/D-01). Mirrors the
-                      Gates/Caps standalone-type precedent — NOT inline TaskSpec fields — so the
-                      identical VerificationSpec shape generalizes to Plan.Spec/Project.Spec with
-                      a Task > Plan > Project precedence in Phase 52 (this phase is Task-scoped
-                      only; Plan/Project fields are OUT OF SCOPE here).
-  
-                      Design note (RESEARCH Pitfall 2 / Open Question 1): the governing Phase/
-                      Version fields live HERE on spec — not on TaskStatus — because a CEL
-                      x-kubernetes-validations transition rule reading oldSelf can only see the
-                      prior state of its own spec subtree; a spec-level rule cannot reference
-                      status. Only the observed LockedSHA (a coarse dispatch-time anchor) lives on
-                      TaskStatus.
-  
-                      Scope of the CEL rule below (LO-04): it enforces the CORE invariant — a
-                      Locked contract cannot be silently mutated while staying Locked. It does NOT
-                      enforce version monotonicity (the `version > oldSelf.version` bump is
-                      documented but unchecked), and it permits changing the pass-criteria fields
-                      in the SAME update that flips phase to 'Superseded' (no content-freeze across
-                      the Locked->Superseded transition). Those are edge gaps in the supersede
-                      lifecycle, not the core no-silent-mutation guarantee.
-                    properties:
-                      commands:
-                        description: |-
-                          Commands lists additional acceptance-signal commands beyond
-                          GateCommand. Plan 06 resolves this list onto the transported
-                          VerifyContext.Commands list; the Plan 02 verifier executes EACH
-                          command out-of-band (exit codes parsed, any non-zero dominates any
-                          LLM APPROVED — TASK-04). Not decorative.
-                        items:
-                          type: string
-                        type: array
-                      gateCommand:
-                        description: |-
-                          GateCommand is the single canonical primary pass-criterion command —
-                          resolves onto pkg/dispatch.VerifyContext.GateCommand at verifier
-                          dispatch time (Plan 06). This is planner-authored data EXECUTED FOR
-                          REAL downstream, NOT decorative/status text: the independent verifier
-                          runs it and parses the exit code (TASK-04); a non-zero exit dominates
-                          any LLM judge's APPROVED verdict.
-                        type: string
-                      maxIterations:
-                        default: 0
-                        description: |-
-                          MaxIterations bounds the Task loop's repeat policy: the maximum
-                          number of evaluator-driven fresh attempts the loop may dispatch
-                          before halting (D-07/TASK-05).
-  
-                          NOT omitempty, with an explicit default of 0: 0 is a MEANINGFUL value
-                          (the Phase/Milestone/Project escalate-levels resolve to maxIterations:0),
-                          not "unset". With omitempty a stored 0 vanishes on a controller's Go
-                          round-trip Update() while the apiserver's stored copy keeps it, so the
-                          VerificationSpec CEL `self == oldSelf` immutability rule below sees
-                          present-0 vs absent and fails "verification is immutable once Locked" on
-                          every reconcile — blocking a Locked phase/milestone/project contract
-                          from ever progressing (a live-proof finding; envtest's fake client does
-                          not enforce CEL). The default forces the apiserver to store a present 0
-                          even when the field is omitted at apply time, so stored and
-                          round-tripped forms are byte-identical and the rule holds.
-                        format: int32
-                        minimum: 0
-                        type: integer
-                      onExhaustion:
-                        description: |-
-                          OnExhaustion declares the bounded exit path once MaxIterations is
-                          reached without an APPROVED evaluation. In Phase 51 BOTH enum values
-                          resolve IDENTICALLY to ConditionVerifyHalt + await `tide resume` —
-                          per-value differentiation (a future LoopPolicy.EscalationPolicy) is
-                          Phase 52 scope. Declared-but-uniform-now, never unenforced: both
-                          values halt dispatch today.
-                        enum:
-                        - escalate
-                        - requireApproval
-                        type: string
-                      phase:
-                        description: |-
-                          Phase is the lifecycle state governing immutability: Draft is freely
-                          editable, Locked is immutable except for a Locked->Superseded
-                          transition (which mints a new version to carry further edits),
-                          Superseded is a terminal historical record. Transition rules are
-                          skipped on CREATE (no oldSelf) — a Draft-at-create is unconstrained.
-                        enum:
-                        - Draft
-                        - Locked
-                        - Superseded
-                        type: string
-                      requiredArtifacts:
-                        description: |-
-                          RequiredArtifacts lists workspace-relative paths the verifier
-                          confirms exist.
-                        items:
-                          type: string
-                        type: array
-                      version:
-                        description: |-
-                          Version is the monotonic version number, incremented each time a
-                          Locked contract is superseded by a new Draft.
-                        format: int32
-                        minimum: 1
-                        type: integer
-                    type: object
-                    x-kubernetes-validations:
-                    - message: verification is immutable once Locked; supersede to a
-                        new version to change it
-                      rule: oldSelf.phase != 'Locked' || self == oldSelf || self.phase
-                        == 'Superseded'
-                  task:
-                    description: |-
-                      VerificationSpec is the planner-authored, immutable-once-locked
-                      verification contract for a Task (Phase 51 TASK-01/D-01). Mirrors the
-                      Gates/Caps standalone-type precedent — NOT inline TaskSpec fields — so the
-                      identical VerificationSpec shape generalizes to Plan.Spec/Project.Spec with
-                      a Task > Plan > Project precedence in Phase 52 (this phase is Task-scoped
-                      only; Plan/Project fields are OUT OF SCOPE here).
-  
-                      Design note (RESEARCH Pitfall 2 / Open Question 1): the governing Phase/
-                      Version fields live HERE on spec — not on TaskStatus — because a CEL
-                      x-kubernetes-validations transition rule reading oldSelf can only see the
-                      prior state of its own spec subtree; a spec-level rule cannot reference
-                      status. Only the observed LockedSHA (a coarse dispatch-time anchor) lives on
-                      TaskStatus.
-  
-                      Scope of the CEL rule below (LO-04): it enforces the CORE invariant — a
-                      Locked contract cannot be silently mutated while staying Locked. It does NOT
-                      enforce version monotonicity (the `version > oldSelf.version` bump is
-                      documented but unchecked), and it permits changing the pass-criteria fields
-                      in the SAME update that flips phase to 'Superseded' (no content-freeze across
-                      the Locked->Superseded transition). Those are edge gaps in the supersede
-                      lifecycle, not the core no-silent-mutation guarantee.
-                    properties:
-                      commands:
-                        description: |-
-                          Commands lists additional acceptance-signal commands beyond
-                          GateCommand. Plan 06 resolves this list onto the transported
-                          VerifyContext.Commands list; the Plan 02 verifier executes EACH
-                          command out-of-band (exit codes parsed, any non-zero dominates any
-                          LLM APPROVED — TASK-04). Not decorative.
-                        items:
-                          type: string
-                        type: array
-                      gateCommand:
-                        description: |-
-                          GateCommand is the single canonical primary pass-criterion command —
-                          resolves onto pkg/dispatch.VerifyContext.GateCommand at verifier
-                          dispatch time (Plan 06). This is planner-authored data EXECUTED FOR
-                          REAL downstream, NOT decorative/status text: the independent verifier
-                          runs it and parses the exit code (TASK-04); a non-zero exit dominates
-                          any LLM judge's APPROVED verdict.
-                        type: string
-                      maxIterations:
-                        default: 0
-                        description: |-
-                          MaxIterations bounds the Task loop's repeat policy: the maximum
-                          number of evaluator-driven fresh attempts the loop may dispatch
-                          before halting (D-07/TASK-05).
-  
-                          NOT omitempty, with an explicit default of 0: 0 is a MEANINGFUL value
-                          (the Phase/Milestone/Project escalate-levels resolve to maxIterations:0),
-                          not "unset". With omitempty a stored 0 vanishes on a controller's Go
-                          round-trip Update() while the apiserver's stored copy keeps it, so the
-                          VerificationSpec CEL `self == oldSelf` immutability rule below sees
-                          present-0 vs absent and fails "verification is immutable once Locked" on
-                          every reconcile — blocking a Locked phase/milestone/project contract
-                          from ever progressing (a live-proof finding; envtest's fake client does
-                          not enforce CEL). The default forces the apiserver to store a present 0
-                          even when the field is omitted at apply time, so stored and
-                          round-tripped forms are byte-identical and the rule holds.
-                        format: int32
-                        minimum: 0
-                        type: integer
-                      onExhaustion:
-                        description: |-
-                          OnExhaustion declares the bounded exit path once MaxIterations is
-                          reached without an APPROVED evaluation. In Phase 51 BOTH enum values
-                          resolve IDENTICALLY to ConditionVerifyHalt + await `tide resume` —
-                          per-value differentiation (a future LoopPolicy.EscalationPolicy) is
-                          Phase 52 scope. Declared-but-uniform-now, never unenforced: both
-                          values halt dispatch today.
-                        enum:
-                        - escalate
-                        - requireApproval
-                        type: string
-                      phase:
-                        description: |-
-                          Phase is the lifecycle state governing immutability: Draft is freely
-                          editable, Locked is immutable except for a Locked->Superseded
-                          transition (which mints a new version to carry further edits),
-                          Superseded is a terminal historical record. Transition rules are
-                          skipped on CREATE (no oldSelf) — a Draft-at-create is unconstrained.
-                        enum:
-                        - Draft
-                        - Locked
-                        - Superseded
-                        type: string
-                      requiredArtifacts:
-                        description: |-
-                          RequiredArtifacts lists workspace-relative paths the verifier
-                          confirms exist.
-                        items:
-                          type: string
-                        type: array
-                      version:
-                        description: |-
-                          Version is the monotonic version number, incremented each time a
-                          Locked contract is superseded by a new Draft.
-                        format: int32
-                        minimum: 1
-                        type: integer
-                    type: object
-                    x-kubernetes-validations:
-                    - message: verification is immutable once Locked; supersede to a
-                        new version to change it
-                      rule: oldSelf.phase != 'Locked' || self == oldSelf || self.phase
-                        == 'Superseded'
-                type: object
+                  TopologyMode is immutable and must be "stages" on create. Absence or
+                  "legacy" marks a Project of the removed hierarchy, which the
+                  controller refuses and never converts.
+                enum:
+                - legacy
+                - stages
+                type: string
             required:
             - schemaRevision
             - targetRepo
@@ -1350,6 +791,12 @@ spec:
             - message: rescope revision must not move backwards
               rule: '!has(oldSelf.rescope) || (has(self.rescope) && self.rescope.revision
                 >= oldSelf.rescope.revision)'
+            - message: Project topology mode is immutable
+              rule: '(has(self.topologyMode) ? self.topologyMode : ''legacy'') == (has(oldSelf.topologyMode)
+                ? oldSelf.topologyMode : ''legacy'')'
+            - message: Stage inputs require Stage topology mode
+              rule: (!has(self.stageDefaults) && !has(self.stageLimits) && !has(self.stageRootManifest))
+                || (has(self.topologyMode) && self.topologyMode == 'stages')
           status:
             description: status defines the observed state of Project
             properties:
@@ -1425,17 +872,24 @@ spec:
                         type: string
                       sourceCostCents:
                         description: |-
-                          SourceCostCents is committed with the Task acknowledgement. Recovery
+                          SourceCostCents is committed with the native execution acknowledgement. Recovery
                           does not depend on the completed Job or its envelope still existing.
                         format: int64
                         minimum: 0
                         type: integer
+                      sourceCostRecorded:
+                        description: |-
+                          SourceCostRecorded distinguishes a new Stage planner charge, including
+                          exact zero, from historical transactions that omitted the source amount.
+                          Missing historical charge information holds planner acknowledgement.
+                        type: boolean
                       sourceKind:
                         enum:
                         - Milestone
                         - Phase
                         - Plan
                         - Task
+                        - Stage
                         type: string
                       sourceName:
                         maxLength: 253
@@ -1534,6 +988,35 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              delivery:
+                description: |-
+                  Delivery records the accepted Stage result pushed to the Project remote.
+                  Acceptance and delivery stay distinct facts: StageReady reports
+                  acceptance; the Delivered condition and this record report the push. It
+                  is also the lease the next delivery requires the remote branch to match.
+                properties:
+                  commit:
+                    description: Commit is the accepted integration commit the remote
+                      branch names.
+                    pattern: ^([a-f0-9]{40}|[a-f0-9]{64})$
+                    type: string
+                  deliveredAt:
+                    description: DeliveredAt is when the controller verified the delivery
+                      Job's result.
+                    format: date-time
+                    type: string
+                  ref:
+                    description: 'Ref is the remote reference delivery updated: refs/heads/<run
+                      branch>.'
+                    maxLength: 255
+                    minLength: 12
+                    pattern: ^refs/heads/.+$
+                    type: string
+                required:
+                - commit
+                - deliveredAt
+                - ref
+                type: object
               git:
                 description: |-
                   Git records per-Project push state — branch name, last pushed SHA, and
@@ -1777,6 +1260,231 @@ spec:
                   double-superseding the same revision.
                 format: int64
                 type: integer
+              stageRootAdmission:
+                description: Root sets are immutable; subsequent changes use Stage rescope
+                  or a new Project.
+                properties:
+                  admittedAt:
+                    format: date-time
+                    type: string
+                  artifact:
+                    description: StageArtifactRef identifies committed content. Materializing
+                      output is not a valid ref.
+                    properties:
+                      commit:
+                        description: Repository object format is verified against the
+                          actual repository on reads.
+                        pattern: ^([a-f0-9]{40}|[a-f0-9]{64})$
+                        type: string
+                      executionID:
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                      path:
+                        maxLength: 1024
+                        minLength: 1
+                        pattern: ^([^./][^/]*|[.][^./][^/]*|[.][.][^/]+)(/([^./][^/]*|[.][^./][^/]*|[.][.][^/]+))*$
+                        type: string
+                      sha256:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      sourceUID:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - commit
+                    - path
+                    - sha256
+                    - sourceUID
+                    type: object
+                  childMode:
+                    enum:
+                    - stages
+                    - tasks
+                    type: string
+                  effectivePolicyDigest:
+                    pattern: ^[a-f0-9]{64}$
+                    type: string
+                  key:
+                    description: StageRevisionKey pins material content independently
+                      of display names.
+                    properties:
+                      planDigest:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      revision:
+                        format: int64
+                        minimum: 1
+                        type: integer
+                    required:
+                    - planDigest
+                    - revision
+                    type: object
+                  manifest:
+                    description: StageArtifactRef identifies committed content. Materializing
+                      output is not a valid ref.
+                    properties:
+                      commit:
+                        description: Repository object format is verified against the
+                          actual repository on reads.
+                        pattern: ^([a-f0-9]{40}|[a-f0-9]{64})$
+                        type: string
+                      executionID:
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                      path:
+                        maxLength: 1024
+                        minLength: 1
+                        pattern: ^([^./][^/]*|[.][^./][^/]*|[.][.][^/]+)(/([^./][^/]*|[.][^./][^/]*|[.][.][^/]+))*$
+                        type: string
+                      sha256:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      sourceUID:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - commit
+                    - path
+                    - sha256
+                    - sourceUID
+                    type: object
+                  manifestDigest:
+                    pattern: ^[a-f0-9]{64}$
+                    type: string
+                  seal:
+                    pattern: ^[a-f0-9]{64}$
+                    type: string
+                required:
+                - artifact
+                - childMode
+                - effectivePolicyDigest
+                - key
+                - manifest
+                - manifestDigest
+                type: object
+                x-kubernetes-validations:
+                - message: root admission requires sealed Stages
+                  rule: self.childMode == 'stages' && has(self.seal) && has(self.admittedAt)
+                - message: root admission is immutable
+                  rule: self == oldSelf
+                - message: seal and admittedAt must be published together
+                  rule: has(self.seal) == has(self.admittedAt)
+              stageRootPending:
+                description: |-
+                  StageAdmissionRecord retains the manifest needed to finish interrupted writes.
+                  Seal and AdmittedAt are published atomically after every child binding is verified.
+                properties:
+                  admittedAt:
+                    format: date-time
+                    type: string
+                  artifact:
+                    description: StageArtifactRef identifies committed content. Materializing
+                      output is not a valid ref.
+                    properties:
+                      commit:
+                        description: Repository object format is verified against the
+                          actual repository on reads.
+                        pattern: ^([a-f0-9]{40}|[a-f0-9]{64})$
+                        type: string
+                      executionID:
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                      path:
+                        maxLength: 1024
+                        minLength: 1
+                        pattern: ^([^./][^/]*|[.][^./][^/]*|[.][.][^/]+)(/([^./][^/]*|[.][^./][^/]*|[.][.][^/]+))*$
+                        type: string
+                      sha256:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      sourceUID:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - commit
+                    - path
+                    - sha256
+                    - sourceUID
+                    type: object
+                  childMode:
+                    enum:
+                    - stages
+                    - tasks
+                    type: string
+                  effectivePolicyDigest:
+                    pattern: ^[a-f0-9]{64}$
+                    type: string
+                  key:
+                    description: StageRevisionKey pins material content independently
+                      of display names.
+                    properties:
+                      planDigest:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      revision:
+                        format: int64
+                        minimum: 1
+                        type: integer
+                    required:
+                    - planDigest
+                    - revision
+                    type: object
+                  manifest:
+                    description: StageArtifactRef identifies committed content. Materializing
+                      output is not a valid ref.
+                    properties:
+                      commit:
+                        description: Repository object format is verified against the
+                          actual repository on reads.
+                        pattern: ^([a-f0-9]{40}|[a-f0-9]{64})$
+                        type: string
+                      executionID:
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                      path:
+                        maxLength: 1024
+                        minLength: 1
+                        pattern: ^([^./][^/]*|[.][^./][^/]*|[.][.][^/]+)(/([^./][^/]*|[.][^./][^/]*|[.][.][^/]+))*$
+                        type: string
+                      sha256:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      sourceUID:
+                        maxLength: 128
+                        minLength: 1
+                        type: string
+                    required:
+                    - commit
+                    - path
+                    - sha256
+                    - sourceUID
+                    type: object
+                  manifestDigest:
+                    pattern: ^[a-f0-9]{64}$
+                    type: string
+                  seal:
+                    pattern: ^[a-f0-9]{64}$
+                    type: string
+                required:
+                - artifact
+                - childMode
+                - effectivePolicyDigest
+                - key
+                - manifest
+                - manifestDigest
+                type: object
+                x-kubernetes-validations:
+                - message: root pending admission must contain unsealed Stages
+                  rule: self.childMode == 'stages' && !has(self.seal)
+                - message: seal and admittedAt must be published together
+                  rule: has(self.seal) == has(self.admittedAt)
               verifierRolledUpUID:
                 description: |-
                   VerifierRolledUpUID identifies the last verifier Job whose usage was
@@ -1784,9 +1492,18 @@ spec:
                 maxLength: 253
                 type: string
             type: object
+            x-kubernetes-validations:
+            - message: root admission evidence cannot be removed
+              rule: '!has(oldSelf.stageRootAdmission) || has(self.stageRootAdmission)'
         required:
         - spec
         type: object
+        x-kubernetes-validations:
+        - message: root manifest is immutable once admitted
+          rule: '!has(oldSelf.status) || !has(oldSelf.status.stageRootAdmission) ||
+            (has(self.spec.stageRootManifest) == has(oldSelf.spec.stageRootManifest)
+            && (!has(self.spec.stageRootManifest) || self.spec.stageRootManifest ==
+            oldSelf.spec.stageRootManifest))'
     served: true
     storage: true
     subresources:

@@ -1,0 +1,240 @@
+{
+  "date": "2026-12-16",
+  "source": "5cb6923281df555f14498cf97632e5ff93c2a60a",
+  "scope": "Original focused checks at 5cb69232 held all multi-candidate rounds. Subsequent sections record changes at the stated revisions.",
+  "checks": [
+    {
+      "file": "recovery-round-input-bound.log",
+      "sha256": "f765c0a9f4ed1f5567733728d05a87f36042e27479c76f3e7cf27da1728dd434",
+      "observation": "Planner slot ordering, role counts, bounds, policy, revision, Stage identity and immutable input replay passed."
+    },
+    {
+      "file": "recovery-round-archive-material.log",
+      "sha256": "d48184ff6c071c67710acd492acdcafc2cee302122a8335615520ed5916144c3",
+      "observation": "18 planner tests passed including two archived candidates. Missing, reordered and prior-revision settlement inputs failed closed."
+    },
+    {
+      "file": "recovery-rank-bound.log",
+      "sha256": "6bab6f9b29e61553579e64912f697c473b173aa0d3c0ef1bd9aa39b859696a12",
+      "observation": "11 controller tests passed covering Stage and legacy selection, ordering, quorum, panel veto, incomplete votes, zero clearers and admission."
+    },
+    {
+      "file": "round-worker-before.log",
+      "sha256": "265fb717c1f982b10ae6e270546b4fa1ae821fb115bcdb3a9a0eca6701752089",
+      "observation": "All three proposal review cases lost the attempt ID."
+    },
+    {
+      "file": "round-worker-reviewed.log",
+      "sha256": "cc1051c59e69203dfaf0b8709d668b2e483f8cd82e04bdd80173ed0b78fac342",
+      "observation": "All 24 planner tests passed with bound review identity and verdict."
+    },
+    {
+      "file": "round-stage-workers.log",
+      "sha256": "21c5bd06f4e983fb89bfa90587c7de1f282a37b6d9fd87933d9e43402ebf52d8",
+      "observation": "140 Stage worker tests passed using the local Python environment."
+    }
+  ],
+  "previousGate": {
+    "source": "91481be1027f0bddb1f43be2541a266c64ab2a43",
+    "result": {
+      "file": "rescope-imported-test-int-fast.log",
+      "sha256": "a82080b1168179338574a0f8b020f5fba70d064e1e55a800a8f61b54158a78b1",
+      "observation": "make test-int-fast failed in envtest at 75 passes and eight failures. All eight reported the same Go linker ENOSPC when building the real CLI once per suite. No downstream group was counted."
+    }
+  },
+  "recovery": {
+    "event": "The macOS data volume filled during the CLI build. Docker Desktop reported a write failure for vm/init.log and its VM exited. The normal restart timed out. With both disks closed, the hung Desktop processes were stopped with docker desktop stop --force and Docker Desktop was started again. No reset or volume prune.",
+    "dockerVersion": "29.5.2",
+    "containers": 13,
+    "images": 275,
+    "volumes": 18,
+    "kindClusters": 4,
+    "nodeUID": "9a7540b2-4f31-443a-b214-591ce1d551ec",
+    "nodeReady": true,
+    "retainedProjects": 6,
+    "projectCentsByFixture": {
+      "a": 21,
+      "c": 30,
+      "e": 18,
+      "g": 18,
+      "a05": 6,
+      "a06": 13
+    },
+    "retiredSupport": {
+      "services": [
+        "repo",
+        "inference",
+        "dashboard"
+      ],
+      "replicasBefore": 12,
+      "replicasAfter": 0,
+      "confirmedNoRunningPods": true,
+      "retained": {
+        "claims": [
+          "0f4b7e47-72cb-4e3c-a416-5c9a789b6808",
+          "25dacab0-5195-4a0f-bef8-038c515459c4",
+          "33ccdb59-2666-4410-a748-ecf73074adb0",
+          "5dd8236e-7978-40a3-a8b9-dd41ba0e04f1",
+          "64c0d5ea-041a-41d0-84ec-e62026250450",
+          "dcb23548-7699-4c76-8374-90e62e7fc908",
+          "df074c92-91fb-4eee-9951-ce8bfb7429c3",
+          "f422e5f7-e5be-4709-a237-6b76756afbd3"
+        ],
+        "jobs": [
+          "014857c0-3974-4224-ab27-2503492f44fb",
+          "04ad68bc-d5f8-4fe2-9bf7-08fd841fad27",
+          "0556caf4-d775-410d-ab17-6441f7aa5f49",
+          "068d29be-f789-4a82-aeca-462076541b77",
+          "09b0ef5e-6289-4bb8-b5f3-d655b6303ab0",
+          "173d571b-e4d9-420f-b89a-a46d5a49f8be",
+          "17e3657d-139c-4743-8568-a131a2d48343",
+          "1d3fa3d9-1e24-43fa-a067-1a8810b49348",
+          "2b597742-e94b-48fe-ba93-25c9dd8ba611",
+          "308edfc4-a401-4da0-ad5e-2c653820fb61",
+          "373955d9-e9a3-4144-a61e-46023dafcdbd",
+          "4155cb03-af73-492a-8734-51570cfb6699",
+          "48dfd37c-6b31-486c-9a51-a9f4bf069bae",
+          "51fe398b-fd0c-42d4-a5b7-f0caac18964e",
+          "5509fe2d-785d-4af7-94da-7cbe580c080f",
+          "581f5a0b-df77-42de-8470-73fc8a0fea9f",
+          "66ae30c0-cd36-4180-a0c8-dd541c3dfaee",
+          "67c21b21-df67-4d91-b66c-ef77f52cc947",
+          "6ba9f546-7dcb-46e0-823a-ff6b420a0335",
+          "6e682d74-a00b-434c-b942-a93cb96ff97f",
+          "6f611e77-4fc8-46aa-842a-88ebce752a8f",
+          "706c2495-268a-40cd-acf4-bc9f31747f1a",
+          "73b02c2f-4b78-4dc5-a238-c7541a946260",
+          "774507b3-57b0-4068-ba34-3ec75b9bda1d",
+          "79040cfa-77c4-4798-bbff-8687c7be5a13",
+          "798af94f-0bdb-4d3a-85cc-2c06a0cbcef3",
+          "79cfc3b7-3abf-4f4f-b759-9e043de91dce",
+          "7fb30059-6121-4e25-951c-0a79686837f3",
+          "7fdbf3aa-6e1d-49ed-980b-4dc6798a6c75",
+          "826548e7-e52c-44ac-9ff2-54144dfaf7d9",
+          "82c87890-d157-407c-9bb1-ae61e0711f65",
+          "84b42032-affb-498b-964c-27a73f880905",
+          "879f30b3-36b2-4660-b437-48215e2b5d25",
+          "8bda5ae5-8546-41e4-bc2b-d4921351bed5",
+          "929336a5-4d65-4afc-8e71-0c1c08fb08bd",
+          "92bc4f5c-532c-4625-89ca-4efb47bb2780",
+          "9592ac7b-0f0d-4574-8747-2990a0566966",
+          "95b96878-7353-4c31-9c0e-e76fa1424678",
+          "9747bf0d-5aaf-415c-8d3e-ab753bcf8c00",
+          "998278fe-6eb5-4223-9c36-5f12710af50e",
+          "ab3e08bc-da82-489c-9e62-3be3a4473760",
+          "b7bbcc7e-d603-462c-9876-e5adbf18f98e",
+          "bb711779-40d2-4c20-a0d2-fe755bd2cb37",
+          "bbba1280-3319-49ab-8cf0-a49529a4f555",
+          "bc1e14ae-f458-4569-b9c9-d656d32f4c3e",
+          "c287b1b4-4799-40bb-b50e-d64fc25f94ab",
+          "c508d4e6-9856-498b-9bd1-b01500344d56",
+          "c62fd5dd-8feb-4332-8f60-60f258a19e80",
+          "cef87e37-310d-4960-879e-2ac08f933bc2",
+          "d10e638f-f623-4148-9bd1-a0ae64f7d82c",
+          "e049eddb-1c52-492e-9a6e-44c3137e1813",
+          "e42c9807-4d2e-4045-befa-93e13646007a",
+          "faafcfde-0d1e-45a9-8770-a7605cacfcad",
+          "fb2c3136-31d2-492c-a4fc-6c265783ee89",
+          "fbefad5f-3888-4004-8760-0d0fd7321c9a",
+          "fe593198-700a-4e17-8545-e16398145d7c",
+          "fffcfcd4-47c1-44f1-bf2f-2dc72c46e946"
+        ],
+        "namespaces": {
+          "stage-isolated-uix-1215-a": "cf68d11c-7c0c-4e7b-ba77-9c909c6959e9",
+          "stage-isolated-uix-1215-c": "cd18c9a7-90ab-4f2e-8ea6-10edad9e520b",
+          "stage-isolated-uix-1215-e": "b6420751-062b-4053-a74c-f2a6e85a3d1d",
+          "stage-isolated-uix-1215-g": "ee6b30fb-154c-4144-953d-c9ae096b118b"
+        },
+        "projects": [
+          [
+            "086c49f2-e657-4ad5-b919-bbb7b1f269f5",
+            21
+          ],
+          [
+            "a9234b48-0a3d-4004-92a2-75c9dc19d73b",
+            18
+          ],
+          [
+            "aec32142-ddff-4471-a472-06cde8b2d459",
+            18
+          ],
+          [
+            "ddd0ffa6-494d-49b4-bb98-d74410957357",
+            30
+          ]
+        ]
+      }
+    },
+    "observedUnsharedReclaimableBuildCacheBytes": 1136
+  },
+  "reviewBindings": {
+    "source": "870068a4d7afeb71dc21c6f2d423e959bd8ab69b",
+    "scope": "Local retained Git receipts and controller-runtime fake client. No provider calls or scheduled Jobs.",
+    "checks": [
+      {
+        "file": "recovery-review-mixed-before.log",
+        "sha256": "b905ea0edfe211c433daacbc83bb49c0a356bcb90e1a8a335904031091bdcf3a",
+        "observation": "A mixed authoring payload and reviewer verdict incorrectly advanced the round."
+      },
+      {
+        "file": "recovery-review-mixed-fixed.log",
+        "sha256": "fabd2bd4eab473e9675a1e190d869a870d1f3c883e18919d45d6a636dabdda13",
+        "observation": "18 focused tests passed at 75ef937f. Mixed results could settle without authorizing another vote. Substituted proposal bytes and producer IDs were rejected."
+      },
+      {
+        "file": "recovery-review-final-archive.log",
+        "sha256": "d0c46c7d1281c8f437e329e9302bce30d447b647a28594a14dabbacb326721b4",
+        "observation": "The new charge substitution test mutated a stale pointer after status update. Its negative control failed."
+      },
+      {
+        "file": "recovery-review-final-snapshot.log",
+        "sha256": "88b734f9b3fa6a06c03227f632869f50d5c52b05205fa2677c014de9a3d1eff4",
+        "observation": "All 19 focused tests passed with the negative control applied to a copy of the observed Stage. Two proposals and two independently assigned reviews were recovered. Missing or changed final settlement prevented selection."
+      }
+    ]
+  },
+  "publication": {
+    "source": "69d3c4f6b47b05dfb56f0e4a5203f3fbe40346bf",
+    "scope": "Focused checks on a local retained Git repository with simulated status and API responses.",
+    "checks": [
+      {
+        "file": "recovery-publication-before.log",
+        "sha256": "161dae2156cb02d5be98c1dfbb2a77cd9e35a771fb4adf3fa146f3dd1262d218",
+        "observation": "With permissive validation callbacks, the single-plan writer published an unselected author and a mixed verdict."
+      },
+      {
+        "file": "recovery-publication-fixed.log",
+        "sha256": "afddd05522ac2953783c8353f3a6019d39c19d54af8e710cb56cbd8c770cbf2b",
+        "observation": "32 tests passed with both invalid publications rejected."
+      },
+      {
+        "file": "recovery-winner-first.log",
+        "sha256": "70699b7a84697a9097d6600221b548286382576c358d027889c1f1fbeb5d176b",
+        "observation": "32 tests passed including selection, exact ordered settlement references, preservation of voter and author identities and a single API write after a lost response."
+      }
+    ]
+  },
+  "controllerFilter": {
+    "scope": "Controller envtest with real API objects, synthetic worker results and Job completion conditions. No Pods, provider calls or live charges.",
+    "checks": [
+      {
+        "file": "recovery-filter-before.log",
+        "sha256": "2a3cd19146e3f3f9983a8958095be171cc39217fe6a849e7afe9da760ee749e0",
+        "observation": "The API reported CapabilityUnavailable for explicitly enabled generateAndFilter."
+      },
+      {
+        "file": "recovery-filter-wired.log",
+        "sha256": "e924c6aa3e731a62af90d5e47042f06b38a309273eefaf535731c9aad57de455",
+        "observation": "All four planning Jobs dispatched. Creation of the winning proposal’s Task was rejected by the installed webhook because admission was disabled."
+      },
+      {
+        "file": "recovery-filter-enabled.log",
+        "sha256": "e141e6eb18b1a7d37eba11988a2d4f93527b959f0df003cd1cc61db341280be4",
+        "observation": "1 of 476 specs selected and passed in 58.768s. Enabled only in stage-filter-admission with installed Project, Stage and Task validators. Four distinct Job and execution identities, ordered planner, planner, verifier, verifier. Candidate one blocked and candidate two approved. The plan named author two, status retained reviewer two and the revision sealed. Four archives survived Job deletion. Each dispatch added 37 fixture cents, final 148 cents with zero reservation and no pending usage."
+      }
+    ],
+    "source": "0746909c2eccd1b88c05c870992277655f41c887",
+    "test": "TestControllers / Default root materialization and seal / handles filter planning through Project reconciliation",
+    "limitations": "No Pod execution, tournament or multi-candidate repair, deployed image proof, browser verification or real provider billing in this spec."
+  }
+}

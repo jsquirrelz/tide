@@ -1,0 +1,513 @@
+{
+  "source": "d01db1c5ab9941fcbb06121a2c3271ac67949473",
+  "project": {
+    "kind": "Project",
+    "uid": "6f916d5c-1f55-42b7-9279-de1813177434",
+    "name": "repository-a02-isolated-uix-d01db1c5-g"
+  },
+  "namespace": "stage-isolated-uix-tide-d01db1c5-g",
+  "classification": "Independent executor observation before join.",
+  "runningInventorySHA256": "cedbff9c61a02f1d1e57115fda842daccd70cd73864503282bb2823b638eb84a",
+  "cuts": {
+    "9": {
+      "sha256": "770220fd8d7114ac6a1c94c0f3c59f2d787db4b1866e0df7a71d50999d60e3e6",
+      "resources": [
+        {
+          "projectionSHA256": "42023af264039e395308a6dbaf1b008f79efc9fed30f3f501cb16d0feaf3912b",
+          "requestedVersion": "",
+          "resource": "projects",
+          "serverDate": "Thu, 24 Dec 2026 04:34:40 GMT",
+          "version": "1586078"
+        },
+        {
+          "projectionSHA256": "b99d45b26a7703c1fc7d199a34f77be2950655cc60ded4d8366051ad6c53bcc7",
+          "requestedVersion": "1586078",
+          "resource": "stages",
+          "serverDate": "Thu, 24 Dec 2026 04:34:40 GMT",
+          "version": "1586078"
+        },
+        {
+          "projectionSHA256": "0c2b391a71605ab0b1c63e8255eaf8cd83d429892621884b5fdaf448e807cbdf",
+          "requestedVersion": "1586078",
+          "resource": "tasks",
+          "serverDate": "Thu, 24 Dec 2026 04:34:40 GMT",
+          "version": "1586078"
+        },
+        {
+          "projectionSHA256": "86a5410506f01dbb4a26aa5b6042433a7cc713d74cd9958a51c3899884229a1b",
+          "requestedVersion": "1586078",
+          "resource": "jobs",
+          "serverDate": "Thu, 24 Dec 2026 04:34:40 GMT",
+          "version": "1586078"
+        },
+        {
+          "projectionSHA256": "b91b055db54d56b5d09bee22102f42801dd9adce3d3bdd7ce54d2b12686ef825",
+          "requestedVersion": "1586078",
+          "resource": "pods",
+          "serverDate": "Thu, 24 Dec 2026 04:34:40 GMT",
+          "version": "1586078"
+        }
+      ]
+    },
+    "11": {
+      "sha256": "a828de499c3ce68caa0562307eaa61b9a085567e8723e6f1f5d6a60e6e5705dc",
+      "resources": [
+        {
+          "projectionSHA256": "42023af264039e395308a6dbaf1b008f79efc9fed30f3f501cb16d0feaf3912b",
+          "requestedVersion": "",
+          "resource": "projects",
+          "serverDate": "Thu, 24 Dec 2026 04:35:34 GMT",
+          "version": "1586285"
+        },
+        {
+          "projectionSHA256": "ab9cdb680e6833fe47754dc1445071943187a8bdf391c414eb6b9c95c61f3c3c",
+          "requestedVersion": "1586285",
+          "resource": "stages",
+          "serverDate": "Thu, 24 Dec 2026 04:35:34 GMT",
+          "version": "1586285"
+        },
+        {
+          "projectionSHA256": "56bd7875a5b0af9e41b33fda867c5dd2c8935271d3b47e4526e97d13ee8a89fb",
+          "requestedVersion": "1586285",
+          "resource": "tasks",
+          "serverDate": "Thu, 24 Dec 2026 04:35:34 GMT",
+          "version": "1586285"
+        },
+        {
+          "projectionSHA256": "5161648886bc09961c9dd9c06de87566aa8b4b7a92ca3b63d59665de7d3d3048",
+          "requestedVersion": "1586285",
+          "resource": "jobs",
+          "serverDate": "Thu, 24 Dec 2026 04:35:34 GMT",
+          "version": "1586285"
+        },
+        {
+          "projectionSHA256": "a8cd78a1f4ae1a070bef14c1dd13b919fd29f51115c938f9053693ab33a135b8",
+          "requestedVersion": "1586285",
+          "resource": "pods",
+          "serverDate": "Thu, 24 Dec 2026 04:35:34 GMT",
+          "version": "1586285"
+        }
+      ]
+    },
+    "17": {
+      "sha256": "daf5d376619f70a8f238479286f23c2139df5ca62e9d543abd4145028aaab10d",
+      "resources": [
+        {
+          "projectionSHA256": "cfff637c81558072791a4a0549f5f6d92a0826988e2f89db06fb4383a5c96b5b",
+          "requestedVersion": "",
+          "resource": "projects",
+          "serverDate": "Thu, 24 Dec 2026 04:38:40 GMT",
+          "version": "1586873"
+        },
+        {
+          "projectionSHA256": "549ba4f1ee4cd6ef1e0ffbac22a11ce37d3bd6c923e035ef43a1bb4ceb7f7a4d",
+          "requestedVersion": "1586873",
+          "resource": "stages",
+          "serverDate": "Thu, 24 Dec 2026 04:38:40 GMT",
+          "version": "1586873"
+        },
+        {
+          "projectionSHA256": "e108cc2b4ba9db7bea0e3d8a08b2e4876594f28143ca96bc6248a39f5b524def",
+          "requestedVersion": "1586873",
+          "resource": "tasks",
+          "serverDate": "Thu, 24 Dec 2026 04:38:40 GMT",
+          "version": "1586873"
+        },
+        {
+          "projectionSHA256": "ff63261a7e4f53f674a4387cbd3041c2f0a007b4567b34900dd5b9c03fe77cb0",
+          "requestedVersion": "1586873",
+          "resource": "jobs",
+          "serverDate": "Thu, 24 Dec 2026 04:38:40 GMT",
+          "version": "1586873"
+        },
+        {
+          "projectionSHA256": "98c258234ff3c700ef015bbcb8578ae2c8091c1e2010ae92621897844257f5f1",
+          "requestedVersion": "1586873",
+          "resource": "pods",
+          "serverDate": "Thu, 24 Dec 2026 04:38:40 GMT",
+          "version": "1586873"
+        }
+      ]
+    }
+  },
+  "overlapSeconds": 25.0,
+  "cut": 17,
+  "roles": [
+    {
+      "Dispatched": 1798086910.0,
+      "Finished": 1798086955.0,
+      "ID": "tide-stage-task-84e979ff8d4c4ed9365425fc638a5d8d0968609b",
+      "JobUID": "c5c6e16d-eb37-4234-a968-ad196dc978a1",
+      "Kind": "executor",
+      "OwnerUID": "a7e9afdc-e882-4859-89d4-c476b47c6f19",
+      "PodUID": "a4146e69-649a-4916-b538-f1973e6251f6",
+      "Prerequisites": [],
+      "Requested": 1798086902.0,
+      "Reserved": 1798086908.0,
+      "Started": 1798086920.0
+    },
+    {
+      "Dispatched": 1798086920.0,
+      "Finished": 1798087076.0,
+      "ID": "tide-stage-task-a35c431d513512bbae4d8da6dba95fa50dafd179",
+      "JobUID": "366ef714-223b-4a55-b61b-3221e532db83",
+      "Kind": "executor",
+      "OwnerUID": "44674a52-4710-491c-9e93-6e988f2a2c6f",
+      "PodUID": "f92ae35a-f2c2-404d-9cd3-431db5d91ee7",
+      "Prerequisites": [],
+      "Requested": 1798086914.0,
+      "Reserved": 1798086917.0,
+      "Started": 1798086930.0
+    }
+  ],
+  "roleInputSHA256": "aaec306d4d761c89051581d90b7885ad9c67ea570e8eb786269d4bd22b932783",
+  "branches": {
+    "first": {
+      "task": {
+        "name": "task-7614c25e08398d1278220954b5e32417199adf27ba2a1483356a",
+        "uid": "44674a52-4710-491c-9e93-6e988f2a2c6f"
+      },
+      "executionID": "tide-stage-task-a35c431d513512bbae4d8da6dba95fa50dafd179",
+      "job": {
+        "name": "tide-stage-task-a35c431d513512bbae4d8da6dba95fa50dafd179",
+        "uid": "366ef714-223b-4a55-b61b-3221e532db83"
+      },
+      "pod": {
+        "name": "tide-stage-task-a35c431d513512bbae4d8da6dba95fa50dafd179-cfnln",
+        "uid": "f92ae35a-f2c2-404d-9cd3-431db5d91ee7"
+      },
+      "depth": 2,
+      "ancestry": [
+        {
+          "name": "stage-eb246d2802ee6d10fa91c738a236503c41d61028ed83cc84597a",
+          "uid": "b129a35c-6477-482f-8f52-7cd573b74322",
+          "title": "shallow",
+          "childKey": "first",
+          "key": {
+            "planDigest": "51e0500f659812af8b47ffeca7f88ad365bc7f0b99228240135d8b26d7f9ced3",
+            "revision": 1
+          },
+          "policy": "9d349a5d6adc24f77109d09e54adb155a6c65b2217ef652023e7cab2c8ff712d",
+          "seal": "9d8e756f125e6fef123af89c3ab2408d63a244a27b8dbf7d48fb2b77a8e4b31c",
+          "acceptedPrerequisites": []
+        },
+        {
+          "name": "stage-d5c53f09997bb584c9b8f6600484c840980248b7da87f6dbfb1c",
+          "uid": "0f2c91e3-f98f-46f1-b66d-e45f2fd1e186",
+          "title": "Project outcome",
+          "childKey": "shallow",
+          "key": {
+            "planDigest": "9fbbd39fe3e5f4e490f389c014b0c00639b0fb950cc52a7ccda53cf0ff6b9830",
+            "revision": 1
+          },
+          "policy": "31785271f6c0e0f84f6fb928b1f5a4b2337e53097315f438ad0f896148e77cf7",
+          "seal": "763f3582d4f97dec2909510d4d8766ff039824dc8f7bd2e91a6f24529cf32fc5",
+          "acceptedPrerequisites": []
+        }
+      ],
+      "approval": {
+        "actor": "tide-fixture-review",
+        "approvedAt": "2026-12-24T04:34:52Z",
+        "artifactHash": "a72d6b59ccaf3ba72e4d0de0cdec4e06e17513586796809ff1e3a08596c613cf",
+        "effectivePolicyDigest": "9d349a5d6adc24f77109d09e54adb155a6c65b2217ef652023e7cab2c8ff712d",
+        "key": {
+          "planDigest": "51e0500f659812af8b47ffeca7f88ad365bc7f0b99228240135d8b26d7f9ced3",
+          "revision": 1
+        },
+        "projectUID": "6f916d5c-1f55-42b7-9279-de1813177434",
+        "stageUID": "b129a35c-6477-482f-8f52-7cd573b74322"
+      },
+      "container": "subagent",
+      "startedAt": "2026-12-24T04:35:30Z",
+      "finishedAt": "2026-12-24T04:37:56Z",
+      "exitCode": 0
+    },
+    "third": {
+      "task": {
+        "name": "task-492d2de8f92ed3a480ce63e79ca036b9c21047467e50ba5f2b1f",
+        "uid": "a7e9afdc-e882-4859-89d4-c476b47c6f19"
+      },
+      "executionID": "tide-stage-task-84e979ff8d4c4ed9365425fc638a5d8d0968609b",
+      "job": {
+        "name": "tide-stage-task-84e979ff8d4c4ed9365425fc638a5d8d0968609b",
+        "uid": "c5c6e16d-eb37-4234-a968-ad196dc978a1"
+      },
+      "pod": {
+        "name": "tide-stage-task-84e979ff8d4c4ed9365425fc638a5d8d0968609b-7n8vh",
+        "uid": "a4146e69-649a-4916-b538-f1973e6251f6"
+      },
+      "depth": 4,
+      "ancestry": [
+        {
+          "name": "stage-8d3b5d86b32938ef5a0c113289553b984c6d5853cfca1b50da0a",
+          "uid": "42120a6e-48e6-424d-808c-28fc3506dfcd",
+          "title": "leaf",
+          "childKey": "third",
+          "key": {
+            "planDigest": "bab50ddb7971ff17f818d80038b9d9505c11013c8c1d663c367563812c2ce006",
+            "revision": 1
+          },
+          "policy": "dd9ce49a5bb4f05c1a8daac6498689afa6cbd0e542c6f49701a1307f4bfbd10e",
+          "seal": "4d6e882f260f7c6966940a1c1d2d0f47f1737dee8f8cf304e941703ff3473409",
+          "acceptedPrerequisites": []
+        },
+        {
+          "name": "stage-e81ebced20ddcc559c6ff6a1b264479ce6595b86047f2ab9fca9",
+          "uid": "a4004ad9-1c58-4935-8963-7f4ee9f4535d",
+          "title": "inner",
+          "childKey": "leaf",
+          "key": {
+            "planDigest": "76364cae1996933e63fc4b75dc68765eda6f0fa84eece665972d2c9e44bf81e3",
+            "revision": 1
+          },
+          "policy": "a3726b7f938f259e7039e31d97d91da2b21302790a4693aa1e7e98850845069c",
+          "seal": "85a49d7fb69e7cbc11cd4e1fd8f5b149ca41de56a49c798502e999ece04c56e8",
+          "acceptedPrerequisites": []
+        },
+        {
+          "name": "stage-410f692a290bbc91fd73fa3a81f29666a9186d48087f8143b402",
+          "uid": "a938939c-8013-4105-a1cf-27c8c51dbf4a",
+          "title": "deep",
+          "childKey": "inner",
+          "key": {
+            "planDigest": "d513186b351f64eaa3e5822ea72b2df0df244f2e6973c34188b2d5f1774c09aa",
+            "revision": 1
+          },
+          "policy": "a3726b7f938f259e7039e31d97d91da2b21302790a4693aa1e7e98850845069c",
+          "seal": "dfb53bda1f6e66f7a172b92ea9be1723cd45af18fad30ed93d0818d8f930f559",
+          "acceptedPrerequisites": []
+        },
+        {
+          "name": "stage-d5c53f09997bb584c9b8f6600484c840980248b7da87f6dbfb1c",
+          "uid": "0f2c91e3-f98f-46f1-b66d-e45f2fd1e186",
+          "title": "Project outcome",
+          "childKey": "deep",
+          "key": {
+            "planDigest": "9fbbd39fe3e5f4e490f389c014b0c00639b0fb950cc52a7ccda53cf0ff6b9830",
+            "revision": 1
+          },
+          "policy": "31785271f6c0e0f84f6fb928b1f5a4b2337e53097315f438ad0f896148e77cf7",
+          "seal": "763f3582d4f97dec2909510d4d8766ff039824dc8f7bd2e91a6f24529cf32fc5",
+          "acceptedPrerequisites": []
+        }
+      ],
+      "approval": {
+        "actor": "tide-fixture-review",
+        "approvedAt": "2026-12-24T04:34:52Z",
+        "artifactHash": "20dd4e31c40f916367dba64a498f0652a2df3341f93413a4ffcb0e628e5cc244",
+        "effectivePolicyDigest": "dd9ce49a5bb4f05c1a8daac6498689afa6cbd0e542c6f49701a1307f4bfbd10e",
+        "key": {
+          "planDigest": "bab50ddb7971ff17f818d80038b9d9505c11013c8c1d663c367563812c2ce006",
+          "revision": 1
+        },
+        "projectUID": "6f916d5c-1f55-42b7-9279-de1813177434",
+        "stageUID": "42120a6e-48e6-424d-808c-28fc3506dfcd"
+      },
+      "container": "subagent",
+      "startedAt": "2026-12-24T04:35:20Z",
+      "finishedAt": "2026-12-24T04:35:55Z",
+      "exitCode": 0
+    }
+  },
+  "join": {
+    "task": {
+      "name": "task-9eba3428c0c93dcc6cff4135fedc7fe1f5a5fee1331a748922cf",
+      "uid": "fafb7c5f-8924-4824-83ee-6b0f3125dcd5"
+    },
+    "ancestry": [
+      {
+        "name": "stage-7becea6d28914cf88575cd5a351cc70fc896f8840e7da18bd99b",
+        "uid": "2b604a9f-dc10-42b5-8ea3-253cb0e7ba68",
+        "title": "join",
+        "childKey": "second",
+        "key": {
+          "planDigest": "5b05df842f0c619cf4b1ed95666339f8930526c1eb062b3a8be53964b754ecd8",
+          "revision": 1
+        },
+        "policy": "48887628e5b4dee300822a4701adfe1aedff73d400b178c5713a6183c66ce610",
+        "seal": "d440a09ac04163e09b51df64e2d18c334ccd7c7589b7e51df1f51052a129d8e0",
+        "acceptedPrerequisites": [
+          {
+            "evidence": "accepted",
+            "revision": 1,
+            "target": {
+              "kind": "Stage",
+              "name": "stage-410f692a290bbc91fd73fa3a81f29666a9186d48087f8143b402",
+              "uid": "a938939c-8013-4105-a1cf-27c8c51dbf4a"
+            }
+          },
+          {
+            "evidence": "accepted",
+            "revision": 1,
+            "target": {
+              "kind": "Stage",
+              "name": "stage-eb246d2802ee6d10fa91c738a236503c41d61028ed83cc84597a",
+              "uid": "b129a35c-6477-482f-8f52-7cd573b74322"
+            }
+          }
+        ]
+      },
+      {
+        "name": "stage-d5c53f09997bb584c9b8f6600484c840980248b7da87f6dbfb1c",
+        "uid": "0f2c91e3-f98f-46f1-b66d-e45f2fd1e186",
+        "title": "Project outcome",
+        "childKey": "join",
+        "key": {
+          "planDigest": "9fbbd39fe3e5f4e490f389c014b0c00639b0fb950cc52a7ccda53cf0ff6b9830",
+          "revision": 1
+        },
+        "policy": "31785271f6c0e0f84f6fb928b1f5a4b2337e53097315f438ad0f896148e77cf7",
+        "seal": "763f3582d4f97dec2909510d4d8766ff039824dc8f7bd2e91a6f24529cf32fc5",
+        "acceptedPrerequisites": []
+      }
+    ],
+    "dispatchedAtCut": false
+  },
+  "review": {
+    "cut": 9,
+    "project": {
+      "kind": "Project",
+      "uid": "6f916d5c-1f55-42b7-9279-de1813177434",
+      "name": "repository-a02-isolated-uix-d01db1c5-g"
+    },
+    "namespace": "stage-isolated-uix-tide-d01db1c5-g",
+    "namespaceUID": "77b77f94-519a-451f-909c-67e52b426107",
+    "plans": [
+      {
+        "stage": "stage-eb246d2802ee6d10fa91c738a236503c41d61028ed83cc84597a",
+        "uid": "b129a35c-6477-482f-8f52-7cd573b74322",
+        "version": "1585717",
+        "generation": 2,
+        "child": "first",
+        "digest": "51e0500f659812af8b47ffeca7f88ad365bc7f0b99228240135d8b26d7f9ced3",
+        "revision": 1,
+        "commit": "1fc7a44d0fdd68e156fab7fdb56c31f3d76d3ade",
+        "plan": "a72d6b59ccaf3ba72e4d0de0cdec4e06e17513586796809ff1e3a08596c613cf",
+        "manifest": "e9cc11671354d2722a1855fadac6aef9f4ffc6b4c4230ab43b506e01d20348c1",
+        "policy": "9d349a5d6adc24f77109d09e54adb155a6c65b2217ef652023e7cab2c8ff712d",
+        "prompt": "11ce42a553b7edcc959a3dcba64ceb7ff2fe6dc92a146221078d6bb4c3dda696",
+        "ancestors": [
+          {
+            "uid": "0f2c91e3-f98f-46f1-b66d-e45f2fd1e186",
+            "seal": "763f3582d4f97dec2909510d4d8766ff039824dc8f7bd2e91a6f24529cf32fc5"
+          },
+          {
+            "uid": "6f916d5c-1f55-42b7-9279-de1813177434",
+            "seal": "97d8df35488aadede0a49280fc275f397a9405579983b43a52a7943ba385dabd"
+          }
+        ]
+      },
+      {
+        "stage": "stage-8d3b5d86b32938ef5a0c113289553b984c6d5853cfca1b50da0a",
+        "uid": "42120a6e-48e6-424d-808c-28fc3506dfcd",
+        "version": "1586070",
+        "generation": 2,
+        "child": "third",
+        "digest": "bab50ddb7971ff17f818d80038b9d9505c11013c8c1d663c367563812c2ce006",
+        "revision": 1,
+        "commit": "18f0e623878b0ac6f59b580b81f9c2533b060edd",
+        "plan": "20dd4e31c40f916367dba64a498f0652a2df3341f93413a4ffcb0e628e5cc244",
+        "manifest": "30f01b637f0e96818906f31e6165357962cf32a4c9f6042707e593150464e982",
+        "policy": "dd9ce49a5bb4f05c1a8daac6498689afa6cbd0e542c6f49701a1307f4bfbd10e",
+        "prompt": "d7281d6abc3e2113d319ca7bb4d92a97b4e6011fb11c5baf4d527cede5e9f5a8",
+        "ancestors": [
+          {
+            "uid": "a4004ad9-1c58-4935-8963-7f4ee9f4535d",
+            "seal": "85a49d7fb69e7cbc11cd4e1fd8f5b149ca41de56a49c798502e999ece04c56e8"
+          },
+          {
+            "uid": "a938939c-8013-4105-a1cf-27c8c51dbf4a",
+            "seal": "dfb53bda1f6e66f7a172b92ea9be1723cd45af18fad30ed93d0818d8f930f559"
+          },
+          {
+            "uid": "0f2c91e3-f98f-46f1-b66d-e45f2fd1e186",
+            "seal": "763f3582d4f97dec2909510d4d8766ff039824dc8f7bd2e91a6f24529cf32fc5"
+          },
+          {
+            "uid": "6f916d5c-1f55-42b7-9279-de1813177434",
+            "seal": "97d8df35488aadede0a49280fc275f397a9405579983b43a52a7943ba385dabd"
+          }
+        ]
+      }
+    ]
+  },
+  "operatorCLI": [
+    {
+      "child": "first",
+      "timeUTC": "2026-12-24T04:34:52.071643+00:00",
+      "uid": "b129a35c-6477-482f-8f52-7cd573b74322",
+      "version": "1585717",
+      "negative": true,
+      "exit": 1,
+      "outputHash": "45c108bc7c1d2cdf5cbb2b08f1aae3aa2a3d6724e20ccb03788a231856ba2a1e",
+      "recorded": false,
+      "staleBindingRefused": true,
+      "output": "Error: tide: Stage has no matching pending revision and reviewed artifact; inspect again\ntide: Stage has no matching pending revision and reviewed artifact; inspect again\n"
+    },
+    {
+      "child": "first",
+      "timeUTC": "2026-12-24T04:34:52.795204+00:00",
+      "uid": "b129a35c-6477-482f-8f52-7cd573b74322",
+      "version": "1585717",
+      "negative": false,
+      "exit": 0,
+      "outputHash": "6728faa2b2cba2098547bf9fe27e6087bcd2cc4ff6e7e59c463dddc6e6a833d3",
+      "recorded": true,
+      "staleBindingRefused": false,
+      "output": "Recorded approval for stage-isolated-uix-tide-d01db1c5-g/stage/stage-eb246d2802ee6d10fa91c738a236503c41d61028ed83cc84597a revision 1 (51e0500f659812af8b47ffeca7f88ad365bc7f0b99228240135d8b26d7f9ced3); admission and dispatch checks remain pending.\n"
+    },
+    {
+      "child": "third",
+      "timeUTC": "2026-12-24T04:34:52.843980+00:00",
+      "uid": "42120a6e-48e6-424d-808c-28fc3506dfcd",
+      "version": "1586070",
+      "negative": false,
+      "exit": 0,
+      "outputHash": "d87d3c9e728f8ad09c5f9d810a65c789662f3f3dfb0fc7b7c0585204c1834b2d",
+      "recorded": true,
+      "staleBindingRefused": false,
+      "output": "Recorded approval for stage-isolated-uix-tide-d01db1c5-g/stage/stage-8d3b5d86b32938ef5a0c113289553b984c6d5853cfca1b50da0a revision 1 (bab50ddb7971ff17f818d80038b9d9505c11013c8c1d663c367563812c2ce006); admission and dispatch checks remain pending.\n"
+    }
+  ],
+  "browser": {
+    "original": {
+      "evidence": {
+        "exceptions": 0,
+        "first": {
+          "frames": 3,
+          "last": 1798086956.106,
+          "lines": 3,
+          "scrollWidth": 756,
+          "time": 1798086970.024,
+          "width": 756
+        },
+        "httpErrors": [],
+        "last": {
+          "frames": 5,
+          "last": 1798086973.232,
+          "lines": 5,
+          "scrollWidth": 756,
+          "time": 1798086973.33,
+          "width": 756
+        },
+        "mutations": 0
+      },
+      "fields": {
+        "container": "subagent",
+        "job": "tide-stage-task-a35c431d513512bbae4d8da6dba95fa50dafd179",
+        "jobUid": "366ef714-223b-4a55-b61b-3221e532db83",
+        "kind": "Task",
+        "namespace": "stage-isolated-uix-tide-d01db1c5-g",
+        "pod": "tide-stage-task-a35c431d513512bbae4d8da6dba95fa50dafd179-cfnln",
+        "podUid": "f92ae35a-f2c2-404d-9cd3-431db5d91ee7",
+        "project": "repository-a02-isolated-uix-d01db1c5-g",
+        "projectUid": "6f916d5c-1f55-42b7-9279-de1813177434",
+        "resource": "task-7614c25e08398d1278220954b5e32417199adf27ba2a1483356a",
+        "uid": "44674a52-4710-491c-9e93-6e988f2a2c6f"
+      },
+      "finishedAt": 3034514.148559247,
+      "sequence": 12
+    },
+    "originalPass": true
+  }
+}

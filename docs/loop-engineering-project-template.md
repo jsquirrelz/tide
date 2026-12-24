@@ -6,7 +6,7 @@
 
 The copyable files live in [`docs/templates/minimal-loop-project/`](templates/minimal-loop-project/). A filled-in example — a log-redaction pipeline with one slice, two contracts, and a runnable eval — lives in [`examples/minimal-loop-project/`](../examples/minimal-loop-project/).
 
-**Relationship to TIDE:** this template is standalone methodology, not TIDE's planning hierarchy. TIDE's five levels (Milestone → Phase → Plan → Task → Wave — see [`concepts.md`](concepts.md)) describe how the orchestrator decomposes and dispatches work; the five surfaces below describe what any repository should persist while agents work on it. In particular, a Task file here is an immutable implementation contract — not a TIDE `Task` CRD, which is a DAG node derived from a plan and dispatched in waves. The pack copies into any repository, TIDE-driven or not.
+**Relationship to TIDE:** this template is standalone methodology, not TIDE's planning hierarchy. TIDE's Stages (Project → Stage → nested Stages → Tasks — see [`concepts.md`](concepts.md)) describe how the orchestrator decomposes and dispatches work; the five surfaces below describe what any repository should persist while agents work on it. In particular, a Task file here is an immutable implementation contract — not a TIDE `Task` CRD, which is a unit of work a Stage owns and dispatches once its dependency edges are satisfied. The pack copies into any repository, TIDE-driven or not.
 
 ## Principle
 

@@ -52,6 +52,18 @@ expired queued registrations. Rotation does not cancel already admitted remote
 work; ingress shutdown and the documented forwarding/request lifetime determine
 the drain interval, and remote completion needs an upstream contract.
 
+## Physical restore drill (2026-09-12)
+
+The since-removed combined runner's `--etcd-recovery` drill executed steps 1–5 against a
+real etcd snapshot restore on an owned kind control-plane (27 records,
+260912-mq2): restored spent capacity demonstrated, the in-snapshot fence
+undone by the restore exactly as documented (requiring the external
+coordinator to re-fence restored state and remove resurrected ghost pods),
+identity and signing replaced under the closed fence, a still-valid old-key
+credential denied at both gateways, the restored entry unspendable, and
+fresh dispatch identities required for the only successful path back.
+Multi-node quorum restore and partition behavior remain deployment work.
+
 ## What the fixture exercises
 
 `hack/probe-mcp-enforcement/production.py` uses only its owned Kind cluster and

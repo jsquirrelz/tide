@@ -1,0 +1,133 @@
+{
+  "date": "2026-12-16",
+  "source": "5854c3865ab0b5ae6eef95d3011045d4987716b8",
+  "baseline": "782c08ff7c44cc9f0bf427a7f08df31d70d8225b",
+  "criterion": "A07 partial",
+  "scope": "Native Python worker entrypoint with injected inference errors. Independently exercised the controller against the Kubernetes test API, real Project Leases and native Git. Job status, work products and verifier output in the controller scenarios are fixtures.",
+  "limitations": [
+    "In-process response loss and replacement of the reservation store. No operating system process restart in this run.",
+    "No running Pods, shipping images, provider calls or real currency. Quality repair and independent live fault sequences remain open."
+  ],
+  "cases": {
+    "infrastructure-recovered": {
+      "file": "infrastructure-recovered.json",
+      "sha256": "c3e6da104a0dc27ec18937f3ad4e17efa56f01dcc2ccd6399a34479de1c2037f",
+      "checkDebitsCents": [
+        13,
+        13
+      ],
+      "projectCents": 104,
+      "projectTokens": 280,
+      "unknownCosts": 0,
+      "result": "TaskAccepted"
+    },
+    "infrastructure-exhausted": {
+      "file": "infrastructure-exhausted.json",
+      "sha256": "96c21db79247123cbcf48ea83de233ec18e3eb440a7b430b31e969d245a58387",
+      "checkDebitsCents": [
+        250,
+        250
+      ],
+      "projectCents": 578,
+      "projectTokens": 280,
+      "unknownCosts": 2,
+      "result": "TaskInfrastructureExhausted"
+    }
+  },
+  "faults": [
+    "Lost responses after output publication, Project pending usage, check settlement, Project clearance and replacement intent",
+    "Budget equality and overflow, original deadline, unchanged executor, missing settlement archive, changed checkpoint and unrelated branch",
+    "Billing hold and dispatch disabled during settlement, then release, reapply and release after the terminal result, followed by an unchanged replay"
+  ],
+  "beforeFix": {
+    "worker": {
+      "observation": "Two missing stageTaskCheck failures.",
+      "logSha256": "6fa2d71fc4f9381dfeff0adda251dc79dea4f41144a15a5f2ae459c2564ad449"
+    },
+    "controller": {
+      "observation": "Both retry scenarios failed before replacement at the original budget boundary.",
+      "logSha256": "de86a43eb2775e774fa7f9fe7004170355f413f7ca44e399c5f92106d5375c4a"
+    },
+    "unknownCostSetup": {
+      "observation": "TaskAcceptancePending before archive recovery finished. The hold assertion moved after recovery.",
+      "logSha256": "90a3411102b2def5f0cbdfbf0d2b0d2520a18eec8e9f23958d0bc76e86790a64"
+    },
+    "directProvider": {
+      "observation": "Two missing costUnknown failures with incomplete usage.",
+      "logSha256": "09a248098b5e4b3bead3fd100c0ebe28a8b06407ecabdbab6eb60cdcafa95b6b"
+    },
+    "staleHold": {
+      "observation": "ExecutionHoldsClear remained false after release. Both earlier receipts displayed a stale Project billing halt.",
+      "logSha256": "ad6245821fa17bbde16c36b7410bffd0c5968341fc931a41f55fc630ff031b06"
+    },
+    "priorReceipts": {
+      "infrastructure-exhausted.json": "ffae5af167e1ed0b83705760aee6d2573e8e989ae8a75fe8b68c810fa40ef411",
+      "infrastructure-recovered.json": "efc2da4de97831a69a8d9500b27991df82deca7eea4fc6400cc2785106d66baf"
+    }
+  },
+  "checks": {
+    "sourceComparison": "1,566 tracked inputs compared byte for byte after generation in the private checkout.",
+    "worker": {
+      "observation": "682 tests passed. The Python files were unchanged by the later controller hold fix.",
+      "logSha256": "9976abf53beb18ffd7296ab427beaa21547def6ff6c7b01ae18d7fa49ec460d4"
+    },
+    "workerRegression": {
+      "observation": "30 focused tests passed.",
+      "logSha256": "7bf22e5dc3ed41fc8e974a127447358d6c1c8b1b220769d724f2ef4e26809890"
+    },
+    "controller": {
+      "observation": "Four focused cases passed including ordinary acceptance and integration-head recheck.",
+      "logSha256": "3394bd824df75bca3362990fd7f1f9a7c8b117be7c3fa8ff901bce16ec6b9627"
+    },
+    "lintFix": {
+      "observation": "0 issues",
+      "logSha256": "16af4177568807ce79ff213dea93f2c93a69ccfcd0f7855c0f3e15b5132cdaea"
+    },
+    "lint": {
+      "observation": "0 issues",
+      "logSha256": "8c0dfb1117ec11f8a26edd5cedd0a3cd864e4fa7ef933ca01df86c21e1611ec4"
+    },
+    "verifyTestTiers": {
+      "observation": "2,759 tests inventoried",
+      "logSha256": "cea08cdde0909ee748a2a6e58fe531112994dd47ff23a17456c14cc2259a60ea"
+    },
+    "unit": {
+      "observation": "47 Go packages passed uncached",
+      "logSha256": "c1f549b1082ee236e4791ab34f047e8645e3974a67c7ff84dd8f09bfe198e7d0"
+    },
+    "fastIntegration": {
+      "observation": "Nine groups passed, including 72 envtest cases and 469 controller API cases.",
+      "logSha256": "8e52c89f41ba73b834072e1d07863c5da4a02595f9edea962383b8373f4e5ee3"
+    },
+    "stageRace": {
+      "observation": "Serial make test-stage-race, GORACE history_size=4, uncached with Go timeout 20m and watchdog 1500s each.",
+      "logSha256": "d6fb67daa4b511d0239e05aec384e0b03ba6a2b68da8b7f414ea946fba192cbe",
+      "stage": {
+        "passed": 317,
+        "skipped": [
+          "TestOutcomeOutputWorkerWireRoundTrip",
+          "TestExportStageCPUFullFixture"
+        ],
+        "jsonlSha256": "67a850e462a4944fb35c81a4f65f3f19b734ae5951dbe207837d1ee30637912f",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "seconds": 529.4
+      },
+      "controller": {
+        "passed": 201,
+        "skipped": [
+          "TestStageOutcomeAdmissionProfile",
+          "TestStageTaskCompleteAdmissionCapturedOriginalTokenRejection",
+          "TestStageTaskExecutorAdmissionCapturedDiagnostic"
+        ],
+        "jsonlSha256": "8c3f536a309390d9d42999cb256187f9442472c5a25eff2183d8473153372acb",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "seconds": 995.7
+      }
+    }
+  },
+  "environment": {
+    "go": "go1.26.3 darwin/amd64",
+    "envtest": "1.36.2",
+    "git": "2.50.1 (Apple Git-155)"
+  }
+}

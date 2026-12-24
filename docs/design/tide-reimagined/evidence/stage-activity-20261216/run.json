@@ -1,0 +1,44 @@
+{
+  "source": "5d89faff67660a8de917957d5968905c1f64978a",
+  "criteria": [
+    "A13",
+    "A15"
+  ],
+  "scope": "HTTP handler with Kubernetes fake client, Vitest, tsc -b and local Chrome component fixture. Live Kubernetes Events and Pod streams require a running workflow.",
+  "checks": [
+    {
+      "file": "recovery-activity-source-red.log",
+      "sha256": "e53a21df08ad9aba5672cb51312ca04fd8295a2fab2e7970ad279d8b919f5055",
+      "observation": "FAIL both events were absent from the original API response."
+    },
+    {
+      "file": "recovery-activity-verified.log",
+      "sha256": "9c4fadadbd28cef803ead9dd11667533382f8d59a652f69af6d3474439601e00",
+      "observation": "PASS 12 Go activity, dispatch and accounting tests."
+    },
+    {
+      "file": "events-ui42.log",
+      "sha256": "473652c48408b55eb8a835cd3538c19ca7088858baa84deb14468aafcb4a43af",
+      "observation": "PASS 4 activity tests and TypeScript build."
+    }
+  ],
+  "accepted": [
+    "worker-event",
+    "job-event"
+  ],
+  "excluded": [
+    "replaced",
+    "foreign",
+    "changed"
+  ],
+  "logSource": {
+    "jobUid": "job-new",
+    "podUid": "pod-new",
+    "container": "subagent"
+  },
+  "jobEventInfersPod": false,
+  "componentScreenshots": {
+    "before.png": "2bf7e6a4851ec48d9bd6bdda78cd1f6a4c1db3b185a19fa9bbc8f7a59309c843",
+    "after.png": "96cf92d5fb11a3c34a181ab8cb973271e15496af91426b72ab8a548ffb0e8fda"
+  }
+}

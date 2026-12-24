@@ -1,0 +1,285 @@
+{
+  "apiVersion": "dispatch.tideproject.k8s/v1alpha1",
+  "kind": "TaskEnvelopeIn",
+  "taskUID": "f41e1efc-80b2-492a-9e0f-b2d453102719",
+  "role": "verifier",
+  "level": "stage",
+  "prompt": "Independently verify every authored Stage outcome criterion against the pinned integrated work and exact retained evidence",
+  "filesTouched": null,
+  "declaredOutputPaths": null,
+  "caps": {
+    "wallClockSeconds": 900,
+    "iterations": 20,
+    "inputTokens": 1000000,
+    "outputTokens": 131072
+  },
+  "loopRunID": "f41e1efc-80b2-492a-9e0f-b2d453102719",
+  "attemptID": "tide-stage-outcome-2db8d9d3a506b852a4fe69436976c58c523b95ff",
+  "proxyEndpoint": "",
+  "signedToken": "",
+  "provider": {
+    "endpointRef": "fixture-two",
+    "endpoint": {
+      "name": "fixture-two",
+      "namespaces": [
+        "stage-first"
+      ],
+      "protocol": "openai-chat",
+      "baseURL": "https://inference.stage-first.svc/api/two/v1",
+      "model": "fixture-coder",
+      "revision": "stage-two-task-r1",
+      "secretName": "inference-key",
+      "secretKey": "api-key",
+      "caSecretName": "inference-tls",
+      "maxConcurrent": 3,
+      "reserveCents": 10,
+      "usageMode": "fixed",
+      "inputCentsPerMillion": 20,
+      "outputCentsPerMillion": 40,
+      "digest": "ebc488af8c539bce128cc1642a7e87fc366926dd62d85e82cfe6609fe1bab1a1"
+    },
+    "vendor": "openai",
+    "model": "fixture-coder"
+  },
+  "verify": {
+    "gateCommand": "test -f README.md",
+    "commands": [
+      "test -f README.md"
+    ],
+    "requiredArtifacts": [
+      "README.md"
+    ]
+  },
+  "stageOutcomeCheck": {
+    "version": 1,
+    "id": "tide-stage-outcome-2db8d9d3a506b852a4fe69436976c58c523b95ff",
+    "inputDigest": "e56260c701e82b1740bb03ffbd57a0782907b93bbdba2903968c18d346851efc",
+    "subject": {
+      "admission": {
+        "admittedAt": "2026-10-02T04:41:12Z",
+        "artifact": {
+          "commit": "6486b03d3a3bd9363620cf934a6cf4126884eb71",
+          "executionID": "tide-stage-plan-cec0e6275d887e03bd19fccac24af4847a878f34",
+          "path": "plan.md",
+          "sha256": "eced3af8fc03caee361e978e3cf393e03f77be6d81077ec573a7b70fc4a57d8b",
+          "sourceUID": "f41e1efc-80b2-492a-9e0f-b2d453102719"
+        },
+        "childMode": "tasks",
+        "effectivePolicyDigest": "f0f70ecb528cdc3e8fa7b19a563e43d003cb76c671f87678788caf71d5994b6b",
+        "key": {
+          "planDigest": "53ae852d33e973083753e7b8d2712e72138f1c24079b0f32c26cf66353fc8479",
+          "revision": 1
+        },
+        "manifest": {
+          "commit": "6486b03d3a3bd9363620cf934a6cf4126884eb71",
+          "executionID": "tide-stage-plan-cec0e6275d887e03bd19fccac24af4847a878f34",
+          "path": "manifest.json",
+          "sha256": "c35ee170872c3ba675f827eefd7176622298c28ec70ab5017a1da1608e623a27",
+          "sourceUID": "f41e1efc-80b2-492a-9e0f-b2d453102719"
+        },
+        "manifestDigest": "c35ee170872c3ba675f827eefd7176622298c28ec70ab5017a1da1608e623a27",
+        "seal": "7363b56702e106ff01ca17cda88210d3854cd58066803783c072229fd3e2109d"
+      },
+      "ancestry": [
+        {
+          "parent": {
+            "kind": "Project",
+            "name": "stage-prerequisite-watch-1790914016",
+            "uid": "7f2a5a70-546f-4a81-b0dc-f7645bb384e9"
+          },
+          "stage": {
+            "kind": "Stage",
+            "name": "stage-4f260b75bc26a0ef6b990ef0e7c1d19f83d2a6a26cc147c0b93a",
+            "uid": "f41e1efc-80b2-492a-9e0f-b2d453102719"
+          }
+        }
+      ],
+      "baseCommit": "03fddf4cc2d2302bf2c87a5e13ec5a3540a17cbc",
+      "branch": "tide/run-stage-prerequisite-watch-1790914016-1790916035",
+      "children": [
+        {
+          "acceptance": {
+            "commit": "479ab7a5e7ffac14d72c25b4f6577b368b16aa41",
+            "executionID": "tide-stage-task-1cd839b7d5a9e4e608419c2e5ba1d1dea0b4c08d",
+            "path": "acceptance.json",
+            "sha256": "d8ea86ec85ba0ff979930314f9c5d2c6e1779bfc529719fc3547e7eed24b9b83",
+            "sourceUID": "e9dc23a5-0673-4b40-9b82-c3636a0d688d"
+          },
+          "binding": {
+            "ChildKey": "first",
+            "Revision": 1,
+            "Scope": {
+              "kind": "Task",
+              "name": "task-6d5691bbee556f99c43e9103a30c3cbda1b5bba5bb486e449a55",
+              "uid": "e9dc23a5-0673-4b40-9b82-c3636a0d688d"
+            }
+          },
+          "integratedCommit": "a0f983bf8564676623f79336791697a5442b6778"
+        },
+        {
+          "acceptance": {
+            "commit": "8bd15197be75c7c6d8f2f69cc59678ec41f834fe",
+            "executionID": "tide-stage-task-a57a37e93f6db14d4c16686de0194cae352312dd",
+            "path": "acceptance.json",
+            "sha256": "59ea18cb39bf909fa2b329ed1ceba876672d47dd38caf71cf77765cd260b3a40",
+            "sourceUID": "a928444b-9c46-4ff4-a316-474713c4e100"
+          },
+          "binding": {
+            "ChildKey": "second",
+            "Revision": 1,
+            "Scope": {
+              "kind": "Task",
+              "name": "task-57fc09bcee51273a6d1b7bfab8519265da4ae7c42963b97f7e52",
+              "uid": "a928444b-9c46-4ff4-a316-474713c4e100"
+            }
+          },
+          "integratedCommit": "03fddf4cc2d2302bf2c87a5e13ec5a3540a17cbc"
+        }
+      ],
+      "evidence": [],
+      "namespace": "stage-first",
+      "policy": {
+        "policy": {
+          "approval": {
+            "mode": "automatic"
+          },
+          "integration": {
+            "enabled": true,
+            "gateCommand": "test -f README.md",
+            "maxInfrastructureAttempts": 3
+          },
+          "planning": {
+            "enabled": true,
+            "strategy": "single"
+          },
+          "verification": {
+            "budgetCents": 20,
+            "commands": [
+              "test -f README.md"
+            ],
+            "enabled": true,
+            "maxDuration": "2m0s",
+            "maxRepairAttempts": 0,
+            "onExhaustion": "escalate",
+            "requiredArtifacts": [
+              "README.md"
+            ]
+          }
+        },
+        "sources": {
+          "approval.mode": {
+            "kind": "Project",
+            "name": "stage-prerequisite-watch-1790914016",
+            "uid": "7f2a5a70-546f-4a81-b0dc-f7645bb384e9"
+          },
+          "integration.enabled": {
+            "kind": "Project",
+            "name": "stage-prerequisite-watch-1790914016",
+            "uid": "7f2a5a70-546f-4a81-b0dc-f7645bb384e9"
+          },
+          "integration.gateCommand": {
+            "kind": "Project",
+            "name": "stage-prerequisite-watch-1790914016",
+            "uid": "7f2a5a70-546f-4a81-b0dc-f7645bb384e9"
+          },
+          "integration.maxInfrastructureAttempts": {
+            "kind": "builtin"
+          },
+          "planning.enabled": {
+            "kind": "Project",
+            "name": "stage-prerequisite-watch-1790914016",
+            "uid": "7f2a5a70-546f-4a81-b0dc-f7645bb384e9"
+          },
+          "planning.strategy": {
+            "kind": "Project",
+            "name": "stage-prerequisite-watch-1790914016",
+            "uid": "7f2a5a70-546f-4a81-b0dc-f7645bb384e9"
+          },
+          "verification.budgetCents": {
+            "kind": "Project",
+            "name": "stage-prerequisite-watch-1790914016",
+            "uid": "7f2a5a70-546f-4a81-b0dc-f7645bb384e9"
+          },
+          "verification.commands": {
+            "kind": "Project",
+            "name": "stage-prerequisite-watch-1790914016",
+            "uid": "7f2a5a70-546f-4a81-b0dc-f7645bb384e9"
+          },
+          "verification.enabled": {
+            "kind": "Project",
+            "name": "stage-prerequisite-watch-1790914016",
+            "uid": "7f2a5a70-546f-4a81-b0dc-f7645bb384e9"
+          },
+          "verification.maxDuration": {
+            "kind": "Project",
+            "name": "stage-prerequisite-watch-1790914016",
+            "uid": "7f2a5a70-546f-4a81-b0dc-f7645bb384e9"
+          },
+          "verification.maxRepairAttempts": {
+            "kind": "Project",
+            "name": "stage-prerequisite-watch-1790914016",
+            "uid": "7f2a5a70-546f-4a81-b0dc-f7645bb384e9"
+          },
+          "verification.onExhaustion": {
+            "kind": "builtin"
+          },
+          "verification.requiredArtifacts": {
+            "kind": "Project",
+            "name": "stage-prerequisite-watch-1790914016",
+            "uid": "7f2a5a70-546f-4a81-b0dc-f7645bb384e9"
+          }
+        }
+      },
+      "scope": {
+        "goal": "Create result.txt containing fixture result, then second.txt containing fixture second. The second Task must wait for accepted first and start from its integrated commit. Independently verify both Tasks.",
+        "parentAdmission": {
+          "childKey": "root",
+          "planDigest": "af1f1b89fe7d992869f041b24139dff4550a89b6d1146e5c9499de2253103cd3",
+          "revision": 1
+        },
+        "parentRef": {
+          "kind": "Project",
+          "name": "stage-prerequisite-watch-1790914016",
+          "uid": "7f2a5a70-546f-4a81-b0dc-f7645bb384e9"
+        },
+        "priorPlan": {
+          "acceptance": [
+            {
+              "description": "Both files pass independent checks, and second starts from accepted first.",
+              "id": "both"
+            }
+          ],
+          "artifact": {
+            "commit": "6486b03d3a3bd9363620cf934a6cf4126884eb71",
+            "executionID": "tide-stage-plan-cec0e6275d887e03bd19fccac24af4847a878f34",
+            "path": "plan.md",
+            "sha256": "eced3af8fc03caee361e978e3cf393e03f77be6d81077ec573a7b70fc4a57d8b",
+            "sourceUID": "f41e1efc-80b2-492a-9e0f-b2d453102719"
+          },
+          "childMode": "tasks",
+          "childrenManifest": {
+            "commit": "6486b03d3a3bd9363620cf934a6cf4126884eb71",
+            "executionID": "tide-stage-plan-cec0e6275d887e03bd19fccac24af4847a878f34",
+            "path": "manifest.json",
+            "sha256": "c35ee170872c3ba675f827eefd7176622298c28ec70ab5017a1da1608e623a27",
+            "sourceUID": "f41e1efc-80b2-492a-9e0f-b2d453102719"
+          },
+          "digest": "53ae852d33e973083753e7b8d2712e72138f1c24079b0f32c26cf66353fc8479",
+          "revision": 1
+        },
+        "projectRef": {
+          "kind": "Project",
+          "name": "stage-prerequisite-watch-1790914016",
+          "uid": "7f2a5a70-546f-4a81-b0dc-f7645bb384e9"
+        }
+      },
+      "stage": {
+        "kind": "Stage",
+        "name": "stage-4f260b75bc26a0ef6b990ef0e7c1d19f83d2a6a26cc147c0b93a",
+        "uid": "f41e1efc-80b2-492a-9e0f-b2d453102719"
+      },
+      "version": 1
+    },
+    "integrationGate": "test -f README.md"
+  }
+}

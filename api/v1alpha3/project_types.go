@@ -33,55 +33,14 @@ type SecretRefs struct {
 	GitCredentials string `json:"gitCredentials,omitempty"`
 }
 
-// GatePolicy is one of "auto" | "approve" | "pause" — per-level human gate.
-// Phase 1 ships the field shape; Phase 4 consumes.
+// GatePolicy is one of "auto" | "approve" | "pause" — a Task's human gate.
 // +kubebuilder:validation:Enum=auto;approve;pause
 type GatePolicy string
 
-// Gates declares per-level gate policy. Phase 1 ships field; Phase 4 wires.
+// Gates declares a Task's human gate policy.
 type Gates struct {
 	// +optional
-	Milestone GatePolicy `json:"milestone,omitempty"`
-	// +optional
-	Phase GatePolicy `json:"phase,omitempty"`
-	// +optional
-	Plan GatePolicy `json:"plan,omitempty"`
-	// +optional
 	Task GatePolicy `json:"task,omitempty"`
-	// +optional
-	PauseBetweenWaves bool `json:"pauseBetweenWaves,omitempty"`
-}
-
-// VerificationDefaults declares per-level default verification contracts
-// (Phase 52 D-01), mirroring Gates' per-level shape exactly. Resolution
-// precedence is Task > Plan > Project (ResolveLoopPolicy): an explicit
-// contract on the level's own spec (Task.Spec.Verification/
-// Plan.Spec.Verification) wins; otherwise the matching field here applies;
-// otherwise the stage is off (no contract → no verifier dispatch, today's
-// behavior). Fields are pointers (unlike Gates' value strings) so an absent
-// default is distinguishable from an explicitly empty VerificationSpec{}.
-//
-// Pitfall 4 (operator/chart-authoring convention, NOT schema-enforced):
-// entries here should be authored at Phase: "Draft" (or left empty), never
-// "Locked". VerificationSpec's own CEL rule
-// (oldSelf.phase != 'Locked' || self == oldSelf || self.phase ==
-// 'Superseded', task_types.go:90) is type-attached and therefore applies
-// verbatim to these Project-level defaults too — a Locked default cannot
-// later be edited without the Locked->Superseded dance. Flagged explicitly
-// for Phase 53's chart-default authoring so the "off on in-place upgrade"
-// posture doesn't accidentally ship a Locked default that can't be toggled
-// off.
-type VerificationDefaults struct {
-	// +optional
-	Task *VerificationSpec `json:"task,omitempty"`
-	// +optional
-	Plan *VerificationSpec `json:"plan,omitempty"`
-	// +optional
-	Phase *VerificationSpec `json:"phase,omitempty"`
-	// +optional
-	Milestone *VerificationSpec `json:"milestone,omitempty"`
-	// +optional
-	Project *VerificationSpec `json:"project,omitempty"`
 }
 
 // RouteSpec is a (method, path-prefix) tuple used to extend the credproxy
@@ -175,16 +134,6 @@ type BudgetConfig struct {
 	EvalCapCents int64 `json:"evalCapCents,omitempty"`
 }
 
-// PlanAdmissionConfig controls file-touch policy during plan validation (Phase 2+).
-type PlanAdmissionConfig struct {
-	// FileTouchMode determines how file-touch mismatches are handled:
-	//   "strict" — reject plans whose file touches deviate from declarations.
-	//   "warn"   — admit but annotate the mismatch on Plan.Status.
-	// +kubebuilder:validation:Enum=strict;warn
-	// +optional
-	FileTouchMode string `json:"fileTouchMode,omitempty"`
-}
-
 // SubagentConfig declares per-Project provider+model selection (Phase 3 D-C2).
 //
 // Resolution chain at dispatch time (in each reconciler before calling
@@ -193,19 +142,8 @@ type PlanAdmissionConfig struct {
 // vendor (via the container image's bundled Subagent impl); Model picks the
 // model identifier passed to that vendor's CLI/SDK.
 //
-// Levels.{level} keys name the ARTIFACT the dispatch produces, not the CR
-// issuing the dispatch (D-02 artifact-first semantic rename, v1alpha3):
-// Levels.Milestone resolves the dispatch that authors MILESTONE.md (issued
-// from the Project reconciler); Levels.Phase resolves the dispatch that
-// authors phase briefs (issued from the Milestone reconciler); Levels.Plan
-// resolves the dispatch that authors PLAN.md and the task DAG (issued from
-// both the Phase and Plan reconcilers — two dispatches share this one slot);
-// Levels.Task resolves the task-executor dispatch (issued from the Task
-// reconciler). Prior schema revisions named each key after the CR issuing
-// the dispatch instead (e.g. the MILESTONE.md dispatch resolved under a
-// mismatched "project" level string that no Levels key ever named), which
-// read backwards from what operators expect — see
-// docs/migration/v1alpha2-to-v1alpha3.md.
+// Levels.Stage resolves Stage authoring at every nesting depth; Levels.Task
+// resolves the task-executor dispatch.
 type SubagentConfig struct {
 	// VerifierEndpoint selects a separate profile for all independent verifier seats.
 	// +optional
@@ -247,25 +185,11 @@ type SubagentConfig struct {
 }
 
 // LevelOverrides carries per-level provider/model overrides (Phase 3 D-C2).
-// Each pointer is nil when no override is set for that level. Keys name the
-// artifact each level's dispatch produces (D-02 artifact-first semantic
-// rename, v1alpha3) — the Go field names and JSON tags are unchanged from
-// the prior schema revision; only the meaning attached to each key moved.
+// Each pointer is nil when no override is set for that level.
 type LevelOverrides struct {
-	// Milestone optionally overrides settings for the planner that authors
-	// MILESTONE.md (the Project-level planning dispatch).
+	// Stage overrides Stage authoring at every nesting depth.
 	// +optional
-	Milestone *LevelConfig `json:"milestone,omitempty"`
-
-	// Phase optionally overrides settings for the planner that authors phase
-	// briefs.
-	// +optional
-	Phase *LevelConfig `json:"phase,omitempty"`
-
-	// Plan optionally overrides settings for the planner that authors
-	// PLAN.md and the task DAG (two dispatches share this one slot).
-	// +optional
-	Plan *LevelConfig `json:"plan,omitempty"`
+	Stage *LevelConfig `json:"stage,omitempty"`
 
 	// Task optionally overrides settings for the task executor (diffs).
 	// +optional
@@ -346,30 +270,13 @@ type FanoutConfig struct {
 	Levels *FanoutLevelOverrides `json:"levels,omitempty"`
 }
 
-// FanoutLevelOverrides carries per-level fan-out rail overrides (Phase 56;
-// extended Phase 59 FAN-04 — Phase 59 is the phase that fans out at the
-// phase/milestone/project seams, per grow-per-consumer). A nil per-level
-// entry falls back to the helm-default maxShape resolved by
+// FanoutLevelOverrides carries per-level fan-out rail overrides (Phase 56).
+// A nil per-level entry falls back to the helm-default maxShape resolved by
 // ResolveTidepoolRails.
 type FanoutLevelOverrides struct {
 	// Task optionally overrides the fan-out rails for Task-level tidepools.
 	// +optional
 	Task *FanoutLevelConfig `json:"task,omitempty"`
-
-	// Phase optionally overrides the fan-out rails for Phase-level
-	// generate-and-filter rounds (Phase 59 FAN-04).
-	// +optional
-	Phase *FanoutLevelConfig `json:"phase,omitempty"`
-
-	// Milestone optionally overrides the fan-out rails for Milestone-level
-	// generate-and-filter rounds (Phase 59 FAN-04).
-	// +optional
-	Milestone *FanoutLevelConfig `json:"milestone,omitempty"`
-
-	// Project optionally overrides the fan-out rails for Project-level
-	// generate-and-filter rounds (Phase 59 FAN-04).
-	// +optional
-	Project *FanoutLevelConfig `json:"project,omitempty"`
 }
 
 // FanoutLevelConfig declares the per-level fan-out rail override (Phase 56).
@@ -521,18 +428,23 @@ type BudgetStatus struct {
 // status patch as the tally. The source lives in this Project's namespace.
 // Only the manager acknowledges or clears this record; clearing never refunds.
 type PendingUsageSettlement struct {
-	// +kubebuilder:validation:Enum=Milestone;Phase;Plan;Task
+	// +kubebuilder:validation:Enum=Milestone;Phase;Plan;Task;Stage
 	SourceKind string `json:"sourceKind"`
 	// Lane selects a finite source marker. Omitted means a child planner,
 	// preserving recovery of transactions written before Task settlement.
 	// +kubebuilder:validation:Enum=executor;verifier;reduce
 	// +optional
 	Lane string `json:"lane,omitempty"`
-	// SourceCostCents is committed with the Task acknowledgement. Recovery
+	// SourceCostCents is committed with the native execution acknowledgement. Recovery
 	// does not depend on the completed Job or its envelope still existing.
 	// +kubebuilder:validation:Minimum=0
 	// +optional
 	SourceCostCents int64 `json:"sourceCostCents,omitempty"`
+	// SourceCostRecorded distinguishes a new Stage planner charge, including
+	// exact zero, from historical transactions that omitted the source amount.
+	// Missing historical charge information holds planner acknowledgement.
+	// +optional
+	SourceCostRecorded bool `json:"sourceCostRecorded,omitempty"`
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=253
 	SourceName string `json:"sourceName"`
@@ -578,6 +490,23 @@ type BoundaryPushStatus struct {
 	LastError string `json:"lastError,omitempty"`
 }
 
+// ProjectDelivery is the last accepted commit the controller verified on the
+// Project remote.
+type ProjectDelivery struct {
+	// Commit is the accepted integration commit the remote branch names.
+	// +kubebuilder:validation:Pattern="^([a-f0-9]{40}|[a-f0-9]{64})$"
+	Commit string `json:"commit"`
+
+	// Ref is the remote reference delivery updated: refs/heads/<run branch>.
+	// +kubebuilder:validation:MinLength=12
+	// +kubebuilder:validation:MaxLength=255
+	// +kubebuilder:validation:Pattern="^refs/heads/.+$"
+	Ref string `json:"ref"`
+
+	// DeliveredAt is when the controller verified the delivery Job's result.
+	DeliveredAt metav1.Time `json:"deliveredAt"`
+}
+
 // MCPRequest narrows an operator-owned gateway catalog. It cannot supply URLs or credentials.
 type MCPRequest struct {
 	// +kubebuilder:validation:Pattern=`^[a-z][a-z0-9-]{0,62}$`
@@ -603,14 +532,61 @@ type MCPServerRequest struct {
 	Allow []string `json:"allow"`
 }
 
+// MemoryRequest opts a Project into the independent scoped memory service
+// (docs/mcp-memory-design.md, M2). It cannot name service URLs, stores or
+// credentials; the operator configures the service and trust once per
+// installation. Absent disables memory entirely.
+type MemoryRequest struct {
+	// Mode selects the memory scope. Only project-scoped memory exists;
+	// "off" is equivalent to omitting the field and keeps the shape
+	// forward-compatible with narrower modes.
+	// +kubebuilder:validation:Enum=project;off
+	Mode string `json:"mode"`
+
+	// Recall declares whether missing memory fails the dispatch. Optional
+	// recall degrades with a visible receipt when the service is
+	// unavailable; required recall fails closed.
+	// +kubebuilder:validation:Enum=optional;required
+	// +kubebuilder:default=optional
+	// +optional
+	Recall string `json:"recall,omitempty"`
+
+	// MaxPromptTokens caps recalled content offered to the model per
+	// dispatch. The runtime may cap further from the model context budget.
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=8192
+	// +kubebuilder:default=1500
+	// +optional
+	MaxPromptTokens int `json:"maxPromptTokens,omitempty"`
+}
+
 // ProjectSpec defines the desired state of Project.
 // +kubebuilder:validation:XValidation:rule="self.targetRepo.startsWith('http://') || self.targetRepo.startsWith('https://') || self.targetRepo.startsWith('git@')",message="targetRepo must be an http(s) or SSH (git@) URL; file:// is not a supported production transport (go-git's file:// transport requires a system git binary absent from production images)"
 // +kubebuilder:validation:XValidation:rule="!has(oldSelf.rescope) || (has(self.rescope) && self.rescope.revision >= oldSelf.rescope.revision)",message="rescope revision must not move backwards"
+// +kubebuilder:validation:XValidation:rule="(has(self.topologyMode) ? self.topologyMode : 'legacy') == (has(oldSelf.topologyMode) ? oldSelf.topologyMode : 'legacy')",message="Project topology mode is immutable"
+// +kubebuilder:validation:XValidation:rule="(!has(self.stageDefaults) && !has(self.stageLimits) && !has(self.stageRootManifest)) || (has(self.topologyMode) && self.topologyMode == 'stages')",message="Stage inputs require Stage topology mode"
 type ProjectSpec struct {
+	// TopologyMode is immutable and must be "stages" on create. Absence or
+	// "legacy" marks a Project of the removed hierarchy, which the
+	// controller refuses and never converts.
+	// +optional
+	TopologyMode ProjectTopologyMode `json:"topologyMode,omitempty"`
+	// +optional
+	StageDefaults *StagePolicy `json:"stageDefaults,omitempty"`
+	// +optional
+	StageLimits *StageLimits `json:"stageLimits,omitempty"`
+	// +optional
+	StageRootManifest *StageArtifactRef `json:"stageRootManifest,omitempty"`
+
 	// MCP requests scoped third-party tools through an operator-approved gateway.
 	// Absent disables MCP. Requires an explicitly qualified runtime image.
 	// +optional
 	MCP *MCPRequest `json:"mcp,omitempty"`
+
+	// Memory opts into the independent scoped memory service. Absent
+	// disables memory; the gateway and inference paths never depend on it.
+	// +optional
+	Memory *MemoryRequest `json:"memory,omitempty"`
 
 	// SchemaRevision identifies the v1alpha3 schema shape. Required in
 	// v1alpha3; its absence on a reconciled object signals a Project
@@ -647,18 +623,6 @@ type ProjectSpec struct {
 	// +optional
 	SecretRefs SecretRefs `json:"secretRefs,omitempty"`
 
-	// Gates declares per-level human gate policy (Phase 4).
-	// +optional
-	Gates Gates `json:"gates,omitempty"`
-
-	// Verification declares per-level default verification contracts
-	// (Phase 52 D-01). Task/Plan resolve their own Spec.Verification field
-	// first; an absent field falls back to the matching entry here. See
-	// VerificationDefaults' doc comment for the Pitfall-4 Draft-only
-	// authoring convention.
-	// +optional
-	Verification VerificationDefaults `json:"verification,omitempty"`
-
 	// ProviderSecretRef is the name of the K8s Secret carrying provider credentials (Phase 2+).
 	// +optional
 	ProviderSecretRef string `json:"providerSecretRef,omitempty"`
@@ -670,10 +634,6 @@ type ProjectSpec struct {
 	// Budget declares cost/token caps for this project (Phase 2+).
 	// +optional
 	Budget BudgetConfig `json:"budget,omitempty"`
-
-	// PlanAdmission controls file-touch policy during plan validation (Phase 2+).
-	// +optional
-	PlanAdmission PlanAdmissionConfig `json:"planAdmission,omitempty"`
 
 	// MaxAttemptsPerTask caps the number of dispatch attempts per Task before
 	// the Task is marked failed (Phase 2+, consumed by TaskReconciler in Plan 09).
@@ -695,24 +655,6 @@ type ProjectSpec struct {
 	// RepoURL pattern validation on existing Phase 2 test fixtures.
 	// +optional
 	Git *GitConfig `json:"git,omitempty"`
-
-	// FailureProfile controls how a task execution failure affects non-dependent
-	// work in later waves. strict (default): non-dependents continue dispatching
-	// (enforced automatically by the indegree model — a failed task never reaches
-	// Succeeded, so only its dependents are blocked). conservative: first failure
-	// stamps ConditionFailureHalt and halts all new dispatch project-wide until
-	// `tide resume --retry-failed` is run.
-	// +kubebuilder:validation:Enum=strict;conservative
-	// +kubebuilder:default=strict
-	// +optional
-	FailureProfile FailureProfileType `json:"failureProfile,omitempty"`
-
-	// ImportSource declares envelope salvage source for this Project.
-	// When non-nil, ImportController runs the one-shot UID-rewrite import
-	// state machine and all five planner-dispatch sites park until
-	// ImportComplete=True (Phase 28 D-01/D-02).
-	// +optional
-	ImportSource *ImportSourceRef `json:"importSource,omitempty"`
 
 	// Fanout declares the cost/OOM rails for the tidepool fan-out primitive
 	// (Phase 56 FAN-02) — the precedence-chain source every fan-out
@@ -767,7 +709,17 @@ const (
 
 // ProjectStatus defines the observed state of Project.
 // PERSIST-02 / Pitfall 4: NO aggregate schedule fields here.
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.stageRootAdmission) || has(self.stageRootAdmission)",message="root admission evidence cannot be removed"
 type ProjectStatus struct {
+	// +optional
+	// +kubebuilder:validation:XValidation:rule="self.childMode == 'stages' && !has(self.seal)",message="root pending admission must contain unsealed Stages"
+	StageRootPending *StageAdmissionRecord `json:"stageRootPending,omitempty"`
+	// Root sets are immutable; subsequent changes use Stage rescope or a new Project.
+	// +optional
+	// +kubebuilder:validation:XValidation:rule="self.childMode == 'stages' && has(self.seal) && has(self.admittedAt)",message="root admission requires sealed Stages"
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="root admission is immutable"
+	StageRootAdmission *StageAdmissionRecord `json:"stageRootAdmission,omitempty"`
+
 	// VerifierRolledUpUID identifies the last verifier Job whose usage was
 	// durably charged. It is independent of planner and outcome markers.
 	// +kubebuilder:validation:MaxLength=253
@@ -794,6 +746,13 @@ type ProjectStatus struct {
 	// per-project tally object, NOT an aggregate schedule.
 	// +optional
 	Git GitStatus `json:"git,omitempty"`
+
+	// Delivery records the accepted Stage result pushed to the Project remote.
+	// Acceptance and delivery stay distinct facts: StageReady reports
+	// acceptance; the Delivered condition and this record report the push. It
+	// is also the lease the next delivery requires the remote branch to match.
+	// +optional
+	Delivery *ProjectDelivery `json:"delivery,omitempty"`
 
 	// BoundaryPush records the bounded auto-retry state of the project-level
 	// boundary push (debug defect #13b). NEVER gates Complete — surfaced via the
@@ -870,6 +829,7 @@ type ProjectStatus struct {
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=".metadata.creationTimestamp"
 
 // Project is the Schema for the projects API
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.status) || !has(oldSelf.status.stageRootAdmission) || (has(self.spec.stageRootManifest) == has(oldSelf.spec.stageRootManifest) && (!has(self.spec.stageRootManifest) || self.spec.stageRootManifest == oldSelf.spec.stageRootManifest))",message="root manifest is immutable once admitted"
 type Project struct {
 	metav1.TypeMeta `json:",inline"`
 

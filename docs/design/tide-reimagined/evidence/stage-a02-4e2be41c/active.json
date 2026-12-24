@@ -1,0 +1,181 @@
+{
+  "desktop": {
+    "ready": "complete",
+    "title": "TIDE Dashboard",
+    "width": 1440,
+    "scroll": 1440,
+    "identity": "eb8de92b-b870-4407-a958-55ff2a190d97",
+    "levels": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "3",
+      "4",
+      "3",
+      "4"
+    ],
+    "selected": "\u25be repository-a02-isolated-uix-4e2be41c-g\nProject \u00b7 RootStagesPending \u00b7",
+    "focus": [
+      "BODY",
+      null,
+      null
+    ],
+    "buttons": [
+      "Refresh",
+      "Layout",
+      "explorer",
+      "workflow",
+      "agents",
+      "logs",
+      "activity",
+      "budget",
+      "Pin explorer scope",
+      "Move explorer earlier",
+      "Focus explorer",
+      "Hide explorer",
+      "\u25be repository-a02-isolated-uix-4e2be41c-gProject \u00b7 ",
+      "\u25be Project outcomeStage \u00b7 StageAcceptancePending \u00b7 ",
+      "\u25be deepStage \u00b7 StageAcceptancePending \u00b7 3 descendan",
+      "\u25be innerStage \u00b7 StageAcceptancePending \u00b7 2 descenda",
+      "\u25be leafStage \u00b7 StageAcceptancePending \u00b7 1 descendan",
+      "task-d38c21fd068cab6cea2ba0858c3bbfcb23611703c05f3",
+      "\u25be shallowStage \u00b7 StageAcceptancePending \u00b7 1 descen",
+      "task-37386e796cf3f42eed26230604294448a6b6f7028c20b",
+      "\u25be joinStage \u00b7 StageAcceptancePending \u00b7 1 descendan",
+      "task-2b0fb4f1a94a877d62f28f8c620aeaafce6a8da6e5309",
+      "Pin workflow scope",
+      "Move workflow earlier",
+      "Focus workflow"
+    ],
+    "status": [
+      "Scope selection",
+      null,
+      "Log stream state",
+      "Activity state"
+    ]
+  },
+  "tab": [
+    "A",
+    null,
+    null
+  ],
+  "compact": {
+    "ready": "complete",
+    "title": "TIDE Dashboard",
+    "width": 1280,
+    "scroll": 1280,
+    "identity": "eb8de92b-b870-4407-a958-55ff2a190d97",
+    "levels": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "3",
+      "4",
+      "3",
+      "4"
+    ],
+    "selected": "\u25be repository-a02-isolated-uix-4e2be41c-g\nProject \u00b7 RootStagesPending \u00b7",
+    "focus": [
+      "A",
+      null,
+      null
+    ],
+    "buttons": [
+      "Refresh",
+      "Layout",
+      "explorer",
+      "workflow",
+      "agents",
+      "logs",
+      "activity",
+      "budget",
+      "Pin explorer scope",
+      "Move explorer earlier",
+      "Focus explorer",
+      "Hide explorer",
+      "\u25be repository-a02-isolated-uix-4e2be41c-gProject \u00b7 ",
+      "\u25be Project outcomeStage \u00b7 StageAcceptancePending \u00b7 ",
+      "\u25be deepStage \u00b7 StageAcceptancePending \u00b7 3 descendan",
+      "\u25be innerStage \u00b7 StageAcceptancePending \u00b7 2 descenda",
+      "\u25be leafStage \u00b7 StageAcceptancePending \u00b7 1 descendan",
+      "task-d38c21fd068cab6cea2ba0858c3bbfcb23611703c05f3",
+      "\u25be shallowStage \u00b7 StageAcceptancePending \u00b7 1 descen",
+      "task-37386e796cf3f42eed26230604294448a6b6f7028c20b",
+      "\u25be joinStage \u00b7 StageAcceptancePending \u00b7 1 descendan",
+      "task-2b0fb4f1a94a877d62f28f8c620aeaafce6a8da6e5309",
+      "Pin workflow scope",
+      "Move workflow earlier",
+      "Focus workflow"
+    ],
+    "status": [
+      "Scope selection",
+      null,
+      "Log stream state",
+      "Activity state"
+    ]
+  },
+  "mobile": {
+    "ready": "complete",
+    "title": "TIDE Dashboard",
+    "width": 390,
+    "scroll": 390,
+    "identity": "eb8de92b-b870-4407-a958-55ff2a190d97",
+    "levels": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "3",
+      "4",
+      "3",
+      "4"
+    ],
+    "selected": "\u25be repository-a02-isolated-uix-4e2be41c-g\nProject \u00b7 RootStagesPending \u00b7",
+    "focus": [
+      "A",
+      null,
+      null
+    ],
+    "buttons": [
+      "Refresh",
+      "Layout",
+      "explorer",
+      "workflow",
+      "agents",
+      "logs",
+      "activity",
+      "budget",
+      "Pin explorer scope",
+      "Move explorer earlier",
+      "Focus explorer",
+      "Hide explorer",
+      "\u25be repository-a02-isolated-uix-4e2be41c-gProject \u00b7 ",
+      "\u25be Project outcomeStage \u00b7 StageAcceptancePending \u00b7 ",
+      "\u25be deepStage \u00b7 StageAcceptancePending \u00b7 3 descendan",
+      "\u25be innerStage \u00b7 StageAcceptancePending \u00b7 2 descenda",
+      "\u25be leafStage \u00b7 StageAcceptancePending \u00b7 1 descendan",
+      "task-d38c21fd068cab6cea2ba0858c3bbfcb23611703c05f3",
+      "\u25be shallowStage \u00b7 StageAcceptancePending \u00b7 1 descen",
+      "task-37386e796cf3f42eed26230604294448a6b6f7028c20b",
+      "\u25be joinStage \u00b7 StageAcceptancePending \u00b7 1 descendan",
+      "task-2b0fb4f1a94a877d62f28f8c620aeaafce6a8da6e5309"
+    ],
+    "status": [
+      "Scope selection",
+      null,
+      "Log stream state",
+      "Activity state"
+    ]
+  },
+  "httpErrors": [],
+  "mutations": 0,
+  "exceptions": 0
+}

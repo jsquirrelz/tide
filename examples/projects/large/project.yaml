@@ -22,6 +22,7 @@ spec:
   # Required as of Phase 40 Plan 40-03: v1alpha3 is the sole served version and
   # the controller fail-closes any object lacking this explicit opt-in.
   schemaRevision: v1alpha3
+  topologyMode: stages
   # Run only against a repository you are authorized to modify.
   targetRepo: https://github.com/jsquirrelz/tide.git
 
@@ -47,7 +48,7 @@ spec:
     Build and test using the installed Go toolchain; no Docker daemon is needed.
 
   # Phase 2 D-C1..C4: credproxy reads ANTHROPIC_API_KEY from this Secret.
-  # The Secret is created by `make acceptance-v1` (plan 05-15) before this
+  # Create the Secret before this
   # CRD is applied — never inline raw credentials in the sample (T-05-11-01).
   providerSecretRef: anthropic-creds
 
@@ -79,23 +80,6 @@ spec:
     repoURL: https://github.com/jsquirrelz/tide.git
     # The runner provisions this separately from anthropic-creds.
     credsSecretRef: tide-secrets
-
-  # D-A1 Single Phase scope: all gates set to `auto` so the acceptance run
-  # proceeds without human interruption. The acceptance signal is "TIDE
-  # finishes a full Phase descent in one go under the $25 cap" — pausing for
-  # gate approval would conflate operator latency with TIDE behavior.
-  gates:
-    milestone: auto
-    phase: auto
-    plan: auto
-    task: auto
-    pauseBetweenWaves: false
-
-  # Phase 2 D-E1: file-touch admission in strict mode. The PLAN.md the planner
-  # authors must declare its file touches precisely; admission rejects on
-  # mismatch (no warn-and-continue at acceptance time).
-  planAdmission:
-    fileTouchMode: strict
 
   # Phase 2 SUB-04 cap. 3 attempts per task is the v1 default — high enough
   # to recover from transient 429s, low enough that a genuinely-broken task

@@ -24,6 +24,8 @@ limitations under the License.
 //	                 buildCloneJob). Reads GIT_PAT for private repos;
 //	                 public repos work without one.
 //
+//	--mode=task-attempt-checkout — writable Stage Task attempt checkout at
+//	                 an exact commit; --uid is the execution ID, --branch its base SHA.
 //	--mode=worktree-checkout — Phase 52 D-07: provisions a read-only,
 //	                 DETACHED worktree checkout (no branch minted) for a
 //	                 level-verify dispatch at a level that never ran an
@@ -38,6 +40,13 @@ limitations under the License.
 //	                 --branch) — a plain local read of the already-cloned
 //	                 bare repo on the shared PVC. No push, no GIT_PAT, no
 //	                 network access.
+//
+//	--mode=fetch-proposal — fetches one named refs/heads/ reference from
+//	                 origin into a temporary reference and retains the exact
+//	                 --proposal-commit under a create-only Project reference
+//	                 when the branch contains it, it descends from --base-sha
+//	                 and its history above the base is narrow. Moves no branch.
+//	                 Reads GIT_PAT; never prints it.
 //
 //	--mode=push    — level-boundary push (Phase 3 D-B2). Stages
 //	                 --artifact-paths into the per-run worktree at
@@ -165,6 +174,19 @@ type pushConfig struct {
 	// the checked Phase/Milestone/Project/Plan's own UID, not a task UID).
 	// Phase 52 D-07.
 	UID string
+	// CandidateCommit is the exact executor commit for task-check-checkout.
+	// Branch carries the exact integration base in that mode.
+	CandidateCommit string
+	// ProposalRef, ProposalCommit and BaseSHA drive fetch-proposal: the named
+	// refs/heads/ reference on origin, the exact Project-authored replacement
+	// commit it must contain, and the Project base that commit must descend from.
+	ProposalRef    string
+	ProposalCommit string
+	BaseSHA        string
+	// DeliverCommit is the exact accepted commit deliver mode makes origin's
+	// run branch name. Branch, LastPushedSHA (the previous delivery) and
+	// BaseSHA (the Project base, where the secret scan stops) also apply.
+	DeliverCommit string
 }
 
 // EnvelopeStage maps one on-PVC envelope directory (UID-keyed, the same key the
@@ -336,6 +358,14 @@ const (
 	exitAuthFailed  = 12
 	exitNetwork     = 13
 
+	// Envelope reasons shared by push and deliver modes. The controller maps
+	// lease-rejected, leak-detected and auth-failed to condition reasons, so
+	// the wire values are fixed.
+	reasonInvalidBranch = "invalid-branch"
+	reasonLeakDetected  = "leak-detected"
+	reasonLeaseRejected = "lease-rejected"
+	reasonAuthFailed    = "auth-failed"
+
 	// Phase 34 D-06/D-09: new terminal outcomes for the integration-miss gate.
 	exitIntegrationMiss = 14
 	exitMergeConflict   = 15
@@ -364,10 +394,11 @@ func agentSignature() object.Signature {
 
 func main() {
 	fs := flag.NewFlagSet("tide-push", flag.ExitOnError)
-	mode := fs.String("mode", "", "operating mode: clone | push")
+	mode := fs.String("mode", "", "operating mode: clone | push | worktree-checkout | "+
+		"task-attempt-checkout | task-check-checkout | stage-outcome-checkout | fetch-proposal | deliver")
 	repoURL := fs.String("repo-url", "", "clone-mode: remote URL")
 	branch := fs.String("branch", "", "push-mode: per-run branch (D-B6 format)")
-	lastPushedSHA := fs.String("last-pushed-sha", "", "push-mode: lease anchor (empty on first push)")
+	lastPushedSHA := fs.String("last-pushed-sha", "", "push and deliver modes: lease anchor (empty on first push)")
 	commitMessage := fs.String("commit-message", "", "push-mode: W11 boundary commit message")
 	artifactPaths := fs.String("artifact-paths", "", "push-mode: CSV list of workspace-relative paths to stage")
 	leaksConfig := fs.String("leaks-config", "", "push-mode: optional gitleaks override TOML path")
@@ -397,6 +428,12 @@ func main() {
 		"worktree-checkout mode: absolute path to the bare repo (e.g. /workspace/repo.git)")
 	uid := fs.String("uid", "",
 		"worktree-checkout mode: the checked level's own UID (mirrors envelopeUID; Phase 52 D-07)")
+	candidateCommit := fs.String("candidate-commit", "", "task-check-checkout mode: exact executor commit")
+	proposalRef := fs.String("proposal-ref", "", "fetch-proposal mode: refs/heads/ reference on origin")
+	proposalCommit := fs.String("proposal-commit", "",
+		"fetch-proposal mode: exact replacement commit the reference contains")
+	baseSHA := fs.String("base-sha", "", "fetch-proposal and deliver modes: Project base commit the work descends from")
+	deliverCommit := fs.String("deliver-commit", "", "deliver mode: exact accepted commit the remote run branch must name")
 
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		fmt.Fprintf(os.Stderr, "tide-push: flag parse: %v\n", err)
@@ -405,6 +442,7 @@ func main() {
 
 	cfg := pushConfig{
 		Mode:                  *mode,
+		CandidateCommit:       *candidateCommit,
 		RepoURL:               *repoURL,
 		Branch:                *branch,
 		LastPushedSHA:         *lastPushedSHA,
@@ -421,6 +459,10 @@ func main() {
 		DeleteBranches:        *deleteBranches,
 		Repo:                  *repo,
 		UID:                   *uid,
+		ProposalRef:           *proposalRef,
+		ProposalCommit:        *proposalCommit,
+		BaseSHA:               *baseSHA,
+		DeliverCommit:         *deliverCommit,
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
@@ -460,8 +502,20 @@ func run(ctx context.Context, cfg pushConfig, _ io.Writer, stderr io.Writer) int
 		return runPush(ctx, cfg, stderr)
 	case "worktree-checkout":
 		return runWorktreeCheckout(cfg, stderr)
+	case "task-attempt-checkout":
+		return runTaskAttemptCheckout(cfg, stderr)
+	case "task-check-checkout":
+		return runTaskCheckCheckout(ctx, cfg, stderr)
+	case "stage-outcome-checkout":
+		return runStageOutcomeCheckout(ctx, cfg, stderr)
+	case "fetch-proposal":
+		return runFetchProposal(ctx, cfg, stderr)
+	case "deliver":
+		return runDeliver(ctx, cfg, stderr)
 	default:
-		fmt.Fprintf(stderr, "tide-push: unknown mode %q (want clone|push|worktree-checkout)\n", cfg.Mode)
+		fmt.Fprintf(stderr, "tide-push: unknown mode %q (want %s)\n", cfg.Mode,
+			"clone|push|worktree-checkout|task-attempt-checkout|task-check-checkout|"+
+				"stage-outcome-checkout|fetch-proposal|deliver")
 		return exitInvariant
 	}
 }
@@ -787,7 +841,7 @@ func runPush(ctx context.Context, cfg pushConfig, stderr io.Writer) int {
 		return exitGenericFail
 	}
 	if found {
-		writePushEnvelope(cfg, newHash.String(), exitLeakBlocked, "leak-detected", nil, 0, "")
+		writePushEnvelope(cfg, newHash.String(), exitLeakBlocked, reasonLeakDetected, nil, 0, "")
 		// IMPORTANT: do NOT log the diff or finding contents — they
 		// carry the matched secret value. Log only the count via the
 		// envelope reason field. The reconciler in plan 03-08 fires
@@ -871,6 +925,12 @@ func deleteNamedBranches(ctx context.Context, repo *gogit.Repository, branches [
 	return errors.Join(errs...)
 }
 
+// isProtectedBranch reports whether branch is a default branch no tide-push
+// mode may target (D-B6).
+func isProtectedBranch(branch string) bool {
+	return branch == "main" || branch == "master"
+}
+
 // validatePushInvariants checks the D-B6 never-targets-main guard, the
 // --branch presence invariant, and the W11 --commit-message presence
 // invariant. On any violation it writes the envelope + stderr message and
@@ -878,13 +938,13 @@ func deleteNamedBranches(ctx context.Context, repo *gogit.Repository, branches [
 func validatePushInvariants(cfg pushConfig, stderr io.Writer) (int, bool) {
 	// Invariant 1: D-B6 never-targets-main guard. The push Job is the
 	// policy enforcement point (per Phase 3 PATTERNS.md note).
-	if cfg.Branch == "main" || cfg.Branch == "master" {
-		writePushEnvelope(cfg, "", exitInvariant, "invalid-branch", nil, 0, "")
+	if isProtectedBranch(cfg.Branch) {
+		writePushEnvelope(cfg, "", exitInvariant, reasonInvalidBranch, nil, 0, "")
 		fmt.Fprintf(stderr, "tide-push: branch must not be %s (D-B6)\n", cfg.Branch)
 		return exitInvariant, true
 	}
 	if cfg.Branch == "" {
-		writePushEnvelope(cfg, "", exitInvariant, "invalid-branch", nil, 0, "")
+		writePushEnvelope(cfg, "", exitInvariant, reasonInvalidBranch, nil, 0, "")
 		fmt.Fprintf(stderr, "tide-push: push mode requires --branch\n")
 		return exitInvariant, true
 	}
@@ -1183,7 +1243,7 @@ func deriveEffectiveLease(
 		fmt.Fprintf(stderr,
 			"tide-push: observed remote tip %s for %s not found locally — external divergence, stale anchor %s rejected\n",
 			remoteTip, cfg.Branch, cfg.LastPushedSHA)
-		writePushEnvelope(cfg, newHash.String(), exitLeaseFailed, "lease-rejected", nil, 0, "")
+		writePushEnvelope(cfg, newHash.String(), exitLeaseFailed, reasonLeaseRejected, nil, 0, "")
 		return "", true, exitLeaseFailed
 	}
 
@@ -1206,7 +1266,7 @@ func deriveEffectiveLease(
 			"tide-push: observed remote tip %s for %s is not an ancestor of local HEAD — "+
 				"external divergence, stale anchor %s rejected\n",
 			remoteTip, cfg.Branch, cfg.LastPushedSHA)
-		writePushEnvelope(cfg, newHash.String(), exitLeaseFailed, "lease-rejected", nil, 0, "")
+		writePushEnvelope(cfg, newHash.String(), exitLeaseFailed, reasonLeaseRejected, nil, 0, "")
 		return "", true, exitLeaseFailed
 	}
 
@@ -1770,17 +1830,17 @@ func classifyPushError(err error) (int, string) {
 	// transport.ErrAuthorizationFailed (both wrapped by Push).
 	if errors.Is(err, transport.ErrAuthenticationRequired) ||
 		errors.Is(err, transport.ErrAuthorizationFailed) {
-		return exitAuthFailed, "auth-failed"
+		return exitAuthFailed, reasonAuthFailed
 	}
 	msg := strings.ToLower(err.Error())
 	switch {
 	case strings.Contains(msg, "stale info") ||
 		strings.Contains(msg, "non-fast-forward") ||
 		strings.Contains(msg, "force-with-lease"):
-		return exitLeaseFailed, "lease-rejected"
+		return exitLeaseFailed, reasonLeaseRejected
 	case strings.Contains(msg, "authentication") || strings.Contains(msg, "authorization") ||
 		strings.Contains(msg, "401") || strings.Contains(msg, "403"):
-		return exitAuthFailed, "auth-failed"
+		return exitAuthFailed, reasonAuthFailed
 	case strings.Contains(msg, "timeout") || strings.Contains(msg, "dial tcp") ||
 		strings.Contains(msg, "no such host"):
 		return exitNetwork, "network-timeout"
@@ -1838,4 +1898,17 @@ func redactPAT(msg, pat string) string {
 		msg = strings.ReplaceAll(msg, enc, "<redacted>")
 	}
 	return msg
+}
+
+// runTaskAttemptCheckout provisions a writable execution branch at a pinned
+// commit. The caller supplies the durable execution ID in --uid and the exact
+// saved base commit in --branch. Retry never repoints existing work.
+func runTaskAttemptCheckout(cfg pushConfig, stderr io.Writer) int {
+	dir, err := pkggit.AddTaskAttemptWorktree(cfg.Repo, cfg.UID, cfg.Branch)
+	if err != nil {
+		fmt.Fprintf(stderr, "tide-push: task-attempt-checkout: %v\n", err)
+		return exitGenericFail
+	}
+	fmt.Fprintf(stderr, "tide-push: task-attempt-checkout: provisioned %s @ %s -> %s\n", cfg.UID, cfg.Branch, dir)
+	return exitSuccess
 }

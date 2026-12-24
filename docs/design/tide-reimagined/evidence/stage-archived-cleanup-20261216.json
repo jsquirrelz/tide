@@ -1,0 +1,42 @@
+{
+  "case": "TestStageTaskCheckArchivedCleanupFences",
+  "environment": {
+    "GOGC": 250,
+    "GOMAXPROCS": 2,
+    "GOMEMLIMIT": "2300MiB"
+  },
+  "file": "internal/controller/stage_task_check_cleanup_test.go",
+  "fileSHA256": "d42b3530df771b9cf34d9569c8cb34c25d875295e4f24b91a3e308e40729a3c6",
+  "flags": [
+    "-race",
+    "-count=1",
+    "-timeout=20m"
+  ],
+  "logSHA256": {
+    "archived": "65c4b126f01eff30f900e4f6b4d1c114d1a19c6b5a7a377dd71c12a0a93ec815",
+    "lint": "8c0dfb1117ec11f8a26edd5cedd0a3cd864e4fa7ef933ca01df86c21e1611ec4",
+    "lint-fix": "16af4177568807ce79ff213dea93f2c93a69ccfcd0f7855c0f3e15b5132cdaea",
+    "test": "0894ea9d3738018561867180690e2aae032ccf8d6d7fdf093a23fc0acb573a85",
+    "verify-test-tiers": "bf6c1c6d170fd0c7b64042ed54fefd6a6dda3018c30e3cd6f7f64285247f894f"
+  },
+  "packageSeconds": 52.101,
+  "scope": "Test-only change after b3212dca. The archived cleanup test used a Go overlay, then the same bytes were applied and the normal gates repeated.",
+  "testSeconds": 46.28,
+  "testTierInventory": {
+    "completeAndDisjoint": true,
+    "counts": {
+      "test-controller-api": 1,
+      "test-controller-outcome-completion": 27,
+      "test-controller-outcome-protocol": 31,
+      "test-controller-stage-protocol": 82,
+      "test-controller-task-protocol": 72,
+      "test-envtest": 1,
+      "test-financial-protocol": 9,
+      "test-native-git-protocol": 76,
+      "test-stage-protocol": 333,
+      "unit": 2159
+    },
+    "total": 2791
+  },
+  "testsPassed": 16
+}

@@ -1,0 +1,48 @@
+04:41:39Z run directory /private/tmp/tide-a02-20261215.3l8TUNlU/coding-3ea65744
+04:41:39Z spark forward 127.0.0.1:11435 -> spark:11434 started (pid 52883)
+04:41:40Z spark forward lists coder-next-abliterated
+04:41:40Z step 01-tests: bash -c cd "$1" && python3 -B test_meter.py && python3 -B test_driver.py && cd fixture && python3 -B -m unittest test_offline _ /private/tmp/tide-a02-20261215.3l8TUNlU/kit-coding
+PASS request restrictions, token math, case cap 1900 combined cap 2000 call limit 60 recorded prior 62 cents, fail-closed prior reading; spark requests, usage, zero-debit ledger, mixed-provider prior, closed failures; selected spark
+PASS two framed exchanges, truncated, empty and malformed input, replacement identity
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.166s
+
+OK
+04:41:42Z step 02-budget: python3 -B /private/tmp/tide-a02-20261215.3l8TUNlU/kit-coding/meter.py status
+{"provider": "spark", "model": "coder-next-abliterated", "totalCents": 2000, "priorCents": 62, "caseCents": 0, "caseCapCents": 1900, "holdCents": 0, "maxCalls": 60, "remainingCombinedCents": 1938, "nextCallAllowed": true, "ledger": "/private/tmp/tide-a02-20261215.3l8TUNlU/coding-3ea65744/meter.jsonl"}
+04:41:42Z step 03-dry: python3 -B /private/tmp/tide-a02-20261215.3l8TUNlU/kit-coding/fixture/fixture.py dry
+Offline ship-3ea65744 tide-coding-3ea65744 shipment pins 6 resources 23 tasks 1 digest 2c21b4e431d73627cdbca18ecec92fc716df170d001a5e0949a8a5385431832f baseline failures 3
+04:42:02Z step 04-setup: python3 -B /private/tmp/tide-a02-20261215.3l8TUNlU/kit-coding/fixture/live_scoped.py setup
+Prior recorded coding spend 62 cents; combined limit 2000
+/private/tmp/tide-a02-20261215.3l8TUNlU/coding-3ea65744/tide-coding-3ea65744/tmpu34qknxj/seed.bundle is okay
+Held at RepositoryNotConfigured. Ready for separate driver. tide-coding-3ea65744 a66d4541-1f5e-4f48-a11f-3373e9132c47
+04:42:39Z step 05-driver: driver.py --run (spark bridge) in the background
+04:42:42Z bridge connected through inference-658bd9d4c4-cdlhs
+04:42:42Z step 06-begin: python3 -B /private/tmp/tide-a02-20261215.3l8TUNlU/kit-coding/fixture/live_scoped.py begin
+age 427 jobs 3 spent None
+duplicate-dag StageReady=RootStagesPending WorkspaceReady=WorkspaceInitialized CloneFailed=CloneSucceeded []
+Fix ComputeWaves in pkg/dag/kahn.go. Reject duplicate node declarations before scheduling. Return no partial waves and a non-cycle error identifying the duplicate. Preserve valid wave order, repeated edges, cycle and unknown-node errors, input immutability and linear work. Change only pkg/dag/kahn.go. Do not change tests, metadata or dependencies. Work offline. Use the existing regression and package tests for verification. A clean Go toolchain can take several minutes to compile. If run_gate_command times out with exit 124, retry the exact frozen gate up to three times to allow the build cache to warm. Require a successful test result before approval. ContainingAdmissionReady=ContainingAdmissionVerified Ready=StageOutcomeFailed OutcomeIntentReady=OutcomeIntentRecorded OutcomeDispatchReady=OutcomeAttemptFailed [('verif', 'Failed', True)]
+task-c2a981c0fc0173ba8 StageDispatchReady=StageExecutionObserved StageReady=TaskAccepted Waiting=Proceeding StageCheckReady=StageCheckObserved ExecutionHoldsClear=ExecutionHoldsObserv [('stage', 'Completed', True), ('stage', 'Completed', True)]
+active []
+Traceback (most recent call last):
+  File "/private/tmp/tide-a02-20261215.3l8TUNlU/kit-coding/fixture/live_scoped.py", line 258, in <module>
+    actions[sys.argv[1]]()
+    ~~~~~~~~~~~~~~~~~~~~^^
+  File "/private/tmp/tide-a02-20261215.3l8TUNlU/kit-coding/fixture/live_scoped.py", line 174, in begin
+    observe()
+    ~~~~~~~^^
+  File "/private/tmp/tide-a02-20261215.3l8TUNlU/kit-coding/fixture/live_scoped.py", line 197, in observe
+    raise TimeoutError('no Project acceptance in 2400 seconds')
+TimeoutError: no Project acceptance in 2400 seconds
+05:22:45Z stopping driver 53257
+05:22:45Z driver stopped (exit 143); 
+05:22:45Z spark forward 52883 stopped
+05:22:45Z retaining manager log and objects under /private/tmp/tide-a02-20261215.3l8TUNlU/coding-3ea65744/tide-coding-3ea65744/retain
+retain manager log previous unavailable: Error from server (BadRequest): previous terminated container "manager" in pod "manager-7bb5649d55-6254t" not found
+
+05:22:46Z fallback retire: ledger webhooks deleted, ledger Deployments scaled to 0 (UID-checked)
+fallback retired {"webhooks": ["tide-coding-3ea65744-mutate", "tide-coding-3ea65744-validate"], "deployments": {"manager": "fea926a2-f912-47de-9361-745095a39d17", "dashboard": "a8af8fa1-2f92-4409-9f78-89a6a616289c", "inference": "8611ce1b-4bc2-4429-aeac-d3779e77e1e3", "repo": "41c77639-3686-45c8-ae39-16e941eb8ec6"}, "namespace": "tide-coding-3ea65744"}
+prior-spend.json now lists this run: {"limitCents": 2000, "priorDebitedCents": 62, "caseDebitedCents": 0, "combinedDebitedCents": 62, "remainingCents": 1938, "calls": 25}
+record.json: accepted False provider null cents debited; independent pending
+05:22:50Z exit 1; records in /private/tmp/tide-a02-20261215.3l8TUNlU/coding-3ea65744

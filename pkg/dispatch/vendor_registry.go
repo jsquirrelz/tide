@@ -16,7 +16,12 @@ limitations under the License.
 
 package dispatch
 
-import "fmt"
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+)
 
 // vendor_registry.go is the D-05 tier-3 compiled registry — the
 // resolution-time gate that sits behind CRD admission (tier 1) and manager
@@ -33,7 +38,7 @@ import "fmt"
 //     conformance suite passed live, test/conformance/records/openai.md,
 //     landed in this same commit per D-13). "amazon"/"google"/"xai" remain
 //     recognized-but-not-enabled — no conformance record exists for them
-//     yet, and Gemini is explicitly out of scope this milestone. Enabling a
+//     yet, and Gemini is explicitly out of scope. Enabling a
 //     new vendor is a registry edit, never a schema bump (D-05).
 //
 // This split is the resolution-time defense-in-depth leg: CRD admission
@@ -66,6 +71,11 @@ func IsEnabledVendor(v string) bool {
 	return enabledVendors[v]
 }
 
+// EnabledVendorNames lists dispatchable providers in stable order for operator messages.
+func EnabledVendorNames() string {
+	return strings.Join(slices.Sorted(maps.Keys(enabledVendors)), ", ")
+}
+
 // ValidateVendor returns nil when v is enabled, or an error naming the
 // offending value and the recognized set when v is not — mirroring
 // ParseVerifyLevelDefaults' "unknown level %q (must be one of ...)"
@@ -77,9 +87,9 @@ func ValidateVendor(v string) error {
 	}
 	if IsRecognizedVendor(v) {
 		return fmt.Errorf(
-			"vendor %q is recognized but not enabled (must be one of anthropic, openai; "+
+			"vendor %q is recognized but not enabled (must be one of %s; "+
 				"enabled set grows via a conformance-record-gated registry edit, never a schema bump)",
-			v)
+			v, EnabledVendorNames())
 	}
 	return fmt.Errorf(
 		"vendor %q is not recognized (must be one of anthropic|openai|amazon|google|xai)",

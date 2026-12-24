@@ -24,8 +24,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
+
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -43,74 +48,30 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
-	"github.com/jsquirrelz/tide/internal/budget"
+	"github.com/jsquirrelz/tide/internal/stage"
 	webhookv1alpha3 "github.com/jsquirrelz/tide/internal/webhook/v1alpha3"
-	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 	// +kubebuilder:scaffold:imports
 )
 
 // These tests use Ginkgo (BDD-style Go testing framework). Refer to
 // http://onsi.github.io/ginkgo/ to learn more about Ginkgo.
 
+// Only this namespace admits real Stage writes. Other fixtures retain the
+// disabled installation or their explicit schema-only label.
+const filterAdmissionNamespace = "stage-filter-admission"
+
 var (
-	ctx       context.Context
-	cancel    context.CancelFunc
-	testEnv   *envtest.Environment
-	cfg       *rest.Config
-	k8sClient client.Client
+	filterAdmissionWorkspace string
+	ctx                      context.Context
+	cancel                   context.CancelFunc
+	testEnv                  *envtest.Environment
+	cfg                      *rest.Config
+	k8sClient                client.Client
 	// mgrClient is the manager's cached client; it supports custom field indexers
 	// registered via mgr.GetFieldIndexer(). Use mgrClient in reconcilers that
 	// call MatchingFields on custom indexes (e.g., taskPlanRefIndexKey).
 	mgrClient client.Client
 )
-
-// Phase 2: shared test values for TaskReconciler field injection.
-var (
-	// testSigningKey is a 32-byte test signing key for HMAC token minting.
-	testSigningKey = []byte("tide-test-signing-key-32-bytes!!")
-
-	// testBudgetStore is the shared in-process Store used by dispatching tests.
-	testBudgetStore = budget.NewStore()
-
-	// testBudgetDefaults are the Helm-driven rate-limit defaults for tests.
-	testBudgetDefaults = budget.Limits{RequestsPerMinute: 120, BurstSize: 10}
-
-	// testSubagentImage and testCredproxyImage are placeholder images for tests.
-	testSubagentImage  = "tide-stub-subagent:test"
-	testCredproxyImage = "tide-credproxy:test"
-)
-
-// mapEnvReader is an in-memory EnvelopeReader implementation for tests.
-// It maps task UID → EnvelopeOut; tests pre-populate it before reconciling.
-type mapEnvReader struct {
-	byUID map[string]pkgdispatch.EnvelopeOut
-	errs  map[string]error
-}
-
-func newMapEnvReader() *mapEnvReader {
-	return &mapEnvReader{
-		byUID: make(map[string]pkgdispatch.EnvelopeOut),
-		errs:  make(map[string]error),
-	}
-}
-
-func (m *mapEnvReader) SetOut(taskUID string, out pkgdispatch.EnvelopeOut) {
-	m.byUID[taskUID] = out
-}
-
-func (m *mapEnvReader) SetErr(taskUID string, err error) {
-	m.errs[taskUID] = err
-}
-
-func (m *mapEnvReader) ReadOut(_ context.Context, _, taskUID string) (pkgdispatch.EnvelopeOut, error) {
-	if err, ok := m.errs[taskUID]; ok {
-		return pkgdispatch.EnvelopeOut{}, err
-	}
-	if out, ok := m.byUID[taskUID]; ok {
-		return out, nil
-	}
-	return pkgdispatch.EnvelopeOut{}, fmt.Errorf("no envelope out for task UID %q", taskUID)
-}
 
 func TestControllers(t *testing.T) {
 	RegisterFailHandler(Fail)
@@ -118,14 +79,10 @@ func TestControllers(t *testing.T) {
 	RunSpecs(t, "Controller Suite")
 }
 
-// Phase 38 DEBT-03: the -short unit tier (TEST-01, `make test`) skips specs
-// carrying Label("heavy"). Labels are the single source of truth for the
-// heavy/unit split; this code-level guard exists because the umbrella
-// `make test` invocation spans non-Ginkgo packages, where a
-// -ginkgo.label-filter flag would be rejected as an unknown flag (RESEARCH Q4).
-// The heavy tier runs the labeled specs via `make test-heavy` and the
-// Layer A2 lines in test-int-fast / test-int. The leader-election spec keeps
-// its own testing.Short() guard + dedicated make test-leader-election target.
+// Focused -short controller checks retain the historical heavy-spec guard.
+// The complete controller API suite runs without -short in TEST-02 via
+// test-controller-api. Plain controller helpers remain in TEST-01, while native
+// Stage protocols run separately in test-controller-stage-protocol.
 var _ = BeforeEach(func() {
 	if testing.Short() && slices.Contains(CurrentSpecReport().Labels(), "heavy") {
 		Skip("heavy spec: excluded from the -short unit tier (Phase 38 DEBT-03); runs via make test-heavy / test-int")
@@ -170,10 +127,12 @@ var _ = BeforeSuite(func() {
 	cfg, err = testEnv.Start()
 	Expect(err).NotTo(HaveOccurred())
 	Expect(cfg).NotTo(BeNil())
+	cfg.Wrap(stage.ReadSessionTransport)
 
 	k8sClient, err = client.New(cfg, client.Options{Scheme: scheme.Scheme})
 	Expect(err).NotTo(HaveOccurred())
 	Expect(k8sClient).NotTo(BeNil())
+	excludeSchemaFixturesFromReferentialAdmission(ctx, k8sClient)
 
 	// Start a webhook server bound to the envtest-provisioned host/port/certDir
 	// so the cluster's ValidatingWebhookConfiguration (installed above) can
@@ -192,17 +151,15 @@ var _ = BeforeSuite(func() {
 	})
 	Expect(err).NotTo(HaveOccurred())
 
-	// Register webhooks (Plan 07 Task 1 scaffolding; Plan 11 fills the body).
-	// SetupPlanWebhookWithManager now accepts the cluster-default file-touch mode
-	// (Phase 2 — Plan 11). Pass "warn" as the cluster default per the Helm chart default.
-	// Plan and Wave webhooks serve v1alpha3 (Phase 40 crank, plan 40-03).
-	Expect(webhookv1alpha3.SetupPlanWebhookWithManager(mgr, "warn")).To(Succeed())
-	Expect(webhookv1alpha3.SetupWaveWebhookWithManager(mgr)).To(Succeed())
 	// Phase 04.1 P4.2 — Project AllowedRoutes denylist webhook (serves v1alpha3, Phase 40 plan 40-03).
-	Expect(webhookv1alpha3.SetupProjectWebhookWithManager(mgr)).To(Succeed())
+	filterAdmissionWorkspace = GinkgoT().TempDir()
+	Expect(k8sClient.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: filterAdmissionNamespace}})).To(Succeed())
+	Expect(webhookv1alpha3.SetupProjectWebhookWithManager(mgr, filterAdmissionNamespace)).To(Succeed())
+	Expect(webhookv1alpha3.SetupTaskWebhookWithManager(mgr, filterAdmissionNamespace)).To(Succeed())
+	Expect(webhookv1alpha3.SetupStageWebhookWithWorkspace(mgr, filterAdmissionNamespace, filterAdmissionWorkspace)).To(Succeed())
 
 	// mgrClient is the manager's cached client; supports custom field indexers.
-	mgrClient = mgr.GetClient()
+	mgrClient = syncedClient{Client: mgr.GetClient()}
 
 	// Phase 2: Register .spec.planRef field indexer.
 	// This is shared by TaskReconciler (listSiblingTasks) and WaveReconciler
@@ -268,4 +225,54 @@ func getFirstFoundEnvTestBinaryDir() string {
 		}
 	}
 	return ""
+}
+
+// CRD-only fixtures intentionally contain placeholder identities. Exclude those
+// labeled fixtures from Stage and Task validating webhooks in this test API server
+// only. Production manifests have no exclusion; the webhook package tests
+// their installed admission behavior independently.
+func excludeSchemaFixturesFromReferentialAdmission(ctx context.Context, c client.Client) {
+	var configs admissionv1.ValidatingWebhookConfigurationList
+	Expect(c.List(ctx, &configs)).To(Succeed())
+	for i := range configs.Items {
+		config := &configs.Items[i]
+		changed := false
+		for j := range config.Webhooks {
+			hook := &config.Webhooks[j]
+			if hook.Name == "vstage-v1alpha3.kb.io" || hook.Name == "vtask-v1alpha3.kb.io" || hook.Name == "vproject-v1alpha3.kb.io" {
+				hook.ObjectSelector = &metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{{Key: "test.tideproject.k8s/schema-only", Operator: metav1.LabelSelectorOpDoesNotExist}}}
+				changed = true
+			}
+		}
+		if changed {
+			Expect(c.Update(ctx, config)).To(Succeed())
+		}
+	}
+}
+
+// syncedClient is the manager's cached client, except that a Get first waits
+// until the cache holds the API server's current revision of the object.
+// Specs write with the direct k8sClient and then call a reconciler directly; on
+// a loaded host the informer lags those writes, and a reconcile that read the
+// stale copy loses its next update to a conflict that a running manager would
+// requeue but a single direct call reports as a failure.
+type syncedClient struct{ client.Client }
+
+func (c syncedClient) Get(ctx context.Context, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+	current, ok := obj.DeepCopyObject().(client.Object)
+	if !ok || k8sClient.Get(ctx, key, current) != nil {
+		return c.Client.Get(ctx, key, obj, opts...)
+	}
+	want, _ := strconv.ParseUint(current.GetResourceVersion(), 10, 64)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		err := c.Client.Get(ctx, key, obj, opts...)
+		if err != nil && !apierrors.IsNotFound(err) || time.Now().After(deadline) {
+			return err
+		}
+		if got, _ := strconv.ParseUint(obj.GetResourceVersion(), 10, 64); err == nil && got >= want {
+			return nil
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }

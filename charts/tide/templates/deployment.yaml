@@ -1,3 +1,11 @@
+{{- /* Fail-closed replica/leader-election guard. The dispatch pools and the
+     budget reservation store are per-process, so concurrent reconcilers
+     double-dispatch billable Jobs and enforce every cap once per replica.
+     Standby replicas WITH leader election are fine and unaffected. */}}
+{{- if and (gt (int .Values.controllerManager.replicas) 1) (not .Values.leaderElection.enabled) }}
+{{- fail (printf "controllerManager.replicas=%d requires leaderElection.enabled=true: the dispatch pools and budget reservation store are per-process, so concurrent reconcilers double-dispatch billable Jobs and enforce each budget cap once per replica" (int .Values.controllerManager.replicas)) }}
+{{- end }}
+# replica-safety-guard-injected
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -27,11 +35,31 @@ spec:
       containers:
       - args:
           {{- toYaml .Values.controllerManager.manager.args | nindent 10 }}
+          {{- if or (not (kindIs "bool" .Values.stageAdmissionEnabled)) (not (kindIs "bool" .Values.stageDispatchEnabled)) }}
+          {{- fail "stageAdmissionEnabled and stageDispatchEnabled must be booleans" }}
+          {{- end }}
+          - --stage-admission-enabled={{ .Values.stageAdmissionEnabled }}
+          - --stage-dispatch-enabled={{ .Values.stageDispatchEnabled }}
           - --credproxy-image={{ .Values.images.credProxy.repository }}:{{ .Values.images.credProxy.tag | default .Chart.AppVersion }}
-          - --default-file-touch-mode={{ .Values.planAdmission.fileTouchMode | default "warn" }}
+          {{- /* leaderElection.enabled was dead config: it reached the ConfigMap
+               but internal/config never parsed it and --leader-elect was never
+               rendered, so the manager's flag default (true) always won and
+               setting it false silently did nothing. Wired here so the knob
+               means what it says; the replicas guard at the top of this file
+               is what keeps the now-reachable setting from double-dispatching.
+               hasKey, never `default`: Sprig's default coerces boolean false
+               to the fallback, which would re-create exactly the silent
+               always-true behaviour this fixes (RESEARCH.md Pitfall 2). */}}
+          {{- $leaderElect := true }}
+          {{- if hasKey .Values.leaderElection "enabled" }}
+          {{- $leaderElect = .Values.leaderElection.enabled }}
+          {{- end }}
+          - --leader-elect={{ $leaderElect }}
           - --rate-limit-default-rpm={{ .Values.rateLimits.defaults.requestsPerMinute | default 60 }}
           - --rate-limit-default-burst={{ .Values.rateLimits.defaults.burst | default 10 }}
           - --budget-reserve-per-dispatch-cents={{ .Values.budget.reservePerDispatchCents | default 100 }}
+          - --budget-default-absolute-cap-cents={{ .Values.budget.defaults.absoluteCapCents | default 0 }}
+          - --budget-default-rolling-window-cap-cents={{ .Values.budget.defaults.rollingWindowCapCents | default 0 }}
           {{- if .Values.pricing.overrides }}
           - --pricing-overrides-json={{ .Values.pricing.overrides | toJson }}
           {{- end }}
@@ -82,7 +110,7 @@ spec:
         - /manager
         env:
         - name: WATCH_NAMESPACE
-          value: {{ quote .Values.controllerManager.manager.env.watchNamespace }}
+          value: {{ quote (.Values.controllerManager.manager.env.watchNamespace | default .Release.Namespace) }}
         - name: KUBERNETES_CLUSTER_DOMAIN
           value: {{ quote .Values.kubernetesClusterDomain }}
         - name: TIDE_PUSH_IMAGE
@@ -116,12 +144,6 @@ spec:
           {{- else }}
           value: {{ printf "%s:%s" $img .Chart.AppVersion | quote }}
           {{- end }}
-        - name: TIDE_DEFAULT_MODEL_MILESTONE
-          value: "{{ .Values.subagent.levels.milestone.model | default "claude-opus-4-8" }}"
-        - name: TIDE_DEFAULT_MODEL_PHASE
-          value: "{{ .Values.subagent.levels.phase.model | default "claude-sonnet-4-6" }}"
-        - name: TIDE_DEFAULT_MODEL_PLAN
-          value: "{{ .Values.subagent.levels.plan.model | default "claude-sonnet-4-6" }}"
         - name: TIDE_DEFAULT_MODEL_TASK
           value: "{{ .Values.subagent.levels.task.model | default "claude-haiku-4-5" }}"
         - name: TIDE_LEADER_LEASE_SECONDS
@@ -131,12 +153,6 @@ spec:
         - name: TIDE_LEADER_RETRY_SECONDS
           value: "{{ .Values.leaderElection.retryPeriodSeconds | default 2 }}"
         # phase3-env-injected
-        - name: TIDE_DEFAULT_VENDOR_MILESTONE
-          value: "{{ .Values.subagent.levels.milestone.vendor | default .Values.subagent.defaults.vendor | default "anthropic" }}"
-        - name: TIDE_DEFAULT_VENDOR_PHASE
-          value: "{{ .Values.subagent.levels.phase.vendor | default .Values.subagent.defaults.vendor | default "anthropic" }}"
-        - name: TIDE_DEFAULT_VENDOR_PLAN
-          value: "{{ .Values.subagent.levels.plan.vendor | default .Values.subagent.defaults.vendor | default "anthropic" }}"
         - name: TIDE_DEFAULT_VENDOR_TASK
           value: "{{ .Values.subagent.levels.task.vendor | default .Values.subagent.defaults.vendor | default "anthropic" }}"
         # phase54-vendor-env-injected
@@ -186,12 +202,6 @@ spec:
         - name: TIDE_FANOUT_AGGREGATE_CAP
           value: "{{ .Values.fanout.defaults.aggregateCap | default 10 }}"
         # phase56-fanout-env-injected
-        - name: TIDE_REPORTER_IMAGE
-          value: "{{ .Values.images.tideReporter.repository }}:{{ .Values.images.tideReporter.tag | default .Chart.AppVersion }}"
-        # phase9-reporter-env-injected
-        - name: TIDE_IMPORT_IMAGE
-          value: "{{ .Values.images.tideImport.repository }}:{{ .Values.images.tideImport.tag | default .Chart.AppVersion }}"
-        # phase28-import-env-injected
         - name: TIDE_AGENT_NAME
           value: "{{ .Values.agent.name }}"
         - name: TIDE_AGENT_EMAIL

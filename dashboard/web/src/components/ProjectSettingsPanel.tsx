@@ -1,17 +1,16 @@
 /*
  * ProjectSettingsPanel.tsx (plan 37-08, DASH-03 / D-10 / D-11).
  *
- *   Rendered inside <NodeDetailPanel> on ProjectNode click. Top-to-bottom
- *   (UI-SPEC §4):
+ *   Rendered in the workbench Settings pane. Top-to-bottom (UI-SPEC §4):
  *
- *     1. Live-status strip from PROPS (the App already holds the project
- *        detail — do not refetch): the Project CR lifecycle state as a mono
- *        chip labeled "Status" (D-11 — never "Phase", which names TIDE Phase
- *        CRs), the budget line `spent $X.XX of $Y.YY cap`, and any blocking
+ *     1. Live-status strip from PROPS (the workbench already holds the
+ *        project detail — do not refetch): the Project CR lifecycle state as a mono
+ *        chip labeled "Status" (D-11 — never "Phase", which reads as a
+ *        hierarchy level), the budget line `spent $X.XX of $Y.YY cap`, and any blocking
  *        conditions via the existing ConditionBadge idiom.
  *     2. Settings cards fetched via fetchProjectSettings: outcome prompt
  *        (verbatim mono pre-wrap — operator input, NOT markdown), repository,
- *        models (+ the locked effort note), budget, gates, secrets (NAMES
+ *        models (+ the locked effort note), budget, secrets (NAMES
  *        only — the server redacts values).
  *     3. Raw-spec disclosure — collapsed by default, expands to the
  *        server-rendered YAML in the standard pre treatment.
@@ -37,6 +36,7 @@ import StatusBadge from "./StatusBadge";
 
 export type ProjectSettingsPanelProps = {
   projectName: string;
+  projectUid?: string;
   namespace?: string;
   /** The Project CR lifecycle string — labeled "Status" (D-11). From the
    *  already-fetched project detail; NOT refetched here. */
@@ -126,21 +126,13 @@ function ValueRow({
 }
 
 const MODEL_LEVELS: { key: keyof ProjectSettings["models"]; label: string }[] = [
-  { key: "milestone", label: "Milestone" },
-  { key: "phase", label: "Phase" },
-  { key: "plan", label: "Plan" },
-  { key: "task", label: "Task" },
-];
-
-const GATE_LEVELS: { key: keyof ProjectSettings["gates"]; label: string }[] = [
-  { key: "milestone", label: "Milestone" },
-  { key: "phase", label: "Phase" },
-  { key: "plan", label: "Plan" },
+  { key: "stage", label: "Stage" },
   { key: "task", label: "Task" },
 ];
 
 export default function ProjectSettingsPanel({
   projectName,
+  projectUid,
   namespace,
   statusPhase,
   budgetSpentCents,
@@ -151,25 +143,30 @@ export default function ProjectSettingsPanel({
   const [error, setError] = useState<string | null>(null);
   const [rawOpen, setRawOpen] = useState(false);
   const mountedRef = useRef(true);
+  const requestRef = useRef<AbortController>();
 
   const load = useCallback(async () => {
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
     setError(null);
     setSettings(null);
     try {
-      const result = await fetchProjectSettings(projectName, namespace);
-      if (!mountedRef.current) return;
+      const result = await fetchProjectSettings(projectName, namespace, { projectUid, signal: controller.signal });
+      if (!mountedRef.current || controller.signal.aborted) return;
       setSettings(result);
     } catch (err) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || controller.signal.aborted) return;
       setError(err instanceof Error ? err.message : String(err));
     }
-  }, [projectName, namespace]);
+  }, [projectName, projectUid, namespace]);
 
   useEffect(() => {
     mountedRef.current = true;
     void load();
     return () => {
       mountedRef.current = false;
+      requestRef.current?.abort();
     };
   }, [load]);
 
@@ -309,7 +306,7 @@ export default function ProjectSettingsPanel({
             <ValueRow
               key={lvl.key}
               label={lvl.label}
-              value={settings.models[lvl.key]}
+              value={settings.models[lvl.key] || "Not set on Project"}
             />
           ))}
           <div
@@ -325,21 +322,6 @@ export default function ProjectSettingsPanel({
           <ValueRow label="Cap" value={dollars(settings.budget.absoluteCapCents)} />
           <ValueRow label="Spent" value={dollars(settings.budget.costSpentCents)} />
           <ValueRow label="Remaining" value={dollars(remainingCents)} />
-        </Card>
-
-        {/* Gates — approval policy per level + pauseBetweenWaves. */}
-        <Card testId="settings-card-gates" title="Gates">
-          {GATE_LEVELS.map((lvl) => (
-            <ValueRow
-              key={lvl.key}
-              label={lvl.label}
-              value={String(settings.gates[lvl.key])}
-            />
-          ))}
-          <ValueRow
-            label="Pause between waves"
-            value={settings.gates.pauseBetweenWaves ? "yes" : "no"}
-          />
         </Card>
 
         {/* Secrets — NAMES only; the server never sends values (T-37-08-01). */}

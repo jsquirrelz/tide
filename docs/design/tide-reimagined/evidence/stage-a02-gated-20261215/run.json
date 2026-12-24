@@ -1,0 +1,943 @@
+{
+  "dateLocal": "2026-12-15",
+  "timezone": "America/New_York",
+  "classification": "Diagnostic only. The original live browser visit failed. The first Task check settled Unknown and the join could not run.",
+  "billedProviderCalls": 0,
+  "productionRollout": false,
+  "source": "1579d2d0f5c58dffca974f39f59b49261b8fbb03",
+  "project": {
+    "kind": "Project",
+    "uid": "ddd0ffa6-494d-49b4-bb98-d74410957357",
+    "name": "repository-a02-isolated-uix-1215-c"
+  },
+  "namespace": "stage-isolated-uix-1215-c",
+  "cluster": "tide-isolated-uix-20261215-a02",
+  "nodeUID": "9a7540b2-4f31-443a-b214-591ce1d551ec",
+  "configuration": "4 CPU, 6 GiB. Local digest-bound packages, fixture manager authority and a separate read-only dashboard. Shipping image and Helm verification remain open.",
+  "images": {
+    "credproxy": {
+      "configID": "sha256:a00b26a7612671db04db0117d31102c3d2c8eca07017efb4d47a358ab6a4a22e",
+      "image": "docker.io/library/tide-candidate-credproxy@sha256:a1d490ddec243e53fafc69668302c403c7f7aad41d1acc29042056581bdc600e"
+    },
+    "dashboard": {
+      "configID": "sha256:767d2acd0e2d1b1964d579d435d13165a41716786776bec171dcae76beaeed78",
+      "image": "docker.io/library/tide-candidate-dashboard@sha256:9115b6c8712b65497458acb0c10f13901fbd87bd968ecf1cd211752272d06be1"
+    },
+    "git-http": {
+      "configID": "sha256:4713a41c9df856f9396fffda4c69d359b4772026f203aa33c79a19ea7f210625",
+      "image": "docker.io/library/tide-candidate-git-http@sha256:4dfc61450a6a46babcc8b157a4d00192eeecdaf266dc8ef7fcf727098227b6c9"
+    },
+    "manager": {
+      "configID": "sha256:948715ff35b72f85b776bb2632d8df223f8c9dd1ff80345ebe82fff3d3123207",
+      "image": "docker.io/library/tide-candidate-manager@sha256:2a7d0552cfa9238295c5e0d3c1f059a33c921ae2f9a2d02468f6dd606be86d4e"
+    },
+    "push": {
+      "configID": "sha256:257fab749967b1a351f7c87a51b2a4fe5032ad9b27db91c13312011963a4d538",
+      "image": "docker.io/library/tide-candidate-push@sha256:9832376923eee6c47e45363bc727d8590ac4d79dacef51118cb4b5d01e6cf3e7"
+    },
+    "reporter": {
+      "configID": "sha256:d70e73bd2572c037402ae5d1034df0d51d1f334366a4e462d0a5eeba5ad03b68",
+      "image": "docker.io/library/tide-candidate-reporter@sha256:887b67d449e348fbdfec056792f50660353618f1900abf78554dabfc0a2e84bd"
+    },
+    "worker-live": {
+      "configID": "sha256:604e3590ce33073b205506b00be088a493b8a1187166ef45d0d38d44224b2b79",
+      "image": "docker.io/library/tide-candidate-worker@sha256:2703afe53c2eb8d76d28c620b7673ab23189fd5ce97e2575471c993015b3bb4a"
+    }
+  },
+  "preparation": {
+    "auditSHA256": "0a30d75c2070ae5f99bc80a2999e007b197752a9be3457d8410fd36fc64de523",
+    "fullNativePositive": true,
+    "isolatedControls": true,
+    "materialNegatives": true,
+    "packageHashes": {
+      "isolated.py": "6dcbe7fbcde4b7784833f6573643532e40591156c74a40966e2550eab12f5ecc",
+      "phase_evidence.py": "b3fc9d4f6163a250560a49397fdea94ffcf3d7847a9c1741a563d2327219a83f",
+      "run.py": "861975165c645de855f3b22542aa39cd8621b85342f373272ec0af84f849be73",
+      "test_isolated.py": "7e2378dfa76d8c8ed729ec814dae8a2cc95293b28eca311285c7bd2ad0ff4253",
+      "test_phase_evidence.py": "b7b5d1078c904d3f08678ee2b638d66cd7f19b82370e79b18b23c10c11d1b002",
+      "test_runtime.py": "75db0ae552a6c0dfee0cc1af0014402f055434f3cea5c38df4943560b8b8866b",
+      "testdata/causal-source-binding.json": "9b8e57dc9c171080e47fa3c52a49bc361d2b1ff7453a7971f283f7b9257e7d5a",
+      "testdata/current-manager-config-safe.json": "beeafc2969c02809d4edf94836ed69444f780f5170dd7cdaa881b95ff727ad44",
+      "testdata/current-project-spec.json": "89fc6d977eb4d17fd9996a462549836d420ee31f083915aadf7e95c9b06e6499",
+      "testdata/parent-reviewed-auth-launcher.py": "a9ef9c9d6a8a9873f1939b91b5c51917d638cba8bae00627e213e5a997f17bf8",
+      "testdata/parent-reviewed-server.py": "88b88a683907fceaa809a41e022e3dcad2239dbf12a47919a2d5550aa91cc732",
+      "workbench.mjs": "7de89f53bd1bffd17a6b2a12c0244cf2ce04cf84fca33d71afa5831f587d5984"
+    },
+    "runtimeBackendOffline": true
+  },
+  "offlineChecks": {
+    "nativeLogSHA256": "be6638881aa9c1c89c96f43b2f16933d8ed640ae88f04401198ab7ae984be555",
+    "pythonLogSHA256": "5c4d2e2655ff8404395d287c19d8dae9e59fe4c863272f57e23d05ddec5d5c99"
+  },
+  "duringWindow": {
+    "priorDiagnosticManager": "Scaled the settled manager in stage-isolated-uix-1215-a to zero replicas at 17:06:49 UTC. The active Project was in a separate namespace.",
+    "priorManagerLogSHA256": "7f4a504b47173aedeb83fe40eac9c9fae4d41a2ad4ae4a211e7c149547fe3d9b"
+  },
+  "browserSHA256": {
+    "pending-review-desktop.png": "6bb993437861120afbd93a4d43962ed621b263ae5053569dd2cbdc30396c57be",
+    "pending-review-compact.png": "46fd3c8064c4db85ece64c59d9a80c9ebe9cd5089d0271ee7b25d570d8f05d97",
+    "pending-review-mobile.png": "76d0b83d51e1532a0e1886e321d77d0072a7384b14baad59e3e5a61f3e1af1b7",
+    "approval-handoff.png": "388868e4e0d55bfccd680810c4d24b76f94b584f180286cefd179542f4bf7ded",
+    "first-live-desktop.png": "e5511fdc39c0053431b1b88a8a65dfaf2d621b413878a7e9a4ddbb22b11d5fec",
+    "first-live-compact.png": "5e63201f5add7e51eda35e4342de70d40eb1cff3e6f56c8fb4ea377d2125862d",
+    "first-live-mobile.png": "147e08415979fd59c3a63e4580fb19c2c639c0617fbc2fee1883dc9849770654",
+    "accepted-third-review.png": "3c10767dc7f30bb221fe8ec5096d33f07008b37b4c09d45ca82c1b0a394dae51",
+    "accepted-third-mobile.png": "ceeed225d7a7578c5f53e74e21fba2806a059d1865c97eb2ebb84579847a156f",
+    "accepted-third-provenance.png": "dfbed5b7a9da6f02ea100d7dd24976880152f61e0fc3eb95015def569c61c796"
+  },
+  "observationError": {
+    "message": "native verifier inventory changed during observation",
+    "operations": [
+      {
+        "role": "check",
+        "operation": "native-observation",
+        "status": "error",
+        "elapsedSeconds": 2.740146465,
+        "objectUID": "ed01eccd-6aea-472c-9a16-f027750f2283",
+        "attemptDigest": ""
+      },
+      {
+        "role": "check",
+        "operation": "verify-input",
+        "status": "error",
+        "elapsedSeconds": 2.7403376870000002,
+        "objectUID": "ed01eccd-6aea-472c-9a16-f027750f2283",
+        "attemptDigest": ""
+      },
+      {
+        "role": "check",
+        "operation": "job-check",
+        "status": "error",
+        "elapsedSeconds": 2.740372449,
+        "objectUID": "ed01eccd-6aea-472c-9a16-f027750f2283",
+        "attemptDigest": ""
+      },
+      {
+        "role": "check",
+        "operation": "job-bind",
+        "status": "error",
+        "elapsedSeconds": 19.750980333,
+        "objectUID": "ed01eccd-6aea-472c-9a16-f027750f2283",
+        "attemptDigest": ""
+      },
+      {
+        "role": "check",
+        "operation": "lease-work",
+        "status": "error",
+        "elapsedSeconds": 53.708727956,
+        "objectUID": "ed01eccd-6aea-472c-9a16-f027750f2283",
+        "attemptDigest": ""
+      },
+      {
+        "role": "check",
+        "operation": "lease-session",
+        "status": "error",
+        "elapsedSeconds": 53.799411744,
+        "objectUID": "ed01eccd-6aea-472c-9a16-f027750f2283",
+        "attemptDigest": ""
+      },
+      {
+        "role": "check",
+        "operation": "dispatch",
+        "status": "error",
+        "elapsedSeconds": 53.993045971,
+        "objectUID": "ed01eccd-6aea-472c-9a16-f027750f2283",
+        "attemptDigest": ""
+      }
+    ],
+    "profileSHA256": "22a05cfb3b3f3fe3ff52fa9c59a2a999b715469d9798bb6f8e518a17bcbc10cb"
+  },
+  "cut": 66,
+  "snapshotSHA256": "f0ec71b3ef164f0136019c38e4c1278070c50168192f3fe5aedfbafcf542d83b",
+  "resources": [
+    {
+      "projectionSHA256": "35fdda8dcc317cd78a8474d00c5e6557f4d266dcb8e987f4c9ee1a7ab24fec11",
+      "requestedVersion": "",
+      "resource": "projects",
+      "serverDate": "Tue, 15 Dec 2026 17:38:45 GMT",
+      "version": "18815"
+    },
+    {
+      "projectionSHA256": "f743f55bc64568cb53cf19f5fdd9c726d20a54a3a3dfeeb39d4d95f11e3ce929",
+      "requestedVersion": "18815",
+      "resource": "stages",
+      "serverDate": "Tue, 15 Dec 2026 17:38:45 GMT",
+      "version": "18815"
+    },
+    {
+      "projectionSHA256": "4a86728001495cc700552e61e5e8125560c45d70fa0f5e6ec47787f471060b4c",
+      "requestedVersion": "18815",
+      "resource": "tasks",
+      "serverDate": "Tue, 15 Dec 2026 17:38:45 GMT",
+      "version": "18815"
+    },
+    {
+      "projectionSHA256": "ce51454d1dd4d82f9275d325b6fc399ae829dad8be46c6aa4e636991cee1eaab",
+      "requestedVersion": "18815",
+      "resource": "jobs",
+      "serverDate": "Tue, 15 Dec 2026 17:38:45 GMT",
+      "version": "18815"
+    },
+    {
+      "projectionSHA256": "3fea2f34381d61c381b1db07f7141e97f952a0a23f886a98e652e4609f92fbc6",
+      "requestedVersion": "18815",
+      "resource": "pods",
+      "serverDate": "Tue, 15 Dec 2026 17:38:45 GMT",
+      "version": "18815"
+    }
+  ],
+  "objects": [
+    {
+      "kind": "Project",
+      "name": "repository-a02-isolated-uix-1215-c",
+      "uid": "ddd0ffa6-494d-49b4-bb98-d74410957357",
+      "title": null,
+      "version": "17832",
+      "conditions": [
+        {
+          "type": "StageReady",
+          "status": "False",
+          "reason": "RootStagesPending",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T16:59:37Z"
+        },
+        {
+          "type": "StageAdmissionEnabled",
+          "status": "True",
+          "reason": "EnabledByManager",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T16:59:37Z"
+        },
+        {
+          "type": "StageDispatchEnabled",
+          "status": "True",
+          "reason": "EnabledByManager",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T16:59:37Z"
+        },
+        {
+          "type": "WorkspaceReady",
+          "status": "True",
+          "reason": "WorkspaceInitialized",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T16:59:45Z"
+        },
+        {
+          "type": "CloneFailed",
+          "status": "False",
+          "reason": "CloneSucceeded",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T16:59:45Z"
+        }
+      ]
+    },
+    {
+      "kind": "Stage",
+      "name": "stage-143a5c1b3731b738fa03d86717075d3e14c7f1254bff13b7b3fc",
+      "uid": "fa1e2d64-ee85-40c7-8668-36c15f78e03d",
+      "title": "deep",
+      "version": "18416",
+      "conditions": [
+        {
+          "type": "ContainingAdmissionReady",
+          "status": "True",
+          "reason": "ContainingAdmissionVerified",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T17:00:37Z"
+        },
+        {
+          "type": "Ready",
+          "status": "False",
+          "reason": "StageAcceptancePending",
+          "observedGeneration": 2,
+          "lastTransitionTime": "2026-12-15T17:00:37Z"
+        },
+        {
+          "type": "PlannerIntentReady",
+          "status": "True",
+          "reason": "PlannerIntentRecorded",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T17:03:03Z"
+        },
+        {
+          "type": "OutcomeIntentReady",
+          "status": "False",
+          "reason": "OutcomeIntentHeld",
+          "observedGeneration": 2,
+          "lastTransitionTime": "2026-12-15T17:07:41Z"
+        },
+        {
+          "type": "OutcomeDispatchReady",
+          "status": "False",
+          "reason": "OutcomeDispatchHeld",
+          "observedGeneration": 2,
+          "lastTransitionTime": "2026-12-15T17:07:41Z"
+        }
+      ]
+    },
+    {
+      "kind": "Stage",
+      "name": "stage-1577e741cd9262e186656cff80085e970f2bad1ea7006791454e",
+      "uid": "636911c4-0d2a-412a-b6bb-92e2d688665b",
+      "title": "leaf",
+      "version": "17924",
+      "conditions": [
+        {
+          "type": "ContainingAdmissionReady",
+          "status": "True",
+          "reason": "ContainingAdmissionVerified",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T17:10:47Z"
+        },
+        {
+          "type": "Ready",
+          "status": "True",
+          "reason": "StageAccepted",
+          "observedGeneration": 2,
+          "lastTransitionTime": "2026-12-15T17:32:36Z"
+        },
+        {
+          "type": "PlannerIntentReady",
+          "status": "True",
+          "reason": "PlannerIntentRecorded",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T17:14:00Z"
+        },
+        {
+          "type": "OutcomeIntentReady",
+          "status": "True",
+          "reason": "OutcomeIntentRecorded",
+          "observedGeneration": 2,
+          "lastTransitionTime": "2026-12-15T17:30:44Z"
+        },
+        {
+          "type": "OutcomeDispatchReady",
+          "status": "True",
+          "reason": "OutcomeAttemptCompleted",
+          "observedGeneration": 2,
+          "lastTransitionTime": "2026-12-15T17:30:44Z"
+        },
+        {
+          "type": "OutcomeSettlementReady",
+          "status": "True",
+          "reason": "OutcomeChargeArchived",
+          "observedGeneration": 2,
+          "lastTransitionTime": "2026-12-15T17:32:36Z"
+        }
+      ]
+    },
+    {
+      "kind": "Stage",
+      "name": "stage-376bc3a90cea9ddeda2c4c02d077506d09772c5d7a410bbe2ac8",
+      "uid": "0611cb72-8a5d-43e6-a8b4-6b0eef1f24b4",
+      "title": "join",
+      "version": "17807",
+      "conditions": [
+        {
+          "type": "ContainingAdmissionReady",
+          "status": "True",
+          "reason": "ContainingAdmissionVerified",
+          "observedGeneration": 2,
+          "lastTransitionTime": "2026-12-15T17:00:38Z"
+        },
+        {
+          "type": "Ready",
+          "status": "False",
+          "reason": "StageAcceptancePending",
+          "observedGeneration": 3,
+          "lastTransitionTime": "2026-12-15T17:00:38Z"
+        },
+        {
+          "type": "PlannerIntentReady",
+          "status": "True",
+          "reason": "PlannerIntentRecorded",
+          "observedGeneration": 2,
+          "lastTransitionTime": "2026-12-15T17:01:14Z"
+        },
+        {
+          "type": "OutcomeIntentReady",
+          "status": "False",
+          "reason": "OutcomeIntentHeld",
+          "observedGeneration": 3,
+          "lastTransitionTime": "2026-12-15T17:06:28Z"
+        },
+        {
+          "type": "OutcomeDispatchReady",
+          "status": "False",
+          "reason": "OutcomeDispatchHeld",
+          "observedGeneration": 3,
+          "lastTransitionTime": "2026-12-15T17:06:28Z"
+        }
+      ]
+    },
+    {
+      "kind": "Stage",
+      "name": "stage-64c2de82b66390d82df1c871c56833e5e9afb162d44215f189d2",
+      "uid": "3a11d01b-1627-4f55-92d0-38b9b5bb0fb6",
+      "title": "inner",
+      "version": "18388",
+      "conditions": [
+        {
+          "type": "ContainingAdmissionReady",
+          "status": "True",
+          "reason": "ContainingAdmissionVerified",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T17:07:53Z"
+        },
+        {
+          "type": "Ready",
+          "status": "False",
+          "reason": "StageAcceptancePending",
+          "observedGeneration": 2,
+          "lastTransitionTime": "2026-12-15T17:07:50Z"
+        },
+        {
+          "type": "PlannerIntentReady",
+          "status": "True",
+          "reason": "PlannerIntentRecorded",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T17:08:43Z"
+        },
+        {
+          "type": "OutcomeIntentReady",
+          "status": "True",
+          "reason": "OutcomeIntentRecorded",
+          "observedGeneration": 2,
+          "lastTransitionTime": "2026-12-15T17:36:14Z"
+        },
+        {
+          "type": "OutcomeDispatchReady",
+          "status": "False",
+          "reason": "OutcomeDispatchHeld",
+          "observedGeneration": 2,
+          "lastTransitionTime": "2026-12-15T17:10:46Z"
+        }
+      ]
+    },
+    {
+      "kind": "Stage",
+      "name": "stage-7efff45026e13e728d02b3a545c213d1a9e475cefe252c36d451",
+      "uid": "da5e6863-cd01-4096-974b-0e0b2fc145ee",
+      "title": "shallow",
+      "version": "16111",
+      "conditions": [
+        {
+          "type": "ContainingAdmissionReady",
+          "status": "True",
+          "reason": "ContainingAdmissionVerified",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T17:00:37Z"
+        },
+        {
+          "type": "Ready",
+          "status": "False",
+          "reason": "StageAcceptancePending",
+          "observedGeneration": 2,
+          "lastTransitionTime": "2026-12-15T17:00:37Z"
+        },
+        {
+          "type": "PlannerIntentReady",
+          "status": "True",
+          "reason": "PlannerIntentRecorded",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T17:00:41Z"
+        },
+        {
+          "type": "OutcomeIntentReady",
+          "status": "False",
+          "reason": "OutcomeIntentHeld",
+          "observedGeneration": 2,
+          "lastTransitionTime": "2026-12-15T17:17:00Z"
+        },
+        {
+          "type": "OutcomeDispatchReady",
+          "status": "False",
+          "reason": "OutcomeDispatchHeld",
+          "observedGeneration": 2,
+          "lastTransitionTime": "2026-12-15T17:17:00Z"
+        }
+      ]
+    },
+    {
+      "kind": "Stage",
+      "name": "stage-a201ee1ccb3d6f7f27f057aae336819156a4ef71ad2cddce2dd4",
+      "uid": "47132c21-5452-4d54-a9b8-7bab27c16521",
+      "title": "Project outcome",
+      "version": "17114",
+      "conditions": [
+        {
+          "type": "ContainingAdmissionReady",
+          "status": "True",
+          "reason": "ContainingAdmissionVerified",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T16:59:46Z"
+        },
+        {
+          "type": "PlannerIntentReady",
+          "status": "True",
+          "reason": "PlannerIntentRecorded",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T16:59:47Z"
+        },
+        {
+          "type": "Ready",
+          "status": "False",
+          "reason": "StageAcceptancePending",
+          "observedGeneration": 2,
+          "lastTransitionTime": "2026-12-15T16:59:46Z"
+        },
+        {
+          "type": "OutcomeIntentReady",
+          "status": "False",
+          "reason": "OutcomeIntentHeld",
+          "observedGeneration": 2,
+          "lastTransitionTime": "2026-12-15T17:00:37Z"
+        },
+        {
+          "type": "OutcomeDispatchReady",
+          "status": "False",
+          "reason": "OutcomeDispatchHeld",
+          "observedGeneration": 2,
+          "lastTransitionTime": "2026-12-15T17:00:37Z"
+        }
+      ]
+    },
+    {
+      "kind": "Task",
+      "name": "task-6cb8b03293f29faec9eac813b1b88b29f34c284f52af3cf6209a",
+      "uid": "a50fde3a-2986-4452-ba9d-3c7b8275f0b0",
+      "title": "second",
+      "version": "12982",
+      "conditions": [
+        {
+          "type": "StageDispatchReady",
+          "status": "False",
+          "reason": "StageDispatchHeld",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T17:05:51Z"
+        },
+        {
+          "type": "StageReady",
+          "status": "False",
+          "reason": "TaskAcceptancePending",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T17:05:51Z"
+        }
+      ]
+    },
+    {
+      "kind": "Task",
+      "name": "task-a7c14c757d526f6b92e44b261872de9207fcc5cb49cc7abda4a0",
+      "uid": "9b68656c-d031-4700-b50b-14daabc34e99",
+      "title": "third",
+      "version": "17842",
+      "conditions": [
+        {
+          "type": "StageDispatchReady",
+          "status": "True",
+          "reason": "StageExecutionObserved",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T17:22:22Z"
+        },
+        {
+          "type": "StageReady",
+          "status": "True",
+          "reason": "TaskAccepted",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T17:28:16Z"
+        },
+        {
+          "type": "StageCheckReady",
+          "status": "False",
+          "reason": "StageCheckHeld",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T17:31:57Z"
+        }
+      ]
+    },
+    {
+      "kind": "Task",
+      "name": "task-ac1daef4187c3a089c3cf21f2758094327d0825392818ddb2674",
+      "uid": "ed01eccd-6aea-472c-9a16-f027750f2283",
+      "title": "first",
+      "version": "16981",
+      "conditions": [
+        {
+          "type": "StageDispatchReady",
+          "status": "True",
+          "reason": "StageExecutionObserved",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T17:22:13Z"
+        },
+        {
+          "type": "StageReady",
+          "status": "False",
+          "reason": "TaskAcceptancePending",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T17:16:50Z"
+        },
+        {
+          "type": "StageCheckReady",
+          "status": "True",
+          "reason": "StageCheckObserved",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T17:26:27Z"
+        },
+        {
+          "type": "ContainingAdmissionReady",
+          "status": "True",
+          "reason": "ContainingAdmissionVerified",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T17:27:00Z"
+        },
+        {
+          "type": "ContainingApprovalReady",
+          "status": "True",
+          "reason": "ContainingApprovalVerified",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T17:27:00Z"
+        },
+        {
+          "type": "ExecutorCapacityReady",
+          "status": "True",
+          "reason": "ExecutorCapacityObserved",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T17:27:03Z"
+        },
+        {
+          "type": "ExecutionHoldsClear",
+          "status": "True",
+          "reason": "ExecutionHoldsObservedClear",
+          "observedGeneration": 1,
+          "lastTransitionTime": "2026-12-15T17:27:04Z"
+        }
+      ]
+    }
+  ],
+  "receipts": [
+    {
+      "scope": "deep",
+      "lane": "plannerExecution",
+      "ownerUID": "fa1e2d64-ee85-40c7-8668-36c15f78e03d",
+      "id": "tide-stage-plan-12e69573845a5c47d7cf4fa539bb3915b224856b",
+      "attempt": 1,
+      "requestedAt": "2026-12-15T17:02:50Z",
+      "reservation": {
+        "cents": 10,
+        "reservedAt": "2026-12-15T17:03:35Z"
+      },
+      "dispatchStartedAt": "2026-12-15T17:03:51Z",
+      "jobName": "tide-stage-plan-12e69573845a5c47d7cf4fa539bb3915b224856b",
+      "jobUID": "73b02c2f-4b78-4dc5-a238-c7541a946260",
+      "finishedAt": "2026-12-15T17:06:33Z",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1
+    },
+    {
+      "scope": "leaf",
+      "lane": "plannerExecution",
+      "ownerUID": "636911c4-0d2a-412a-b6bb-92e2d688665b",
+      "id": "tide-stage-plan-dc0f6cac824170aa75ac483068ad0c4718bca5ed",
+      "attempt": 1,
+      "requestedAt": "2026-12-15T17:13:56Z",
+      "reservation": {
+        "cents": 10,
+        "reservedAt": "2026-12-15T17:14:06Z"
+      },
+      "dispatchStartedAt": "2026-12-15T17:14:12Z",
+      "jobName": "tide-stage-plan-dc0f6cac824170aa75ac483068ad0c4718bca5ed",
+      "jobUID": "5509fe2d-785d-4af7-94da-7cbe580c080f",
+      "finishedAt": "2026-12-15T17:15:15Z",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1
+    },
+    {
+      "scope": "leaf",
+      "lane": "verificationExecution",
+      "ownerUID": "636911c4-0d2a-412a-b6bb-92e2d688665b",
+      "id": "tide-stage-outcome-7a3814834e16b9aeacbcf350302e41b2d158dade",
+      "attempt": 1,
+      "requestedAt": "2026-12-15T17:28:37Z",
+      "reservation": {
+        "cents": 10,
+        "reservedAt": "2026-12-15T17:29:34Z"
+      },
+      "dispatchStartedAt": "2026-12-15T17:29:47Z",
+      "jobName": "tide-stage-outcome-7a3814834e16b9aeacbcf350302e41b2d158dade",
+      "jobUID": "929336a5-4d65-4afc-8e71-0c1c08fb08bd",
+      "finishedAt": "2026-12-15T17:31:36Z",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1
+    },
+    {
+      "scope": "join",
+      "lane": "plannerExecution",
+      "ownerUID": "0611cb72-8a5d-43e6-a8b4-6b0eef1f24b4",
+      "id": "tide-stage-plan-4eab0245f462bbc3198128f676ba6b89c33f95db",
+      "attempt": 1,
+      "requestedAt": "2026-12-15T17:01:06Z",
+      "reservation": {
+        "cents": 10,
+        "reservedAt": "2026-12-15T17:01:21Z"
+      },
+      "dispatchStartedAt": "2026-12-15T17:01:31Z",
+      "jobName": "tide-stage-plan-4eab0245f462bbc3198128f676ba6b89c33f95db",
+      "jobUID": "92bc4f5c-532c-4625-89ca-4efb47bb2780",
+      "finishedAt": "2026-12-15T17:04:48Z",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1
+    },
+    {
+      "scope": "inner",
+      "lane": "plannerExecution",
+      "ownerUID": "3a11d01b-1627-4f55-92d0-38b9b5bb0fb6",
+      "id": "tide-stage-plan-70b01858187478d3bb986ec54711f9fcf4942d76",
+      "attempt": 1,
+      "requestedAt": "2026-12-15T17:08:40Z",
+      "reservation": {
+        "cents": 10,
+        "reservedAt": "2026-12-15T17:08:53Z"
+      },
+      "dispatchStartedAt": "2026-12-15T17:08:59Z",
+      "jobName": "tide-stage-plan-70b01858187478d3bb986ec54711f9fcf4942d76",
+      "jobUID": "bb711779-40d2-4c20-a0d2-fe755bd2cb37",
+      "finishedAt": "2026-12-15T17:10:10Z",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1
+    },
+    {
+      "scope": "inner",
+      "lane": "verificationExecution",
+      "ownerUID": "3a11d01b-1627-4f55-92d0-38b9b5bb0fb6",
+      "id": "tide-stage-outcome-9f8c9067ed9a441fcafd2f0c7cb497ae6bf04479",
+      "attempt": 1,
+      "requestedAt": "2026-12-15T17:33:09Z",
+      "reservation": {
+        "cents": 10,
+        "reservedAt": "2026-12-15T17:34:39Z"
+      },
+      "dispatchStartedAt": "2026-12-15T17:35:00Z",
+      "jobName": "tide-stage-outcome-9f8c9067ed9a441fcafd2f0c7cb497ae6bf04479",
+      "jobUID": "8b99fbc9-5623-4c8d-a87f-0e16eb1e6811",
+      "state": "Running"
+    },
+    {
+      "scope": "shallow",
+      "lane": "plannerExecution",
+      "ownerUID": "da5e6863-cd01-4096-974b-0e0b2fc145ee",
+      "id": "tide-stage-plan-3e32cd3e23f1e310cd0b4a1d500a8e13c52695ee",
+      "attempt": 1,
+      "requestedAt": "2026-12-15T17:00:40Z",
+      "reservation": {
+        "cents": 10,
+        "reservedAt": "2026-12-15T17:00:43Z"
+      },
+      "dispatchStartedAt": "2026-12-15T17:00:46Z",
+      "jobName": "tide-stage-plan-3e32cd3e23f1e310cd0b4a1d500a8e13c52695ee",
+      "jobUID": "17e3657d-139c-4743-8568-a131a2d48343",
+      "finishedAt": "2026-12-15T17:03:30Z",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1
+    },
+    {
+      "scope": "Project outcome",
+      "lane": "plannerExecution",
+      "ownerUID": "47132c21-5452-4d54-a9b8-7bab27c16521",
+      "id": "tide-stage-plan-efa257ab8f2b9e228fbc024edbd2db369a3ec335",
+      "attempt": 1,
+      "requestedAt": "2026-12-15T16:59:46Z",
+      "reservation": {
+        "cents": 10,
+        "reservedAt": "2026-12-15T16:59:48Z"
+      },
+      "dispatchStartedAt": "2026-12-15T16:59:49Z",
+      "jobName": "tide-stage-plan-efa257ab8f2b9e228fbc024edbd2db369a3ec335",
+      "jobUID": "79040cfa-77c4-4798-bbff-8687c7be5a13",
+      "finishedAt": "2026-12-15T17:00:21Z",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1
+    },
+    {
+      "scope": "third",
+      "lane": "stageExecution",
+      "ownerUID": "9b68656c-d031-4700-b50b-14daabc34e99",
+      "id": "tide-stage-task-1f6da8af3a03e0ca79d8cfc5085e1cc696f5b808",
+      "attempt": 1,
+      "requestedAt": "2026-12-15T17:17:56Z",
+      "reservation": {
+        "cents": 10,
+        "reservedAt": "2026-12-15T17:18:20Z"
+      },
+      "dispatchStartedAt": "2026-12-15T17:18:35Z",
+      "jobName": "tide-stage-task-1f6da8af3a03e0ca79d8cfc5085e1cc696f5b808",
+      "jobUID": "c287b1b4-4799-40bb-b50e-d64fc25f94ab",
+      "finishedAt": "2026-12-15T17:22:06Z",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1
+    },
+    {
+      "scope": "third",
+      "lane": "stageCheckExecution",
+      "ownerUID": "9b68656c-d031-4700-b50b-14daabc34e99",
+      "id": "tide-stage-check-2901e07e85742ce255692c820eade64c560ddf05",
+      "attempt": 1,
+      "requestedAt": "2026-12-15T17:23:31Z",
+      "reservation": {
+        "cents": 10,
+        "reservedAt": "2026-12-15T17:24:10Z"
+      },
+      "dispatchStartedAt": "2026-12-15T17:24:22Z",
+      "jobName": "tide-stage-check-2901e07e85742ce255692c820eade64c560ddf05",
+      "jobUID": "826548e7-e52c-44ac-9ff2-54144dfaf7d9",
+      "finishedAt": "2026-12-15T17:26:20Z",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1
+    },
+    {
+      "scope": "first",
+      "lane": "stageExecution",
+      "ownerUID": "ed01eccd-6aea-472c-9a16-f027750f2283",
+      "id": "tide-stage-task-29aea1462940a63a196fa6d497c102d8225756a0",
+      "attempt": 1,
+      "requestedAt": "2026-12-15T17:19:03Z",
+      "reservation": {
+        "cents": 10,
+        "reservedAt": "2026-12-15T17:19:23Z"
+      },
+      "dispatchStartedAt": "2026-12-15T17:19:34Z",
+      "jobName": "tide-stage-task-29aea1462940a63a196fa6d497c102d8225756a0",
+      "jobUID": "e42c9807-4d2e-4045-befa-93e13646007a",
+      "finishedAt": "2026-12-15T17:23:29Z",
+      "state": "Completed",
+      "settled": true,
+      "settledCostCents": 1
+    },
+    {
+      "scope": "first",
+      "lane": "stageCheckExecution",
+      "ownerUID": "ed01eccd-6aea-472c-9a16-f027750f2283",
+      "id": "tide-stage-check-3eefa7cbd320b9bb13fdf69563e8f27bbc89dd8d",
+      "attempt": 1,
+      "requestedAt": "2026-12-15T17:25:33Z",
+      "reservation": {
+        "cents": 10,
+        "reservedAt": "2026-12-15T17:26:02Z"
+      },
+      "dispatchStartedAt": "2026-12-15T17:26:15Z",
+      "jobName": "tide-stage-check-3eefa7cbd320b9bb13fdf69563e8f27bbc89dd8d",
+      "finishedAt": "2026-12-15T17:26:53Z",
+      "state": "Unknown",
+      "settled": true,
+      "settledCostCents": 10
+    }
+  ],
+  "budget": {
+    "costSpentCents": 20,
+    "tokensSpent": 260,
+    "unknownCostDispatches": 1,
+    "windowStart": "2026-12-15T17:00:27Z"
+  },
+  "knownCents": 10,
+  "conservativeCents": 10,
+  "unsettled": [
+    "tide-stage-outcome-9f8c9067ed9a441fcafd2f0c7cb497ae6bf04479"
+  ],
+  "audit": {
+    "pass": false,
+    "authority": false,
+    "history": false,
+    "finance": false,
+    "temporal": false,
+    "roleCounts": {
+      "executor": 2,
+      "outcome": 1,
+      "planner": 6,
+      "taskcheck": 2
+    },
+    "costCents": 10,
+    "tokens": 260,
+    "errors": [
+      "authority Project: root Stage independent acceptance is pending",
+      "authority Stage: stage acceptance receipt absent",
+      "authority Stage: stage acceptance requires authoritative observed execution",
+      "authority Stage: stage acceptance requires authoritative observed execution",
+      "authority Stage: stage acceptance requires authoritative observed execution",
+      "authority Stage: stage acceptance requires authoritative observed execution",
+      "authority Task: accepted Task requires authoritative observed execution",
+      "authority Task: task acceptance receipt absent",
+      "finance Jobs: financial Job lacks its original native role archive",
+      "finance Jobs: native role lacks one original financial Job",
+      "finance obligations: outstanding original Project obligations remain",
+      "finance: project pending/Unknown/total differs from full native charges",
+      "history: current API slot differs from complete native archive",
+      "history: executor coverage 2 below 3",
+      "history: native intent lacks terminal acknowledged role",
+      "history: native role lacks terminal original work or exact acknowledgement",
+      "history: outcome coverage 1 below 4",
+      "history: taskcheck coverage 2 below 3",
+      "temporal: chronology lacks every actual historical role",
+      "temporal: no overlapping independent executor pair covered by the same accepted join"
+    ],
+    "publicationOrdering": "canonical-source-bound exact immutable prerequisite causal evidence",
+    "publicationWallClockAvailable": false,
+    "terminalDisposition": false
+  },
+  "auditSHA256": "c2eef6793a76db9fa780b264de8af46612ddcb6fd6ac10f104969e1ed7a2aa88",
+  "terminal": {
+    "state": "FAIL",
+    "rollback": "verified4CPU6GiB",
+    "requirementsCompleted": [],
+    "fullGoalComplete": false,
+    "sha256": "acb8901b7c206adc8652d2ebd2c4c9758bc3153a54873478ff491b2676731304",
+    "windows": [
+      {
+        "pass": false,
+        "collectionComplete": true,
+        "originalDeadline": 2303929.110391194,
+        "observerBudgetExhausted": true,
+        "liveStream": false
+      }
+    ]
+  },
+  "pendingAtLastAudit": {
+    "jobUID": "8b99fbc9-5623-4c8d-a87f-0e16eb1e6811",
+    "suspended": true,
+    "hold": {
+      "status": "False",
+      "reason": "OutcomeDispatchHeld",
+      "message": "verification loop remaining duration cannot contain original worker and Job grace",
+      "lastTransitionTime": "2026-12-15T17:10:46Z"
+    }
+  },
+  "postWindow": {
+    "includedInQualification": false,
+    "observedLocal": "12:41:20",
+    "snapshotSHA256": "d9815b8e92b83d71b7573aa295c651a76099991291c1323064dff60985dbf4b7",
+    "budget": {
+      "costSpentCents": 30,
+      "tokensSpent": 260,
+      "unknownCostDispatches": 2,
+      "windowStart": "2026-12-15T17:00:27Z"
+    },
+    "receipt": {
+      "ownerUID": "3a11d01b-1627-4f55-92d0-38b9b5bb0fb6",
+      "id": "tide-stage-outcome-9f8c9067ed9a441fcafd2f0c7cb497ae6bf04479",
+      "jobName": "tide-stage-outcome-9f8c9067ed9a441fcafd2f0c7cb497ae6bf04479",
+      "jobUID": "8b99fbc9-5623-4c8d-a87f-0e16eb1e6811",
+      "dispatchStartedAt": "2026-12-15T17:35:00Z",
+      "finishedAt": "2026-12-15T17:40:11Z",
+      "state": "Unknown",
+      "settled": true,
+      "settledCostCents": 10
+    }
+  }
+}

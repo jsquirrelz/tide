@@ -1,0 +1,17 @@
+{
+  "steps": [],
+  "errors": [
+    "Error roster.mjs:55"
+  ],
+  "visible": [
+    "explorer",
+    "workflow",
+    "agents",
+    "logs",
+    "activity",
+    "budget"
+  ],
+  "httpErrors": [],
+  "mutations": 0,
+  "exceptions": 0
+}

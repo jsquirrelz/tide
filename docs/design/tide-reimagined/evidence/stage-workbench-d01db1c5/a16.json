@@ -1,0 +1,87 @@
+{
+ "project": {
+  "name": "stage-imported",
+  "namespace": "tide-rb-d01db1c5",
+  "uid": "a7206d17-6f07-4735-9ef5-e94b6fc92468"
+ },
+ "a16": {
+  "actor": "qualification-observer",
+  "projectStatus": {
+   "costSpentCents": 4,
+   "unknownCostDispatches": 0,
+   "tokensSpent": 140,
+   "reservedCents": 0,
+   "explicitCapCents": 200
+  },
+  "receipts": [
+   {
+    "id": "tide-stage-check-d50d4ae2ab68fd987f1b3dd9302ef3fadf07160c",
+    "role": "taskCheck",
+    "cents": 1
+   },
+   {
+    "id": "tide-stage-outcome-65ed20e7e77534970760c28cb2f118da6824f78c",
+    "role": "outcome",
+    "cents": 1
+   },
+   {
+    "id": "tide-stage-plan-37ebd6e4426d7782ac86ef578a143c6cb6db575e",
+    "role": "planner",
+    "cents": 1
+   },
+   {
+    "id": "tide-stage-task-ab531675590202627f1d6df9cd4b4e44b1fe7ea6",
+    "role": "executor",
+    "cents": 1
+   }
+  ],
+  "scopes": [
+   {
+    "kind": "Stage",
+    "name": "stage-4abb2cdad9db5ade46f06d342c6f203644e2d8957de9a017ab1f",
+    "uid": "5f823d50-84a6-4e24-87fe-6faecd1f2e36",
+    "envelopes": [],
+    "artifacts": [
+     {
+      "path": "manifest.json",
+      "commit": "93ada7547c44b4d97b3cf38b732a9c4cee751e68",
+      "sha256": "e9cc11671354d2722a1855fadac6aef9f4ffc6b4c4230ab43b506e01d20348c1",
+      "sourceUID": "5f823d50-84a6-4e24-87fe-6faecd1f2e36"
+     },
+     {
+      "path": "plan.md",
+      "commit": "93ada7547c44b4d97b3cf38b732a9c4cee751e68",
+      "sha256": "a72d6b59ccaf3ba72e4d0de0cdec4e06e17513586796809ff1e3a08596c613cf",
+      "sourceUID": "5f823d50-84a6-4e24-87fe-6faecd1f2e36"
+     },
+     {
+      "path": "stage-outcome-input.json",
+      "commit": "4d93f850e71e84c9f9ac30234e2ee91ccc48e47f",
+      "sha256": "eaa49719be99b7799eb113d5d833f104f5fd226f2c27e078d61b30466200b3eb",
+      "sourceUID": "5f823d50-84a6-4e24-87fe-6faecd1f2e36"
+     }
+    ],
+    "handoff": {
+     "unavailableReason": "This revision is already admitted; approval does not retry or accept work."
+    },
+    "revisionApproval": "not recorded"
+   },
+   {
+    "kind": "Task",
+    "name": "task-557ef2db51c433a537bfdd6d11335adfdc6c840d288c768cd3b3",
+    "uid": "f5ec7d2c-412a-46f8-ac91-1cb43ca57433",
+    "envelopes": [],
+    "handoff": {
+     "unavailableReason": "Stage revision approval applies to a Stage, not a Project or Task."
+    },
+    "revisionApproval": "not recorded"
+   }
+  ]
+ },
+ "capture": {
+  "procedure": "A16",
+  "at": "2026-12-24T20:52:29Z",
+  "namespace": "tide-rb-d01db1c5",
+  "context": "kind-tide-isolated-uix-20261215-a02"
+ }
+}

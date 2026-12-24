@@ -103,13 +103,13 @@ def test_read_envelope_in_rejects_non_object_provider(
 def test_read_envelope_in_rung_populated(tmp_path: Path, envelope_in_dict) -> None:
     """Phase 57 D-G1: a rung-marked shadow-pair sibling's in.json carries the
     rung on the same wire key ("rung") the Go side emits."""
-    payload = envelope_in_dict(role="planner", level="plan", rung="plan")
+    payload = envelope_in_dict(role="executor", level="task", rung="task")
     in_path = tmp_path / "in.json"
     in_path.write_text(json.dumps(payload))
 
     env = envelope.read_envelope_in(in_path)
 
-    assert env.rung == "plan"
+    assert env.rung == "task"
 
 
 def test_envelope_in_rung_golden_fixture_parity() -> None:
@@ -233,10 +233,11 @@ def _make_envelope_in(*, role: str, rung: str = "") -> envelope.EnvelopeIn:
         # Phase 60 D-G1/MIG-05: an ordinary executor Task dispatch is
         # unconditionally write-capable, rung or not.
         ("executor", "", True),
-        # Phase 57 D-G1: a rung-marked planner sibling (any of the four
-        # planner rungs) is write-capable.
+        # Mirrors the Go predicate's planner-with-rung clause; no dispatch
+        # reaches it (a Stage envelope with a rung is rejected at read, and
+        # main() refuses a planner at any other level).
         ("planner", "plan", True),
-        # An ordinary hierarchy planner (D-A4 zero-repo-write invariant).
+        # A Stage planner (D-A4 zero-repo-write invariant).
         ("planner", "", False),
         # A verifier dispatch is never write-capable.
         ("verifier", "", False),
@@ -526,7 +527,7 @@ def test_write_envelope_out_child_crds_none_matches_trivial_shape(tmp_path: Path
 def test_write_envelope_out_child_crds_joins_count_and_list(tmp_path: Path) -> None:
     out_path = tmp_path / "out.json"
     children = [
-        {"kind": "Plan", "name": "plan-a", "spec": {}},
+        {"kind": "Task", "name": "task-a", "spec": {}},
         {"kind": "Task", "name": "task-b", "spec": {}},
     ]
 
@@ -537,43 +538,6 @@ def test_write_envelope_out_child_crds_joins_count_and_list(tmp_path: Path) -> N
     data = json.loads(out_path.read_text())
     assert data["childCount"] == 2
     assert data["childCRDs"] == children
-
-
-def test_write_children_dir_writes_one_file_per_child(tmp_path: Path) -> None:
-    dir_path = tmp_path / "children"
-    children = [
-        {"kind": "Plan", "name": "plan-a", "spec": {"x": 1}},
-        {"kind": "Task", "name": "task-b", "spec": {"y": 2}},
-    ]
-
-    written = envelope.write_children_dir(dir_path, children=children)
-
-    assert len(written) == 2
-    for path_str, child in zip(written, children):
-        written_path = Path(path_str)
-        assert json.loads(written_path.read_text()) == child
-        assert stat.S_IMODE(written_path.stat().st_mode) == 0o644
-
-
-@pytest.mark.parametrize("bad_name", ["../escape", "a/b", "a\\b", ""])
-def test_write_children_dir_rejects_unsafe_name(tmp_path: Path, bad_name: str) -> None:
-    dir_path = tmp_path / "children"
-
-    with pytest.raises(envelope.ChildWriteError):
-        envelope.write_children_dir(
-            dir_path, children=[{"kind": "Plan", "name": bad_name, "spec": {}}]
-        )
-
-
-def test_write_children_dir_rejects_duplicate_name(tmp_path: Path) -> None:
-    dir_path = tmp_path / "children"
-    children = [
-        {"kind": "Plan", "name": "dup", "spec": {"x": 1}},
-        {"kind": "Plan", "name": "dup", "spec": {"x": 2}},
-    ]
-
-    with pytest.raises(envelope.ChildWriteError):
-        envelope.write_children_dir(dir_path, children=children)
 
 
 def test_write_termination_stub_child_count_present_and_default_zero(tmp_path: Path) -> None:
@@ -595,71 +559,6 @@ def test_write_termination_stub_child_count_defaults_to_zero(tmp_path: Path) -> 
 
     data = json.loads(stub_path.read_text())
     assert data["childCount"] == 0
-
-
-@pytest.mark.parametrize(
-    ("children", "expected"),
-    [
-        # Two plain (non-Task) children -> 2.
-        (
-            [
-                {"kind": "Plan", "name": "a", "spec": {}},
-                {"kind": "Phase", "name": "b", "spec": {}},
-            ],
-            2,
-        ),
-        # One Plan (1) + one Task carrying tidepool.n=3 (3+1=4) -> 5.
-        (
-            [
-                {"kind": "Plan", "name": "a", "spec": {}},
-                {"kind": "Task", "name": "b", "spec": {"tidepool": {"n": 3}}},
-            ],
-            5,
-        ),
-        # Task with tidepool.n=1 -- not a real tidepool (N>=2 required) -> 1.
-        ([{"kind": "Task", "name": "a", "spec": {"tidepool": {"n": 1}}}], 1),
-        # Task with no tidepool block -> 1.
-        ([{"kind": "Task", "name": "a", "spec": {}}], 1),
-        # A non-Task child carrying a tidepool block still counts 1 -- the
-        # expansion only ever applies to Task children.
-        ([{"kind": "Plan", "name": "a", "spec": {"tidepool": {"n": 5}}}], 1),
-        # Malformed spec -> 1, no exception.
-        ([{"kind": "Task", "name": "a", "spec": "not-a-dict"}], 1),
-    ],
-)
-def test_expanded_child_count_matches_go_childExpansionCount(
-    children: list[dict], expected: int
-) -> None:
-    """Go/Python parity record: pkg/dispatch/envelope.go's
-    childExpansionCount (Task w/ tidepool.n>=2 -> n+1, else 1) is what this
-    table pins against."""
-    assert envelope.expanded_child_count(children) == expected
-
-
-def test_write_envelope_out_and_stub_child_count_are_distinct(tmp_path: Path) -> None:
-    """For [Plan, Task(tidepool.n=3)], write_envelope_out's childCount is 2
-    (unexpanded -- IsEnvelopeComplete requires len(childCRDs)==childCount),
-    while write_termination_stub's childCount is 5 (expanded -- succession
-    gating counts materialized CRs). Pinning both in one test is what stops
-    a future "consistency" edit from collapsing them."""
-    children = [
-        {"kind": "Plan", "name": "a", "spec": {}},
-        {"kind": "Task", "name": "b", "spec": {"tidepool": {"n": 3}}},
-    ]
-    out_path = tmp_path / "out.json"
-    stub_path = tmp_path / "termination-log"
-
-    envelope.write_envelope_out(
-        out_path, exit_code=0, result="authored children", child_crds=children
-    )
-    envelope.write_termination_stub(
-        stub_path, exit_code=0, child_count=envelope.expanded_child_count(children)
-    )
-
-    out_data = json.loads(out_path.read_text())
-    stub_data = json.loads(stub_path.read_text())
-    assert out_data["childCount"] == 2
-    assert stub_data["childCount"] == 5
 
 
 def test_write_termination_stub_with_child_count_stays_small(tmp_path: Path) -> None:
@@ -742,8 +641,8 @@ def test_envelope_out_golden_fixture_parity(tmp_path: Path) -> None:
 def test_envelope_out_golden_fixture_child_crds_carry_inline_prompt(tmp_path: Path) -> None:
     """Phase 63 plan 63-14: the golden fixture's one childCRDs entry carries
     a non-empty inline `prompt` — the wire-contract parity anchor for
-    pkg/dispatch.ChildCRDSpec.Prompt / verifier.childcrd.ChildCRDSpec.prompt,
-    read by BOTH pkg/dispatch/terminal_reason_test.go (Go) and this test
+    pkg/dispatch.ChildCRDSpec.Prompt, read by BOTH
+    pkg/dispatch/terminal_reason_test.go (Go) and this test
     (Python) from the SAME Go-emitted golden — never two independently-typed
     literals."""
     golden = json.loads(ENVELOPE_OUT_GOLDEN_FIXTURE.read_bytes())

@@ -15,9 +15,9 @@ from langgraph.errors import GraphRecursionError
 from verifier import __main__ as entrypoint
 from verifier import agent
 from verifier import envelope
-from verifier.childcrd import ChildCRDEmission
 from verifier.envelope import EnvelopeIn
 from verifier.params import ParamsError
+from verifier.stage_emission import StagePlannerEmission
 
 
 class FakeToolCallingModel(GenericFakeChatModel):
@@ -72,6 +72,85 @@ def test_run_agent_one_tool_call_then_final_answer(monkeypatch, fixture_worktree
     result_text = agent.run_agent(model, "run the gate command")
 
     assert result_text == "gate passed"
+
+
+def test_executor_reports_live_rounds_without_payloads(fixture_worktree: Path, capsys) -> None:
+    model = _fake_model([
+        AIMessage(content="", tool_calls=[{
+            "name": "write_file", "args": {"path": "out.txt", "content": "private content"}, "id": "call-1",
+        }]),
+        AIMessage(content="private answer"),
+    ])
+    usage: dict[str, int] = {}
+    assert agent.run_agent(model, "private prompt", role="executor", usage_sink=usage) == "private answer"
+    assert usage["iterations"] == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err.splitlines() == [
+        "started executor model request", "received executor model response",
+        "started executor model request", "received executor model response",
+    ]
+
+
+def _read_file_without_path(rounds: int) -> list[AIMessage]:
+    return [AIMessage(content="", tool_calls=[{"name": "read_file", "args": {}, "id": f"call-{n}"}])
+            for n in range(rounds)]
+
+
+def test_run_agent_ends_on_one_tool_error_repeated(fixture_worktree: Path, capsys) -> None:
+    """Incident (Stage coding executors, 2026-12-21): a model that repeats a
+    rejected tool call gets the same error back each round and burned all
+    50 model calls to the recursion limit. The loop ends once one tool
+    returns one identical error REPEATED_TOOL_ERROR_LIMIT times in a row,
+    naming the tool and the error."""
+    with pytest.raises(agent.RepeatedToolError) as excinfo:
+        agent.run_agent(_fake_model(_read_file_without_path(60)), "fix it", role="executor")
+
+    assert excinfo.value.tool == "read_file"
+    assert "path: Field required" in excinfo.value.error
+    assert str(excinfo.value).startswith(
+        f"tool 'read_file' returned the same error {agent.REPEATED_TOOL_ERROR_LIMIT} times in a row: ")
+    requests = capsys.readouterr().err.count("started executor model request")
+    assert requests == agent.REPEATED_TOOL_ERROR_LIMIT
+
+
+def test_run_agent_bounds_model_rounds_not_graph_steps(fixture_worktree: Path, capsys) -> None:
+    """Incident (Stage coding executor on Spark, 2026-12-22): the repeated-
+    error guard runs as its own graph node before every model request, so
+    one tool round costs three graph steps, not two. The unchanged step
+    limit of 100 silently cut the executor from 50 model rounds to 33."""
+    reading = [AIMessage(content="", tool_calls=[{"name": "read_file", "args": {"path": "README.md"}, "id": f"call-{n}"}])
+               for n in range(agent.MAX_MODEL_ROUNDS + 10)]
+
+    with pytest.raises(GraphRecursionError):
+        agent.run_agent(_fake_model(reading), "fix it", role="executor")
+
+    assert capsys.readouterr().err.count("started executor model request") == agent.MAX_MODEL_ROUNDS
+
+
+def test_run_agent_keeps_going_after_an_error_the_model_recovers_from(fixture_worktree: Path) -> None:
+    recovered = [
+        *_read_file_without_path(agent.REPEATED_TOOL_ERROR_LIMIT - 1),
+        AIMessage(content="", tool_calls=[{"name": "read_file", "args": {"path": "README.md"}, "id": "call-ok"}]),
+        *_read_file_without_path(agent.REPEATED_TOOL_ERROR_LIMIT - 1),
+        AIMessage(content="done"),
+    ]
+    assert agent.run_agent(_fake_model(recovered), "fix it", role="executor") == "done"
+
+
+def test_main_repeated_tool_error_fails_closed_as_tool_failure(tmp_path: Path, envelope_in_dict) -> None:
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(envelope_in_dict(provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"})))
+    stub_path = tmp_path / "termination-log"
+
+    def _repeating(model, prompt, **kwargs):  # noqa: ARG001
+        raise agent.RepeatedToolError("read_file", "path: Field required", agent.REPEATED_TOOL_ERROR_LIMIT)
+
+    assert entrypoint.main(in_path=str(in_path), termination_message_path=str(stub_path),
+                           build_model=lambda env: object(), run_agent_fn=_repeating) != 0
+    stub = json.loads(stub_path.read_text())
+    assert stub["terminalReason"] == "tool_failure"
+    assert stub["reason"].startswith("agent-error: tool 'read_file' returned the same error")
 
 
 def test_run_agent_sums_usage_across_rounds(monkeypatch, fixture_worktree: Path) -> None:
@@ -314,7 +393,7 @@ def _install_create_agent_spy(monkeypatch) -> list[dict[str, Any]]:
     wrong is exactly the bug this proof exists to catch)."""
     calls: list[dict[str, Any]] = []
 
-    def _spy(model, *, tools, system_prompt=None, response_format=None):
+    def _spy(model, *, tools, system_prompt=None, middleware=(), response_format=None):  # noqa: ARG001
         calls.append(
             {
                 "model": model,
@@ -368,15 +447,13 @@ def test_fail_closed_registry_verify_role_has_no_write_tool(monkeypatch) -> None
     assert "edit_file" not in tool_names
 
 
-def test_planner_role_has_write_tools_and_emission_schema(monkeypatch) -> None:
+def test_planner_role_has_read_tools_and_stage_emission_schema(monkeypatch) -> None:
     calls = _install_create_agent_spy(monkeypatch)
 
-    agent.build_agent_for_role(_fake_model(["unused"]), "planner")
+    agent.build_agent_for_role(_fake_model(["unused"]), "planner", level="stage")
 
-    tool_names = {t.name for t in calls[0]["tools"]}
-    assert "write_file" in tool_names
-    assert "edit_file" in tool_names
-    assert calls[0]["response_format"].schema is ChildCRDEmission
+    assert {t.name for t in calls[0]["tools"]} == {"git_read", "read_file"}
+    assert calls[0]["response_format"].schema is StagePlannerEmission
 
 
 def test_reduce_role_has_no_tools(monkeypatch) -> None:
@@ -391,6 +468,7 @@ def test_executor_role_has_authoring_tools_and_the_bounded_command_tool(monkeypa
     """Phase 60 MIG-05: the executor registry entry is fail-closed and grants
     the planner's authoring tools PLUS the new bounded command tool
     (run_command) — not run_gate_command's del-command discard tool alone."""
+    monkeypatch.setenv("TIDE_GATE_COMMAND", "make test")
     calls = _install_create_agent_spy(monkeypatch)
 
     agent.build_agent_for_role(_fake_model(["unused"]), "executor")
@@ -402,6 +480,22 @@ def test_executor_role_has_authoring_tools_and_the_bounded_command_tool(monkeypa
     assert "git_read" in tool_names
     assert "run_gate_command" in tool_names
     assert "run_command" in tool_names
+
+
+def test_executor_without_a_declared_gate_gets_no_gate_tool(monkeypatch) -> None:
+    """Incident (Stage coding executor on Spark, 2026-12-22): Stage executor
+    Jobs carry no TIDE_GATE_COMMAND, so run_gate_command could only refuse.
+    A task prompt asking for the gate kept the model calling a tool that can
+    never succeed. An executor sees the gate tool only when a gate exists."""
+    monkeypatch.delenv("TIDE_GATE_COMMAND", raising=False)
+    calls = _install_create_agent_spy(monkeypatch)
+
+    agent.build_agent_for_role(_fake_model(["unused"]), "executor")
+    agent.build_agent_for_role(_fake_model(["unused"]), "verifier")
+
+    assert "run_gate_command" not in {t.name for t in calls[0]["tools"]}
+    assert "run_command" in {t.name for t in calls[0]["tools"]}
+    assert "run_gate_command" in {t.name for t in calls[1]["tools"]}
 
 
 def test_run_agent_passes_explicit_recursion_limit(monkeypatch) -> None:
@@ -419,7 +513,8 @@ def test_run_agent_passes_explicit_recursion_limit(monkeypatch) -> None:
     result = agent.run_agent(_fake_model(["unused"]), "go")
 
     assert result == "final answer"
-    assert captured["config"] == {"recursion_limit": agent.RECURSION_LIMIT}
+    assert captured["config"]["recursion_limit"] == agent.RECURSION_LIMIT
+    assert len(captured["config"]["callbacks"]) == 1
     assert agent.RECURSION_LIMIT < 9999
 
 
@@ -442,18 +537,17 @@ def test_run_agent_planner_role_gets_emission_contract_system_prompt(monkeypatch
     monkeypatch.setattr(agent, "build_agent_for_role", _fake_build_agent_for_role)
 
     raw_prompt = "the raw fixture prompt text"
-    result = agent.run_agent(_fake_model(["unused"]), raw_prompt, role="planner")
+    result = agent.run_agent(_fake_model(["unused"]), raw_prompt, role="planner", level="stage")
 
     assert result == "final answer"
-    assert captured["system_prompt"] == agent.render_planner_system_prompt()
+    assert captured["system_prompt"] == agent.STAGE_PLANNER_SYSTEM_PROMPT
     assert captured["system_prompt"] != raw_prompt
     assert captured["messages"][0]["content"] == raw_prompt
 
 
-def test_run_agent_planner_role_threads_level_to_emission_contract(monkeypatch) -> None:
-    """Phase 57.1 plan 03: run_agent's `level` param must reach
-    render_planner_system_prompt unchanged, so a phase-rung dispatch gets
-    the Plan-kind contract, not the plan-rung's Task-kind default."""
+def test_run_agent_planner_role_threads_level_to_build_agent_for_role(monkeypatch) -> None:
+    """run_agent's `level` must reach build_agent_for_role for a planner at
+    every level, so the factory can refuse every level but "stage"."""
     captured: dict[str, Any] = {}
 
     class _FakeCompiledGraph:
@@ -461,41 +555,14 @@ def test_run_agent_planner_role_threads_level_to_emission_contract(monkeypatch) 
             return {"messages": [AIMessage(content="final answer")]}
 
     def _fake_build_agent_for_role(model, role, **kwargs):  # noqa: ARG001
-        captured["system_prompt"] = kwargs.get("system_prompt")
+        captured["level"] = kwargs.get("level")
         return _FakeCompiledGraph()
 
     monkeypatch.setattr(agent, "build_agent_for_role", _fake_build_agent_for_role)
 
-    agent.run_agent(_fake_model(["unused"]), "decompose this phase", role="planner", level="phase")
+    agent.run_agent(_fake_model(["unused"]), "author the Stage", role="planner", level="plan")
 
-    assert captured["system_prompt"] == agent.render_planner_system_prompt("phase")
-    assert captured["system_prompt"] != agent.render_planner_system_prompt("plan")
-    assert '"Plan"' in captured["system_prompt"]
-    assert '"Task"' not in captured["system_prompt"]
-
-
-def test_run_agent_planner_role_threads_rung_to_emission_contract(monkeypatch) -> None:
-    """63-14 relap gap-closure: run_agent's `rung` param must reach
-    render_planner_system_prompt unchanged, so a rung-marked write-capable
-    planner sibling's system prompt omits the ordinary-planner-only
-    planning_markdown instruction."""
-    captured: dict[str, Any] = {}
-
-    class _FakeCompiledGraph:
-        def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
-            return {"messages": [AIMessage(content="final answer")]}
-
-    def _fake_build_agent_for_role(model, role, **kwargs):  # noqa: ARG001
-        captured["system_prompt"] = kwargs.get("system_prompt")
-        return _FakeCompiledGraph()
-
-    monkeypatch.setattr(agent, "build_agent_for_role", _fake_build_agent_for_role)
-
-    agent.run_agent(_fake_model(["unused"]), "decompose this plan", role="planner", level="plan", rung="plan")
-
-    assert captured["system_prompt"] == agent.render_planner_system_prompt("plan", "plan")
-    assert captured["system_prompt"] != agent.render_planner_system_prompt("plan")
-    assert "planning_markdown" not in captured["system_prompt"]
+    assert captured["level"] == "plan"
 
 
 def test_run_agent_non_planner_role_keeps_raw_prompt_as_system_prompt(monkeypatch) -> None:

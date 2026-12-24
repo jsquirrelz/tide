@@ -1,0 +1,79 @@
+{
+  "fixtureVersion": 1,
+  "name": "reject-containment-cycle",
+  "nodes": [
+    {
+      "id": "project",
+      "uid": "fixture-project",
+      "kind": "Project",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "topologyMode": "stages",
+      "policy": {
+        "verification": true,
+        "executorConcurrency": 8
+      }
+    },
+    {
+      "id": "root",
+      "uid": "fixture-root",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "policy": {
+        "verification": false,
+        "executorConcurrency": 4
+      },
+      "parent": "inner",
+      "parentUID": "fixture-inner",
+      "childMode": "stages"
+    },
+    {
+      "id": "inner",
+      "uid": "fixture-inner",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "root",
+      "parentUID": "fixture-root",
+      "childMode": "stages"
+    },
+    {
+      "id": "deeper",
+      "uid": "fixture-deeper",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "inner",
+      "parentUID": "fixture-inner",
+      "childMode": "stages"
+    },
+    {
+      "id": "leaf",
+      "uid": "fixture-leaf",
+      "kind": "Stage",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "policy": {
+        "verification": true,
+        "executorConcurrency": 12
+      },
+      "parent": "deeper",
+      "parentUID": "fixture-deeper",
+      "childMode": "tasks"
+    },
+    {
+      "id": "one",
+      "uid": "fixture-one",
+      "kind": "Task",
+      "projectUID": "fixture-project",
+      "namespace": "fixture",
+      "parent": "leaf",
+      "parentUID": "fixture-leaf"
+    }
+  ],
+  "expected": {
+    "valid": false,
+    "reason": "ContainmentCycle"
+  }
+}

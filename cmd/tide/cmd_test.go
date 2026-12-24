@@ -27,7 +27,21 @@ import (
 
 	"github.com/spf13/cobra"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
+	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+
+	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 )
+
+// testScheme registers the core and TIDE types for the fake clients.
+func testScheme(t *testing.T) *runtime.Scheme {
+	t.Helper()
+	s := runtime.NewScheme()
+	utilruntime.Must(clientgoscheme.AddToScheme(s))
+	utilruntime.Must(tidev1alpha3.AddToScheme(s))
+	return s
+}
 
 // newTestRoot returns a fresh root command tree for isolated testing — each
 // test mutates flags/args independently. The production binary uses the
@@ -57,7 +71,8 @@ func TestHelpListsAllVerbs(t *testing.T) {
 		"reject",
 		"cancel",
 		"resume",
-		"inspect-wave",
+		"cull",
+		"rescope",
 		"artifact-get",
 		"describe-budget",
 		"completion",
@@ -65,6 +80,12 @@ func TestHelpListsAllVerbs(t *testing.T) {
 	for _, v := range wantVerbs {
 		if !strings.Contains(got, v) {
 			t.Errorf("--help missing verb %q\nfull output:\n%s", v, got)
+		}
+	}
+	for _, sub := range root.Commands() {
+		switch sub.Name() {
+		case "inspect-wave", "export-envelopes", "import-envelopes", "budget":
+			t.Errorf("root registers removed verb %q", sub.Name())
 		}
 	}
 }

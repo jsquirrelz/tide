@@ -20,15 +20,18 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 )
 
 // pollInterval is the live-status refresh cadence for `tide watch`. The watch
@@ -40,8 +43,8 @@ import (
 // simpler, RBAC-equivalent, and identical-feel to the operator.
 const pollInterval = 1 * time.Second
 
-// newWatchCmd implements `tide watch <project>` — long-running list+watch on
-// the Project + child CRDs. Prints a one-line status update each tick.
+// newWatchCmd implements `tide watch <project>` — a long-running poll of the
+// Project's Stage conditions. Prints a one-line status update each tick.
 func newWatchCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "watch <project>",
@@ -98,6 +101,7 @@ func runWatch(ctx context.Context, name string, out io.Writer) error {
 
 // readAndRender fetches the Project and formats a single status line. Returns
 // "" on transient errors so the loop continues without spamming the operator.
+// A Project of the removed fixed hierarchy renders as unsupported.
 func readAndRender(ctx context.Context, k client.Client, ns, name string) string {
 	var p tidev1alpha3.Project
 	if err := k.Get(ctx, types.NamespacedName{Namespace: ns, Name: name}, &p); err != nil {
@@ -106,27 +110,25 @@ func readAndRender(ctx context.Context, k client.Client, ns, name string) string
 		}
 		return ""
 	}
-	phase := p.Status.Phase
-	if phase == "" {
-		phase = tidev1alpha3.PhasePending
-	}
-
-	// Count active Milestones (child CRDs) to match the dashboard-grammar
-	// "live status" expectation from CONTEXT.md "tide watch should render
-	// the live state as it would appear in the dashboard's left pane".
-	activeMs := 0
-	var msList tidev1alpha3.MilestoneList
-	if err := k.List(ctx, &msList, client.InNamespace(ns)); err == nil {
-		for i := range msList.Items {
-			m := &msList.Items[i]
-			if metav1.IsControlledBy(m, &p) {
-				switch m.Status.Phase {
-				case tidev1alpha3.LevelPhaseRunning, tidev1alpha3.LevelPhasePending, tidev1alpha3.LevelPhaseAwaitingApproval, "":
-					activeMs++
-				}
+	if p.Spec.TopologyMode.Effective() == tidev1alpha3.TopologyModeStages {
+		// Read all three observations from the same Project version. A
+		// missing switch does not imply permission or an operator hold.
+		condition := func(name string) string {
+			c := meta.FindStatusCondition(p.Status.Conditions, name)
+			if c == nil || c.ObservedGeneration != p.Generation {
+				return "Unknown"
 			}
+			return fmt.Sprintf("%s(%s)", c.Status, c.Reason)
 		}
+		line := fmt.Sprintf("%s/%s uid=%s topology=stages ready=%s admission=%s dispatch=%s",
+			ns, name, p.UID, condition("StageReady"), condition("StageAdmissionEnabled"), condition("StageDispatchEnabled"))
+		halt := meta.FindStatusCondition(p.Status.Conditions, tidev1alpha3.ConditionVerifyHalt)
+		if halt != nil && halt.Status == metav1.ConditionTrue &&
+			halt.Reason == stageadmission.VerificationBlocked && halt.ObservedGeneration == p.Generation {
+			line += " " + strings.Join(strings.Fields(halt.Message), " ")
+		}
+		return line
 	}
-
-	return fmt.Sprintf("%s/%s phase=%s active_milestones=%d", ns, name, phase, activeMs)
+	return fmt.Sprintf("%s/%s uid=%s topology=legacy unsupported(%s) — recreate with spec.topologyMode: stages",
+		ns, name, p.UID, tidev1alpha3.ReasonLegacyTopologyUnsupported)
 }

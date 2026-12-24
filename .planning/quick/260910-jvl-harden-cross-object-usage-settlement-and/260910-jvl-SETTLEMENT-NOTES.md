@@ -310,3 +310,224 @@ F-68 still covers collectors that can lose usage before these settlement
 helpers receive it: filter nil/unreadable outcomes, candidate/panel ownership,
 missing receipts, changed panel configuration and retention. The ledger migration
 does not prove receipt completeness or reconcile an actual provider bill.
+
+## Filter and tournament receipt completeness — 2026-09-11
+
+Production filter and tournament collectors now read original terminal Jobs
+through the uncached completion reader and bind Pods to their controlling Job
+UIDs. Job checks include candidate, Project, filter role, fixed dispatch attempt,
+seat index and current controlling reduce Task. Every readable seat retains its
+usage independently of its outcome. Missing Pods use the original per-Job
+estimate as explicitly unknown usage; tournament estimates are individual seat
+estimates, unlike ordinary Task panels' shared estimate.
+
+Unavailable outcomes block candidate approval, including quorum. Valid dissent
+still follows the configured reduction policy. Failed API reads, missing Jobs,
+nonterminal Jobs and ownership ambiguity return no consumable partial results.
+Filter collection now propagates retryable errors before settlement and outcome
+processing. Combined candidate usage is checked for accounting overflow.
+
+Eight of ten initial production-reader collector cases failed before the fix:
+filter missing/malformed outcomes lost known usage, stale Pods could vote and
+bill, tournament quorum could approve a missing outcome, and a missing current
+Pod prevented collection despite its terminal Job. All 30 final collector cases
+pass, including transport errors, mismatched candidate/Project/reduce ownership,
+missing/nonterminal Jobs, duplicate Pods, known zero and valid dissent. Existing
+filter/tournament/reduce and completed-panel tests pass too. Required lint reports
+zero issues; full `make test` exits 0 (controller 107.411s, podjob 24.766s).
+Generation made no tracked changes. Lint also required consolidating the existing
+ENVELOPE_IN_B64 literals into one constant; its value and behavior are unchanged.
+
+This is collector and unit/envtest evidence, not a manager restart or provider
+bill reconciliation. Original Job retention, pinned panel configuration,
+unbound single/planner readers, historical attribution, F-67, F-70 and combined
+runtime qualification remain open. No Kind cluster, cloud/account operation or
+paid inference was used.
+
+## F-67 shared obligation projection — 2026-09-12
+
+Startup reconstruction, named-endpoint admission and Job-derived subtree views
+now share one outstanding-obligation classifier. Queued, running, completed and
+failed Jobs retain their original estimates until acknowledged. Ordinary panel
+seats share the maximum cohort estimate; filter and tournament reservations use
+candidate-derived keys. Amounts and original namespace/Project UID scopes publish
+under the existing snapshot lock. Production headroom uses that Project scope.
+Subtree and CLI views include planner/verifier sources at intermediate rungs.
+
+A missing estimate, ambiguous identity, unavailable original Project/source or
+failed authoritative read rejects the entire projection. Explicit zero remains
+known zero. Invalid/overflowing live totals cannot open headroom. System-pool
+Jobs remain outside production budgeting. Endpoint capacity counts nonterminal
+Jobs separately from outstanding financial obligations.
+
+Each original terminal Job retains one acknowledgement bound to Job UID, source
+UID, Project UID and dispatch ID. Settlement preserves the preceding proof before
+replacing a source marker and the new proof before clearing Project pending state.
+Failed or uncertain metadata writes leave settlement pending for retry without
+another debit. The source returned by the successful status write supplies the
+marker; a stale cache read cannot invalidate that confirmed write. Retained proof
+survives source deletion/replacement. Older Jobs without sufficient proof require
+reconciliation; aggregate totals and operational winner markers do not prove payment.
+
+Filter/tournament Jobs pin the original reduce dispatch: reduce attempts begin at
+zero, while their verifier Jobs use attempt one. Unpinned legacy reduce Jobs are
+inferable only at source attempt zero. Repair Jobs can precede the source status
+advance; validated later-attempt Jobs remain outstanding during that gap. Older
+unacknowledged dispatches still fail closed, and overlapping obligations sharing
+a reservation key require reconciliation.
+
+Observed RED cases covered lifecycle omissions, Project coupling, endpoint
+oversubscription, shared-panel double counting, lost derived/rung reservations,
+historical proof retention, failed reads/writes, stale cache, overflow, reduce
+attempt zero and repair-before-status admission. The verification record contains
+final check results. This is local Go/unit/envtest evidence; Job retention, remaining
+F-68 binding, F-70 outcome recovery and combined runtime qualification remain open.
+
+## F-68 single/planner binding — 2026-09-12
+
+The active goal binds single-executor and all four planner receipt paths to their
+original dispatch Jobs. Initial RED reader cases consumed a stale higher-attempt
+Pod, accepted duplicate/mismatched ownership, and discarded accounting evidence
+when a Pod or outcome was unavailable. The new production reader selects by the
+controlling original Job UID, preserves usage independently of outcome decoding,
+and uses the original estimate/profile for missing usage. Missing outcomes become
+failed outcomes; API/identity ambiguity returns no consumable receipt.
+
+Controller reads now fetch the original Job through CompletionReader and validate
+source UID/name/kind, Project UID, attempt, Job UID/name and terminal state before
+reading Pods. The synchronous backend and candidate salvage collection also use
+the bound path. In-process test/filesystem readers retain their explicit seam.
+Five-source identity matrices, seventeen reader cases, all four planner missing-Pod
+handlers and the existing Task receipt/write-fault matrix pass focused checks.
+Task fixtures needed the owner references and panel-seat metadata that production
+Jobs carry. No production identity checks were relaxed for those fixtures.
+
+Additional RED cases exposed a seven-cent planner receipt skipped by the
+emission-retry early return, a stale backend Job cache accepting replacement,
+and lost deadline classification/time for a missing Pod. Settlement now precedes
+emission retry; the manager supplies an uncached backend CompletionReader; missing
+receipt synthesis retains original terminal Job deadline metadata. Expanded
+API/profile/ownership and overflow checks pass. Required lint reports zero issues;
+final full Go/race outcomes and the checkpoint are recorded in VERIFICATION.
+
+Remaining single-verifier binding, Job TTL/cohort-configuration retention, F-70
+outcome recovery and combined runtime qualification remain separate work.
+
+## F-68 single-verifier binding — 2026-09-12
+
+All five single-verifier levels now use the original-Job/controlling-Pod reader
+before settlement. Missing usage retains original estimates; malformed outcomes
+retain readable usage and cannot approve. Identity/API ambiguity retries.
+Forty added verifier source cases and the expanded receipt matrix pass, along
+with required zero-issue lint, full Go/unit-envtest and focused race checks.
+Exact evidence is in VERIFICATION. No generated drift or live operations.
+
+F-68 stays active for pinned cohort configuration, Job/receipt retention and
+legacy evidence qualification. Current dispatch Jobs retain a ten-minute TTL;
+Task panel completion still consumes current configuration. Preserve receipts
+through outcome consumption as well as billing acknowledgement.
+
+## F-68 Task verifier cohort checkpoint — 2026-09-12
+
+Task verifier dispatch now persists original source/Project/attempt, K, resolved
+panel seats and reduction policy before Job creation. Authoritative readiness,
+retry and completion use that bounded checkpoint. Existing Jobs with no original
+checkpoint fail closed instead of adopting current defaults. Two config-removal
+RED cases now pass; nine checkpoint fault cases, the 56-case receipt/settlement
+matrix, zero-issue lint, full Go/unit-envtest and focused race checks pass. Exact
+commands/results are in VERIFICATION.
+
+F-68 remains active for Job/receipt retention through outcome consumption,
+shared panel/reduce and legacy metadata completeness, reduce-cohort configuration
+qualification and combined restart evidence. No live operations occurred.
+
+## F-68 dispatch receipt retention — 2026-09-12
+
+The shared dispatch Job builder now omits completion TTLs; owning resources
+control cleanup. Startup removes legacy non-System dispatch TTLs with uncached
+identity checks and optimistic patches before publishing reservations. Failed or
+uncertain operations preserve the closed barrier and prior snapshot. A billing
+acknowledgement alone never enables receipt expiry. Long-lived sources retain
+more Job/Pod history; source deletion still follows ordinary garbage collection.
+
+Three Job-spec RED cases and eight recovery cases pass, as do required lint,
+full Go/unit-envtest and focused race checks. Exact evidence is in VERIFICATION.
+No generated drift or live operations. Remaining F-68 work: tournament cohort
+configuration, shared panel-reader completeness, legacy reconciliation and actual
+combined TTL/restart qualification. Already deleted receipts cannot be restored.
+
+## F-68 shared panel completeness — 2026-09-12
+
+Shared panel reads now reject hidden duplicate Pods, malformed controlling
+owners, incomplete/inconsistent original Job metadata and unavailable exit codes.
+Task cohort reads require exact owner/source/Project/attempt/role/seat identity.
+A missing representative Job cannot enable a production label-reader fallback.
+Readable usage survives unavailable outcomes; identity/API ambiguity retries.
+
+Seventeen new observed failures are covered by lasting regressions. The expanded
+reader/source matrices, existing Task and reduce settlement coverage, required
+zero-issue lint, full Go/unit-envtest and focused race checks pass. VERIFICATION
+records exact evidence. F-68 remains active for tournament cohort configuration
+and final legacy/runtime qualification. No live operations occurred.
+
+## F-68 tournament cohort checkpoint — 2026-09-12
+
+Tournament dispatch/collection now uses a bounded source checkpoint for original
+source/Project/attempt, resolved seats, reduction policy and candidate identities
+and eligibility. Uncached reads and optimistic writes precede Job creation;
+changed membership/identity and legacy Jobs without configuration fail closed.
+Already-landed decisions/usage retain their existing recovery path.
+
+A RED handler case charged 7 cents instead of the original cohort's 21; it now
+settles all seats. Thirteen checkpoint fault cases, required zero-issue lint,
+full Go/unit-envtest and focused race checks pass. Exact evidence and the 64 KiB
+metadata bound are in VERIFICATION. F-68 remains active for final legacy audit
+and runtime/restart qualification; no cluster or live provider operation occurred.
+
+
+## Remaining F-68 runtime fault boundaries — 2026-09-12
+
+The first owned runtime lap has passed settled restart and is waiting for the
+former TTL. Keep its runner source fixed until cleanup. Subsequent fault modes
+belong in the same combined runner; do not create synthetic completion receipts.
+
+1. Hold the deterministic executor inference response after the manager has
+   dispatched its real Job and recorded Task Running. The fixture records a
+   barrier arrival, uses a finite wait and requires an explicit release. This
+   controls timing without replacing SDK model construction or receipt writing.
+2. For interrupted settlement, use an owned, namespace-scoped validating
+   admission policy that allows the unchanged Task executor acknowledgement but
+   rejects adding/changing it. A blanket tasks/status RBAC denial is unsuitable:
+   settlement.go performs a conditional no-op source status patch BEFORE the
+   Project charge, so RBAC would prevent reaching the intended fault boundary.
+   The policy must admit that fence and reject only the later acknowledgement.
+   Release inference and observe the real terminal Job, Project pendingUsage,
+   and absent Task executor acknowledgement. Stop the manager, preserve a before
+   snapshot, remove the owned fault policy, and restart. Require a new Ready Pod
+   UID, one eventual acknowledgement, cleared pending usage, six cents/eighty
+   tokens after verifier completion and unchanged original dispatch identities.
+   A repeated settled restart must not add another charge. This targets the
+   actual tally-to-source-ack boundary without fabricating a pending record.
+3. For missing executor receipts, stop the manager at the same inference
+   barrier, release the actual runtime and wait for Job completion. Save the
+   original Job's UID, source/Project/attempt, estimate and endpoint digest;
+   delete only its controlling Pod while the manager is stopped. Add a legacy
+   TTL to this owned Job and change the manager endpoint default reserve, then
+   restart. Require startup TTL removal, an explicit unknown debit from the
+   original estimate/profile (not the new default), durable source ack and
+   terminal failure without unavailable-outcome approval. Restart again and
+   prove the fallback was not charged twice. Check actual outcome reason from
+   code/runtime rather than assuming the legacy EnvelopeReadFailed branch:
+   the bound reader can return a failed envelope with retained unknown usage.
+4. Preserve exact fixture role/count/token expectations separately for success
+   and missing-receipt runs; an expected failure cannot pass the happy-path
+   tasks_complete checker. Independent Git/MCP result checks still verify work
+   actually happened before evidence was removed. Keep absent original Jobs,
+   ambiguous Pod ownership, API transport and panel/reduce cases explicit in
+   the audit until their matching runtime evidence exists.
+
+All mutations affect only the runner-owned namespace, fault admission policy
+and Jobs. Save original Deployment specs privately, remove the owned policy
+and restore configuration before recovery,
+and keep finally cleanup authoritative. Never clear Project pendingUsage,
+set source completion/ack markers, or manufacture an EnvelopeOut as a fixture.

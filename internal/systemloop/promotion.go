@@ -290,18 +290,10 @@ func recordPromotion(ctx context.Context, c client.Client, exp *tideprojectv1alp
 // here is a defensive fail-closed guard for callers that bypass CRD
 // admission (e.g. fake-client unit tests) — never a silent no-op.
 func levelConfigPointer(levels *tideprojectv1alpha3.LevelOverrides, level string) (**tideprojectv1alpha3.LevelConfig, error) {
-	switch level {
-	case "milestone":
-		return &levels.Milestone, nil
-	case "phase":
-		return &levels.Phase, nil
-	case "plan":
-		return &levels.Plan, nil
-	case "task":
+	if level == "task" {
 		return &levels.Task, nil
-	default:
-		return nil, fmt.Errorf("promotion: unknown PromotionTarget.Level %q", level)
 	}
+	return nil, fmt.Errorf("promotion: unknown PromotionTarget.Level %q", level)
 }
 
 // getLevelField / setLevelField route the three patchable LevelConfig

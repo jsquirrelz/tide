@@ -10,8 +10,8 @@
 #
 # Why the resource-policy annotation matters (Phase 05 RESEARCH Topic 8 / Pitfall 2):
 # Without `helm.sh/resource-policy: keep` on each CRD, `helm uninstall tide-crds`
-# would cascade-delete the 6 CRDs, which in turn would cascade-delete every
-# Project/Milestone/Phase/Plan/Task/Wave custom resource in the cluster —
+# would cascade-delete every TIDE CRD, which in turn would cascade-delete every
+# Project, Stage, Task and other TIDE custom resource in the cluster —
 # catastrophic data loss for any operator who uninstalls + reinstalls. The
 # annotation is Helm's canonical opt-out for that cascade.
 #

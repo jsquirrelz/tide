@@ -13,26 +13,6 @@ webhooks:
     service:
       name: '{{ include "tide.fullname" . }}-webhook-service'
       namespace: '{{ .Release.Namespace }}'
-      path: /validate-tideproject-k8s-v1alpha3-plan
-  failurePolicy: Fail
-  name: vplan-v1alpha3.kb.io
-  rules:
-  - apiGroups:
-    - tideproject.k8s
-    apiVersions:
-    - v1alpha3
-    operations:
-    - CREATE
-    - UPDATE
-    resources:
-    - plans
-  sideEffects: None
-- admissionReviewVersions:
-  - v1
-  clientConfig:
-    service:
-      name: '{{ include "tide.fullname" . }}-webhook-service'
-      namespace: '{{ .Release.Namespace }}'
       path: /validate-tideproject-k8s-v1alpha3-project
   failurePolicy: Fail
   name: vproject-v1alpha3.kb.io
@@ -46,6 +26,7 @@ webhooks:
     - UPDATE
     resources:
     - projects
+    - projects/status
   sideEffects: None
 - admissionReviewVersions:
   - v1
@@ -53,9 +34,9 @@ webhooks:
     service:
       name: '{{ include "tide.fullname" . }}-webhook-service'
       namespace: '{{ .Release.Namespace }}'
-      path: /validate-tideproject-k8s-v1alpha3-wave
+      path: /validate-tideproject-k8s-v1alpha3-stage
   failurePolicy: Fail
-  name: vwave-v1alpha3.kb.io
+  name: vstage-v1alpha3.kb.io
   rules:
   - apiGroups:
     - tideproject.k8s
@@ -65,5 +46,26 @@ webhooks:
     - CREATE
     - UPDATE
     resources:
-    - waves
+    - stages
+    - stages/status
+  sideEffects: None
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: '{{ include "tide.fullname" . }}-webhook-service'
+      namespace: '{{ .Release.Namespace }}'
+      path: /validate-tideproject-k8s-v1alpha3-task
+  failurePolicy: Fail
+  name: vtask-v1alpha3.kb.io
+  rules:
+  - apiGroups:
+    - tideproject.k8s
+    apiVersions:
+    - v1alpha3
+    operations:
+    - CREATE
+    - UPDATE
+    resources:
+    - tasks
   sideEffects: None

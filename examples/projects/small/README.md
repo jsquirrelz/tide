@@ -3,9 +3,9 @@
 **Audience:** Operators running the $0 small sample as a smoke test against any
 TIDE-equipped cluster.
 
-**Status:** v1.0. This sample is the `make dry-run-v1` target (DIST-05) — the
-external-operator install-flow proof point that ships as part of the v1
-release.
+**Status:** This sample is the `make dry-run-v1` target (DIST-05) — the
+external-operator install-flow proof point. It is a Stage Project
+(`topologyMode: stages`).
 
 **Scope of this doc:**
 
@@ -16,21 +16,19 @@ release.
 
 ## What this does
 
-Applying this sample drives a TIDE `Project` to `Status.phase=Complete` using
-the stub-subagent — a tiny in-cluster binary (`cmd/stub-subagent`) that
-returns canned success envelopes regardless of the request shape. The result:
+Applying this sample creates a Stage `Project` whose subagent is the
+stub-subagent — a tiny in-cluster binary (`cmd/stub-subagent`) that returns
+canned envelopes regardless of the request shape.
 
-- TIDE's `ProjectReconciler` admits the CRD, runs the init Job (which the
-  stub treats as a no-op), and progresses the Phase through to `Complete`.
 - Zero LLM API calls. Zero network traffic outside the cluster.
 - Zero cost. Repeatable. Safe to run on any TIDE-equipped cluster.
 
-The sample exercises the K8s plumbing — CRD admission, controller dispatch,
-Pod lifecycle, status-phase progression — without paying for an LLM round-trip.
-It's the first step a new operator takes after `helm install` to confirm
-TIDE is wired correctly end-to-end.
-
-Typical wall time: **~1-2 minutes** from `kubectl apply` to `Status=Complete`.
+Install the chart with
+`--set controllerManager.manager.env.watchNamespace=tide-sample-small` so the
+manager runs this namespace. The stub answers every dispatch, so the Project
+reaches `StageReady=True` without paying for an LLM round-trip. That confirms
+CRD admission, the validating webhook, controller wiring and dispatch. It's the
+first step a new operator takes after `helm install`.
 
 ## On the sentinel targetRepo
 
@@ -61,8 +59,8 @@ See [docs/INSTALL.md](../../../docs/INSTALL.md) for the full install recipe.
 ## Apply
 
 The sample is a single multi-doc YAML file: Namespace + the Phase 8/9
-per-namespace dependencies (`tide-projects` PVC, `tide-subagent` and
-`tide-reporter` ServiceAccounts + reporter RBAC, a throwaway PVC-warmup pod
+per-namespace dependencies (`tide-projects` PVC, the `tide-subagent`
+ServiceAccount, a throwaway PVC-warmup pod
 for WaitForFirstConsumer storage classes) + the Project itself.
 
 ```bash
@@ -87,18 +85,17 @@ EOF
 ## Watch
 
 ```bash
-kubectl get project small-project -n tide-sample-small -w
+tide watch small-project -n tide-sample-small
 ```
 
-Or wait for completion explicitly:
+Or wait for acceptance explicitly:
 
 ```bash
-kubectl wait --for=jsonpath='{.status.phase}'=Complete \
-  project/small-project -n tide-sample-small --timeout=10m
+kubectl wait --for=condition=StageReady project/small-project \
+  -n tide-sample-small --timeout=10m
 ```
 
-Expected outcome: `Status.phase=Complete` within ~1-2 minutes. If it stalls,
-see Troubleshooting below.
+If the condition never appears, see Troubleshooting below.
 
 ## Cleanup
 
@@ -108,8 +105,8 @@ kubectl delete -f examples/projects/small/project.yaml
 kubectl delete namespace tide-sample-small
 ```
 
-The Namespace deletion cascades to the Project and all child CRDs (Milestone,
-Phase, Plan, Task, Wave) via owner-refs.
+The Namespace deletion cascades to the Project and its Stages and Tasks via
+owner-refs.
 
 ## Troubleshooting
 
@@ -126,7 +123,7 @@ The CRD subchart is intentionally split from the main controller chart (Phase
 1 D-E1) so CRDs can be upgraded independently of the controller — but that
 split means a fresh cluster needs both, in order.
 
-**Project stays in `Pending` forever** — check the controller logs:
+**Project reports no `StageReady` condition** — check the controller logs:
 
 ```bash
 kubectl logs -n tide-system deploy/tide-controller-manager --tail=100
@@ -136,7 +133,7 @@ The stub-subagent image must be pullable (`ghcr.io/jsquirrelz/tide-stub-subagent
 <!-- Canonical form: no-v prefix, matching chart appVersion 1.0.7. The tag must
      track the chart appVersion exactly — the manager and subagent share the
      pkg/dispatch envelope contract and reject version-skewed peers (D-08). -->
-If the controller can't pull the image, the Project waits indefinitely. Verify
+If the stub image can't be pulled, dispatch Jobs wait indefinitely. Verify
 your cluster has internet access or pre-load the image into the kind node:
 
 ```bash
@@ -145,7 +142,7 @@ kind load docker-image ghcr.io/jsquirrelz/tide-stub-subagent:0.0.11 --name <kind
 ```
 
 For the full troubleshooting table, see
-[docs/troubleshooting.md](../../../docs/troubleshooting.md) (lands in plan 05-08).
+[docs/troubleshooting.md](../../../docs/troubleshooting.md).
 
 ## Related
 

@@ -15,6 +15,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -36,6 +37,39 @@ afterEach(() => {
   cleanup();
   mockFetch.mockReset();
   vi.restoreAllMocks();
+});
+
+describe("simultaneous workbench artifact reads", () => {
+  const task = {
+    kind: "task", name: "first", project: "workflow", namespace: "demo",
+    projectUid: "project-1", scopeUid: "task-1", gateParked: false,
+  };
+
+  it("shares a pending read across panes and releases it with the last pane", () => {
+    mockFetch.mockImplementation(() => new Promise(() => {}));
+    const evidence = render(<ArtifactViewer {...task} />);
+    const deliverables = render(<ArtifactViewer {...task} />);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const signal = mockFetch.mock.calls[0][4].signal;
+    evidence.unmount();
+    expect(signal.aborted).toBe(false);
+    deliverables.unmount();
+    expect(signal.aborted).toBe(true);
+    render(<ArtifactViewer {...task} />);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("never reuses a settled response or shares across immutable identities", async () => {
+    mockFetch.mockResolvedValue({ state: "absent", files: [] });
+    render(<ArtifactViewer {...task} />);
+    await screen.findByTestId("artifact-state-absent");
+    render(<ArtifactViewer {...task} />);
+    render(<ArtifactViewer {...task} projectUid="project-2" />);
+    render(<ArtifactViewer {...task} scopeUid="task-2" />);
+    render(<ArtifactViewer {...task} namespace="other" />);
+    await waitFor(() => expect(screen.getAllByTestId("artifact-state-absent")).toHaveLength(5));
+    expect(mockFetch).toHaveBeenCalledTimes(5);
+  });
 });
 
 describe("ArtifactViewer (Test 1) — available: tabs + markdown/JSON rendering", () => {
@@ -61,7 +95,7 @@ describe("ArtifactViewer (Test 1) — available: tabs + markdown/JSON rendering"
     });
 
     render(
-      <ArtifactViewer kind="milestone" name="m1" project="p1" gateParked={false} />,
+      <ArtifactViewer kind="stage" name="s1" project="p1" gateParked={false} />,
     );
 
     const tablist = await screen.findByRole("tablist");
@@ -116,7 +150,7 @@ describe("ArtifactViewer (Test 2) — XSS + href safety (A2)", () => {
     });
 
     render(
-      <ArtifactViewer kind="phase" name="ph1" project="p1" gateParked={false} />,
+      <ArtifactViewer kind="stage" name="s2" project="p1" gateParked={false} />,
     );
 
     await screen.findByTestId("artifact-state-available");
@@ -133,14 +167,14 @@ describe("ArtifactViewer (Test 2) — XSS + href safety (A2)", () => {
   });
 });
 
-describe("ArtifactViewer (Test 3) — five typed states with locked copy", () => {
+describe("ArtifactViewer (Test 3) — typed states with locked copy", () => {
   async function renderState(
     wire: Record<string, unknown>,
     gateParked: boolean,
   ) {
     mockFetch.mockResolvedValue(wire);
     render(
-      <ArtifactViewer kind="milestone" name="m1" project="p1" gateParked={gateParked} />,
+      <ArtifactViewer kind="stage" name="s1" project="p1" gateParked={gateParked} />,
     );
   }
 
@@ -156,13 +190,6 @@ describe("ArtifactViewer (Test 3) — five typed states with locked copy", () =>
       await screen.findByText("Artifacts not available for this run"),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Check again" })).toBeInTheDocument();
-  });
-
-  it("no-git → no-git copy, NO retry button", async () => {
-    await renderState({ state: "no-git", files: [] }, false);
-    expect(await screen.findByText("No git remote configured")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
   });
 
   it("error → error copy with Retry", async () => {
@@ -184,20 +211,25 @@ describe("ArtifactViewer (Test 3) — five typed states with locked copy", () =>
 });
 
 describe("ArtifactViewer (Test 4) — bounded 10s polling", () => {
+  const advance = (milliseconds: number) => act(async () => {
+    await vi.advanceTimersByTimeAsync(milliseconds);
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
   it("re-fetches every 10s while materializing, stops on available", async () => {
     vi.useFakeTimers();
     mockFetch.mockResolvedValue({ state: "absent", files: [] });
 
     render(
-      <ArtifactViewer kind="milestone" name="m1" project="p1" gateParked={true} />,
+      <ArtifactViewer kind="stage" name="s1" project="p1" gateParked={true} />,
     );
 
     // Flush the mount fetch.
-    await vi.advanceTimersByTimeAsync(0);
+    await advance(0);
     expect(mockFetch).toHaveBeenCalledTimes(1);
 
     // One poll tick.
-    await vi.advanceTimersByTimeAsync(10_000);
+    await advance(10_000);
     expect(mockFetch).toHaveBeenCalledTimes(2);
 
     // Next tick resolves available → polling must stop.
@@ -205,13 +237,12 @@ describe("ArtifactViewer (Test 4) — bounded 10s polling", () => {
       state: "available",
       files: [{ name: "M.md", path: "M.md", content: "# ok", sizeBytes: 4 }],
     });
-    await vi.advanceTimersByTimeAsync(10_000);
+    await advance(10_000);
+    expect(screen.getByTestId("artifact-state-available")).toBeInTheDocument();
     const callsAtAvailable = mockFetch.mock.calls.length;
 
-    await vi.advanceTimersByTimeAsync(30_000);
+    await advance(30_000);
     expect(mockFetch).toHaveBeenCalledTimes(callsAtAvailable);
-
-    vi.useRealTimers();
   });
 
   it("stops polling on unmount", async () => {
@@ -219,15 +250,51 @@ describe("ArtifactViewer (Test 4) — bounded 10s polling", () => {
     mockFetch.mockResolvedValue({ state: "absent", files: [] });
 
     const { unmount } = render(
-      <ArtifactViewer kind="milestone" name="m1" project="p1" gateParked={true} />,
+      <ArtifactViewer kind="stage" name="s1" project="p1" gateParked={true} />,
     );
-    await vi.advanceTimersByTimeAsync(0);
+    await advance(0);
     expect(mockFetch).toHaveBeenCalledTimes(1);
 
     unmount();
-    await vi.advanceTimersByTimeAsync(30_000);
+    await advance(30_000);
     expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+});
 
-    vi.useRealTimers();
+
+describe("native artifact evidence", () => {
+  it("switches duplicate output paths with exact per-attempt provenance", async () => {
+    const reference = { commit: "executor-commit", path: "out.json", sha256: "executor-hash", sourceUID: "task-uid", executionID: "executor-attempt" };
+    mockFetch.mockResolvedValue({ state: "available", source: "retained-workspace", scopeState: "TaskAcceptancePending", branch: "tide/run", files: [
+      { name: "out.json", path: "out.json", content: '{"role":"executor"}', sizeBytes: 19, reference, evidence: "Executor output" },
+      { name: "out.json", path: "out.json", content: '{"role":"check"}', sizeBytes: 16, reference: { ...reference, commit: "check-commit", sha256: "check-hash", executionID: "check-attempt" }, evidence: "Independent check output" },
+    ] });
+    render(<ArtifactViewer kind="task" name="t" project="p" gateParked={false} />);
+    const tab = await screen.findByRole("tab", { name: "Independent check output · out.json" });
+    await waitFor(() => {
+      fireEvent.click(tab);
+      expect(tab).toHaveAttribute("aria-selected", "true");
+    });
+    expect(screen.getByText("check-commit")).toBeInTheDocument();
+    expect(screen.getByText("check-hash")).toBeInTheDocument();
+    expect(screen.getByText("check-attempt")).toBeInTheDocument();
+    expect(screen.getByText("TaskAcceptancePending")).toBeInTheDocument();
+    expect(screen.queryByText("Accepted artifact")).toBeNull();
+    expect(screen.getByTestId("artifact-json").textContent).toContain('"role": "check"');
+    fireEvent.keyDown(tab, { key: "ArrowLeft" });
+    expect(screen.getByText("executor-commit")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Executor output · out.json" })).toHaveFocus();
+  });
+
+  it("offers exact binary bytes without rendering them as markup", async () => {
+    mockFetch.mockResolvedValue({ state: "available", source: "retained-workspace", scopeState: "Accepted", files: [
+      { name: "result.bin", path: "result.bin", content: "AP8=", encoding: "base64", sizeBytes: 2, evidence: "Accepted artifact" },
+    ] });
+    render(<ArtifactViewer kind="task" name="t" project="p" gateParked={false} />);
+    const link = await screen.findByRole("link", { name: "Download exact bytes" });
+    expect(link).toHaveAttribute("href", "data:application/octet-stream;base64,AP8=");
+    expect(link).toHaveAttribute("download", "result.bin");
+    expect(screen.getByText("Binary artifact · 2 bytes")).toBeInTheDocument();
+    expect(screen.queryByText("AP8=")).toBeNull();
   });
 });

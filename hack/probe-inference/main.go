@@ -1,3 +1,19 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
 // Command probe-inference renders only local, deterministic test fixtures.
 // It does not contact a cluster or a model. Apply only to a disposable Kind cluster.
 package main
@@ -55,6 +71,10 @@ func main() {
 	stage := flag.String("stage", "setup", "setup, jobs, or check (apply each after its predecessor completes)")
 	runtimeImage := flag.String("runtime-image", "tide-endpoints-runtime:local", "locally loaded runtime image")
 	proxyImage := flag.String("proxy-image", "tide-endpoints-credproxy:local", "locally loaded credential proxy image")
+	checkoutImage := flag.String("checkout-image", "tide-stage-check-push:20261001",
+		"locally loaded exact-checkpoint worker")
+	checkInput := flag.String("check-input", "", "stage-check-jobs: JSON captured from the seed Job")
+	negativeCheck := flag.Bool("negative-check", false, "Stage check fixture: run/capture a failing integration gate")
 	flag.Parse()
 	var items []any
 	var err error
@@ -65,6 +85,29 @@ func main() {
 		items, err = render(checkTemplate, map[string]string{"Image": *runtimeImage, "Check": checkScript})
 	case "jobs":
 		items, err = jobs(*runtimeImage, *proxyImage)
+	case "stage-check-setup":
+		items, err = stageCheckSetup(*runtimeImage)
+	case "stage-check-jobs":
+		items, err = stageCheckJobs(*runtimeImage, *proxyImage, *checkoutImage, *checkInput, *negativeCheck)
+	case "stage-check-check":
+		script := stageCheckScript
+		if *checkInput != "" {
+			var encoded []byte
+			encoded, err = os.ReadFile(*checkInput)
+			if err != nil {
+				break
+			}
+			literal, encodeErr := json.Marshal(string(encoded))
+			if encodeErr != nil {
+				err = encodeErr
+				break
+			}
+			script = "import json\nCONTEXT=json.loads(" + string(literal) + ")\n" + script
+		}
+		if *negativeCheck {
+			script = "NEGATIVE = True\n" + script
+		}
+		items, err = render(checkTemplate, map[string]string{"Image": *runtimeImage, "Check": script})
 	default:
 		err = fmt.Errorf("stage must be setup, jobs, or check")
 	}

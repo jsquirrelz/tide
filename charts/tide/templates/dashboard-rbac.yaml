@@ -20,17 +20,14 @@ metadata:
   labels:
   {{- include "tide.labels" . | nindent 4 }}
 rules:
-# Six TIDE CRDs — full read access for the dashboard's informer cache
+# TIDE CRDs — full read access for the dashboard's informer cache
 # and REST handlers (cmd/dashboard/api/projects.go list + get).
 - apiGroups:
   - tideproject.k8s
   resources:
   - projects
-  - milestones
-  - phases
-  - plans
+  - stages
   - tasks
-  - waves
   verbs:
   - get
   - list
@@ -51,6 +48,13 @@ rules:
   - pods/log
   verbs:
   - get
+# Retained domain Events for the UID-scoped Activity read endpoint.
+- apiGroups:
+  - ""
+  resources:
+  - events
+  verbs:
+  - list
 # batch/jobs — backs budget.SubtreeSpendIndex -> SubtreeReservedFromJobs
 # (Phase 62-11), which derives the per-node reserved figure of the OVR-03
 # envelope from live dispatch Jobs. This is the same source of truth the

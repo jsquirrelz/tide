@@ -1,0 +1,68 @@
+{
+  "checks": {
+    "Announce scope selection": 5,
+    "Announce scope selection off": true,
+    "tree": 13,
+    "Execution": 8,
+    "prerequisites": 13,
+    "Announce log state": 17,
+    "Announce log state off": true,
+    "Announce activity state": 9,
+    "Announce activity state off": true,
+    "resizer": 7
+  },
+  "errors": [],
+  "keys": 72,
+  "reduced": true,
+  "skip": "Skip to panes",
+  "stage": {
+    "kind": "Stage",
+    "uid": "1b7dd2d2-d094-4199-b7bc-dce38aff188e",
+    "level": "2",
+    "selected": "true"
+  },
+  "collapsed": true,
+  "task": {
+    "kind": "Task",
+    "uid": "e0061c50-2553-407a-8757-fa290c023214",
+    "level": "6",
+    "selected": "true"
+  },
+  "dependencies": [
+    "joinStage requires shallowStageRevision 1 · accepted evidence required",
+    "joinStage requires deepStageRevision 1 · accepted evidence required"
+  ],
+  "dependent": {
+    "kind": "Stage",
+    "uid": "893ec9e9-772b-45e2-873a-cfe8ceb8acb0",
+    "level": null,
+    "selected": null
+  },
+  "prerequisite": {
+    "kind": "Stage",
+    "uid": "0b03fd37-4d3d-4283-9ee7-10c975497473",
+    "level": null,
+    "selected": null
+  },
+  "shortcut": "Skip events",
+  "endOfActivity": "End of activity",
+  "separator": "24",
+  "regions": [
+    "explorer",
+    "workflow",
+    "agents",
+    "logs",
+    "activity",
+    "budget",
+    "Expanded execution graph",
+    "Recorded charges by role",
+    "Resolved Project limits",
+    "Budget ancestors"
+  ],
+  "treeitems": 10,
+  "namedSeparators": 3,
+  "project": "24f97580-aeb4-4d0c-b4c7-5997c070f03a",
+  "httpErrors": [],
+  "mutations": 0,
+  "exceptions": 0
+}

@@ -41,6 +41,7 @@ spec:
   # Required as of Phase 40 Plan 40-03: v1alpha3 is the sole served version and
   # the controller fail-closes any object lacking this explicit opt-in.
   schemaRevision: v1alpha3
+  topologyMode: stages
   # TIDE operates against its own repo — TIDE-on-TIDE dogfood run.
   targetRepo: https://github.com/jsquirrelz/tide.git
 
@@ -173,8 +174,6 @@ spec:
     image: ghcr.io/jsquirrelz/tide-claude-subagent:1.0.0
     model: claude-sonnet-4-6
     levels:
-      milestone:
-        model: claude-opus-4-8
       task:
         model: claude-haiku-4-5
 
@@ -182,17 +181,5 @@ spec:
   git:
     repoURL: https://github.com/jsquirrelz/tide.git
     credsSecretRef: tide-secrets
-
-  # Human oversight at milestone and phase level; plan and task auto.
-  # Fully-autonomous: change milestone and phase to auto.
-  gates:
-    milestone: approve
-    phase: approve
-    plan: auto
-    task: auto
-    pauseBetweenWaves: false
-
-  planAdmission:
-    fileTouchMode: strict
 
   maxAttemptsPerTask: 3

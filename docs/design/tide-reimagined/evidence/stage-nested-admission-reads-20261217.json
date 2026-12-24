@@ -1,0 +1,174 @@
+{
+  "date": "2026-12-17",
+  "source": {
+    "before": "493ea52f776a6c26a15e5ae25fee135df9cbed40",
+    "stageFix": "4871303687724c0f3ec96d4bdbecd46ed8784b4e",
+    "observerFix": "268e9071ab5642ebe0be6ecc050638ecf5bc271d"
+  },
+  "scope": "Focused source verification of the nested A02 admission delay and the sequence 45 observer failure. No image was rebuilt and no live run was repeated. Nested root and Project acceptance remain open.",
+  "cause": "Recursive outcome verification reread the same Project, Stages and inventory at every containment level.",
+  "replay": {
+    "input": "Captured nested2 repository and API snapshot at sequence 45, replayed against an in-memory API",
+    "before": {
+      "logSHA256": "67cfbb53d5cd61c534dcdd93fc24fc56dcffeb3ffcb233cd4116a7d27d2d6f77",
+      "steps": [
+        {
+          "step": "input raw",
+          "seconds": 0.181,
+          "gets": 176,
+          "lists": 14
+        },
+        {
+          "step": "input raw again",
+          "seconds": 0.174,
+          "gets": 176,
+          "lists": 14
+        },
+        {
+          "step": "Ensure",
+          "seconds": 1.829,
+          "gets": 2475,
+          "lists": 196
+        },
+        {
+          "step": "event",
+          "seconds": 0.0,
+          "gets": 0,
+          "lists": 0
+        },
+        {
+          "step": "Append",
+          "seconds": 0.737,
+          "gets": 537,
+          "lists": 42
+        },
+        {
+          "step": "execution input read",
+          "seconds": 0.084,
+          "gets": 0,
+          "lists": 0
+        },
+        {
+          "step": "loop read",
+          "seconds": 0.086,
+          "gets": 0,
+          "lists": 0
+        }
+      ]
+    },
+    "after": {
+      "logSHA256": "741309ccb77785d11168756fe4958c5d971d26474e6ed4362458c9cfbfdc975f",
+      "steps": [
+        {
+          "step": "input raw",
+          "seconds": 0.172,
+          "gets": 20,
+          "lists": 4
+        },
+        {
+          "step": "input raw again",
+          "seconds": 0.163,
+          "gets": 20,
+          "lists": 4
+        },
+        {
+          "step": "Ensure",
+          "seconds": 1.669,
+          "gets": 291,
+          "lists": 56
+        },
+        {
+          "step": "event",
+          "seconds": 0.0,
+          "gets": 0,
+          "lists": 0
+        },
+        {
+          "step": "Append",
+          "seconds": 0.826,
+          "gets": 69,
+          "lists": 12
+        },
+        {
+          "step": "execution input read",
+          "seconds": 0.114,
+          "gets": 0,
+          "lists": 0
+        },
+        {
+          "step": "loop read",
+          "seconds": 0.111,
+          "gets": 0,
+          "lists": 0
+        }
+      ]
+    }
+  },
+  "completeDispatch": {
+    "fixture": "One root with two accepted Tasks, through Job activation",
+    "before": {
+      "logSHA256": "8f7156af3f589bd0c70dc5262e328628c2f21dca9d20d7ddc54b6e82a46127e1",
+      "apiReads": 3859
+    },
+    "after": {
+      "logSHA256": "2d787acc9230fc5a1ff0e9168360e2b56798bb918a269bbf80f13854053d261a",
+      "apiReads": 2195
+    }
+  },
+  "limits": [
+    "The in-memory API has almost no latency, so local step times do not show the live saving.",
+    "Live per-call API latency was not measured. Attribution of the live delay to these reads is an inference from the retained timeline and CPU pressure.",
+    "The reason the sequence 45 producer exited nonzero is unproven because its stderr was discarded. The retained archive is complete."
+  ],
+  "fences": {
+    "regressionBeforeFix": "FAIL: up to 40 reads of one object and 8 lists of one kind",
+    "mutationsDetected": [
+      "no final fence",
+      "no inventory fence",
+      "no object fence",
+      "no graph comparison",
+      "no Stage version comparison",
+      "no private copy",
+      "sharing after the observation"
+    ]
+  },
+  "suites": {
+    "stage": {
+      "exit": 0,
+      "topLevelPasses": 333,
+      "failures": 0,
+      "skipped": [
+        "TestOutcomeOutputWorkerWireRoundTrip",
+        "TestExportStageCPUFullFixture"
+      ],
+      "logSHA256": "7c1f559adf3afdd17d88a55118fece6af9849bfcfe447e0393419521bd3c60e9"
+    },
+    "verificationLoopAccounting": {
+      "exit": 0,
+      "topLevelPasses": 9,
+      "failures": 0,
+      "skipped": [],
+      "logSHA256": "a7c681b69f631620ff3f3ad37dc9cdeba9a467fb4ec9b75cd1a3a6dffa6d4ee4"
+    },
+    "stageOutcome": {
+      "exit": 0,
+      "topLevelPasses": 30,
+      "failures": 0,
+      "skipped": [
+        "TestStageOutcomeAdmissionProfile"
+      ],
+      "logSHA256": "56507a902ca4c8db4fbc2401f85943286ea92aa1ba6c25baa425bd9ba4d4cb81",
+      "excluded": "Completion, settled, terminal and unstarted cases"
+    }
+  },
+  "observer": {
+    "tests": 102,
+    "skipped": 2,
+    "exit": 0,
+    "change": "A producer that loses its exit status is resampled within the original deadline. Its bytes are retained and never accepted."
+  },
+  "lint": {
+    "scope": "./internal/stage/...",
+    "exit": 0
+  }
+}

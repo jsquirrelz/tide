@@ -1,0 +1,261 @@
+{
+  "admission": {
+    "key": {
+      "revision": 2,
+      "planDigest": "b7ed5024d0d9f24b769ff5bc4ea7649a3e6cf005cc7dd70f878ea2405a670b6c"
+    },
+    "artifact": {
+      "path": "plan.md",
+      "commit": "e2b84ee813c4c26cc1eb3ce4ae55ca2dabbe2ba4",
+      "sha256": "35f1c38ad7c63348151df2e199fe52b41e1bb81953e3661564ce3447a9e43c5f",
+      "sourceUID": "8b8d47f4-bd93-484c-962a-a0bb3ff66829",
+      "executionID": "tide-stage-plan-b6346161e5e3e13376068743dbf24159653a3d63"
+    },
+    "manifest": {
+      "path": "manifest.json",
+      "commit": "e2b84ee813c4c26cc1eb3ce4ae55ca2dabbe2ba4",
+      "sha256": "964313983701f9b88110b2a2b46f1e3493497c7fc520c5395f547e336c70d68f",
+      "sourceUID": "8b8d47f4-bd93-484c-962a-a0bb3ff66829",
+      "executionID": "tide-stage-plan-b6346161e5e3e13376068743dbf24159653a3d63"
+    },
+    "manifestDigest": "964313983701f9b88110b2a2b46f1e3493497c7fc520c5395f547e336c70d68f",
+    "effectivePolicyDigest": "bdc00254b15ffc1a90f20e6d3463a24f228422c88f5a50e0fc47649df226ebf5",
+    "childMode": "stages",
+    "seal": "b24f6040918a8f24d062117943a649c4753d21fb9b6444061af7dc9208a9507c",
+    "admittedAt": "2026-12-16T07:59:10Z"
+  },
+  "budget": {
+    "tokensSpent": 180,
+    "costSpentCents": 86,
+    "windowStart": "2026-12-16T07:58:39Z"
+  },
+  "charges": [
+    {
+      "member": {
+        "role": "outcome",
+        "owner": {
+          "kind": "Stage",
+          "name": "stage-76595a4dfcbf9e26c7ad177edeba618d9d91ef106d94e270e9e8",
+          "uid": "8b8d47f4-bd93-484c-962a-a0bb3ff66829"
+        },
+        "id": "tide-stage-outcome-6e46c0b23208fb7ba98cc76b457a42468523845b",
+        "input": {
+          "path": "stage-outcome-input.json",
+          "commit": "a8965cc00e4b25fcbdf48752203a08223328494f",
+          "sha256": "bba1793811def2e2b335e4eedb3ff32e061ee212427110123720d91b3c1ea647",
+          "sourceUID": "8b8d47f4-bd93-484c-962a-a0bb3ff66829"
+        },
+        "attempt": 1,
+        "requestedAt": "2026-12-16T07:58:43Z"
+      },
+      "settledCents": 13
+    },
+    {
+      "member": {
+        "role": "planner",
+        "owner": {
+          "kind": "Stage",
+          "name": "stage-76595a4dfcbf9e26c7ad177edeba618d9d91ef106d94e270e9e8",
+          "uid": "8b8d47f4-bd93-484c-962a-a0bb3ff66829"
+        },
+        "id": "tide-stage-plan-b6346161e5e3e13376068743dbf24159653a3d63",
+        "input": {
+          "path": "planner-input.json",
+          "commit": "5a8b58ef40b54b38c35f25c0516f36d924497791",
+          "sha256": "62238534de3ad151272844ef89e93cbb8e9b121d5c58e163ad4e97ddb85e833d",
+          "sourceUID": "8b8d47f4-bd93-484c-962a-a0bb3ff66829"
+        },
+        "attempt": 2,
+        "requestedAt": "2026-12-16T07:58:50Z",
+        "repairOf": "tide-stage-outcome-6e46c0b23208fb7ba98cc76b457a42468523845b"
+      },
+      "settledCents": 17
+    },
+    {
+      "member": {
+        "role": "outcome",
+        "owner": {
+          "kind": "Stage",
+          "name": "stage-76595a4dfcbf9e26c7ad177edeba618d9d91ef106d94e270e9e8",
+          "uid": "8b8d47f4-bd93-484c-962a-a0bb3ff66829"
+        },
+        "id": "tide-stage-outcome-29a3ee0434fc430ed09407b0aec56c6c8611ff10",
+        "input": {
+          "path": "stage-outcome-input.json",
+          "commit": "5f937e138fb6063ca924921d136934a693d46da7",
+          "sha256": "300e6657be7385f9bbe80f54d0329f93ef3b50e1dc0c079904d9e07fe8450a5b",
+          "sourceUID": "8b8d47f4-bd93-484c-962a-a0bb3ff66829"
+        },
+        "attempt": 2,
+        "requestedAt": "2026-12-16T07:59:11Z",
+        "repairOf": "tide-stage-outcome-6e46c0b23208fb7ba98cc76b457a42468523845b",
+        "plannerID": "tide-stage-plan-b6346161e5e3e13376068743dbf24159653a3d63"
+      },
+      "settledCents": 19
+    }
+  ],
+  "environment": "Kubernetes test API and Git with fixture Job status and output, no Pod or paid request",
+  "evaluation": {
+    "reservation": {
+      "cents": 250,
+      "reservedAt": "2026-12-16T07:59:14Z"
+    },
+    "dispatchStartedAt": "2026-12-16T07:59:16Z",
+    "id": "tide-stage-outcome-29a3ee0434fc430ed09407b0aec56c6c8611ff10",
+    "ownerUID": "8b8d47f4-bd93-484c-962a-a0bb3ff66829",
+    "targetRevision": 2,
+    "input": {
+      "path": "stage-outcome-input.json",
+      "commit": "5f937e138fb6063ca924921d136934a693d46da7",
+      "sha256": "300e6657be7385f9bbe80f54d0329f93ef3b50e1dc0c079904d9e07fe8450a5b",
+      "sourceUID": "8b8d47f4-bd93-484c-962a-a0bb3ff66829"
+    },
+    "attempt": 2,
+    "jobName": "tide-stage-outcome-29a3ee0434fc430ed09407b0aec56c6c8611ff10",
+    "jobUID": "6c22d06f-7de0-4e57-88dd-a5641a517826",
+    "state": "Completed",
+    "requestedAt": "2026-12-16T07:59:11Z",
+    "finishedAt": "2026-12-16T07:59:20Z",
+    "output": {
+      "path": "out.json",
+      "commit": "ae7e0c8ce2765231abbb0d0895e5d77c3ef572ae",
+      "sha256": "75ce14d401f47da44f22671b9a59e5d8f4c1cd912475fe954d2c74be43ca3820",
+      "sourceUID": "8b8d47f4-bd93-484c-962a-a0bb3ff66829",
+      "executionID": "tide-stage-outcome-29a3ee0434fc430ed09407b0aec56c6c8611ff10"
+    },
+    "settled": true,
+    "settledCostCents": 19,
+    "revision": {
+      "revision": 2,
+      "planDigest": "b7ed5024d0d9f24b769ff5bc4ea7649a3e6cf005cc7dd70f878ea2405a670b6c"
+    }
+  },
+  "firstEvaluation": {
+    "reservation": {
+      "cents": 250,
+      "reservedAt": "2026-12-16T07:58:45Z"
+    },
+    "dispatchStartedAt": "2026-12-16T07:58:46Z",
+    "id": "tide-stage-outcome-6e46c0b23208fb7ba98cc76b457a42468523845b",
+    "ownerUID": "8b8d47f4-bd93-484c-962a-a0bb3ff66829",
+    "targetRevision": 1,
+    "input": {
+      "path": "stage-outcome-input.json",
+      "commit": "a8965cc00e4b25fcbdf48752203a08223328494f",
+      "sha256": "bba1793811def2e2b335e4eedb3ff32e061ee212427110123720d91b3c1ea647",
+      "sourceUID": "8b8d47f4-bd93-484c-962a-a0bb3ff66829"
+    },
+    "attempt": 1,
+    "jobName": "tide-stage-outcome-6e46c0b23208fb7ba98cc76b457a42468523845b",
+    "jobUID": "1642973e-9cf8-4992-9132-6b7bc091497a",
+    "state": "Completed",
+    "requestedAt": "2026-12-16T07:58:43Z",
+    "finishedAt": "2026-12-16T07:58:48Z",
+    "output": {
+      "path": "out.json",
+      "commit": "c90de069b37841b51cd8f32b56d6e53317e22fc7",
+      "sha256": "9276521fe6e68b3e5d06cfe59cd234ca31f9876e6e23ed3eb385445a8bec09c5",
+      "sourceUID": "8b8d47f4-bd93-484c-962a-a0bb3ff66829",
+      "executionID": "tide-stage-outcome-6e46c0b23208fb7ba98cc76b457a42468523845b"
+    },
+    "settled": true,
+    "settledCostCents": 13,
+    "revision": {
+      "revision": 1,
+      "planDigest": "a2597a1e54d6e77bdc55caa53118c61120798ced65852b4e0a9a7aa3301f448a"
+    }
+  },
+  "initialPlan": {
+    "reservation": {
+      "cents": 250,
+      "reservedAt": "2026-12-16T07:58:36Z"
+    },
+    "dispatchStartedAt": "2026-12-16T07:58:37Z",
+    "id": "tide-stage-plan-2e2091d78ac6b332fe0b3168f1f29f1e1f3bc4c5",
+    "ownerUID": "8b8d47f4-bd93-484c-962a-a0bb3ff66829",
+    "targetRevision": 1,
+    "input": {
+      "path": "planner-input.json",
+      "commit": "63b69bee4195d754eb893ea88bf750e3b5b844de",
+      "sha256": "c61a63d5fafe648b36968daae0edd304a79dcf8d77aeec461275b98e615aae2a",
+      "sourceUID": "8b8d47f4-bd93-484c-962a-a0bb3ff66829"
+    },
+    "attempt": 1,
+    "jobName": "tide-stage-plan-2e2091d78ac6b332fe0b3168f1f29f1e1f3bc4c5",
+    "jobUID": "7897b422-b4d2-4784-a87b-6cc7382aa605",
+    "state": "Completed",
+    "requestedAt": "2026-12-16T07:58:35Z",
+    "finishedAt": "2026-12-16T07:58:39Z",
+    "output": {
+      "path": "out.json",
+      "commit": "1c6ebaf61cacd6163fda16261ed84494ae927bb0",
+      "sha256": "19330df7bdd79c25a41f6f7bb62bf234ad1d7ae9a650e83593fbf5b633951673",
+      "sourceUID": "8b8d47f4-bd93-484c-962a-a0bb3ff66829",
+      "executionID": "tide-stage-plan-2e2091d78ac6b332fe0b3168f1f29f1e1f3bc4c5"
+    },
+    "settled": true,
+    "settledCostCents": 37
+  },
+  "loop": {
+    "iteration": 2,
+    "effectiveMaxIterations": 2,
+    "parentRunID": "tide-stage-outcome-6e46c0b23208fb7ba98cc76b457a42468523845b",
+    "lastEvaluation": {
+      "decision": "REPAIRABLE",
+      "completedAt": "2026-12-16T07:59:20Z"
+    },
+    "exitReason": "iterationsExhausted",
+    "costCents": 49
+  },
+  "planner": {
+    "reservation": {
+      "cents": 250,
+      "reservedAt": "2026-12-16T07:58:58Z"
+    },
+    "dispatchStartedAt": "2026-12-16T07:59:00Z",
+    "id": "tide-stage-plan-b6346161e5e3e13376068743dbf24159653a3d63",
+    "ownerUID": "8b8d47f4-bd93-484c-962a-a0bb3ff66829",
+    "targetRevision": 2,
+    "input": {
+      "path": "planner-input.json",
+      "commit": "5a8b58ef40b54b38c35f25c0516f36d924497791",
+      "sha256": "62238534de3ad151272844ef89e93cbb8e9b121d5c58e163ad4e97ddb85e833d",
+      "sourceUID": "8b8d47f4-bd93-484c-962a-a0bb3ff66829"
+    },
+    "attempt": 2,
+    "jobName": "tide-stage-plan-b6346161e5e3e13376068743dbf24159653a3d63",
+    "jobUID": "b392ab67-c8c6-4be2-87f5-4b1d5fc40409",
+    "state": "Completed",
+    "requestedAt": "2026-12-16T07:58:50Z",
+    "finishedAt": "2026-12-16T07:59:06Z",
+    "output": {
+      "path": "out.json",
+      "commit": "ca93a3d114b91f370bb3cd726d75781a569c4f41",
+      "sha256": "48454454b9c1814c8942891af0ff02876c5304e2c3563514215755e3a624c7e8",
+      "sourceUID": "8b8d47f4-bd93-484c-962a-a0bb3ff66829",
+      "executionID": "tide-stage-plan-b6346161e5e3e13376068743dbf24159653a3d63"
+    },
+    "settled": true,
+    "settledCostCents": 17
+  },
+  "project": {
+    "kind": "Project",
+    "name": "root-admission-6kkls",
+    "uid": "77a26cfb-d738-40f2-8f11-026ec15ab894"
+  },
+  "ready": {
+    "type": "Ready",
+    "status": "False",
+    "observedGeneration": 3,
+    "lastTransitionTime": "2026-12-16T07:58:35Z",
+    "reason": "StageRepairExhausted",
+    "message": "Evaluation 2 of 2 requires repair. Review the findings for tide-stage-outcome-29a3ee0434fc430ed09407b0aec56c6c8611ff10"
+  },
+  "scenario": "Stage quality bounded",
+  "stage": {
+    "kind": "Stage",
+    "name": "stage-76595a4dfcbf9e26c7ad177edeba618d9d91ef106d94e270e9e8",
+    "uid": "8b8d47f4-bd93-484c-962a-a0bb3ff66829"
+  },
+  "startedAt": "2026-12-16T07:58:43Z"
+}

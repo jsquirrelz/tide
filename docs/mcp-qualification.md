@@ -4,11 +4,41 @@
 
 This follows the [three-way review](mcp-enforcement-review.md). Reproducible local runners are in [the component probe](../hack/probe-mcp-enforcement/README.md). They add evidence to the proposal, not an installation surface.
 
-The [combined manager runner](../hack/probe-mcp-combined/README.md) passed its
+The combined manager runner (`hack/probe-mcp-combined`, since removed) passed its
 local deterministic path under Cilium: ten shipped TIDE Jobs, one MCP debit and
 forward, and an independent exact committed-result receipt. Combined negative,
 recovery and actual third-party qualification remain open; see the follow-up
 below and [verification](../.planning/quick/260910-hvk-qualify-manager-dispatched-mcp-jobs-unde/260910-hvk-VERIFICATION.md).
+
+## Receipt retention and settled restart
+
+2026-09-12: a fresh owned Kind/Cilium run passed the combined shipped path and
+then replaced the manager Pod. Six original dispatch Job/Pod receipt identities
+and message hashes, plus the 6-cent/80-token fixture tally, remained unchanged
+through restart and beyond the former 600-second TTL. The independent committed
+result and single MCP forward/debit checks passed. The runner exited 0; its
+source snapshot matched and owned-cluster removal was confirmed.
+
+A subsequent owned run also passed interrupted executor settlement: a scoped
+admission fault denied the Task acknowledgement after the Project charge, and
+manager replacement recovered the real pending transaction. Verification
+finished at 6 cents/80 tokens; another restart preserved receipts and accounting.
+
+A missing-executor-receipt run also passed: after the real Job completed, its
+Pod was removed while charging was held, a legacy TTL was added and the manager
+endpoint reserve changed. Recovery removed the TTL and acknowledged the
+original 100-cent estimate once as unknown usage. The Project held 104 cents /
+40 tokens / one unknown dispatch; the Task failed without verifier approval.
+Independent Git/MCP checks passed, and another restart preserved accounting.
+
+This qualifies settled restart, new-Job retention, executor tally-to-ack
+interruption, missing executor Pod fallback and legacy TTL migration. A Task-panel run also qualified authoritative Pod-list denial, unlabelled
+ownership ambiguity and changed manager defaults against a pinned three-seat
+quorum cohort. With one original receipt missing, known usage was retained,
+only the missing seat was estimated, and the Task reached VerifyHalted instead
+of approval. Its 107-cent/90-token tally remained unchanged after another
+manager restart. Filter/tournament receipt and cohort runtime recovery remain
+open. See the [F-68 verification record](../.planning/quick/260910-jvl-harden-cross-object-usage-settlement-and/260910-jvl-VERIFICATION.md).
 
 ## Forwarding evidence
 
@@ -262,8 +292,8 @@ remain open. Production remains **BLOCKED**.
 
 ## Combined manager and Job follow-up
 
-The checked local runner now drives four actual planner SDK calls, four reporter
-Jobs, an MCP-enabled executor and an independent verifier through the shipped
+The checked local runner drove four actual planner SDK calls, four reporter
+Jobs (the reporter Job was later removed with the legacy hierarchy), an MCP-enabled executor and an independent verifier through the shipped
 manager. It uses the named endpoint/credential sidecar/Squid path, verified TLS,
 Cilium default-deny policies, agentgateway and the authenticated Kubernetes
 ledger. Two upstream fixtures expose overlapping names and require different
@@ -291,3 +321,92 @@ errors/limits, registration and Job retries, recovery/trust rotation, actual
 public third-party execution and representative resource load remain open.
 Cross-object usage settlement (F-63) requires fault qualification and hardening.
 Memory M2 and workload/live-inference M3 follow; **production remains BLOCKED**.
+
+## Combined negative/limit matrix follow-up
+
+2026-09-12: `--negative-matrix` passed 26 checks and exited 0 on a fresh owned
+Kind/Cilium cluster with the shipped manager. A held executor Job create drove
+eight fresh unspent candidate registrations and no Task failure; release
+produced exactly one debited fresh grant and a green dispatch. Raw negatives
+with production-issued credentials denied without debits (missing bearer,
+ungranted tool, unregistered grant, invalid/extra/oversized arguments), the
+24 KiB route buffer rejected an oversized body with 413, an expired grant
+denied at the gateway claim check, a two-call grant exhausted exactly with
+hostile caller headers never forwarded, an upstream 503 forwarded exactly once
+without retry while keeping its committed debit, and direct/proxy bypasses
+were blocked. Zero calls reached the overlapping-alias upstream in either
+direction, the verifier Job carried no MCP credential, and a settled restart
+preserved ledger/dispatch/accounting state over an observation window.
+
+One layered-contract boundary is now pinned: the independent policy adapter
+debits a call that is valid against its own grant snapshot even when the
+route's authorization later denies it (commit-before-pass, no refunds, zero
+forwards). Trusted catalog resolution never issues a grant outside route
+scope, so only fixture-minted credentials can reach that pairing; operators
+must keep catalog permissions and route authorization aligned.
+
+Still open after this matrix: combined stale-registrar fencing and cold trust
+replacement, the approved public third-party server on the manager path,
+memory M2 and M3/live evidence. **Production remains BLOCKED**.
+
+## Combined trust replacement follow-up
+
+2026-09-12: `--trust-recovery` passed 27 records and exited 0. After a settled
+first dispatch, the manager, gateways and policy replicas stopped together;
+the registrar ServiceAccount, signing trust and the gateway-to-policy CA were
+replaced; and a second complete shipped dispatch — including executor grant
+registration under the new registrar identity — finished green through the
+independent committed-result check. A pre-rotation registrar token received
+the API's Unauthorized without creating a ledger entry, an unexpired old-key
+JWT denied 401 at both gateways, the pre-rotation debit stayed exactly as
+settled beside exactly one fresh debit, and each round forwarded exactly once.
+
+Two product behaviors were characterized on the way: Project/Task cleanup
+finalizers require the running manager for cascade removal, and a Project
+created under a live manager is initialized and planned immediately — its
+workspace/repository input must exist before the manager can observe it,
+which deployment documentation must preserve. Adapter-level old-JWT
+and old gateway-client certificate denials remain component drill evidence;
+physical etcd restore remains a deployment gate. Remaining: the approved
+public third-party server, memory M2, M3/live evidence. **Production remains
+BLOCKED**.
+
+## Combined third-party follow-up
+
+2026-09-12: `--third-party` passed 19 records and exited 0. The shipped
+manager → executor Job → gateway → Microsoft Learn path ran end to end in an
+owned Kind/Cilium cluster: live schemas pinned per run through the production
+digest engine (negotiated `2025-06-18`), one route class of 128 KiB/15 seconds
+authorizing exactly the one search tool, bounded gateway-only public egress,
+one anonymous fixed query, one durable ledger debit, the validated
+`structuredContent` committed and proven independently by structure and
+origin (10 results, 19,522 bytes — identical to the component assessment),
+and zero calls to the local fixtures. Per-run schema pinning is probe input
+only: production integration still requires an operator-approved catalog with
+a reviewed schema/revision trust decision and the measured requalification
+interval from R3.
+
+This closes the combined M0–M1 evidence sequence: happy path, receipt/
+settlement fault matrices, negative/limit matrix, registration/Job retries,
+stale-registrar fencing, cold trust replacement and one actual approved
+third-party tool, all through production entry points.
+
+## Memory M2 follow-up
+
+2026-09-12: the independent scoped memory service is implemented and
+`--memory` passed all 31 records on an owned cluster: the real executor
+recalled and proposed through its dedicated scoped credential, the
+marker-gated bounded ingest Job delivered the deterministic handoff, and the
+gate list held — exact accepted-generation recovery across service kills,
+ingest deduplication and conflict rejection, poisoning/foreign-scope/
+wrong-key denials, expiration after index rebuild, preconditioned deletion
+blocking resurrection, tamper fail-closed behavior with scope isolation, and
+no duplicate ingest across a manager restart. Two integration defects the
+lap exposed (memory/MCP admission composition; the runtime image's per-file
+copy list) were root-fixed RED-first. Evidence and hashes:
+[260912-kzu verification](../.planning/quick/260912-kzu-implement-memory-m2-handoff-and-recall/260912-kzu-VERIFICATION.md). Still open for M0–M3:
+M3 representative workload/live-inference evidence, representative
+controller load, and the deployment gates (physical etcd recovery,
+external fence, clock skew, replica enforcement); memory M2 is qualified
+(see the follow-up below).
+**Production remains BLOCKED**.

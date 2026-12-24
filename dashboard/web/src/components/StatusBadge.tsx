@@ -198,7 +198,7 @@ export { STATUS_TABLE };
 
 /**
  * Single source-of-truth list of all known status values, derived from
- * STATUS_TABLE keys. Both coerce guards (PlanningDAGView, ProjectPicker)
+ * STATUS_TABLE keys. Coerce guards (ProjectPicker)
  * import this list instead of maintaining local literals — killing the
  * silent-drift bug class (UI-SPEC C2, 15-05-PLAN.md).
  */

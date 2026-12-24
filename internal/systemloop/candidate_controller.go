@@ -32,13 +32,11 @@ import (
 	"github.com/jsquirrelz/tide/internal/owner"
 )
 
-// CandidateReconciler reconciles a SystemCandidate object. It follows
-// wave_controller.go's six-step Reconcile shape MINUS the finalizer: unlike
-// Wave (or any level that reserves budget or owns dispatch Jobs),
-// SystemCandidate holds no external resources and no reservation — it is a
-// pure identity/manifest declaration referenced (never owned-and-cleaned-up)
-// by SystemExperiment, so there is nothing to release on deletion (a
-// deliberate deviation from the wave analog, not an oversight).
+// CandidateReconciler reconciles a SystemCandidate object. It has no
+// finalizer: SystemCandidate holds no external resources and no reservation —
+// it is a pure identity/manifest declaration referenced (never
+// owned-and-cleaned-up) by SystemExperiment, so there is nothing to release on
+// deletion.
 type CandidateReconciler struct {
 	client.Client
 	Scheme *runtime.Scheme
