@@ -365,8 +365,8 @@ func (r *ExperimentReconciler) reconcilePending(ctx context.Context, exp *tidepr
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("sum settled eval spend: %w", err)
 	}
-	resumeHint := fmt.Sprintf(" Once resolved, the operator must explicitly resume: tide resume %s --system %s (annotation %s=true).",
-		project.Name, exp.Name, tideprojectv1alpha3.AnnotationSystemResume)
+	resumeHint := fmt.Sprintf(" Once resolved, the operator must explicitly resume: tide resume %s --namespace %s --system %s (annotation %s=true).",
+		project.Name, project.Namespace, exp.Name, tideprojectv1alpha3.AnnotationSystemResume)
 
 	// Self-exclusion: a crash between dispatch()'s Job create and its
 	// Running status patch re-runs this whole pipeline while the
