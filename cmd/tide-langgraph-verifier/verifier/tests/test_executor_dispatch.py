@@ -8,9 +8,13 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+from langchain_core.messages import AIMessage
+
 from verifier import __main__ as entrypoint
-from verifier import commit, tools
+from verifier import agent, commit, tools
 from verifier.tests.conftest import FIXTURE_BASE_BRANCH
+from verifier.tests.test_agent import FakeToolCallingModel
 
 
 def _fake_run_agent(text: str):
@@ -22,7 +26,7 @@ def _fake_run_agent(text: str):
     usage."""
 
     def _fn(
-        model, prompt, role: str = "verifier", level: str = "", *, usage_sink: dict | None = None
+        model, prompt, role: str = "verifier", level: str = "", *, usage_sink: dict | None = None, **_kwargs
     ):  # noqa: ARG001
         return text
 
@@ -37,7 +41,7 @@ def _fake_run_agent_that_runs_commands(text: str, commands: list[str]):
     real, redacted, bounded trace rather than a hand-built dict."""
 
     def _fn(
-        model, prompt, role: str = "verifier", level: str = "", *, usage_sink: dict | None = None
+        model, prompt, role: str = "verifier", level: str = "", *, usage_sink: dict | None = None, **_kwargs
     ):  # noqa: ARG001
         for command in commands:
             tools.run_command.invoke({"command": command})
@@ -61,7 +65,7 @@ def _fake_run_agent_with_usage(
     both out.json and the termination stub."""
 
     def _fn(
-        model, prompt, role: str = "verifier", level: str = "", *, usage_sink: dict | None = None
+        model, prompt, role: str = "verifier", level: str = "", *, usage_sink: dict | None = None, **_kwargs
     ):  # noqa: ARG001
         if usage_sink is not None:
             usage_sink.update(
@@ -260,6 +264,62 @@ def test_declared_files_in_a_new_directory_are_committed(
     assert set(declared) <= set(_committed_tree(fixture_worktree))
 
 
+def _tool(name: str, **args) -> AIMessage:
+    return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": name}])
+
+
+@pytest.mark.parametrize("scenario", ["stray file", "no change", "ignored", "out of rounds", "last round"])
+def test_executor_hears_what_its_finish_step_would_reject(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict, scenario: str
+) -> None:
+    """Incident 2026-12-25: a Task wrote its one declared file and ran the tests,
+    which left __pycache__/ behind. That failed the Task for good, although one
+    command would have removed it."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    declared = _tool("write_file", path="EXECUTOR_WROTE_THIS.txt", content="done\n")
+    stray = _tool("write_file", path="__pycache__/ledger.pyc", content="bytecode\n")
+    clean = _tool("run_command", command="rm -r __pycache__")
+    done = AIMessage(content="Finished.")
+    replies = {
+        "stray file": [declared, stray, done, clean, done],
+        "no change": [done, declared, done],
+        "ignored": [declared, stray, done, done, done, clean, done],
+        "out of rounds": [declared, stray, done, clean, done],
+        "last round": [declared, stray, done, clean, done],
+    }[scenario]
+    seen: list[list] = []
+
+    class Model(FakeToolCallingModel):
+        def _generate(self, messages, *args, **kwargs):
+            seen.append(messages)
+            return super()._generate(messages, *args, **kwargs)
+
+    in_path = tmp_path / "in.json"
+    caps = {"iterations": {"out of rounds": 4, "last round": 3}.get(scenario, 20)}
+    in_path.write_text(json.dumps(_executor_envelope(envelope_in_dict, caps=caps)))
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(tmp_path / "termination-log"),
+        build_model=lambda env: Model(messages=iter(replies)),
+    )
+    out = json.loads((tmp_path / "out.json").read_text())
+
+    assert "may change only these paths:\n  - EXECUTOR_WROTE_THIS.txt" in seen[0][-1].text
+    if scenario in ("ignored", "last round"):
+        assert exit_code == 1 and "declared-output-paths-violation: __pycache__/ledger.pyc" in out["reason"]
+        assert len(seen) == 3 + (agent.MAX_OUTPUT_REMINDERS if scenario == "ignored" else 0)
+        return
+    if scenario == "out of rounds":
+        # The reminder does not buy the executor more rounds than its cap.
+        assert exit_code == 1 and "used all 4 model rounds" in out["reason"] and len(seen) == 4
+        return
+    assert exit_code == 0, out
+    assert "EXECUTOR_WROTE_THIS.txt" in _committed_tree(fixture_worktree)
+    assert not any("__pycache__" in path for path in _committed_tree(fixture_worktree))
+    asked = [m.text for m in seen[-1] if m.type == "human"][-1]
+    assert ("__pycache__/ledger.pyc" if scenario == "stray file" else "no changes") in asked
+
+
 # ---------------------------------------------------------------------------
 # DeclaredOutputPaths violation -> rejected fail-closed BEFORE any commit
 # lands, even though the worktree diff is real and non-empty.
@@ -393,7 +453,7 @@ def test_self_committed_out_of_scope_file_is_caught_by_the_chokepoint(
     assert _commit_count(fixture_worktree) == 1
 
     def _agent(
-        model, prompt, role: str = "executor", level: str = "task", *, usage_sink: dict | None = None
+        model, prompt, role: str = "executor", level: str = "task", *, usage_sink: dict | None = None, **_kwargs
     ):  # noqa: ARG001
         _smuggle_commit(
             fixture_worktree, "OUT_OF_SCOPE.txt", "rogue content\n", "smuggled mid-loop commit"
@@ -441,7 +501,7 @@ def test_in_scope_agent_commits_are_collapsed_into_one_tide_identity_commit(
     assert _commit_count(fixture_worktree) == 1
 
     def _agent(
-        model, prompt, role: str = "executor", level: str = "task", *, usage_sink: dict | None = None
+        model, prompt, role: str = "executor", level: str = "task", *, usage_sink: dict | None = None, **_kwargs
     ):  # noqa: ARG001
         (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").mkdir()
         (fixture_worktree / "EXECUTOR_WROTE_THIS.txt" / "committed.txt").write_text("mid-loop\n")

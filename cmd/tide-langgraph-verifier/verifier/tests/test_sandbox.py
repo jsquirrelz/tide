@@ -4,6 +4,7 @@ for real mount/PID enforcement with the shipped image.
 import json
 import os
 import subprocess
+import sys
 
 import pytest
 
@@ -19,6 +20,16 @@ def test_wrapper_protects_git_and_runtime(tmp_path, monkeypatch):
     assert "--clearenv" in argv and "must-not-be-inherited" not in argv
     assert argv[argv.index("--ro-bind") + 1:argv.index("--ro-bind") + 3] == ["/", "/"]
     assert ["--ro-bind", str(tmp_path / ".git"), str(tmp_path / ".git")] == argv[argv.index(str(tmp_path / ".git")) - 1:argv.index(str(tmp_path / ".git")) + 2]
+
+
+def test_a_python_command_leaves_no_bytecode_in_the_worktree(tmp_path):
+    """Incident 2026-12-25: a Task's own test run left __pycache__/ in a
+    repository without a .gitignore, and the Task was rejected for it."""
+    (tmp_path / "ledger.py").write_text("")
+    argv = sandbox.wrap([sys.executable, "-c", "import ledger"], str(tmp_path))
+    environment = {argv[i + 1]: argv[i + 2] for i, arg in enumerate(argv) if arg == "--setenv"}
+    subprocess.run(argv[argv.index("--") + 1:], cwd=tmp_path, env=environment, check=True)
+    assert os.listdir(tmp_path) == ["ledger.py"]
 
 
 @pytest.mark.parametrize("path", [".git", ".git/config", "nested/../.git"])
