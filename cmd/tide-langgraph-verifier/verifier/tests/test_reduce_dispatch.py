@@ -125,7 +125,7 @@ def test_run_agent_reduce_role_uses_caller_supplied_system_prompt(monkeypatch) -
 
     class _FakeCompiledGraph:
         def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
-            captured["messages"] = inputs["messages"]
+            captured.setdefault("messages", inputs["messages"])
             return {"messages": [AIMessage(content="final answer")]}
 
     def _fake_build_agent_for_role(model, role, **kwargs):  # noqa: ARG001

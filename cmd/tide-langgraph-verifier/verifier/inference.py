@@ -14,6 +14,12 @@ CREDPROXY_ADDR_ENV = "TIDE_CREDPROXY_ADDR"
 # Matches the legacy startup gate's budget (30 probes, one second apart).
 CREDPROXY_READY_TIMEOUT_SECONDS = 30.0
 
+# One reply can hold a whole plan or a whole source file, and a reply cut off
+# at the limit loses its tool call. The timeout fits a full reply from a server
+# that generates 30 tokens a second.
+MAX_OUTPUT_TOKENS = 16384
+REQUEST_TIMEOUT_SECONDS = 600
+
 # Canonical Go struct order, pinned by the Go-emitted wire fixture.
 _FIELDS = ("name", "namespaces", "protocol", "baseURL", "model", "revision", "secretName",
            "secretKey", "caSecretName", "maxConcurrent", "reserveCents", "usageMode",
@@ -56,10 +62,13 @@ def model_kwargs(env):
         return None
     if not env.raw.get("signedToken"):
         raise ValueError("named endpoint requires a dispatch token")
+    wall_clock = (env.raw.get("caps") or {}).get("wallClockSeconds")
+    known = type(wall_clock) is int and wall_clock > 0
+    timeout = min(REQUEST_TIMEOUT_SECONDS, wall_clock) if known else REQUEST_TIMEOUT_SECONDS
     # Fixed loopback listener: never accept an upstream URL in SDK env vars.
     # The sidecar holds upstream credentials and enforces the resolved profile.
     kwargs = {"base_url": "https://127.0.0.1:8443/" + env.provider_vendor,
-              "max_retries": 0, "timeout": 60, "max_tokens": 4096}
+              "max_retries": 0, "timeout": timeout, "max_tokens": MAX_OUTPUT_TOKENS}
     if endpoint["protocol"] == "openai-chat":
         kwargs.update(base_url=kwargs["base_url"] + "/v1", use_responses_api=False, stream_usage=True)
     if pin := endpoint.get("openRouterProvider"):

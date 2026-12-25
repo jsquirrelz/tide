@@ -449,6 +449,7 @@ def _handle_planner_result(
     stub_path: str,
     env: EnvelopeIn,
     result_text: str,
+    schema: type[stage_emission.StagePlannerEmission],
     *,
     usage: dict[str, Any] | None = None,
 ) -> int:
@@ -461,7 +462,7 @@ def _handle_planner_result(
     (see [_assemble_usage]), threaded onto BOTH terminal writes below.
     """
     try:
-        emission = stage_emission.parse_emission(result_text)
+        emission = stage_emission.parse_emission(result_text, schema)
     except (ValueError, TypeError) as exc:
         return _fail_emission_miss(in_path, stub_path,
                                    f"{EMISSION_MISS_REASON}: invalid Stage proposal: {str(exc)[:1024]}", usage=usage, stage_env=env)
@@ -1206,8 +1207,10 @@ def main(
         # NOT the generic agent-error crash path below. This except clause
         # takes precedence over any broader catch; any OTHER planner
         # agent-loop exception still falls through to agent-error, unchanged.
+        schema = stage_emission.bind_emission(prompt, tools._worktree_dir())
         try:
-            result_text = run_agent_fn(model, prompt, role=role, level=env.level, usage_sink=raw_usage)
+            result_text = run_agent_fn(model, prompt, role=role, level=env.level, usage_sink=raw_usage,
+                                       response_format=agent.ToolStrategy(schema))
         except agent.EmissionExhaustedError as exc:
             # D-1 (plan 64-06): the model ran (and burned real tokens)
             # before exhausting the recursion limit without a schema-valid
@@ -1225,7 +1228,7 @@ def main(
                 terminal_reason=_loop_terminal_reason(exc), stage_env=env,
             )
         return _handle_planner_result(
-            resolved_in_path, stub_path, env, result_text, usage=_assemble_usage(env, raw_usage)
+            resolved_in_path, stub_path, env, result_text, schema, usage=_assemble_usage(env, raw_usage)
         )
 
     if role == "executor":

@@ -61,7 +61,7 @@ def _git(worktree: str, *args: str, limit: int = 65536) -> bytes:
     return result.stdout
 
 
-def _artifacts(worktree: str, checkpoint: str, paths: list[str]) -> list[dict[str, str]]:
+def _artifacts(worktree: str, checkpoint: str, paths: list[str], limit: int = 2 * 1024 * 1024) -> list[dict[str, str]]:
     artifacts = []
     for path in paths:
         entry = _git(worktree, "ls-tree", "-z", "--full-tree", checkpoint, "--", path)
@@ -74,9 +74,9 @@ def _artifacts(worktree: str, checkpoint: str, paths: list[str]) -> list[dict[st
             raise CheckError("required artifact is not a regular committed file")
         blob = fields[2].decode("ascii")
         size = int(_git(worktree, "cat-file", "-s", blob))
-        if size > 2 * 1024 * 1024:
+        if size > limit:
             raise CheckError("required artifact exceeded limit")
-        data = _git(worktree, "cat-file", "blob", blob, limit=2 * 1024 * 1024)
+        data = _git(worktree, "cat-file", "blob", blob, limit=limit)
         if len(data) != size:
             raise CheckError("required artifact size changed")
         artifacts.append({"path": path, "sha256": hashlib.sha256(data).hexdigest()})
