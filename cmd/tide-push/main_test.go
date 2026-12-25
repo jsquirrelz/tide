@@ -34,6 +34,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/config"
@@ -2680,6 +2681,9 @@ func TestRunCloneWritesFailureEnvelopeUnresolvable(t *testing.T) {
 	if pr.BaseSHA != "" {
 		t.Errorf("envelope.baseSHA = %q, want empty on failure", pr.BaseSHA)
 	}
+	if pr.Message == "" || !bytes.Contains(stderr, []byte(pr.Message)) {
+		t.Errorf("envelope.message = %q, want the error on stderr: %s", pr.Message, stderr)
+	}
 
 	// The run branch must NOT have been created in the bare repo.
 	bareRepo, err := gogit.PlainOpen(filepath.Join(ws, "repo.git"))
@@ -2723,6 +2727,37 @@ func TestRunCloneNoRunBranchWritesSuccessEnvelope(t *testing.T) {
 	}
 	if pr.BaseSHA != "" {
 		t.Errorf("envelope.baseSHA = %q, want empty on the no-run-branch path", pr.BaseSHA)
+	}
+}
+
+// TestRunCloneFailureMessage: the envelope says why the clone failed, without
+// the credential and within the limit, also when the credential or a character
+// lies across the cut.
+func TestRunCloneFailureMessage(t *testing.T) {
+	const pat = "s3cr3t/a-credential-long-enough-to-lie-across-the-cut"
+	for _, tc := range []struct{ name, repo string }{
+		{"short", "/no/such/" + pat + "/repo.git"},
+		{"credential across the cut", "/" + strings.Repeat("d", cloneMessageLimit-100) + strings.Repeat("/"+pat, 9)},
+		{"character across the cut", "/" + strings.Repeat("世", cloneMessageLimit)},
+		{"character across the cut, shifted by one", "/d" + strings.Repeat("世", cloneMessageLimit)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ws := t.TempDir()
+			exit, stderr := stderrAndRun(t, t.Context(), pushConfig{Mode: "clone", RepoURL: "file://" + tc.repo, Workspace: ws, ProjectUID: "c-msg"}, pat)
+			pr, raw := readCloneEnvelope(t, ws, "c-msg")
+			if exit == 0 || pr.Reason != "clone-failed" {
+				t.Fatalf("clone exit=%d reason=%q", exit, pr.Reason)
+			}
+			if !strings.HasPrefix(pr.Message, "clone failed: ") || !bytes.Contains(stderr, []byte(pr.Message)) {
+				t.Errorf("message = %q, want the start of the error on stderr: %s", pr.Message, stderr)
+			}
+			if len(pr.Message) > cloneMessageLimit || strings.ContainsRune(pr.Message, utf8.RuneError) {
+				t.Errorf("message has %d bytes or a broken character: %q", len(pr.Message), pr.Message)
+			}
+			if strings.Contains(string(raw)+string(stderr), "s3cr3t") {
+				t.Errorf("the credential leaked: %s", raw)
+			}
+		})
 	}
 }
 

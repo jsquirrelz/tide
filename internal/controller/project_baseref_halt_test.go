@@ -188,18 +188,20 @@ var _ = Describe("BASE-02/BASE-03 baseRef classification + baseSHA stamp", Label
 	// markCloneFailed transitions the clone Job to terminal-Failed. K8s status
 	// validation: Failed=True requires FailureTarget=True first and forbids a
 	// completionTime on a failed Job.
-	markCloneFailed := func(cloneJobName string) {
+	markCloneFailed := func(cloneJobName string, failedAgo time.Duration) {
 		Eventually(func() error {
 			var j batchv1.Job
 			if e := k8sClient.Get(ctx, nn(cloneJobName), &j); e != nil {
 				return e
 			}
-			now := metav1.Now()
-			j.Status.StartTime = &now
+			failedAt := metav1.NewTime(time.Now().Add(-failedAgo))
+			if j.Status.StartTime == nil {
+				j.Status.StartTime = &failedAt
+			}
 			j.Status.Failed = 1
 			j.Status.Conditions = []batchv1.JobCondition{
-				{Type: batchv1.JobFailureTarget, Status: corev1.ConditionTrue, LastTransitionTime: now, Reason: "BackoffLimitExceeded"},
-				{Type: batchv1.JobFailed, Status: corev1.ConditionTrue, LastTransitionTime: now, Reason: "BackoffLimitExceeded"},
+				{Type: batchv1.JobFailureTarget, Status: corev1.ConditionTrue, LastTransitionTime: failedAt, Reason: "BackoffLimitExceeded"},
+				{Type: batchv1.JobFailed, Status: corev1.ConditionTrue, LastTransitionTime: failedAt, Reason: "BackoffLimitExceeded"},
 			}
 			return k8sClient.Status().Update(ctx, &j)
 		}, 5*time.Second, 200*time.Millisecond).Should(Succeed())
@@ -246,7 +248,7 @@ var _ = Describe("BASE-02/BASE-03 baseRef classification + baseSHA stamp", Label
 			r := newReconciler()
 			p, cloneJobName := advanceToCloneJob(r, projectName)
 
-			markCloneFailed(cloneJobName)
+			markCloneFailed(cloneJobName, 0)
 			fakeCloneJobPod(cloneJobName, pushResultEnvelope{
 				Kind: "CloneResult", ProjectUID: string(p.UID), ExitCode: 2,
 				Reason: "baseref-unresolvable", BaseRef: "no-such-ref",
@@ -281,7 +283,7 @@ var _ = Describe("BASE-02/BASE-03 baseRef classification + baseSHA stamp", Label
 			r := newReconciler()
 			p, cloneJobName := advanceToCloneJob(r, projectName)
 
-			markCloneFailed(cloneJobName)
+			markCloneFailed(cloneJobName, 0)
 			fakeCloneJobPod(cloneJobName, pushResultEnvelope{
 				Kind: "CloneResult", ProjectUID: string(p.UID), ExitCode: 2,
 				Reason: "baseref-unresolvable", BaseRef: "no-such-ref",
@@ -319,7 +321,7 @@ var _ = Describe("BASE-02/BASE-03 baseRef classification + baseSHA stamp", Label
 			r := newReconciler()
 			p, cloneJobName := advanceToCloneJob(r, projectName)
 
-			markCloneFailed(cloneJobName)
+			markCloneFailed(cloneJobName, 0)
 			fakeCloneJobPod(cloneJobName, pushResultEnvelope{
 				Kind: "CloneResult", ProjectUID: string(p.UID), ExitCode: 2,
 				Reason: "baseref-unresolvable", BaseRef: "no-such-ref",
@@ -359,6 +361,33 @@ var _ = Describe("BASE-02/BASE-03 baseRef classification + baseSHA stamp", Label
 				return k8sClient.Get(ctx, nn(cloneJobName), &batchv1.Job{})
 			}, 5*time.Second, 200*time.Millisecond).Should(Succeed(),
 				"a new generation releases the halt and re-dispatches a fresh clone Job")
+		})
+
+		It("replaces a failed Job that still exists at once: the retry delay is not for a corrected ref", func() {
+			const projectName = "baseref-halt-spec-c-now"
+			makeProject(projectName, "no-such-ref")
+			r := newReconciler()
+			p, cloneJobName := advanceToCloneJob(r, projectName)
+			markCloneFailed(cloneJobName, 0)
+			fakeCloneJobPod(cloneJobName, pushResultEnvelope{
+				Kind: "CloneResult", ProjectUID: string(p.UID), ExitCode: 2,
+				Reason: "baseref-unresolvable", BaseRef: "no-such-ref",
+			}, corev1.PodFailed)
+			reconcileN(r, projectName, 3)
+			var failed batchv1.Job
+			Expect(k8sClient.Get(ctx, nn(cloneJobName), &failed)).To(Succeed())
+
+			var edited tideprojectv1alpha3.Project
+			Expect(k8sClient.Get(ctx, nn(projectName), &edited)).To(Succeed())
+			edited.Spec.Git.BaseRef = "main"
+			Expect(k8sClient.Update(ctx, &edited)).To(Succeed())
+
+			Eventually(func(g Gomega) {
+				reconcileN(r, projectName, 1)
+				var fresh batchv1.Job
+				g.Expect(k8sClient.Get(ctx, nn(cloneJobName), &fresh)).To(Succeed())
+				g.Expect(fresh.UID).NotTo(Equal(failed.UID))
+			}, 5*time.Second, 100*time.Millisecond).Should(Succeed())
 		})
 	})
 
@@ -449,7 +478,7 @@ var _ = Describe("BASE-02/BASE-03 baseRef classification + baseSHA stamp", Label
 		})
 	})
 
-	Describe("Spec F: other reasons keep delete-and-re-dispatch (non-goal preserved)", func() {
+	Describe("Spec F: other reasons delete and re-dispatch after the retry delay", func() {
 		const projectName = "baseref-halt-spec-f"
 
 		It("deletes the Job and stamps CloneJobFailed (not BaseRefUnresolvable) for auth-failed", func() {
@@ -457,16 +486,31 @@ var _ = Describe("BASE-02/BASE-03 baseRef classification + baseSHA stamp", Label
 			r := newReconciler()
 			p, cloneJobName := advanceToCloneJob(r, projectName)
 
-			markCloneFailed(cloneJobName)
+			markCloneFailed(cloneJobName, 0)
 			fakeCloneJobPod(cloneJobName, pushResultEnvelope{
 				Kind: "CloneResult", ProjectUID: string(p.UID), ExitCode: 12,
-				Reason: "auth-failed", BaseRef: "main",
+				Reason: "auth-failed", BaseRef: "main", Message: "clone failed: authentication required",
 			}, corev1.PodFailed)
 
 			var failed batchv1.Job
 			Expect(k8sClient.Get(ctx, nn(cloneJobName), &failed)).To(Succeed())
 			failedUID := failed.UID
 
+			By("keeping the failed Job for the retry delay, with the reason on the condition")
+			res := reconcileN(r, projectName, 5)
+			Expect(res.RequeueAfter).To(And(BeNumerically(">", 0), BeNumerically("<=", cloneRetryDelay)))
+			Expect(k8sClient.Get(ctx, nn(cloneJobName), &failed)).To(Succeed())
+			Expect(failed.UID).To(Equal(failedUID))
+			Expect(failed.DeletionTimestamp).To(BeNil())
+			Expect(cloneFailedCond(projectName).Message).To(HaveSuffix(": clone failed: authentication required"))
+			var before, after tideprojectv1alpha3.Project
+			Expect(k8sClient.Get(ctx, nn(projectName), &before)).To(Succeed())
+			reconcileN(r, projectName, 2)
+			Expect(k8sClient.Get(ctx, nn(projectName), &after)).To(Succeed())
+			Expect(after.ResourceVersion).To(Equal(before.ResourceVersion), "waiting must not write the Project again")
+
+			By("deleting it once the delay has passed")
+			markCloneFailed(cloneJobName, 2*cloneRetryDelay)
 			reconcileN(r, projectName, 5)
 
 			Eventually(func(g Gomega) {

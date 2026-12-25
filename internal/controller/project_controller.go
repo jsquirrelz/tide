@@ -82,6 +82,9 @@ type pushResultEnvelope struct {
 	// on the old ref. JSON keys MUST match cmd/tide-push/main.go's pushResult.
 	BaseSHA string `json:"baseSHA,omitempty"`
 	BaseRef string `json:"baseRef,omitempty"`
+
+	// Message is the redacted error text of a failed clone.
+	Message string `json:"message,omitempty"`
 }
 
 // readPushEnvelope locates the first Pod belonging to the named push Job
@@ -464,14 +467,17 @@ func (r *ProjectReconciler) observeProjectClone(ctx context.Context, project *ti
 	// is gated on Succeeded>0 — so a failed clone Job that still exists (not yet
 	// TTL-GC'd) stalls the project for up to the clone Job TTL (300s) with no
 	// progress signal: CloneComplete is never set and IsNotFound never fires.
-	// Delete the failed Job so the next reconcile re-dispatches a fresh clone,
-	// and surface a CloneFailed condition so an operator sees the stall+recovery.
+	// Surface a CloneFailed condition with the reason, then delete the failed Job
+	// cloneRetryDelay after it failed so the next reconcile re-dispatches a fresh
+	// clone. The Job's own retries run first: Failed counts pods.
 	if cloneErr == nil && existingClone.Status.Failed > 0 && existingClone.Status.Succeeded == 0 && !project.Status.Git.CloneComplete {
 		// Phase 35 D-06/D-07 (BASE-02, RESEARCH Pattern 3): classify the failure
 		// BEFORE the generic delete-and-re-dispatch. An unresolvable baseRef is a
 		// config error, not a transient one — halt re-dispatch (classify-don't-
 		// retry) instead of hot-looping a bad ref through the 300s TTL.
-		if env, ok := r.readPushEnvelope(ctx, project.Namespace, cloneJobName); ok && env.Reason == "baseref-unresolvable" {
+		env, _ := r.readPushEnvelope(ctx, project.Namespace, cloneJobName)
+		staleBaseRef := env.Reason == "baseref-unresolvable"
+		if staleBaseRef {
 			// Stale-envelope guard: only halt when the failed ref still matches
 			// the current spec. If the operator already edited spec.git.baseRef
 			// (a newer generation) while this stale failed Job lingers, fall
@@ -505,20 +511,27 @@ func (r *ProjectReconciler) observeProjectClone(ctx context.Context, project *ti
 				return true, ctrl.Result{}, nil
 			}
 		}
+		message := fmt.Sprintf("Clone Job %s failed; a new one starts %s after its last attempt", cloneJobName, cloneRetryDelay)
+		if env.Message != "" {
+			message += ": " + env.Message
+		}
+		condPatch := client.MergeFrom(project.DeepCopy())
+		if meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{
+			Type:    tidev1alpha3.ConditionCloneFailed,
+			Status:  metav1.ConditionTrue,
+			Reason:  "CloneJobFailed",
+			Message: message,
+		}) {
+			if pErr := r.Status().Patch(ctx, project, condPatch); pErr != nil {
+				return true, ctrl.Result{}, fmt.Errorf("patch CloneFailed condition: %w", pErr)
+			}
+		}
+		if wait := cloneRetryWait(&existingClone, time.Now()); wait > 0 && !staleBaseRef {
+			return true, ctrl.Result{RequeueAfter: wait}, nil
+		}
 		logger.Info("clone Job terminal-failed; deleting to re-dispatch", "job", cloneJobName, "failed", existingClone.Status.Failed)
 		if dErr := r.Delete(ctx, &existingClone, client.PropagationPolicy(metav1.DeletePropagationBackground)); dErr != nil && !apierrors.IsNotFound(dErr) {
 			return true, ctrl.Result{}, fmt.Errorf("delete failed clone job: %w", dErr)
-		}
-		condPatch := client.MergeFrom(project.DeepCopy())
-		meta.SetStatusCondition(&project.Status.Conditions, metav1.Condition{
-			Type:               tidev1alpha3.ConditionCloneFailed,
-			Status:             metav1.ConditionTrue,
-			Reason:             "CloneJobFailed",
-			Message:            fmt.Sprintf("Clone Job %s reached terminal-Failed (failed=%d); deleted to re-dispatch", cloneJobName, existingClone.Status.Failed),
-			LastTransitionTime: metav1.Now(),
-		})
-		if pErr := r.Status().Patch(ctx, project, condPatch); pErr != nil {
-			return true, ctrl.Result{}, fmt.Errorf("patch CloneFailed condition: %w", pErr)
 		}
 		// Requeue so the next reconcile re-dispatches now that the failed Job is gone.
 		return true, ctrl.Result{Requeue: true}, nil
@@ -745,6 +758,20 @@ func isJobFailed(job *batchv1.Job) bool {
 		}
 	}
 	return false
+}
+
+// cloneRetryDelay spaces the clone Jobs of a Project whose clone keeps failing.
+const cloneRetryDelay = time.Minute
+
+// cloneRetryWait returns how long a failed clone Job is still kept. A Job without
+// a Failed condition has attempts of its own left.
+func cloneRetryWait(job *batchv1.Job, now time.Time) time.Duration {
+	for _, c := range job.Status.Conditions {
+		if c.Type == batchv1.JobFailed && c.Status == corev1.ConditionTrue {
+			return cloneRetryDelay - now.Sub(c.LastTransitionTime.Time)
+		}
+	}
+	return cloneRetryDelay
 }
 
 // ---------------------------------------------------------------------------

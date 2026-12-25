@@ -320,7 +320,7 @@ var _ = Describe("BYPASS-02 clone idempotency", Label("envtest"), func() {
 				if gErr := k8sClient.Get(ctx, types.NamespacedName{Name: cloneJobName, Namespace: "default"}, &j); gErr != nil {
 					return gErr
 				}
-				now := metav1.Now()
+				now := metav1.NewTime(time.Now().Add(-2 * cloneRetryDelay))
 				j.Status.StartTime = &now
 				j.Status.Failed = 1
 				j.Status.Conditions = []batchv1.JobCondition{
