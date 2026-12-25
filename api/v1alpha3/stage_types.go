@@ -52,10 +52,14 @@ type StageLimits struct {
 	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Maximum=16
 	MaxChildren *int32 `json:"maxChildren,omitempty"`
+	// MaxActiveStages bounds the current Stages of the whole Project, running or
+	// not. An accepted Stage keeps its place.
 	// +optional
 	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Maximum=64
 	MaxActiveStages *int32 `json:"maxActiveStages,omitempty"`
+	// MaxActiveTasks bounds the current Tasks of the whole Project, running or
+	// not. An accepted Task keeps its place. It does not limit how many run at once.
 	// +optional
 	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Maximum=256
