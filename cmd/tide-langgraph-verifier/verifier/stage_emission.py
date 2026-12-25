@@ -9,6 +9,7 @@ from pathlib import PurePosixPath
 import pydantic
 from pydantic import field_validator, model_validator
 
+from verifier.json_text import decoded
 from verifier.models.stage_planner_emission import Manifest, Manifest1
 from verifier.models.stage_planner_emission import (
     StagePlannerEmission as GeneratedEmission,
@@ -101,6 +102,9 @@ class StagePlannerEmission(GeneratedEmission):
         except pydantic.ValidationError as exc:
             shown = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()[:MAX_CHILDREN]]
             raise ValueError(f"manifest with childMode {mode}: {'; '.join(shown)}") from None
+
+    # The last "before" validator declared runs first.
+    _decoded = field_validator("manifest", "acceptance", "noWork", "taskPrompts", mode="before")(decoded)
 
     @model_validator(mode="after")
     def validate_transport(self):

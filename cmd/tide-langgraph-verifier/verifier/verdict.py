@@ -20,6 +20,8 @@ from enum import Enum
 
 import pydantic
 
+from .json_text import decoded
+
 
 class Verdict(str, Enum):
     """The terminal classification of a gate_decision (EVAL-03). Mirrors
@@ -63,6 +65,8 @@ class GateDecision(pydantic.BaseModel):
     verdict: Verdict
     summary: str = ""
     findings: list[Finding] = pydantic.Field(default_factory=list)
+
+    _decoded = pydantic.field_validator("findings", mode="before")(decoded)
 
 
 def classify_verdict(raw: str | bytes) -> Verdict:
