@@ -475,6 +475,10 @@ def _handle_planner_result(
     return 0
 
 
+# A stray build directory can hold thousands of undeclared files.
+MAX_NAMED_VIOLATIONS = 10
+
+
 def _path_in_declared_scope(path: str, declared_output_paths: list[str]) -> bool:
     """True when `path` (a worktree-relative diff path from
     commit.worktree_diff_paths or commit.committed_delta_paths) is exactly
@@ -592,9 +596,12 @@ def _handle_executor_result(
     declared_output_paths = env.raw.get("declaredOutputPaths") or []
     violations = [p for p in diff_paths if not _path_in_declared_scope(p, declared_output_paths)]
     if violations:
+        named = "; ".join(violations[:MAX_NAMED_VIOLATIONS])
+        if len(violations) > MAX_NAMED_VIOLATIONS:
+            named += f" and {len(violations) - MAX_NAMED_VIOLATIONS} more"
         detail = (
             "declared-output-paths-violation: "
-            f"{'; '.join(violations)} not in DeclaredOutputPaths {declared_output_paths!r}"
+            f"{named} not in DeclaredOutputPaths {declared_output_paths!r}"
         )
         if head_sha_before != base_sha:
             # Surface WHICH agent-created commit(s) carried the violation
