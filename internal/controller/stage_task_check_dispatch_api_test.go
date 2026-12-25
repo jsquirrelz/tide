@@ -51,7 +51,9 @@ import (
 func stageTaskCheckCandidateFixture(root string, project *tidev1.Project, task *tidev1.Task) string {
 	repo, err := openStageRepository(root, string(project.UID))
 	Expect(err).NotTo(HaveOccurred())
-	base, err := repo.CommitObject(plumbing.NewHash(project.Status.Git.BaseSHA))
+	input, err := stageadmission.ReadTaskExecutionInput(context.Background(), repo, task)
+	Expect(err).NotTo(HaveOccurred())
+	base, err := repo.CommitObject(plumbing.NewHash(input.BaseCommit))
 	Expect(err).NotTo(HaveOccurred())
 	tree, err := base.Tree()
 	Expect(err).NotTo(HaveOccurred())
