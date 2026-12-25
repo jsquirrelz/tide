@@ -19,9 +19,11 @@ package stage
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
@@ -55,10 +57,10 @@ func TestDecodePlannerEnvelopeValidatesWholeBatch(t *testing.T) {
 		t.Fatalf("complete proposal: %v, calls=%d", err, calls)
 	}
 	rejected := errors.New("unsupported capability")
-	if got, err := DecodePlannerEnvelope(out, nil, func(*PlannerProposal) error { return rejected }); got != nil || !errors.Is(err, rejected) {
+	if got, err := DecodePlannerEnvelope(out, nil, func(*PlannerProposal) error { return rejected }); got != nil || !errors.Is(err, rejected) || ProposalRefused(err) {
 		t.Fatal("semantic rejection lost", err)
 	}
-	if got, err := DecodePlannerEnvelope(out, nil, nil); got != nil || err == nil {
+	if got, err := DecodePlannerEnvelope(out, nil, nil); got != nil || err == nil || ProposalRefused(err) {
 		t.Fatal("missing semantic validator accepted")
 	}
 }
@@ -117,7 +119,28 @@ func TestDecodePlannerEnvelopeRejectsPartialAndMalformedProposals(t *testing.T) 
 			if got != nil || err == nil || calls != 0 {
 				t.Fatalf("invalid proposal reached semantic validation: got=%v err=%v calls=%d", got, err, calls)
 			}
+			// An envelope that carries no proposal has none to refuse.
+			if envelope := mutation == "legacy" || mutation == "failed" || mutation == "wrong version"; ProposalRefused(err) == envelope {
+				t.Fatalf("refusal=%t for %v", !envelope, err)
+			}
 		})
+	}
+}
+
+func TestRefuseProposal(t *testing.T) {
+	t.Parallel()
+	cause := errors.New("cause")
+	if err := RefuseProposal(cause); !ProposalRefused(err) || !errors.Is(err, cause) || err.Error() != cause.Error() {
+		t.Fatalf("refusal lost its cause: %v", err)
+	}
+	if declared := Wait("TestWait", time.Second, cause); RefuseProposal(declared) != declared { //nolint:errorlint // the same outcome, not one like it
+		t.Fatal("a declared outcome became a refusal")
+	}
+	if err := fmt.Errorf("stage: %w", RefuseProposal(cause)); !ProposalRefused(err) || ProposalRefused(errors.Join(err, errors.New("lease release failed"))) {
+		t.Fatal("a wrapped refusal was lost, or one hid another failure")
+	}
+	if RefuseProposal(nil) != nil || ProposalRefused(nil) || ProposalRefused(cause) {
+		t.Fatal("an unmarked error is a refusal")
 	}
 }
 

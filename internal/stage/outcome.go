@@ -81,20 +81,24 @@ func FenceVersion(text string, observed, fresh metav1.Object, consistent bool) e
 
 // OutcomeOf returns the outcome an error consists of, through single-cause
 // wraps and joins. An outcome joined with any other failure is a failure.
-func OutcomeOf(err error) (*Outcome, bool) {
+func OutcomeOf(err error) (*Outcome, bool) { return soleCause[*Outcome](err) }
+
+// soleCause finds a T on the single-cause chain of err.
+func soleCause[T error](err error) (T, bool) {
+	var none T
 	for err != nil {
-		if o, ok := err.(*Outcome); ok { //nolint:errorlint // the walk below enforces single-cause chains
-			return o, true
+		if found, ok := err.(T); ok { //nolint:errorlint // the walk below enforces single-cause chains
+			return found, true
 		}
 		if joined, ok := err.(interface{ Unwrap() []error }); ok {
 			causes := joined.Unwrap()
 			if len(causes) != 1 {
-				return nil, false
+				return none, false
 			}
 			err = causes[0]
 			continue
 		}
 		err = errors.Unwrap(err)
 	}
-	return nil, false
+	return none, false
 }
