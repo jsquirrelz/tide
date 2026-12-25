@@ -124,6 +124,12 @@ func TestComputeWaves(t *testing.T) {
 			edges: []Edge{{From: "a", To: "b"}, {From: "a", To: "b"}},
 			want:  [][]NodeID{{"a"}, {"b"}},
 		},
+		{
+			name:    "DuplicateNodes",
+			nodes:   []NodeID{"a", "b", "a"},
+			edges:   []Edge{{From: "a", To: "b"}},
+			wantErr: "duplicate node: a",
+		},
 	}
 
 	for _, c := range cases {
@@ -170,6 +176,9 @@ func assertComputeWavesCase(t *testing.T, nodes []NodeID, edges []Edge, want [][
 		}
 		if !strings.Contains(err.Error(), wantErr) {
 			t.Fatalf("ComputeWaves error = %q, expected to contain %q", err.Error(), wantErr)
+		}
+		if got != nil {
+			t.Fatalf("ComputeWaves returned non-nil waves alongside its error: %v", got)
 		}
 		return
 	}
@@ -247,6 +256,13 @@ func TestComputeWaves_DuplicateEdges(t *testing.T) {
 		[]NodeID{"a", "b"},
 		[]Edge{{From: "a", To: "b"}, {From: "a", To: "b"}},
 		[][]NodeID{{"a"}, {"b"}}, nil, "")
+}
+
+// A duplicate is reported before the cycle it takes part in.
+func TestComputeWaves_DuplicateNodes(t *testing.T) {
+	assertComputeWavesCase(t,
+		[]NodeID{"a", "b", "a"}, []Edge{{From: "a", To: "b"}, {From: "b", To: "a"}},
+		nil, nil, "duplicate node: a")
 }
 
 // TestComputeWaves_Determinism asserts that within-wave node ordering is
