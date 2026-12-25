@@ -1558,9 +1558,10 @@ def _agent_error_reason(exc: BaseException) -> str:
 
 
 def _loop_terminal_reason(exc: BaseException) -> str:
-    """A loop ended by one tool's repeated error is a tool failure on every
-    dispatch shape; any other agent-loop exception keeps _fail's default."""
-    return "tool_failure" if isinstance(exc, agent.RepeatedToolError) else ""
+    """A loop ended by one tool's repeated error, or by calls repeated for
+    nothing, is a tool failure on every dispatch shape; any other agent-loop
+    exception keeps _fail's default."""
+    return "tool_failure" if isinstance(exc, (agent.RepeatedToolError, agent.RepeatedCallError)) else ""
 
 
 def _fail(

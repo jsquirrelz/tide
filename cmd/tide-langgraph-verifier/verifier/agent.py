@@ -15,7 +15,9 @@ defaulted mid-run.
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import sys
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any
@@ -28,6 +30,7 @@ from langchain_core.callbacks import BaseCallbackHandler, get_usage_metadata_cal
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.errors import GraphRecursionError
 
+from verifier import redact
 from verifier.executor_prompt import render_executor_system_prompt
 from contextlib import nullcontext
 
@@ -96,6 +99,14 @@ TOOLS = [git_read, run_gate_command]
 # them, reset the count, so a model that corrects its call keeps going.
 REPEATED_TOOL_ERROR_LIMIT = 3
 
+# A failing command is a result, not a tool error. A model that repeats one
+# unchanged sees the same text each round, and at temperature 0 it answers the
+# same way each time. After this many rounds in a row that brought nothing new it
+# is told so, MAX_STALE_REMINDERS times; as many rounds later the loop ends.
+STALE_ROUNDS_PER_REMINDER = 3
+MAX_STALE_REMINDERS = 2
+_DURATION = re.compile(r"\d+(\.\d+)?\s?m?s\b")
+
 # Forcing the structured output is a request (tool_choice) that a server may
 # ignore, and a reply cut off at the token limit loses its tool call. A role
 # with a structured output is asked again this many times before its last
@@ -142,9 +153,41 @@ class RepeatedToolError(Exception):
         )
 
 
-class _RepeatedToolErrorGuard(AgentMiddleware):
+class RepeatedCallError(Exception):
+    """Raised out of the agent loop when the model went on repeating calls it
+    already had the results of. Names the last one."""
+
+    def __init__(self, call: dict[str, Any], rounds: int) -> None:
+        super().__init__(
+            f"repeated earlier calls for {rounds} rounds and learned nothing new, last {call['name']!r} with "
+            f"{redact.string(json.dumps(call['args'], sort_keys=True))[:_REPEATED_TOOL_ERROR_TEXT_CHARS]}"
+        )
+
+
+def _stale_rounds(messages: Sequence) -> int:
+    """The last rounds in a row whose every call and result the transcript
+    already held. Durations in a result do not make it new."""
+    rounds: list[set] = []
+    calls: dict[str | None, str] = {}
+    for message in messages:
+        if isinstance(message, AIMessage) and message.tool_calls:
+            calls = {c["id"]: json.dumps([c["name"], c["args"]], sort_keys=True) for c in message.tool_calls}
+            rounds.append(set())
+        elif isinstance(message, ToolMessage) and rounds:
+            rounds[-1].add((calls.get(message.tool_call_id), _DURATION.sub("", str(message.content))))
+    seen: set = set()
+    stale = 0
+    for made in rounds:
+        stale = stale + 1 if made <= seen else 0
+        seen |= made
+    return stale
+
+
+class _RepetitionGuard(AgentMiddleware):
     """Ends the loop before the next model request once the most recent
-    REPEATED_TOOL_ERROR_LIMIT replies got nothing but one tool's identical error.
+    REPEATED_TOOL_ERROR_LIMIT replies got nothing but one tool's identical error,
+    and tells a model that repeats itself to do something else before it ends
+    that loop too.
 
     A structured output the framework rejects comes back without an error
     status. An accepted one ends the loop, so any result under its name that
@@ -172,13 +215,26 @@ class _RepeatedToolErrorGuard(AgentMiddleware):
                     break
             else:
                 break
-        if replies < REPEATED_TOOL_ERROR_LIMIT or any(
-            m.status != "error" and m.name != self.structured_tool for m in results
+        if (
+            replies == REPEATED_TOOL_ERROR_LIMIT
+            and all(m.status == "error" or m.name == self.structured_tool for m in results)
+            and len({(m.name, str(m.content)) for m in results}) == 1
         ):
-            return None
-        if len({(m.name, str(m.content)) for m in results}) == 1:
             raise RepeatedToolError(results[0].name or "", str(results[0].content), replies)
-        return None
+        return self._stale_reminder(state["messages"])
+
+    @staticmethod
+    def _stale_reminder(messages: Sequence) -> dict[str, Any] | None:
+        stale = _stale_rounds(messages) if isinstance(messages[-1], ToolMessage) else 0
+        if not stale or stale % STALE_ROUNDS_PER_REMINDER:
+            return None
+        if stale > STALE_ROUNDS_PER_REMINDER * MAX_STALE_REMINDERS:
+            raise RepeatedCallError([m for m in messages if isinstance(m, AIMessage)][-1].tool_calls[-1], stale)
+        return {"messages": [HumanMessage(
+            f"Your last {stale} replies only made calls you had already made, and got the results you already had. "
+            "Making them again will not change that. If a command fails without saying why, run the commands inside it one by one "
+            "to see their output. Change something, try a different call, or give your final answer."
+        )]}
 
 
 class _RequestDeadline(AgentMiddleware):
@@ -368,7 +424,7 @@ def build_agent_for_role(
         model,
         tools=tools,
         system_prompt=system_prompt,
-        middleware=[_RepeatedToolErrorGuard(response_format.schema.__name__ if response_format else ""), _RequestDeadline()],
+        middleware=[_RepetitionGuard(response_format.schema.__name__ if response_format else ""), _RequestDeadline()],
         response_format=response_format,
     )
 
