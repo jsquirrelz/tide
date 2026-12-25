@@ -196,7 +196,7 @@ func (r *TaskReconciler) checkStageTaskAcceptanceAuthority(ctx context.Context, 
 	if err != nil {
 		return err
 	}
-	if !reflect.DeepEqual(stored, fresh) {
+	if !fresh.MatchesRetained(stored) {
 		return fmt.Errorf("task acceptance independent input differs from current authority")
 	}
 	if err := r.checkStageTaskCheckOutputStopped(ctx, task); err != nil {
