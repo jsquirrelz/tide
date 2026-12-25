@@ -66,3 +66,13 @@ def test_envelope_in_dict_accepts_overrides(
     assert envelope["level"] == "stage"
     # Overrides must not clobber the discriminator fields.
     assert envelope["apiVersion"] == API_VERSION
+
+
+def test_the_image_copies_every_worker_module():
+    """The Dockerfile lists the shipped modules one by one, and these tests
+    import from the source tree, so an unlisted module fails only in the image."""
+    root = Path(__file__).parents[2]
+    dockerfile = (root / "Dockerfile").read_text()
+    modules = sorted(path.name for path in (root / "verifier").glob("*.py"))
+    assert modules
+    assert [name for name in modules if f"cmd/tide-langgraph-verifier/verifier/{name}" not in dockerfile] == []
