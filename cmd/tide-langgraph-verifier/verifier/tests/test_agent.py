@@ -253,8 +253,8 @@ class _RecordingModel(FakeToolCallingModel):
     [("read_file", {"path": "README.md"}), ("run_command", {"command": "exit 2"})],
 ], ids=["one call", "two calls in turn"])
 def test_run_agent_ends_a_loop_that_learns_nothing(fixture_worktree: Path, monkeypatch, cycle) -> None:
-    """Incident (Coder-Next executor on Spark, 2026-12-25): a check failed
-    without a word and the model ran it again for 90 rounds, to the round cap. A
+    """Incident (Coder-Next executor on Spark, 2026-12-25): a type check named
+    one error, and the model ran it again about 85 times, to the round cap. A
     failing command is a result, not a tool error, so nothing counted it."""
     monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
     monkeypatch.setattr(agent.run_command, "func", lambda command: f"exit_code=2\nran in {next(_call_ids)}.5s")
