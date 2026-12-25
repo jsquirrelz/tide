@@ -573,7 +573,8 @@ func TestStageWakeBudget(t *testing.T) {
 
 // A batch parked on an exhausted Project capacity or edge bound is not polled.
 // A member leaving or a raised Project limit can free the bound, so each wakes
-// it; a Stage parked for another reason and a hold published elsewhere do not.
+// it, as does an ancestor whose policy a finished plan was written for. A Stage
+// parked for another reason and a hold published elsewhere do not.
 func TestStageProjectBoundParkWakes(t *testing.T) {
 	t.Parallel()
 	scheme := runtime.NewScheme()
@@ -591,14 +592,17 @@ func TestStageProjectBoundParkWakes(t *testing.T) {
 	}
 	winner := stage("winner", "")
 	capacity, edges := stage("capacity", stageadmission.ProjectCapacityExceeded), stage("edges", stageadmission.ProjectGraphEdgeLimitExceeded)
+	planned := stage("planned", stageadmission.PlanInputsChangedReason)
 	other := stage("other", "VerificationLoopExhausted")
-	c := withStageIndexes(fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, winner, capacity, edges, other)).Build()
+	c := withStageIndexes(fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, winner, capacity, edges, planned, other)).Build()
 	r := &StageReconciler{Client: c, APIReader: c}
-	parked := map[string]bool{capacity.Name: true, edges.Name: true}
+	parked := map[string]bool{capacity.Name: true, edges.Name: true, planned.Name: true}
 	culled := winner.DeepCopy()
 	culled.Spec.Cull = &tidev1.StageCull{}
 	deleting := winner.DeepCopy()
 	deleting.DeletionTimestamp = &metav1.Time{}
+	restored := winner.DeepCopy()
+	restored.Spec.Policy = &tidev1.StagePolicy{Verification: &tidev1.StageVerificationPolicy{MaxRepairAttempts: new(int32(2))}}
 	raised := project.DeepCopy()
 	raised.Generation, raised.Spec.StageLimits = 2, &tidev1.StageLimits{MaxActiveStages: new(int32(8))}
 	hold := winner.DeepCopy()
@@ -610,6 +614,7 @@ func TestStageProjectBoundParkWakes(t *testing.T) {
 	}{
 		{"sibling culled", winner, culled, true},
 		{"sibling deleting", winner, deleting, true},
+		{"ancestor policy restored", winner, restored, true},
 		{"Project limit raised", project, raised, true},
 		{"sibling hold published", winner, hold, false},
 	} {
