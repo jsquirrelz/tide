@@ -127,7 +127,7 @@ func assertTaskCheckPrompt(t *testing.T, task *tidev1.Task, input *TaskCheckInpu
 	if !found || instructions != input.Subject.Prompt {
 		t.Fatalf("the checker does not get the Task's exact instructions:\n%s", prompt)
 	}
-	for _, want := range []string{"Other Tasks deliver the rest", string(dispatch.VerdictApproved) + ":", string(dispatch.VerdictRepairable) + ":", string(dispatch.VerdictBlocked) + ":"} {
+	for _, want := range []string{"Other Tasks deliver the rest", "blocker:", string(dispatch.VerdictApproved) + ":", string(dispatch.VerdictRepairable) + ":", string(dispatch.VerdictBlocked) + ":"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("the checker is not told %q", want)
 		}

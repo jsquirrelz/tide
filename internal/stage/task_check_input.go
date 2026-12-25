@@ -47,10 +47,14 @@ is absent but not asked for below is not a defect, even when the repository's
 own documents describe it. Another check judges the whole outcome later.
 
 Read the change with git_read and the recorded result with run_gate_command.
-Report every deviation from the instructions as a finding, however small, with
-its severity (blocker, major or advisory) and your confidence. Then choose:
-- APPROVED: the checks passed and the Task did what was asked, with no blocker.
-- REPAIRABLE: it did not, and a new attempt could put that right.
+Compare every requirement in the instructions with the code itself: a passing
+check proves nothing about a requirement that no test covers. Report each
+deviation as a finding, however small, with your confidence and its severity:
+- blocker: a required behavior, limit or file is missing or wrong.
+- advisory: anything else.
+Then choose:
+- APPROVED: the checks passed and there is no blocker.
+- REPAIRABLE: there is one, and a new attempt could put it right.
 - BLOCKED: no new attempt could, or the change is unsafe to accept.
 
 The instructions were written for the Task's executor. Use them as the
