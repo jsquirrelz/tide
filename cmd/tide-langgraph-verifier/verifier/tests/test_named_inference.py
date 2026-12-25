@@ -135,15 +135,24 @@ def test_named_cost_does_not_use_openai_pricing(tmp_path, envelope_in_dict):
 
 @pytest.mark.parametrize("role", ["planner", "executor", "verifier"])
 @pytest.mark.parametrize("include_usage", [True, False])
-def test_real_entrypoint_sdk_role_graphs(tmp_path, fixture_worktree, envelope_in_dict, monkeypatch, role, include_usage):
+@pytest.mark.parametrize("spark", [False, True])
+def test_real_entrypoint_sdk_role_graphs(tmp_path, fixture_worktree, envelope_in_dict, monkeypatch, role, include_usage, spark):
     monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    provider = provider_fixture()
+    if spark:
+        profiles = json.loads((_repo_root() / "examples/inference/spark-endpoints.json").read_text())
+        alias = "spark-coder-next" if role == "executor" else "spark-qwen4"
+        endpoint = next(p for p in profiles if p["name"] == alias)
+        provider = repin({"vendor": "openai", "model": endpoint["model"],
+                          "endpointRef": alias, "endpoint": endpoint})
     requests = []
     def handle(request):
         body = json.loads(request.content)
         requests.append(body)
         assert str(request.url) == "https://127.0.0.1:8443/openai/v1/chat/completions"
         assert request.headers["Authorization"] == "Bearer test-signed-token"
-        assert body["model"] == "fixture-coder"
+        assert body["model"] == provider["model"]
+        assert not {"models", "fallbacks", "provider", "route"}.intersection(body)
         tool_names = {t["function"]["name"] for t in body.get("tools", [])}
         message = {"role": "assistant", "content": "completed"}
         tool_call = None
@@ -158,7 +167,7 @@ def test_real_entrypoint_sdk_role_graphs(tmp_path, fixture_worktree, envelope_in
             name, args = tool_call
             assert name in tool_names
             message = {"role": "assistant", "content": None, "tool_calls": [{"id": f"call_{len(requests)}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}
-        response = {"id": "fixture", "object": "chat.completion", "created": 1, "model": "fixture-coder", "choices": [{"index": 0, "message": message, "finish_reason": "tool_calls" if tool_call else "stop"}]}
+        response = {"id": "fixture", "object": "chat.completion", "created": 1, "model": provider["model"], "choices": [{"index": 0, "message": message, "finish_reason": "tool_calls" if tool_call else "stop"}]}
         if include_usage:
             response["usage"] = {"prompt_tokens": 8, "completion_tokens": 2, "total_tokens": 10}
         return httpx.Response(200, json=response)
@@ -171,14 +180,17 @@ def test_real_entrypoint_sdk_role_graphs(tmp_path, fixture_worktree, envelope_in
         def construct(*args, **kwargs):
             return real_init(*args, **kwargs, http_client=client)
         monkeypatch.setattr(langchain.chat_models, "init_chat_model", construct)
-        source, _ = load_env(tmp_path, envelope_in_dict, role=role, level="stage" if role == "planner" else "task", branch=FIXTURE_BASE_BRANCH, declaredOutputPaths=["result.txt"], **({"verify": {"commands": ["test -f README.md"], "gateCommand": "test -f README.md"}} if role == "verifier" else {}))
+        source, _ = load_env(tmp_path, envelope_in_dict, provider=provider, role=role, level="stage" if role == "planner" else "task", branch=FIXTURE_BASE_BRANCH, declaredOutputPaths=["result.txt"], **({"verify": {"commands": ["test -f README.md"], "gateCommand": "test -f README.md"}} if role == "verifier" else {}))
         status = entrypoint.main(in_path=str(source), termination_message_path=str(tmp_path / "stub"))
     out = json.loads((tmp_path / "out.json").read_text())
     assert status == 0, json.dumps(out)
     assert len(requests) == 2
     assert any(m.get("role") == "tool" and m.get("tool_call_id") == "call_1" for m in requests[1]["messages"])
-    assert out["usage"]["endpointDigest"] == provider_fixture()["endpoint"]["digest"]
-    assert out["usage"]["costUnknown"] is not include_usage
+    assert out["usage"]["endpointName"] == provider["endpointRef"]
+    assert out["usage"]["endpointDigest"] == provider["endpoint"]["digest"]
+    assert out["usage"]["costUnknown"] is (spark or not include_usage)
+    if spark:
+        assert out["usage"]["estimatedCostCents"] == provider["endpoint"]["reserveCents"]
     if role == "executor":
         assert (fixture_worktree / "result.txt").read_text() == "fixture result"
         assert out["git"]["headSHA"]

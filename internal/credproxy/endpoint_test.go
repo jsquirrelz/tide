@@ -94,6 +94,9 @@ func TestNamedEndpointTLSPathCredentialsAndDenials(t *testing.T) {
 		{"/openai/v1/responses", `{"model":"fixture-coder"}`, token, 403},
 		{"/openai/v1/chat/completions/extra", `{"model":"fixture-coder"}`, token, 403},
 		{"/openai/v1/chat/completions", `{"model":"other"}`, token, 403},
+		{"/openai/v1/chat/completions", `{"model":"fixture-coder","models":["other"]}`, token, 403},
+		{"/openai/v1/chat/completions", `{"model":"fixture-coder","fallbacks":["other"]}`, token, 403},
+		{"/openai/v1/chat/completions", `{"model":"fixture-coder","provider":{"order":["other"]}}`, token, 403},
 		{"/openai/v1/chat/completions", `{"model":"fixture-coder"}`, "wrong-token", 401},
 	} {
 		req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.body))
@@ -129,6 +132,63 @@ func TestNamedEndpointTLSPathCredentialsAndDenials(t *testing.T) {
 		t.Fatalf("concurrent request bypassed endpoint capacity: %d", recorded.Code)
 	}
 
+}
+
+func TestSparkProfilesShareGatewayWithoutSharingRoutes(t *testing.T) {
+	raw, err := os.ReadFile("../../examples/inference/spark-endpoints.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	profiles, err := dispatch.ParseInferenceEndpoints(string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := map[string]string{}
+	for _, e := range profiles {
+		keys[e.Model] = "fixture-" + e.SecretName
+	}
+	gateway := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Model string }
+		if json.NewDecoder(r.Body).Decode(&body) != nil || r.URL.Path != "/v1/chat/completions" ||
+			keys[body.Model] == "" || r.Header.Get("Authorization") != "Bearer "+keys[body.Model] {
+			t.Error("incorrect model, path or credential at shared gateway")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer gateway.Close()
+	old := http.DefaultTransport
+	http.DefaultTransport = gateway.Client().Transport
+	defer func() { http.DefaultTransport = old }()
+	key := []byte("12345678901234567890123456789012")
+	for _, e := range profiles {
+		e.BaseURL = gateway.URL + "/v1"
+		e = e.WithDigest()
+		token, err := Sign(key, e.Name, time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := Proxy{Endpoint: &e, SigningKey: key, ExpectedTaskUID: e.Name, ProviderKeys: map[string]string{"/openai": keys[e.Model]}}
+		handler, err := p.Handler()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for model := range keys {
+			body, _ := json.Marshal(map[string]string{"model": model})
+			req := httptest.NewRequest(http.MethodPost, "/openai/v1/chat/completions", strings.NewReader(string(body)))
+			req.Header.Set("Authorization", "Bearer "+token)
+			out := httptest.NewRecorder()
+			handler.ServeHTTP(out, req)
+			want := http.StatusForbidden
+			if model == e.Model {
+				want = http.StatusOK
+			}
+			if out.Code != want {
+				t.Fatalf("profile %s returned %d, want %d", e.Name, out.Code, want)
+			}
+		}
+	}
 }
 
 func TestOpenRouterRoutingIsEnforcedAtProxy(t *testing.T) {

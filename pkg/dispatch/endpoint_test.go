@@ -29,6 +29,31 @@ func endpointFixture() InferenceEndpoint {
 	return InferenceEndpoint{Name: "fixture", Namespaces: []string{"test"}, Protocol: "openai-chat", BaseURL: "https://inference.example.invalid/api/v1", Model: "fixture-coder", Revision: "weights-r1", SecretName: "inference-key", SecretKey: "api-key", MaxConcurrent: 2, ReserveCents: 10, UsageMode: "fixed", InputCentsPerMillion: &input, OutputCentsPerMillion: &output}
 }
 
+func TestSparkEndpointRegistry(t *testing.T) {
+	raw, err := os.ReadFile("../../examples/inference/spark-endpoints.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	profiles, err := ParseInferenceEndpoints(string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, c := profiles["spark-qwen4"], profiles["spark-coder-next"]
+	if len(profiles) != 2 || q.BaseURL != c.BaseURL || q.Model == c.Model || q.Revision == c.Revision ||
+		q.SecretName == c.SecretName || q.Digest == c.Digest {
+		t.Fatal("same gateway must preserve distinct routes")
+	}
+	moved, err := ParseInferenceEndpoints(strings.ReplaceAll(string(raw), `"spark"`, `"other"`))
+	if err != nil || moved[q.Name].Digest == q.Digest {
+		t.Fatal("capacity membership must be pinned by the profile digest")
+	}
+	for _, bad := range []string{`"Bad Group"`, `""`, `null`, `"spark-"`} {
+		if _, err := ParseInferenceEndpoints(strings.ReplaceAll(string(raw), `"spark"`, bad)); err == nil {
+			t.Errorf("accepted invalid capacity group %s", bad)
+		}
+	}
+}
+
 func TestInferenceEndpointWire(t *testing.T) {
 	e := endpointFixture().WithDigest()
 	in := ProviderSpec{Vendor: e.Vendor(), Model: e.Model, EndpointRef: e.Name, Endpoint: &e}

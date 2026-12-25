@@ -117,6 +117,9 @@ func buildInferenceJobSpecChecked(opts BuildOptions) (*batchv1.Job, error) {
 // Kubernetes Jobs are the durable reservations, so restart needs no lease repair.
 type EndpointAdmission struct {
 	Reader client.Reader
+	// Profiles is the immutable manager registry. Never resolve a new route
+	// from a retained Job. Its old stamp is evidence of occupancy only.
+	Profiles map[string]dispatch.InferenceEndpoint
 	// ExecutorCapacity is the shared cluster-wide executor Job ceiling. Zero
 	// preserves callers that have not configured this admission boundary.
 	ExecutorCapacity int
@@ -170,7 +173,8 @@ func (a *EndpointAdmission) CreateWithIntent(ctx context.Context, c client.Clien
 }
 
 func (a *EndpointAdmission) createEndpointJob(ctx context.Context, c client.Client, job *batchv1.Job, intent func(context.Context) error) error {
-	if job.Labels[EndpointLabel] == "" && (a == nil || a.ExecutorCapacity == 0) {
+	named := hasEndpointStamp(job)
+	if !named && (a == nil || a.ExecutorCapacity == 0) {
 		if intent != nil {
 			if err := intent(ctx); err != nil {
 				return err
@@ -193,10 +197,13 @@ func (a *EndpointAdmission) createEndpointJob(ctx context.Context, c client.Clie
 	if err := a.checkExecutorCapacity(ctx, job, false); err != nil {
 		return err
 	}
-	if job.Labels[EndpointLabel] != "" {
+	if named {
 		if err := a.checkEndpointJob(ctx, job, false); err != nil {
 			return err
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if intent != nil {
 		if err := intent(context.WithValue(ctx, admissionHeldKey{}, a)); err != nil {
@@ -250,7 +257,7 @@ func (a *EndpointAdmission) CheckExisting(ctx context.Context, job *batchv1.Job)
 	if err := a.checkExecutorCapacity(ctx, job, true); err != nil {
 		return err
 	}
-	if job.Labels[EndpointLabel] != "" {
+	if hasEndpointStamp(job) {
 		if err := a.checkEndpointJob(ctx, job, true); err != nil {
 			return err
 		}
@@ -317,19 +324,40 @@ func (a *EndpointAdmission) fenceEndpointJob(ctx context.Context, expected *batc
 	return nil
 }
 
+func hasEndpointStamp(job *batchv1.Job) bool {
+	return job.Labels[EndpointLabel] != "" || job.Annotations[EndpointAnnotation] != "" ||
+		job.Spec.Template.Labels[EndpointLabel] != "" || job.Spec.Template.Annotations[EndpointAnnotation] != ""
+}
+
+func (a *EndpointAdmission) checkProfile(e dispatch.InferenceEndpoint) error {
+	if a.Profiles != nil && a.Profiles[e.Name].Digest != e.Digest {
+		return errors.New("inference endpoint no longer matches the manager registry")
+	}
+	return nil
+}
+
+func (a *EndpointAdmission) jobProfile(job *batchv1.Job) (dispatch.InferenceEndpoint, error) {
+	var e dispatch.InferenceEndpoint
+	if err := json.Unmarshal([]byte(job.Annotations[EndpointAnnotation]), &e); err != nil {
+		return e, errors.New("invalid endpoint admission profile")
+	}
+	if err := e.ValidateResolved(job.Namespace); err != nil {
+		return e, err
+	}
+	if job.Labels[EndpointLabel] != e.Name || job.Spec.Template.Labels[EndpointLabel] != e.Name ||
+		job.Spec.Template.Annotations[EndpointAnnotation] != job.Annotations[EndpointAnnotation] {
+		return e, errors.New("endpoint Job and Pod stamps do not match admission profile")
+	}
+	return e, a.checkProfile(e)
+}
+
 func (a *EndpointAdmission) checkEndpointJob(ctx context.Context, job *batchv1.Job, existingSlot bool) error {
 	if a.WatchNamespace != "" && job.Namespace != a.WatchNamespace {
 		return errors.New("endpoint Job is outside the installation namespace")
 	}
-	var e dispatch.InferenceEndpoint
-	if err := json.Unmarshal([]byte(job.Annotations[EndpointAnnotation]), &e); err != nil {
-		return errors.New("invalid endpoint admission profile")
-	}
-	if err := e.ValidateResolved(job.Namespace); err != nil {
+	e, err := a.jobProfile(job)
+	if err != nil {
 		return err
-	}
-	if job.Labels[EndpointLabel] != e.Name {
-		return errors.New("endpoint label does not match admission profile")
 	}
 	var secret corev1.Secret
 	if err := a.Reader.Get(ctx, client.ObjectKey{Namespace: job.Namespace, Name: e.SecretName}, &secret); err != nil {
@@ -349,6 +377,15 @@ func (a *EndpointAdmission) checkEndpointJob(ctx context.Context, job *batchv1.J
 	}
 	if len(jobs.Items) > 4096 || jobs.Continue != "" {
 		return errors.New("endpoint admission Job scan exceeded bound")
+	}
+	if e.CapacityGroup != "" {
+		var retained *batchv1.Job
+		if existingSlot {
+			retained = job
+		}
+		if _, err := a.checkProviderSlots(ctx, e, &jobs, retained); err != nil {
+			return err
+		}
 	}
 	active := 0
 	projectUID := job.Labels["tideproject.k8s/project-uid"]

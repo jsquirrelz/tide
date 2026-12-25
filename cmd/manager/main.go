@@ -614,6 +614,7 @@ func main() {
 	}
 	endpointAdmission := &podjob.EndpointAdmission{
 		Reader: mgr.GetAPIReader(), MCP: mcpAdmission, MemoryService: memoryAdmission,
+		Profiles:         endpointProfiles,
 		ExecutorCapacity: cfg.ExecutorConcurrency,
 		WatchNamespace:   watchNamespace,
 		ReadyForDispatch: reservationStore.RecoveryReady,
