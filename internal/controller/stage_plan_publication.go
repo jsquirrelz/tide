@@ -41,6 +41,9 @@ func (r *StageReconciler) publishRecoveredStagePlan(ctx context.Context, expecte
 		return fmt.Errorf("stage changed before recovered plan publication")
 	}
 	e := current.Status.PlannerExecution
+	if stagePlannerFailed(&current) {
+		return r.holdFailedStagePlanner(ctx, &current)
+	}
 	if e == nil || e.State != stageExecutionCompleted || !e.Settled {
 		return nil
 	}

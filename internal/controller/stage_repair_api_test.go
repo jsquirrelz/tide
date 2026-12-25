@@ -164,8 +164,9 @@ func assertStageRepairAPI(ctx context.Context, r *StageReconciler, scope *tidev1
 	Expect(loop.CostCents).To(Equal(int64(13)))
 	taskRepair := scenario == "Stage quality task"
 	bounded := scenario == "Stage quality bounded"
+	failing := scenario == "Stage quality planner failed"
 	rejected := scope.Status.VerificationExecution.DeepCopy()
-	if !round && !taskRepair && !bounded && scenario != "Stage quality repair" {
+	if !round && !taskRepair && !bounded && !failing && scenario != "Stage quality repair" {
 		Expect(loop.ExitReason).To(Equal(tidev1.ExitIterationsExhausted))
 		version := scope.ResourceVersion
 		Expect(reconcile()).To(Succeed())
@@ -226,6 +227,21 @@ func assertStageRepairAPI(ctx context.Context, r *StageReconciler, scope *tidev1
 		defer remove(plannerJob)
 		Expect(string(plannerJob.UID)).To(Equal(p.JobUID))
 		Expect(plannerJob.Annotations[stageJobActivatedAnnotation]).To(Equal(string(plannerJob.UID)))
+		if failing {
+			finished = metav1.NewTime(time.Now().UTC().Truncate(time.Second))
+			failure := dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(scope.UID), AttemptID: p.ID, ExitCode: 1, Reason: "agent-error: the same plan was refused three times", TerminalReason: dispatch.TerminalReasonToolFailure, CompletedAt: finished.Time, Usage: dispatch.Usage{EstimatedCostCents: 17, InputTokens: 12, OutputTokens: 8}}
+			dir = filepath.Join(r.WorkspaceRoot, string(project.UID), "workspace", "envelopes", string(scope.UID)+"-"+p.ID)
+			data, err = json.Marshal(failure)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(os.MkdirAll(dir, 0750)).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(dir, "out.json"), data, 0600)).To(Succeed())
+			failStageTaskJobFixture(plannerJob, p.DispatchStartedAt, finished)
+			for range 2 {
+				Expect(reconcile()).To(Succeed())
+			}
+			expectPlannerFailureParked(ctx, r, scope, "replace revision 1 with tide rescope stage/"+scope.Name)
+			return
+		}
 		prior := scope.DeepCopy()
 		prior.Status.PlannerExecution = original
 		old, err := stageadmission.ReadPlannerOutput(ctx, repo, prior, *original.Output)
