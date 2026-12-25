@@ -63,7 +63,7 @@ func (p *Proxy) enforceEndpointRequest(w http.ResponseWriter, r *http.Request, p
 	if e == nil {
 		return true
 	}
-	expected := "/v1/chat/completions"
+	expected := openAIChatPath
 	prefix := "/openai"
 	if e.Protocol == "anthropic" {
 		expected = anthropicMessagesPath
