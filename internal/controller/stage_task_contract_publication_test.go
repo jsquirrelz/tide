@@ -21,21 +21,39 @@ import (
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
+	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"k8s.io/apimachinery/pkg/api/meta"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+// expectPlanRefused reconciles scope and requires its completed plan to be held,
+// unpublished, with the refusal in Ready.
+func expectPlanRefused(ctx context.Context, r *StageReconciler, scope *tidev1.Stage, refusal string) {
+	GinkgoHelper()
+	result, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(scope)})
+	Expect(err).NotTo(HaveOccurred())
+	Expect(result.RequeueAfter).To(Equal(parkedBackstop))
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(scope), scope)).To(Succeed())
+	ready := meta.FindStatusCondition(scope.Status.Conditions, "Ready")
+	Expect(ready).NotTo(BeNil())
+	Expect(ready.Reason).To(Equal(planRefusedReason))
+	Expect(ready.Message).To(ContainSubstring(refusal))
+	Expect(scope.Spec.Plan).To(BeNil())
+}
 
 // An unusable second child must hold the whole batch before publishing a plan
 // or creating the otherwise usable first Task. Original planner accounting must
 // still settle; acceptance validation cannot strand its stopped execution.
 func assertStageTaskContractPublicationHeld(ctx context.Context, r *StageReconciler, scope *tidev1.Stage, project *tidev1.Project, fault *stageDispatchLostCreate) {
-	for range 2 {
-		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(scope)})
-		Expect(err).To(HaveOccurred(), "unusable Task acceptance must reject plan publication")
-		Expect(err.Error()).To(ContainSubstring("task acceptance requires"))
-		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(scope), scope)).To(Succeed())
-		Expect(scope.Spec.Plan).To(BeNil())
+	var version string
+	for attempt := range 2 {
+		expectPlanRefused(ctx, r, scope, "task acceptance requires")
+		if attempt > 0 {
+			Expect(scope.ResourceVersion).To(Equal(version), "an unchanged refusal was written again")
+		}
+		version = scope.ResourceVersion
 		Expect(scope.Status.PendingRevision).To(BeNil())
 		Expect(scope.Status.AdmittedRevision).To(BeNil())
 		Expect(scope.Status.PlannerExecution.State).To(Equal(stageExecutionCompleted))

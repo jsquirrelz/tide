@@ -61,7 +61,7 @@ func (r *StageReconciler) checkStageTaskProposalConfiguration(project *tidev1.Pr
 func (r *StageReconciler) checkStageTaskProvider(project *tidev1.Project, task *tidev1.Task) error {
 	provider := resolveTaskProvider(project, task, r.Deps.HelmProviderDefaults)
 	if err := stageadmission.ValidateProvider(project.Namespace, provider); err != nil {
-		return err
+		return fmt.Errorf("task provider: %w", err)
 	}
 	override := task.Spec.DispatchOverride
 	if override != nil && override.Model != "" {
