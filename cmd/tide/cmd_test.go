@@ -19,8 +19,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -451,5 +453,53 @@ func TestStubVerbsRequireArgs(t *testing.T) {
 		if err == nil {
 			t.Errorf("expected %q (no args) to return error; got nil", verb)
 		}
+	}
+}
+
+func TestUnpinnedImageWarnings(t *testing.T) {
+	const tag, repo = "example.com/worker:v1", "example.com/worker@sha256:"
+	pinned := repo + strings.Repeat("a", 64)
+	line := func(field, image, consequence string) string {
+		return fmt.Sprintf("warning: %s is %q, not name@sha256:<64 lowercase hex digits>; %s will not start", field, image, consequence)
+	}
+	shared := func(image string) []string {
+		return []string{line("spec.subagent.image", image, "planning and Tasks")}
+	}
+	for _, tc := range []struct {
+		name, kind, image, stage, task string
+		want                           []string
+	}{
+		{name: "no image"},
+		{name: "pinned", image: pinned},
+		{name: "another kind", kind: "ConfigMap", image: tag},
+		{name: "tag", image: tag, want: shared(tag)},
+		{name: "63 digits", image: pinned[:len(pinned)-1], want: shared(pinned[:len(pinned)-1])},
+		{name: "65 digits", image: pinned + "a", want: shared(pinned + "a")},
+		{name: "uppercase digest", image: repo + strings.Repeat("A", 64), want: shared(repo + strings.Repeat("A", 64))},
+		{name: "stage tag", stage: tag, want: []string{line("spec.subagent.levels.stage.image", tag, "planning")}},
+		{name: "task tag", task: tag, want: []string{line("spec.subagent.levels.task.image", tag, "Tasks")}},
+		{name: "both levels pinned over a tag", image: tag, stage: pinned, task: pinned},
+		{name: "stage pinned over a tag", image: tag, stage: pinned, want: []string{line("spec.subagent.image", tag, "Tasks")}},
+		{name: "stage tag over a pinned default", image: pinned, stage: tag, want: []string{line("spec.subagent.levels.stage.image", tag, "planning")}},
+		{name: "a tag at each level", image: pinned, stage: tag, task: tag + "-task", want: []string{
+			line("spec.subagent.levels.stage.image", tag, "planning"), line("spec.subagent.levels.task.image", tag+"-task", "Tasks")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			kind := tc.kind
+			if kind == "" {
+				kind = "Project"
+			}
+			// An empty image is as good as none.
+			obj := &unstructured.Unstructured{Object: map[string]any{"kind": kind, "spec": map[string]any{"subagent": map[string]any{
+				"image":  tc.image,
+				"levels": map[string]any{"stage": map[string]any{"image": tc.stage}, "task": map[string]any{"image": tc.task}},
+			}}}}
+			if got := unpinnedImageWarnings(obj); !slices.Equal(got, tc.want) {
+				t.Fatalf("got  %q\nwant %q", got, tc.want)
+			}
+		})
+	}
+	if got := unpinnedImageWarnings(&unstructured.Unstructured{Object: map[string]any{"kind": "Project"}}); got != nil {
+		t.Fatalf("a Project without spec.subagent warns: %q", got)
 	}
 }
