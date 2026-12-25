@@ -308,7 +308,7 @@ var heavyRootAdmissionScenarios = map[string]bool{
 	"recover terminal Task Job": true, "recover deleting Task Job": true, "Task hop latency": true, "Task verifier blocked": true,
 	"Task acceptance": true, "Task infrastructure recovery": true, "Task infrastructure exhaustion": true, "Task integration recheck": true,
 	"Task recheck expiry": true, "Task suspended recheck expiry": true, "Stage quality filter": true, "Stage quality tournament": true,
-	"Stage quality repair": true, "Stage quality task": true, "Stage quality bounded": true,
+	"Stage quality repair": true, "Stage quality task": true, "Stage quality bounded": true, "Stage quality planner failed": true,
 }
 
 func rootAdmissionLabels(scenario string) Labels {
@@ -319,7 +319,7 @@ func rootAdmissionLabels(scenario string) Labels {
 }
 
 var _ = Describe("Default root materialization and seal", Label("envtest", "stage-root-admission"), func() {
-	for _, scenario := range []string{rootLostChildResponse, rootLostSealResponse, rootUnexpectedWork, "changed child", "changed policy", "terminal missing output", "terminal invalid output", "missing Task output", "unbound Task output", "recover unbound Task Job", "recover started Task Job", "recover terminal Task Job", "recover deleting Task Job", "Task dispatch", "Task hop latency", "Task executor failed", "Task verifier blocked", "Task acceptance", "Task infrastructure recovery", "Task infrastructure exhaustion", "Task integration failure", "Task integration recheck", "Task recheck expiry", "Task suspended recheck expiry", "nested stages", "unsupported planning", "filter planning", "tournament planning", "Stage quality filter", "Stage quality tournament", "Stage quality repair", "Stage quality late repair", "Stage quality task", "Stage quality bounded", "Stage quality exhaustion", "Stage quality approval", "no work", "invalid no-work evidence", "missing Task acceptance contract"} {
+	for _, scenario := range []string{rootLostChildResponse, rootLostSealResponse, rootUnexpectedWork, "changed child", "changed policy", "terminal missing output", "terminal invalid output", "missing Task output", "unbound Task output", "recover unbound Task Job", "recover started Task Job", "recover terminal Task Job", "recover deleting Task Job", "Task dispatch", "Task hop latency", "Task executor failed", "Task verifier blocked", "Task acceptance", "Task infrastructure recovery", "Task infrastructure exhaustion", "Task integration failure", "Task integration recheck", "Task recheck expiry", "Task suspended recheck expiry", "nested stages", "unsupported planning", "filter planning", "tournament planning", "Stage quality filter", "Stage quality tournament", "Stage quality repair", "Stage quality late repair", "Stage quality task", "Stage quality bounded", "Stage quality planner failed", "Stage quality exhaustion", "Stage quality approval", "no work", "invalid no-work evidence", "missing Task acceptance contract"} {
 		failure := scenario
 		round := scenario == "filter planning" || scenario == "tournament planning" || repairRoundScenario(scenario)
 		if scenario == "Task dispatch" || scenario == "Task hop latency" || scenario == "Task executor failed" || scenario == "Task integration failure" || scenario == "Task verifier blocked" || scenario == "Task acceptance" || stageTaskRecheckScenario(scenario) || scenario == "recover unbound Task Job" || scenario == "recover started Task Job" || scenario == "recover terminal Task Job" || scenario == "recover deleting Task Job" || scenario == "unbound Task output" || scenario == "missing Task output" || scenario == "terminal missing output" || scenario == "terminal invalid output" || scenario == "nested stages" || scenario == "unsupported planning" || round || stageRepairScenario(scenario) || scenario == "no work" || scenario == "invalid no-work evidence" || scenario == "missing Task acceptance contract" {
@@ -336,7 +336,7 @@ var _ = Describe("Default root materialization and seal", Label("envtest", "stag
 			}
 			if stageRepairScenario(scenario) {
 				v := &tidev1.StageVerificationPolicy{MaxRepairAttempts: new(int32(0)), BudgetCents: new(int64(1000)), Commands: new([]string{"test -s children.json"})}
-				if lateRepairWindowScenario(scenario) || scenario == "Stage quality task" || scenario == "Stage quality bounded" || round {
+				if lateRepairWindowScenario(scenario) || scenario == "Stage quality task" || scenario == "Stage quality bounded" || scenario == "Stage quality planner failed" || round {
 					v.MaxRepairAttempts = new(int32(1))
 				}
 				if scenario == "Stage quality approval" {

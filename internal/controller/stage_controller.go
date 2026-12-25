@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"time"
 
 	gogit "github.com/go-git/go-git/v5"
@@ -236,11 +237,54 @@ func stagePlannerStopped(scope *tidev1.Stage) string {
 	if scope.Spec.Plan != nil || scope.Status.AdmittedRevision != nil || e == nil || !e.Settled || e.State != stageExecutionUnknown {
 		return ""
 	}
-	recovery := "Review the retained evidence. A root Stage has no containing Stage revision to replace"
-	if parent := scope.Spec.ParentRef; parent.Kind == stageKind {
-		recovery = stageTaskReplacement(tidev1.TaskStageRef{Name: parent.Name, UID: parent.UID, Revision: scope.Spec.ParentAdmission.Revision})
+	return fmt.Sprintf("Planner %s attempt %d stopped without a result and keeps its reserved charge. %s", e.ID, e.Attempt, stagePlannerReplacement(scope))
+}
+
+// stagePlannerReplacement names what an operator can replace once a planner
+// ended without a plan: the Stage's own admitted revision when the planner was
+// repairing it, else the revision of the Stage that contains it.
+func stagePlannerReplacement(scope *tidev1.Stage) string {
+	if admitted := scope.Status.AdmittedRevision; admitted != nil {
+		return stageTaskReplacement(tidev1.TaskStageRef{Name: scope.Name, UID: string(scope.UID), Revision: admitted.Key.Revision})
 	}
-	return fmt.Sprintf("Planner %s attempt %d stopped without a result and keeps its reserved charge. %s", e.ID, e.Attempt, recovery)
+	if parent := scope.Spec.ParentRef; parent.Kind == stageKind {
+		return stageTaskReplacement(tidev1.TaskStageRef{Name: parent.Name, UID: parent.UID, Revision: scope.Spec.ParentAdmission.Revision})
+	}
+	return "Review the retained evidence. This Stage has no revision to replace: delete the Project and apply it again"
+}
+
+const (
+	stagePlannerFailedReason = "StagePlannerFailed"
+	// A planner's reason can quote what its model wrote.
+	maxPlannerFailureChars = 1024
+)
+
+// stagePlannerFailed reports a planner that settled as Failed and whose target
+// revision nobody has supplied since.
+func stagePlannerFailed(scope *tidev1.Stage) bool {
+	e := scope.Status.PlannerExecution
+	return e != nil && e.State == stageExecutionFailed && e.Settled && e.Output != nil &&
+		(scope.Spec.Plan == nil || scope.Spec.Plan.Revision < e.TargetRevision)
+}
+
+// holdFailedStagePlanner parks a Stage whose planner failed. A planner runs
+// once for each target revision, so nothing retries it.
+func (r *StageReconciler) holdFailedStagePlanner(ctx context.Context, current *tidev1.Stage) error {
+	repo, err := r.stageRepository(current)
+	if err != nil {
+		return err
+	}
+	_, out, err := stageadmission.RecoverPlannerOutput(ctx, repo, current)
+	if err != nil {
+		return err
+	}
+	cause := []rune(strings.Join(strings.Fields(out.Reason), " "))
+	if len(cause) > maxPlannerFailureChars {
+		cause = append(cause[:maxPlannerFailureChars], '…')
+	}
+	e := current.Status.PlannerExecution
+	message := fmt.Sprintf("Planner %s attempt %d failed: %s. %s", e.ID, e.Attempt, string(cause), stagePlannerReplacement(current))
+	return errors.Join(r.recordStagePublicationHold(ctx, current, stagePlannerFailedReason, message), stageadmission.Park(stagePlannerFailedReason, errors.New(message)))
 }
 
 // holdStoppedStagePlanner parks a Stage whose settled planner stopped without

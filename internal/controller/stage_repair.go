@@ -60,6 +60,9 @@ func (r *StageReconciler) reconcileStageRepair(ctx context.Context, repo *gogit.
 			}
 			return ctrl.Result{RequeueAfter: time.Second}, r.publishRecoveredStagePlan(ctx, scope)
 		}
+		if stagePlannerFailed(scope) {
+			return ctrl.Result{}, r.holdFailedStagePlanner(ctx, scope)
+		}
 		if p.DispatchStartedAt != nil {
 			// Recovery and settlement must run even when new dispatch is disabled.
 			if handled, result, err := r.reconcileStagePlannerDispatch(ctx, scope); handled || err != nil {
