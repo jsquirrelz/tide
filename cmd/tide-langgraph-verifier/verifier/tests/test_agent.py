@@ -8,6 +8,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+import httpx
+import openai
 import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -176,14 +178,21 @@ def _reply(*calls: tuple[str, dict], broken: tuple[str, str] | None = None, cont
         invalid_tool_calls=[{"name": broken[0], "args": broken[1], "id": f"call-{next(_call_ids)}", "error": None}] if broken else [])
 
 
+def _answer(reply: AIMessage | Exception) -> AIMessage:
+    if isinstance(reply, Exception):
+        raise reply
+    return reply.model_copy()
+
+
 class _StrictModel(FakeToolCallingModel):
     """Refuses a transcript a real server refuses: a call that is broken, or that
-    has no answer before the next message. Keeps the transcript of each request."""
+    has no answer before the next message. Keeps the transcript of each request.
+    An exception among the replies is the answer to that request."""
 
     seen: list = []
 
-    def __init__(self, *replies: AIMessage) -> None:
-        super().__init__(messages=iter(replies), seen=[])
+    def __init__(self, *replies: AIMessage | Exception) -> None:
+        super().__init__(messages=map(_answer, replies), seen=[])
 
     def _generate(self, messages, *args, **kwargs):
         open_calls: set = set()
@@ -363,6 +372,86 @@ def test_run_agent_asks_again_when_a_reply_skips_the_structured_output(fixture_w
 
     assert json.loads(result)["manifest"]["children"][0]["childKey"] == "work"
     assert usage["iterations"] == 3 and usage["usage_complete"] is True
+
+
+def _server_error(status: int, message: str) -> openai.APIStatusError:
+    response = httpx.Response(status, request=httpx.Request("POST", "https://127.0.0.1:8443/v1/chat/completions"))
+    return openai.InternalServerError(f"Error code: {status} - {{'error': {{'message': '{message}'}}}}", response=response, body=None)
+
+
+# What becomes of a reply that reaches the output limit inside a tool call.
+UNREAD_REPLIES = {
+    "refused by Ollama": _server_error(500, 'llama-server returned invalid tool call arguments for "run_command": unexpected end of JSON input'),
+    "refused by another parser": _server_error(500, "error parsing tool call: raw='{bad'"),
+    "sent as it is": _reply(broken=("run_command", '{"command": "cat > led')),
+    "left out by an OpenAI server": _reply().model_copy(update={"response_metadata": {"finish_reason": "length"}}),
+    "left out by Anthropic": _reply(content="Now the file.").model_copy(update={"response_metadata": {"stop_reason": "max_tokens"}}),
+}
+
+
+@pytest.mark.parametrize("unread", UNREAD_REPLIES.values(), ids=UNREAD_REPLIES)
+def test_an_executor_hears_that_its_reply_was_not_read(fixture_worktree: Path, unread) -> None:
+    """Incident (Coder-Next executor on Spark, 2026-12-25): a call ran into the
+    output limit. The server answered HTTP 500, and the Task failed as if the
+    server were down. A server that leaves the call out ends the work unfinished."""
+    working = _reply(("read_file", {"path": "README.md"}))
+    model = _StrictModel(unread, unread, working, unread, unread, AIMessage(content="done", usage_metadata=working.usage_metadata))
+    usage: dict[str, Any] = {}
+
+    assert agent.run_agent(model, "fix it", role="executor", usage_sink=usage) == "done"
+
+    assert all("not read" in model.seen[n][-1].text and "in parts" in model.seen[n][-1].text for n in (1, 2, 4, 5))
+    assert usage["iterations"] == 6
+    # A refused reply was generated, and nobody says how long it was.
+    assert usage["usage_complete"] is not isinstance(unread, Exception)
+
+
+@pytest.mark.parametrize("unread", UNREAD_REPLIES.values(), ids=UNREAD_REPLIES)
+def test_an_executor_whose_replies_are_never_read_failed_by_itself(fixture_worktree: Path, unread) -> None:
+    """The provider prefix would keep the Task from a repair attempt."""
+    model = _StrictModel(*[unread] * 10)
+    with pytest.raises(agent.UnreadReplyError, match="3 replies in a row could not be read") as failure:
+        agent.run_agent(model, "fix it", role="executor")
+    assert len(model.seen) == agent.MAX_OUTPUT_REMINDERS + 1
+    assert entrypoint._agent_error_reason(failure.value).startswith("agent-error: ")
+
+
+def test_unread_replies_count_as_model_rounds(fixture_worktree: Path) -> None:
+    agent.begin_model_rounds(2)
+    model = _StrictModel(*[UNREAD_REPLIES["refused by Ollama"]] * 10)
+    with pytest.raises(agent.UnreadReplyError):
+        agent.run_agent(model, "fix it", role="executor")
+    assert len(model.seen) == 2
+
+
+@pytest.mark.parametrize("error", [
+    _server_error(503, "the server is overloaded"), _server_error(500, "invalid model"), _server_error(400, "invalid tool call arguments"),
+], ids=["overloaded", "other server error", "refused request"])
+def test_another_server_error_still_ends_the_run(fixture_worktree: Path, error) -> None:
+    model = _StrictModel(error, AIMessage(content="done"))
+    with pytest.raises(openai.APIStatusError):
+        agent.run_agent(model, "fix it", role="executor")
+    assert len(model.seen) == 1
+
+
+@pytest.mark.parametrize("role,level,document", [
+    ("planner", "stage", EMISSION),
+    ("verifier", "", {"verdict": "APPROVED", "summary": "gate passed", "findings": []}),
+    ("reduce", "", {"winner": "first", "rationale": "smaller"}),
+])
+def test_every_role_hears_that_its_reply_was_not_read(monkeypatch, fixture_worktree: Path, role, level, document) -> None:
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    output = {"verifier": "GateDecision", "reduce": "ReduceDecision"}.get(role)
+    calls = plan_calls(document) if role == "planner" else [(output, document)]
+    beside = [] if role == "reduce" else [_reply(("git_read", {"git_args": "ls-files"}), broken=("git_read", '{"git_args": "sh'))]
+    model = _StrictModel(UNREAD_REPLIES["refused by Ollama"], *beside, _reply(*calls))
+
+    assert json.loads(agent.run_agent(model, "do it", role=role, level=level)) == document
+
+    assert "not read" in model.seen[1][-1].text
+    if beside:
+        # Not run with empty arguments: some tools would accept them.
+        assert ["cut off" in m.text for m in model.seen[2] if isinstance(m, ToolMessage) and m.status == "error"] == [True]
 
 
 @pytest.mark.parametrize("role,level", [("planner", "stage"), ("verifier", ""), ("reduce", "")])

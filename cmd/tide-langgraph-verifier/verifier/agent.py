@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any
 
 import pydantic
 from langchain.agents import create_agent
-from langchain.agents.middleware import AgentMiddleware, hook_config
+from langchain.agents.middleware import AgentMiddleware, ModelResponse, hook_config
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.callbacks import BaseCallbackHandler, get_usage_metadata_callback
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -117,6 +117,15 @@ _DURATION = re.compile(r"\d+(\.\d+)?\s?m?s\b")
 MAX_OUTPUT_REMINDERS = 2
 _REPEATED_TOOL_ERROR_TEXT_CHARS = 300
 
+# A server that cannot read the call its own model wrote may answer with a
+# server error. Only its wording tells that from a failure of the server. A
+# wrong guess costs MAX_OUTPUT_REMINDERS more requests and one repair attempt.
+_UNREAD_CALL = re.compile(r"(pars|invalid).*tool call|tool call.*(pars|invalid)", re.IGNORECASE | re.DOTALL)
+_UNREAD_REPLY = (
+    "Your last reply was not read. It reached the output limit, or its tool call was not valid JSON. "
+    "Send a shorter reply with one call. Write a long file in parts."
+)
+
 
 class UnknownRoleError(Exception):
     """Raised by [build_agent_for_role] when `role` is not a ROLE_REGISTRY
@@ -164,6 +173,15 @@ class RepeatedCallError(Exception):
             f"repeated earlier calls for {rounds} rounds and learned nothing new, last {call['name']!r} with "
             f"{redact.string(json.dumps(call['args'], sort_keys=True))[:_REPEATED_TOOL_ERROR_TEXT_CHARS]}"
         )
+
+
+class UnreadReplyError(Exception):
+    """Raised out of the agent loop when no reply of the model could be read,
+    one after another. The model's own failure: the server error it may come
+    from is quoted, never chained, so it does not count as the provider's."""
+
+    def __init__(self, count: int, cause: str) -> None:
+        super().__init__(f"{count} replies in a row could not be read: {cause[:_REPEATED_TOOL_ERROR_TEXT_CHARS]}")
 
 
 def _stale_rounds(messages: Sequence) -> int:
@@ -254,6 +272,73 @@ class _RequestDeadline(AgentMiddleware):
         return handler(request)
 
 
+def _refused_call(error: Exception) -> bool:
+    """Whether a server error is about the tool call that the model wrote."""
+    status = getattr(getattr(error, "response", None), "status_code", None)
+    return type(status) is int and status >= 500 and _UNREAD_CALL.search(str(error)) is not None
+
+
+def _at_output_limit(reply: AIMessage) -> bool:
+    ended = reply.response_metadata
+    return ended.get("finish_reason") == "length" or ended.get("stop_reason") == "max_tokens"
+
+
+def _answer_unread(reply: AIMessage) -> tuple[AIMessage, list[ToolMessage]]:
+    """The reply with its unreadable calls made readable, and an error for each.
+    A server rejects a broken call sent back to it, and a call without an answer."""
+    unread = [{"type": "tool_call", "name": call["name"] or "unknown", "args": {}, "id": call["id"]}
+              for call in reply.invalid_tool_calls]
+    if not unread:
+        return reply, []
+    reply = reply.model_copy(update={"tool_calls": [*reply.tool_calls, *unread], "invalid_tool_calls": []})
+    return reply, [ToolMessage(
+        "This call was cut off, or its arguments are not valid JSON, so it was not read. Send it again. "
+        "If it is long, send it as the only call of the reply, and write a long file in parts.",
+        name=call["name"], tool_call_id=call["id"], status="error") for call in unread]
+
+
+class _UnreadReplies(AgentMiddleware):
+    """Tells a model that its reply was not read, so that it sends another one.
+
+    A reply that reaches the output limit inside a tool call loses that call.
+    The client reports it as invalid, or the server leaves it out and the reply
+    looks like a final answer, or the server refuses the reply with an error.
+
+    A reply without any call is sent back here only for a role without a
+    structured output. The other roles are reminded of theirs."""
+
+    def __init__(self, structured: bool) -> None:
+        super().__init__()
+        self.structured = structured
+
+    def wrap_model_call(self, request: Any, handler: Any) -> Any:
+        lost: list = []
+        reminders = min(MAX_OUTPUT_REMINDERS, _model_rounds - _rounds_used(request.messages) - 1)
+        while True:
+            refusal = ""
+            try:
+                response = handler(request.override(messages=[*request.messages, *lost]))
+            except Exception as exc:  # noqa: BLE001 — any other error is raised again
+                if not _refused_call(exc):
+                    raise
+                # No usage: what the refused reply cost stays unknown.
+                response, refusal = ModelResponse(result=[AIMessage(content="")]), str(exc)
+            reply, *answers = response.result
+            readable, unread = bool(reply.tool_calls), []
+            if readable or not self.structured:
+                reply, unread = _answer_unread(reply)
+            if readable or not refusal and not unread and (self.structured or not _at_output_limit(reply)):
+                return dataclasses.replace(response, result=[*lost, reply, *answers, *unread])
+            if reminders <= 0:
+                break
+            reminders -= 1
+            if not unread:
+                reply = reply if reply.text else reply.model_copy(update={"content": "(no text)"})
+                unread = [HumanMessage(_UNREAD_REPLY)]
+            lost += [reply, *unread]
+        raise UnreadReplyError(_rounds_used(lost) + 1, refusal or "a tool call was cut off or was not valid JSON")
+
+
 class _PlanCalls(AgentMiddleware):
     """Settles a planner's reply against its draft, in the order of its calls.
 
@@ -273,15 +358,8 @@ class _PlanCalls(AgentMiddleware):
         if not reply.tool_calls:
             return response
         applied = [self.draft.answer(call) for call in reply.tool_calls if call["name"] in self.draft.tools]
-        # A server rejects a broken call sent back to it, and a call without an answer.
-        unread = [{"type": "tool_call", "name": call["name"] or "unknown", "args": {}, "id": call["id"]}
-                  for call in reply.invalid_tool_calls]
-        if unread:
-            reply = reply.model_copy(update={"tool_calls": [*reply.tool_calls, *unread], "invalid_tool_calls": []})
-            applied += [ToolMessage(
-                "This call was cut off, or its arguments are not valid JSON, so it was not read. Send it again. "
-                "If it is long, send it as the only call of the reply.",
-                name=call["name"], tool_call_id=call["id"], status="error") for call in unread]
+        reply, unread = _answer_unread(reply)
+        applied += unread
         completed, reason = None, ""
         if response.structured_response is not None:
             try:
@@ -471,7 +549,8 @@ def build_agent_for_role(
         # A dispatch may only narrow its own schema: a Stage outcome check to
         # its exact criteria, a planner to the evidence it really has.
         raise ValueError("response format override must narrow the Stage role's own schema")
-    middleware = [_RepetitionGuard(response_format.schema.__name__ if response_format else ""), _RequestDeadline()]
+    middleware = [_RepetitionGuard(response_format.schema.__name__ if response_format else ""),
+                  _UnreadReplies(response_format is not None), _RequestDeadline()]
     if role == "planner":
         draft = draft or PlanDraft(response_format.schema)
         tools = [*tools, *draft.tools.values()]
