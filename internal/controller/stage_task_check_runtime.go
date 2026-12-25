@@ -58,6 +58,6 @@ func resolveStageVerifierRuntime(project *tidev1.Project, namespace, level, imag
 	// The independent verifier uses its own bounded defaults. Authored Task caps
 	// describe the executor and cannot implicitly enlarge this check's limits.
 	defaults := podjob.DefaultCaps(nil, podjob.JobKindVerifier)
-	caps, err := resolveStageTaskCaps(defaults)
+	caps, err := resolveStageTaskCaps(defaults, defaultVerifierIterations)
 	return provider, image, caps, err
 }

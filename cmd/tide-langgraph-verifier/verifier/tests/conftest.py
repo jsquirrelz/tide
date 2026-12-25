@@ -30,8 +30,9 @@ def command_sandbox_unit_seam(monkeypatch, request):
 @pytest.fixture(autouse=True)
 def fresh_gate_budget():
     """main() leaves its gate deadline and recorded results in the process."""
-    from verifier import tools
+    from verifier import agent, tools
     tools.begin_gate_commands(0)
+    agent.begin_model_rounds(None)
 
 
 # Wire-contract constants (48-RESEARCH.md <interfaces>; pkg/dispatch/envelope.go).

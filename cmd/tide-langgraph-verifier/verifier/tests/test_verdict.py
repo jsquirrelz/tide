@@ -768,6 +768,23 @@ def test_gate_commands_may_use_the_job_wall_clock(
     assert bounds == [900 - reserve, 900 - reserve - 500, floor]
 
 
+def test_the_envelope_bounds_the_model_rounds(tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict) -> None:
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    limits: list[int] = []
+
+    def _spy_run_agent(model, prompt, *, usage_sink=None) -> str:  # noqa: ARG001
+        limits.append(entrypoint.agent.recursion_limit())
+        return _approved_llm_result()
+
+    for iterations in (10, 20):
+        _run_verifier(
+            tmp_path, envelope_in_dict, _spy_run_agent,
+            caps={"wallClockSeconds": 900, "iterations": iterations, "inputTokens": 1, "outputTokens": 1},
+            verify={"gateCommand": "true", "commands": ["true"]},
+        )
+    assert limits[1] == 2 * limits[0]
+
+
 @pytest.mark.parametrize("caps", [None, {}, {"wallClockSeconds": 0}, {"wallClockSeconds": "900"}, {"wallClockSeconds": True}])
 def test_gate_timeout_without_a_usable_wall_clock_is_the_floor(caps) -> None:
     entrypoint.tools.begin_gate_commands((caps or {}).get("wallClockSeconds"))

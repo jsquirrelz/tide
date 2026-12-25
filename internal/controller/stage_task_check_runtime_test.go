@@ -31,7 +31,7 @@ func TestStageTaskCheckRuntimeResolution(t *testing.T) {
 	task.Spec.Caps = &tidev1.Caps{WallClockSeconds: 10000, Iterations: 1000}
 	r := &TaskReconciler{Deps: TaskReconcilerDeps{VerifierImage: "example.invalid/check@sha256:" + strings.Repeat("b", 64), VerifyDefaults: VerifyDefaults{Vendor: "openai", Model: "fixture-check-model"}}}
 	provider, image, caps, err := r.resolveStageTaskCheckRuntime(project, task)
-	if err != nil || provider.Vendor != "openai" || provider.Model != "fixture-check-model" || image != r.Deps.VerifierImage || caps.WallClockSeconds != 900 || caps.Iterations != 20 || caps.InputTokens != 1000000 || caps.OutputTokens != 131072 {
+	if err != nil || provider.Vendor != "openai" || provider.Model != "fixture-check-model" || image != r.Deps.VerifierImage || caps.WallClockSeconds != 900 || caps.Iterations != 50 || caps.InputTokens != 1000000 || caps.OutputTokens != 131072 {
 		t.Fatalf("independent check runtime did not preserve bounded verifier defaults: %v", err)
 	}
 	if task.Spec.Caps.WallClockSeconds != 10000 {

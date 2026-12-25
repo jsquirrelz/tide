@@ -32,7 +32,7 @@ func TestStageOutcomeRuntimeResolution(t *testing.T) {
 	p.Spec.Subagent.Levels.Task = &tidev1.LevelConfig{Vendor: "unsupported", Model: "wrong-task-model"}
 	r := &StageReconciler{Deps: PlannerReconcilerDeps{VerifierImage: "example.invalid/outcome@sha256:" + strings.Repeat("b", 64)}}
 	provider, image, caps, err := r.resolveStageOutcomeRuntime(p, s)
-	if err != nil || provider.Vendor != "openai" || provider.Model != "stage-native-model" || image != r.Deps.VerifierImage || caps.WallClockSeconds != 900 || caps.Iterations != 20 {
+	if err != nil || provider.Vendor != "openai" || provider.Model != "stage-native-model" || image != r.Deps.VerifierImage || caps.WallClockSeconds != 900 || caps.Iterations != 50 {
 		t.Fatal("outcome runtime borrowed a Task/legacy container or lost verifier bounds", err)
 	}
 	r.Deps.VerifyDefaults = VerifyDefaults{Vendor: "openai", Model: "independent-verifier"}
