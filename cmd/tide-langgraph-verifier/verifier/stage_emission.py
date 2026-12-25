@@ -167,8 +167,20 @@ def _references(value):
             yield from _references(item)
 
 
+def _check_repair(prior: list[dict], acceptance: list[dict]) -> None:
+    """The controller compares the two lists exactly, so a repair cannot move its own goal."""
+    if acceptance == prior:
+        return
+    before, after = ({item["id"]: item for item in items} for items in (prior, acceptance))
+    changed = [key for key in {**before, **after} if before.get(key) != after.get(key)]
+    raise ValueError(
+        "a repair keeps scope.priorPlan.acceptance unchanged: "
+        + (f"copy {_shown(changed)} from it exactly" if changed else "restore its order")
+    )
+
+
 def bind_emission(prompt: str, worktree: str) -> type[StagePlannerEmission]:
-    """The emission schema bound to the evidence and child limit of this dispatch.
+    """The emission schema bound to the evidence, limits and prior plan of this dispatch.
 
     The controller accepts a reference to a Stage's published plan, or to a file
     at the Project's base commit. A planner can only know the first from its
@@ -180,8 +192,9 @@ def bind_emission(prompt: str, worktree: str) -> type[StagePlannerEmission]:
         base, owner = planning["baseCommit"], planning["scope"]["projectRef"]["uid"]
         supplied = [ref for ref in _references(planning["scope"]) if ref["sourceUID"] != owner]
         limit = (planning.get("limits") or {}).get("maxChildren") or MAX_CHILDREN
+        criteria = planning["scope"]["priorPlan"]["acceptance"] if planning.get("repair") else None
     except (ValueError, KeyError, TypeError, AttributeError):
-        base, owner, supplied, limit = None, None, [], MAX_CHILDREN
+        base, owner, supplied, limit, criteria = None, None, [], MAX_CHILDREN, None
 
     def known(ref: dict) -> bool:
         if ref in supplied:
@@ -202,6 +215,8 @@ def bind_emission(prompt: str, worktree: str) -> type[StagePlannerEmission]:
                 f"unknown evidence reference {_shown(unknown)}: remove every checkRef and contextRef that cites it. "
                 "A reference may only be copied unchanged from the scope of the planning input"
             )
+        if criteria is not None:
+            _check_repair(criteria, body["acceptance"])
         return emission
 
     return pydantic.create_model(
@@ -247,6 +262,8 @@ Optional fields inherit the Project's settings. Omit caps, verification, gate,
 tidepool, dispatchOverride, sharedContext and dev from every Task unless the
 goal asks for what they change. Omit checkRefs unless the user input supplies
 the exact reference; never compose a commit, digest or UID.
+When the user input has repair, plan only what its findings need and copy
+scope.priorPlan.acceptance unchanged.
 
 For Tasks, include complete instructions in taskPrompts, keyed by each Task's
 promptPath. taskPrompts is a top-level field beside manifest, never inside it. Set each promptPath to prompts/<childKey>.md and use that exact text

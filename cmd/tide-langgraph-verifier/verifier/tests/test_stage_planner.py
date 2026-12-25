@@ -34,6 +34,7 @@ def test_stage_prompt_has_its_own_emission_contract():
     assert "StagePlannerEmission" in SYSTEM_PROMPT
     assert "planRef" not in SYSTEM_PROMPT
     assert "taskPrompts is a top-level field beside manifest" in " ".join(SYSTEM_PROMPT.split())
+    assert "copy scope.priorPlan.acceptance unchanged" in " ".join(SYSTEM_PROMPT.split())
 
 
 # An exact-membership rejection names what differs; it reaches both the
@@ -181,12 +182,15 @@ def test_bound_emission_accepts_only_real_evidence(fixture_worktree, place, sour
     retained = {"path": "plan.md", "commit": "a" * 40, "sha256": "b" * 64, "sourceUID": "stage-uid"}
     planning = {"baseCommit": base, "scope": {"projectRef": {"uid": "project-uid"}, "contextRefs": [
                     retained, {**ref, "path": "imported.md", "commit": "e" * 40}]},
-                "round": {"merge": [{"checkRefs": [{**retained, "path": "other.md"}]}]},
-                "repair": {"outcome": {**retained, "path": "report.json", "executionID": "check"}}}
+                "round": {"merge": [{"checkRefs": [{**retained, "path": "other.md"}]}]}}
+    report = {**retained, "path": "report.json", "executionID": "check"}
+    if source == "repair report":
+        planning["repair"] = {"outcome": report}
+        planning["scope"]["priorPlan"] = {"acceptance": proposal()["acceptance"]}
     ref = {"base": ref, "supplied": retained, "digest": {**ref, "sha256": "c" * 64},
            "commit": {**ref, "commit": "d" * 40}, "owner": {**ref, "sourceUID": "stage-uid"},
            "missing file": {**ref, "path": "absent.md"}, "execution": {**ref, "executionID": "attempt"},
-           "untrusted round": {**retained, "path": "other.md"}, "repair report": planning["repair"]["outcome"],
+           "untrusted round": {**retained, "path": "other.md"}, "repair report": report,
            "imported": planning["scope"]["contextRefs"][1],
            "too large": {**ref, "path": "large.md", "sha256": digest("large.md")},
            "symlink": {**ref, "path": "link.md", "sha256": digest("link.md")}}[source]
@@ -219,6 +223,31 @@ def test_bound_emission_applies_the_project_child_limit(tmp_path):
     body["manifest"]["children"][0]["spec"]["tidepool"] = {"n": 2, "reduce": {"strategy": "quorum", "minSuccess": 2}}
     with pytest.raises(ValueError, match="3 children after tidepool expansion; at most 2"):
         parse_emission(json.dumps(body), schema)
+
+
+@pytest.mark.parametrize("change,differs", [
+    ("none", None), ("reworded", '["done"]'), ("dropped", '["safe"]'), ("added", '["extra"]'), ("reordered", "order"),
+])
+def test_bound_emission_keeps_the_criteria_under_repair(tmp_path, change, differs):
+    """Incident (local install, 2026-12-25): a repair plan clarified one
+    criterion. The controller refuses that after the planner has exited, so the
+    Stage stayed at StageRepairRequested."""
+    from verifier.stage_emission import bind_emission, parse_emission
+
+    criteria = [{"id": "done", "description": "The output passes its check"}, {"id": "safe", "description": "Nothing else changes"}]
+    planning = {"baseCommit": "a" * 40, "repair": {"loopID": "check", "findings": []},
+                "scope": {"projectRef": {"uid": "project-uid"}, "priorPlan": {"acceptance": criteria}}}
+    body = {**proposal(), "acceptance": {
+        "none": criteria, "reworded": [{**criteria[0], "description": "The output passes both checks"}, criteria[1]],
+        "dropped": criteria[:1], "added": [*criteria, {"id": "extra", "description": "More"}], "reordered": criteria[::-1],
+    }[change]}
+    schema = bind_emission("Author the Stage proposal:\n" + json.dumps(planning), str(tmp_path))
+    if differs is None:
+        parse_emission(json.dumps(body), schema)
+        return
+    with pytest.raises(ValueError, match="a repair keeps scope.priorPlan.acceptance unchanged") as rejected:
+        parse_emission(json.dumps(body), schema)
+    assert differs in str(rejected.value)
 
 
 def test_bound_emission_without_planning_input_refuses_references(tmp_path):
