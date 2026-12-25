@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -63,7 +64,10 @@ func newRepairCohortFixture(t *testing.T, repairLimits ...int32) (*loopFixture, 
 	if len(repairLimits) > 1 {
 		project.Spec.StageDefaults.Verification.BudgetCents = new(int64(repairLimits[1]))
 	}
-	cohortCheck(t, repo.Storer.SetReference(plumbing.NewHashReference(plumbing.NewBranchReferenceName(project.Status.Git.BranchName), plumbing.NewHash(base.Commit))))
+	// The run branch already holds accepted work, so the commit an evaluation
+	// judges is not the Project base.
+	accepted, _ := candidateCommitFixture(t, repo, base.Commit, "earlier-accepted-work")
+	cohortCheck(t, repo.Storer.SetReference(plumbing.NewHashReference(plumbing.NewBranchReferenceName(project.Status.Git.BranchName), plumbing.NewHash(accepted))))
 	rootManifest, err := DefaultRootManifest(project)
 	cohortCheck(t, err)
 	rootRef, err := PersistDefaultRootManifest(ctx, repo, project, "Cohort", "cohort@example.invalid")
@@ -191,6 +195,7 @@ func prepareRepairCohortTask(t *testing.T) (*loopFixture, *tidev1.Task) {
 	f, project := newRepairCohortFixture(t, 2, 53)
 	input, err := NewPlannerInput(f.scope, project, f.input.Subject.Policy, f.input.Provider, f.input.Image, f.input.Subject.BaseCommit, 2, f.input.Caps)
 	cohortCheck(t, err)
+	input.Repair = &PlannerRepair{LoopID: f.event.LoopID, Outcome: *f.scope.Status.VerificationExecution.Output, Findings: []dispatch.RepairFinding{{Severity: "blocker", Summary: "The outcome is incomplete"}}}
 	f.scope, err = (PlannerIntentWriter{Reader: f.api, Status: f.api.Status(), Repository: f.repo, AuthorName: "Cohort", AuthorEmail: "cohort@example.invalid", Check: func(context.Context, *tidev1.Stage, *PlannerInput) error { return nil }}).Ensure(ctx, f.scope, input, 1, metav1.NewTime(time.Unix(2100, 0)))
 	cohortCheck(t, err)
 	e := f.scope.Status.PlannerExecution
@@ -333,6 +338,37 @@ func cohortExecuteAndCheckTask(t *testing.T, f *loopFixture, task *tidev1.Task, 
 	cohortCheck(t, err)
 	_, err = (TaskAcceptanceWriter{Reader: f.api, Repository: f.repo, AuthorName: "Cohort", AuthorEmail: "cohort@example.invalid", Check: func(context.Context, *tidev1.Task, *TaskAcceptance) error { return nil }}).Persist(ctx, task, integration, verification)
 	cohortCheck(t, err)
+}
+
+// A Stage repair edits the work its evaluation judged. The Project base does not
+// hold that work, so a Task that started there could not find it.
+func TestStageRepairWorkStartsFromJudgedCommit(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f, task := prepareRepairCohortTask(t)
+	ancestry, err := ReadTaskAncestry(ctx, f.api, task)
+	cohortCheck(t, err)
+	judged := f.input.Subject.BaseCommit
+	if judged == ancestry.Project.Status.Git.BaseSHA {
+		t.Fatal("the fixture judged the Project base, which proves nothing")
+	}
+	input, err := NewTaskInput(ctx, f.api, f.repo, task, f.input.Provider, f.input.Image, f.input.Caps)
+	cohortCheck(t, err)
+	if input.BaseCommit != judged || input.StartCommit() != judged {
+		t.Fatalf("repair Task starts from %s, want the judged commit %s", input.StartCommit(), judged)
+	}
+	child := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: task.Namespace, Name: "child", UID: "child-uid"}}
+	nested := &Ancestry{Project: ancestry.Project, Stages: append(slices.Clone(ancestry.Stages), child)}
+	for name, plan := range map[string]*tidev1.StagePlanBinding{"unplanned": nil, "first plan": {Revision: 1, Artifact: tidev1.StageArtifactRef{ExecutionID: "child-planner"}}, "supplied plan": {Revision: 2}} {
+		child.Spec.Plan = plan
+		if base, _, err := taskExecutionBase(ctx, f.api, f.repo, &tidev1.Task{}, nested); err != nil || base != judged {
+			t.Fatalf("%s: a Task of a Stage that a repair planned starts from %s, %v, want %s", name, base, err, judged)
+		}
+	}
+	child.Spec.Plan = &tidev1.StagePlanBinding{Revision: 2, Artifact: tidev1.StageArtifactRef{ExecutionID: "absent-planner"}}
+	if base, _, err := taskExecutionBase(ctx, f.api, f.repo, &tidev1.Task{}, nested); err == nil || base != "" {
+		t.Fatalf("a plan without its planner receipt selected base %s, %v", base, err)
+	}
 }
 
 func TestVerificationLoopRepairTaskMustMatchPlannerProposal(t *testing.T) {

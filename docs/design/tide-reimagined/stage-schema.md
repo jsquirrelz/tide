@@ -62,7 +62,9 @@ attempt, because that Stage's loop membership records one executor for each.
 A repairable independent Stage verdict can request the next revision
 of a planner-authored plan. The planner input binds the original loop ID,
 the exact retained verdict artifact and bounded findings. The proposal
-must preserve the original goal, policy and acceptance criteria. A
+must preserve the original goal, policy and acceptance criteria. Work
+that it plans starts from the integrated commit the verdict judged, not
+from the Project base, because it edits that work. A
 parent-supplied plan requires parent rescope. The old seal remains in
 the retained evaluator input and a stale approval cannot authorize the
 new revision. At exhaustion, `requireApproval` and `escalate` produce

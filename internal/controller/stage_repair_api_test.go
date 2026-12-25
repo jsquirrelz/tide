@@ -25,7 +25,9 @@ import (
 	"strings"
 	"time"
 
+	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/object"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
@@ -35,6 +37,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -58,7 +61,11 @@ func stageRepairScenario(scenario string) bool {
 func assertStageRepairAPI(ctx context.Context, r *StageReconciler, scope *tidev1.Stage, project *tidev1.Project, scenario string) {
 	repo, err := r.stageRepository(scope)
 	Expect(err).NotTo(HaveOccurred())
-	Expect(repo.Storer.SetReference(plumbing.NewHashReference(plumbing.NewBranchReferenceName(project.Status.Git.BranchName), plumbing.NewHash(project.Status.Git.BaseSHA)))).To(Succeed())
+	tip := plumbing.NewHash(project.Status.Git.BaseSHA)
+	if scenario == "Stage quality task" {
+		tip = acceptedWorkFixture(repo, tip)
+	}
+	Expect(repo.Storer.SetReference(plumbing.NewHashReference(plumbing.NewBranchReferenceName(project.Status.Git.BranchName), tip))).To(Succeed())
 	round := repairRoundScenario(scenario)
 	initialCost := int64(37)
 	repairCost := int64(17)
@@ -400,6 +407,20 @@ func assertStageRepairAPI(ctx context.Context, r *StageReconciler, scope *tidev1
 	retainRepairEvidence(ctx, r, scope, project, scenario, rejected, original)
 }
 
+// acceptedWorkFixture commits work on top of base, as an accepted Task leaves on
+// the run branch, so that the judged commit is not the Project base.
+func acceptedWorkFixture(repo *gogit.Repository, base plumbing.Hash) plumbing.Hash {
+	GinkgoHelper()
+	parent, err := repo.CommitObject(base)
+	Expect(err).NotTo(HaveOccurred())
+	author := object.Signature{Name: "Fixture", Email: "fixture@example.invalid", When: time.Unix(1000, 0).UTC()}
+	encoded := &plumbing.MemoryObject{}
+	Expect((&object.Commit{Author: author, Committer: author, TreeHash: parent.TreeHash, ParentHashes: []plumbing.Hash{base}, Message: "fixture accepted work"}).Encode(encoded)).To(Succeed())
+	tip, err := repo.Storer.SetEncodedObject(encoded)
+	Expect(err).NotTo(HaveOccurred())
+	return tip
+}
+
 func exerciseStageRepairTask(ctx context.Context, r *StageReconciler, scope *tidev1.Stage, project *tidev1.Project, remove func(*batchv1.Job)) {
 	var tasks tidev1.TaskList
 	Expect(k8sClient.List(ctx, &tasks, client.InNamespace(scope.Namespace))).To(Succeed())
@@ -445,6 +466,13 @@ func exerciseStageRepairTask(ctx context.Context, r *StageReconciler, scope *tid
 	// keeping Job grace and a quarter of the window for activation.
 	executor, err := stageadmission.ReadTaskExecutionInput(ctx, repo, task)
 	Expect(err).NotTo(HaveOccurred())
+	// The repair edits the work that was judged, which the Project base lacks.
+	judged := input.Subject.BaseCommit
+	Expect(judged).NotTo(Equal(project.Status.Git.BaseSHA))
+	Expect(executor.BaseCommit).To(Equal(judged))
+	checkout := slices.IndexFunc(job.Spec.Template.Spec.InitContainers, func(c corev1.Container) bool { return c.Name == "worktree-checkout" })
+	Expect(checkout).To(BeNumerically(">=", 0))
+	Expect(job.Spec.Template.Spec.InitContainers[checkout].Args).To(ContainElement("--branch=" + judged))
 	Expect(executor.Caps.WallClockSeconds).To(BeNumerically("<=", 12*60-int(podjob.DefaultWallClockGraceSeconds)-12*60/4))
 	finishStageExecutorFixture(ctx, r, project, task, &job)
 	_, err = reconcile()

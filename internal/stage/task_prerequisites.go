@@ -181,7 +181,47 @@ func prerequisiteError(p tidev1.StagePrerequisite, err error) error {
 	return fmt.Errorf("accepted prerequisite %s %s UID %s revision %d: %w", p.Target.Kind, p.Target.Name, p.Target.UID, p.Revision, err)
 }
 
-// taskExecutionBase selects an accepted checkpoint containing all prerequisites.
+// stageRepairBase is the accepted commit whose evaluation asked for the repair
+// that planned this revision, or empty when no repair did. The repair planner's
+// retained input names it, and the plan it wrote edits that work. A supplied
+// plan has no planner, and a first revision repairs nothing.
+func stageRepairBase(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage) (string, error) {
+	plan := scope.Spec.Plan
+	if plan == nil || plan.Revision < 2 || plan.Artifact.ExecutionID == "" {
+		return "", nil
+	}
+	stage := tidev1.ScopeRef{Kind: kindStage, Name: scope.Name, UID: string(scope.UID)}
+	_, producer, err := ReadPlannerSettlement(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, stage, plan.Artifact.ExecutionID)
+	if err != nil {
+		return "", err
+	}
+	input, err := ReadPlannerInputArtifact(ctx, repo, stage, producer.Execution.Input)
+	if err != nil {
+		return "", err
+	}
+	if input.Repair == nil {
+		return "", nil
+	}
+	return input.BaseCommit, nil
+}
+
+// laterBase returns the one of two accepted commits that contains the other.
+func laterBase(ctx context.Context, repo *gogit.Repository, base, accepted string) (string, error) {
+	contains, err := commitContains(ctx, repo, base, accepted)
+	if err != nil {
+		return "", err
+	}
+	if contains {
+		return base, nil
+	}
+	if err := requireCommitContains(ctx, repo, accepted, base); err != nil {
+		return "", fmt.Errorf("accepted prerequisites require a qualified combined integration base: %w", err)
+	}
+	return accepted, nil
+}
+
+// taskExecutionBase selects an accepted checkpoint containing all prerequisites
+// and, below a revision that a Stage repair planned, the work it repairs.
 // It never merges content or adopts unchecked mutable branch contents as a base.
 func taskExecutionBase(ctx context.Context, reader client.Reader, repo *gogit.Repository, task *tidev1.Task, ancestry *Ancestry) (string, []TaskAcceptedPrerequisite, error) {
 	if err := ctx.Err(); err != nil {
@@ -207,6 +247,18 @@ func taskExecutionBase(ctx context.Context, reader client.Reader, repo *gogit.Re
 	if len(dependencies) > 160 {
 		return "", nil, fmt.Errorf("task prerequisites exceed observation bound")
 	}
+	for _, scope := range ancestry.Stages {
+		judged, err := stageRepairBase(ctx, repo, scope)
+		if err != nil {
+			return "", nil, fmt.Errorf("stage %s repaired base: %w", scope.Name, err)
+		}
+		if judged == "" {
+			continue
+		}
+		if base, err = laterBase(ctx, repo, base, judged); err != nil {
+			return "", nil, fmt.Errorf("stage %s repaired base: %w", scope.Name, err)
+		}
+	}
 	for n := range dependencies {
 		snapshot := &dependencies[n]
 		ref, integrated, err := readAcceptedPrerequisite(ctx, reader, repo, task.Namespace, projectScope(ancestry.Project), snapshot)
@@ -214,15 +266,8 @@ func taskExecutionBase(ctx context.Context, reader client.Reader, repo *gogit.Re
 			return "", nil, prerequisiteError(snapshot.Prerequisite, err)
 		}
 		snapshot.Acceptance, snapshot.IntegratedCommit = *ref, integrated
-		contains, err := commitContains(ctx, repo, base, snapshot.IntegratedCommit)
-		if err != nil {
+		if base, err = laterBase(ctx, repo, base, snapshot.IntegratedCommit); err != nil {
 			return "", nil, err
-		}
-		if !contains {
-			if err := requireCommitContains(ctx, repo, snapshot.IntegratedCommit, base); err != nil {
-				return "", nil, fmt.Errorf("accepted prerequisites require a qualified combined integration base: %w", err)
-			}
-			base = snapshot.IntegratedCommit
 		}
 	}
 	if len(dependencies) > 0 {
