@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from verifier import __main__ as entrypoint, envelope, inference
-from .conftest import _repo_root, FIXTURE_BASE_BRANCH
+from .conftest import _repo_root, FIXTURE_BASE_BRANCH, plan_calls
 
 STAGE_PROPOSAL = {
     "version": 1,
@@ -162,19 +162,17 @@ def test_real_entrypoint_sdk_role_graphs(tmp_path, fixture_worktree, envelope_in
         assert not {"models", "fallbacks", "provider", "route"}.intersection(body)
         tool_names = {t["function"]["name"] for t in body.get("tools", [])}
         message = {"role": "assistant", "content": "completed"}
-        tool_call = None
+        tool_calls = []
         if len(requests) == 1:
-            name, args = ("write_file", {"path": "result.txt", "content": "fixture result"}) if role == "executor" else ("git_read", {"git_args": "show HEAD:README.md"})
-            tool_call = (name, args)
+            tool_calls = [("write_file", {"path": "result.txt", "content": "fixture result"}) if role == "executor" else ("git_read", {"git_args": "show HEAD:README.md"})]
         elif role == "planner":
-            tool_call = ("StagePlannerEmission", STAGE_PROPOSAL)
+            tool_calls = plan_calls(STAGE_PROPOSAL)
         elif role == "verifier":
-            tool_call = ("GateDecision", {"verdict": "APPROVED", "summary": "fixture passed", "findings": []})
-        if tool_call:
-            name, args = tool_call
-            assert name in tool_names
-            message = {"role": "assistant", "content": None, "tool_calls": [{"id": f"call_{len(requests)}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}
-        response = {"id": "fixture", "object": "chat.completion", "created": 1, "model": provider["model"], "choices": [{"index": 0, "message": message, "finish_reason": "tool_calls" if tool_call else "stop"}]}
+            tool_calls = [("GateDecision", {"verdict": "APPROVED", "summary": "fixture passed", "findings": []})]
+        if tool_calls:
+            assert {name for name, _ in tool_calls} <= tool_names
+            message = {"role": "assistant", "content": None, "tool_calls": [{"id": f"call_{len(requests)}_{n}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}} for n, (name, args) in enumerate(tool_calls)]}
+        response = {"id": "fixture", "object": "chat.completion", "created": 1, "model": provider["model"], "choices": [{"index": 0, "message": message, "finish_reason": "tool_calls" if tool_calls else "stop"}]}
         if include_usage:
             response["usage"] = {"prompt_tokens": 8, "completion_tokens": 2, "total_tokens": 10}
         return httpx.Response(200, json=response)
@@ -192,7 +190,7 @@ def test_real_entrypoint_sdk_role_graphs(tmp_path, fixture_worktree, envelope_in
     out = json.loads((tmp_path / "out.json").read_text())
     assert status == 0, json.dumps(out)
     assert len(requests) == 2
-    assert any(m.get("role") == "tool" and m.get("tool_call_id") == "call_1" for m in requests[1]["messages"])
+    assert any(m.get("role") == "tool" and m.get("tool_call_id") == "call_1_0" for m in requests[1]["messages"])
     assert out["usage"]["endpointName"] == provider["endpointRef"]
     assert out["usage"]["endpointDigest"] == provider["endpoint"]["digest"]
     assert out["usage"]["costUnknown"] is (shared or not include_usage)

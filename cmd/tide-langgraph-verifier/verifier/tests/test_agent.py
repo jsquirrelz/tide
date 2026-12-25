@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.errors import GraphRecursionError
 
 from verifier import __main__ as entrypoint
@@ -18,7 +18,9 @@ from verifier import agent
 from verifier import envelope
 from verifier.envelope import EnvelopeIn
 from verifier.params import ParamsError
-from verifier.stage_emission import StagePlannerEmission
+from verifier.stage_emission import FinalCall, bind_emission
+
+from .conftest import plan_calls
 
 
 class FakeToolCallingModel(GenericFakeChatModel):
@@ -161,10 +163,187 @@ def test_run_agent_accepts_a_structured_output_sent_as_text(fixture_worktree: Pa
 
 def test_run_agent_counts_rejected_replies_not_the_calls_in_one(fixture_worktree: Path) -> None:
     """The framework answers every parallel structured call with one error."""
-    calls = [{"name": "StagePlannerEmission", "args": EMISSION, "id": f"call-{n}"}
-             for n in range(agent.REPEATED_TOOL_ERROR_LIMIT)]
-    model = _fake_model([AIMessage(content="", tool_calls=calls), AIMessage(content="", tool_calls=calls[:1])])
-    assert json.loads(agent.run_agent(model, "plan it", role="planner", level="stage"))["version"] == 1
+    child, final = plan_calls(EMISSION)
+    model = _StrictModel(_reply(*[final] * agent.REPEATED_TOOL_ERROR_LIMIT), _reply(child, final))
+    assert json.loads(agent.run_agent(model, "plan it", role="planner", level="stage")) == EMISSION
+
+
+def _reply(*calls: tuple[str, dict], broken: tuple[str, str] | None = None, content: str = "") -> AIMessage:
+    """One reply with these calls, and one more whose arguments the client could not read."""
+    return AIMessage(
+        content=content, usage_metadata={"input_tokens": 100, "output_tokens": 10, "total_tokens": 110},
+        tool_calls=[{"name": name, "args": args, "id": f"call-{next(_call_ids)}"} for name, args in calls],
+        invalid_tool_calls=[{"name": broken[0], "args": broken[1], "id": f"call-{next(_call_ids)}", "error": None}] if broken else [])
+
+
+class _StrictModel(FakeToolCallingModel):
+    """Refuses a transcript a real server refuses: a call that is broken, or that
+    has no answer before the next message. Keeps the transcript of each request."""
+
+    seen: list = []
+
+    def __init__(self, *replies: AIMessage) -> None:
+        super().__init__(messages=iter(replies), seen=[])
+
+    def _generate(self, messages, *args, **kwargs):
+        open_calls: set = set()
+        for message in messages:
+            if isinstance(message, ToolMessage):
+                open_calls.remove(message.tool_call_id)
+                continue
+            assert not open_calls, f"calls without an answer: {open_calls}"
+            if isinstance(message, AIMessage):
+                assert not message.invalid_tool_calls
+                open_calls = {call["id"] for call in message.tool_calls}
+        assert not open_calls, f"calls without an answer: {open_calls}"
+        self.seen.append(list(messages))
+        return super()._generate(messages, *args, **kwargs)
+
+
+TWO_TASKS = {**EMISSION, "manifest": {**EMISSION["manifest"], "children": [
+    {"childKey": key, "spec": {"promptPath": f"prompts/{key}.md", "filesTouched": [f"{key}.txt"], "declaredOutputPaths": [f"{key}.txt"]}}
+    for key in ("first", "second")]}, "taskPrompts": {f"prompts/{key}.md": f"Write {key}.txt" for key in ("first", "second")}}
+
+
+@pytest.mark.parametrize("together", [False, True], ids=["one call a reply", "one reply"])
+def test_a_planner_sends_its_plan_child_by_child(fixture_worktree: Path, together) -> None:
+    """Incident (planner, local model server, 2026-12-25): one missing quote refused a
+    whole plan of 8,600 tokens, and the model wrote all of it again six times."""
+    calls = plan_calls(TWO_TASKS)
+    model = _StrictModel(*([_reply(*calls)] if together else [_reply(call) for call in calls]))
+    usage: dict[str, Any] = {}
+
+    result = agent.run_agent(model, "plan it", role="planner", level="stage", usage_sink=usage)
+
+    assert json.loads(result) == TWO_TASKS
+    rounds = 1 if together else 3
+    assert (usage["iterations"], usage["input_tokens"], usage["output_tokens"], usage["usage_complete"]) == (
+        rounds, 100 * rounds, 10 * rounds, True)
+
+
+def test_a_refused_child_costs_only_that_child(fixture_worktree: Path) -> None:
+    first, second, final = plan_calls(TWO_TASKS)
+    refused = ("submit_task", {**second[1], "spec": {"promptPath": "prompts/second.md"}})
+    model = _StrictModel(_reply(first, refused, final), _reply(second), _reply(final))
+
+    assert json.loads(agent.run_agent(model, "plan it", role="planner", level="stage")) == TWO_TASKS
+
+    answers = {message.name + message.status: message.text for message in model.seen[1] if isinstance(message, ToolMessage)}
+    assert 'Refused ["second"]: spec.filesTouched: Field required' in answers["submit_taskerror"]
+    assert '["second"] was refused and is not in the plan' in answers["StagePlannerEmissionerror"]
+
+
+def test_a_refused_final_call_keeps_the_children(fixture_worktree: Path) -> None:
+    first, second, (name, final) = plan_calls(TWO_TASKS)
+    waiting = ("submit_task", {**second[1], "spec": {**second[1]["spec"], "executionDependencies": [
+        {"childKey": "frist", "evidence": "accepted"}]}})
+    whole = (name, TWO_TASKS)
+    model = _StrictModel(_reply(first), _reply(waiting), _reply(whole), _reply((name, final)), _reply(second), _reply((name, final)))
+
+    assert json.loads(agent.run_agent(model, "plan it", role="planner", level="stage")) == TWO_TASKS
+
+    unread, unknown = (model.seen[n][-1] for n in (3, 4))
+    assert "manifest: Extra inputs are not permitted" in unread.text
+    assert 'executionDependencies names no sibling ["frist"]' in unknown.text
+    assert all('The plan holds ["first", "second"].' in message.text for message in (unread, unknown))
+
+
+def test_a_refused_final_call_names_the_children_sent_beside_it(fixture_worktree: Path) -> None:
+    """The framework words this refusal before the children of the reply are applied."""
+    first, second, (name, final) = plan_calls(TWO_TASKS)
+    model = _StrictModel(_reply(first, second, (name, {**final, "acceptance": []})), _reply((name, final), (name, final)), _reply((name, final)))
+
+    assert json.loads(agent.run_agent(model, "plan it", role="planner", level="stage")) == TWO_TASKS
+
+    for seen in model.seen[1:]:
+        refusals = [message for message in seen if isinstance(message, ToolMessage) and message.name == name]
+        assert refusals and all(message.status == "error" for message in refusals)
+        assert all('The plan holds ["first", "second"].' in message.text for message in refusals)
+
+
+def test_the_last_submission_of_a_child_in_one_reply_counts(fixture_worktree: Path) -> None:
+    """The framework runs the tools of one reply at the same time."""
+    first, second, final = plan_calls(TWO_TASKS)
+    drafts = [("submit_task", {**first[1], "prompt": f"Draft {n}"}) for n in range(20)]
+    model = _StrictModel(_reply(*drafts, first, second, final))
+    assert json.loads(agent.run_agent(model, "plan it", role="planner", level="stage")) == TWO_TASKS
+
+
+def test_a_child_cut_off_beside_others_is_asked_for_again(fixture_worktree: Path) -> None:
+    """A reply that ends at the output limit loses its last call, not the ones before it."""
+    first, second, final = plan_calls(TWO_TASKS)
+    cut = ("submit_task", '{"childKey": "second", "sp')
+    model = _StrictModel(_reply(first, final, broken=cut), _reply(("git_read", {"git_args": "status"}), broken=cut),
+                         _reply(second), _reply(final))
+
+    assert json.loads(agent.run_agent(model, "plan it", role="planner", level="stage")) == TWO_TASKS
+
+    answers = [message for message in model.seen[1] if isinstance(message, ToolMessage)]
+    assert [message.status for message in answers] == ["error", "success", "error"]
+    assert "another call of the same reply was not read" in answers[0].text and "cut off" in answers[2].text
+
+
+def test_a_planner_keeps_its_children_when_a_reply_holds_no_call(fixture_worktree: Path) -> None:
+    first, second, final = plan_calls(TWO_TASKS)
+    model = _StrictModel(_reply(first), _reply(content="Now the second Task."), _reply(second),
+                         _reply(broken=("StagePlannerEmission", '{"planningMark')), _reply(final))
+
+    assert json.loads(agent.run_agent(model, "plan it", role="planner", level="stage")) == TWO_TASKS
+
+    assert 'The plan holds ["first"].' in model.seen[2][-1].text
+    assert 'The plan holds ["first", "second"].' in model.seen[4][-1].text
+
+
+def test_the_whole_plan_is_checked_against_its_dispatch_before_the_run_ends(fixture_worktree: Path) -> None:
+    """The entrypoint checks the returned plan again, but by then no model can correct it."""
+    planning = {"baseCommit": "a" * 40, "scope": {"projectRef": {"uid": "project-uid"}}}
+    schema = bind_emission("Author the Stage proposal:\n" + json.dumps(planning), str(fixture_worktree))
+    *children, (name, final) = plan_calls(TWO_TASKS)
+    invented = {**final, "acceptance": [{**final["acceptance"][0], "checkRefs": [
+        {"path": "invented.md", "commit": "a" * 40, "sha256": "b" * 64, "sourceUID": "x"}]}]}
+    model = _StrictModel(_reply(*children, (name, invented)), _reply((name, final)))
+    result = agent.run_agent(model, "plan it", role="planner", level="stage", response_format=agent.ToolStrategy(schema))
+    assert json.loads(result) == TWO_TASKS
+    assert any('unknown evidence reference ["invented.md"]' in message.text for message in model.seen[1])
+
+
+def test_a_planner_may_send_the_final_call_as_text(fixture_worktree: Path) -> None:
+    *children, (_, final) = plan_calls(TWO_TASKS)
+    model = _StrictModel(_reply(*children), AIMessage(content=json.dumps(final)))
+    assert json.loads(agent.run_agent(model, "plan it", role="planner", level="stage")) == TWO_TASKS
+
+
+def test_a_draft_belongs_to_one_run(fixture_worktree: Path) -> None:
+    first, _, final = plan_calls(TWO_TASKS)
+    unfinished = _StrictModel(_reply(first), *_only_prose("I stop here."))
+    assert agent.run_agent(unfinished, "plan it", role="planner", level="stage") == "I stop here."
+    model = _StrictModel(_reply(final), *_only_prose("Nothing is held."))
+    assert agent.run_agent(model, "plan it", role="planner", level="stage") == "Nothing is held."
+    assert "The plan holds []." in model.seen[1][-1].text
+
+
+def test_run_agent_ends_on_one_refused_child_repeated(fixture_worktree: Path) -> None:
+    empty = ("submit_task", {"childKey": "first", "spec": {}, "prompt": "Do"})
+    model = _StrictModel(*[_reply(empty) for _ in range(10)])
+    with pytest.raises(agent.RepeatedToolError, match="submit_task.*spec.promptPath: Field required"):
+        agent.run_agent(model, "plan it", role="planner", level="stage")
+    assert len(model.seen) == agent.REPEATED_TOOL_ERROR_LIMIT
+
+
+@pytest.mark.parametrize("role,level,output,document", [
+    ("planner", "stage", "StagePlannerEmission", {key: EMISSION[key] for key in ("planningMarkdown", "acceptance")}),
+    ("verifier", "", "GateDecision", {"verdict": "APPROVED", "summary": "gate passed", "findings": []}),
+])
+def test_a_refused_output_beside_another_call_does_not_end_the_run(
+    monkeypatch, fixture_worktree: Path, role, level, output, document
+) -> None:
+    """The framework stops after such a reply. The reminder then replaced the
+    answer of the other call, and a server rejects a call without an answer."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    children = plan_calls(EMISSION)[:-1] if role == "planner" else []
+    model = _StrictModel(_reply(("git_read", {"git_args": "ls-files"}), (output, {})), _reply(*children, (output, document)))
+    agent.run_agent(model, "do it", role=role, level=level)
+    assert any(isinstance(message, ToolMessage) and "README.md" in message.text for message in model.seen[1])
 
 
 def test_run_agent_asks_again_when_a_reply_skips_the_structured_output(fixture_worktree: Path) -> None:
@@ -177,7 +356,7 @@ def test_run_agent_asks_again_when_a_reply_skips_the_structured_output(fixture_w
         AIMessage(content="", usage_metadata=counts, invalid_tool_calls=[
             {"name": "StagePlannerEmission", "args": '{"version": 1, "plann', "id": "call-1", "error": None}]),
         AIMessage(content="", usage_metadata=counts, tool_calls=[
-            {"name": "StagePlannerEmission", "args": EMISSION, "id": "call-2"}]),
+            {"name": name, "args": args, "id": name} for name, args in plan_calls(EMISSION)]),
     ])
     usage: dict[str, Any] = {}
     result = agent.run_agent(model, "plan it", role="planner", level="stage", usage_sink=usage)
@@ -226,6 +405,17 @@ def test_run_agent_bounds_model_rounds_not_graph_steps(fixture_worktree: Path, c
         agent.run_agent(_fake_model(reading), "fix it", role="executor")
 
     assert capsys.readouterr().err.count("started executor model request") == rounds
+
+
+def test_run_agent_bounds_the_rounds_of_a_planner(fixture_worktree: Path) -> None:
+    """A round that only changes the draft, or whose final call is refused, runs
+    no tools step, so the graph's step limit alone allows half as many again."""
+    agent.begin_model_rounds(6)
+    first, _, (name, final) = plan_calls(TWO_TASKS)
+    model = _StrictModel(*[_reply(("submit_task", {**first[1], "prompt": f"Draft {n}"}), (name, {**final, "noWork": n})) for n in range(20)])
+    with pytest.raises(agent.EmissionExhaustedError, match="used all 6 model rounds"):
+        agent.run_agent(model, "plan it", role="planner", level="stage")
+    assert len(model.seen) == 6
 
 
 def test_run_agent_keeps_going_after_an_error_the_model_recovers_from(fixture_worktree: Path) -> None:
@@ -617,8 +807,9 @@ def test_planner_role_has_read_tools_and_stage_emission_schema(monkeypatch) -> N
 
     agent.build_agent_for_role(_fake_model(["unused"]), "planner", level="stage")
 
-    assert {t.name for t in calls[0]["tools"]} == {"git_read", "read_file"}
-    assert calls[0]["response_format"].schema is StagePlannerEmission
+    assert {t.name for t in calls[0]["tools"]} == {"git_read", "read_file", "submit_task", "submit_stage", "remove_child"}
+    assert calls[0]["response_format"].schema is FinalCall
+    assert set(FinalCall.model_fields) == {"planningMarkdown", "acceptance", "noWork"}
 
 
 def test_reduce_role_has_no_tools(monkeypatch) -> None:

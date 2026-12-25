@@ -445,8 +445,32 @@ effective policies, capability rails, references and expanded dependency graphs.
 
 ## Stage authoring transport
 
-The LangGraph Stage planner emits `StagePlannerEmission` version 1 through a
-dedicated structured response, carried in `EnvelopeOut.stageProposal`:
+The LangGraph Stage planner sends its plan one child per tool call. The worker
+assembles `StagePlannerEmission` version 1 from the accepted children and
+carries it in `EnvelopeOut.stageProposal`:
+
+| Call | Arguments |
+|---|---|
+| `submit_task` | `childKey`, `spec`, `prompt` |
+| `submit_stage` | `childKey`, `spec` |
+| `remove_child` | `childKey` |
+| `StagePlannerEmission` (final) | `planningMarkdown`, `acceptance`, `noWork` |
+
+- Every submission is checked at once, against the rules of a single child and
+  the dispatch's own limits and evidence. A refusal names the field and leaves
+  the accepted children in place. An accepted reply lists the children held.
+- A `childKey` sent again replaces that child. A child whose last submission was
+  refused blocks the final call until it is corrected or removed.
+- The final call completes the plan. The worker writes `version`, `manifest` and
+  `taskPrompts`, with children in the order first submitted, and validates the
+  whole document. A refusal keeps the children.
+- The draft lives as long as one dispatch and is never persisted.
+
+Rejected: the whole plan in one call, because one wrong character lost every
+child; and one submit tool for both kinds, because its `spec` would be a union
+of both schemas and a refusal would name fields of the kind not meant.
+
+The assembled document is the same one a single call would carry:
 
 - `planningMarkdown`: the human review document, at most 64 KiB UTF-8.
 - `manifest`: the existing version-1 `stages` or `tasks` typed child manifest,

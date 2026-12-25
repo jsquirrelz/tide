@@ -355,6 +355,16 @@ class Handler(unittest.TestCase):
                                   dict(event='fixture-hold', hold='blocked.check', released=True, seconds=3.0),
                                   dict(event='fixture-request', tool='GateDecision', tokens=10, scenario='failure')])
 
+    def test_a_plan_is_sent_child_by_child_in_one_reply(self):
+        h, events, _ = self.serve(body(planner_messages('FAILURE_A06_ROOT'), tools('StagePlannerEmission')))
+        calls = self.response(h)[1]['choices'][0]['message']['tool_calls']
+        self.assertEqual([c['function']['name'] for c in calls], ['submit_task'] * 5 + ['StagePlannerEmission'])
+        self.assertEqual(len({c['id'] for c in calls}), len(calls))
+        first, final = (json.loads(calls[n]['function']['arguments']) for n in (0, -1))
+        self.assertEqual((first['childKey'], first['prompt'].split()[0]), ('blocked', 'FAILURE_TASK:blocked'))
+        self.assertEqual(set(final), {'planningMarkdown', 'acceptance'})
+        self.assertEqual([e['tool'] for e in events if e['event'] == 'fixture-request'], ['StagePlannerEmission'])
+
     def test_reset_aborts_the_connection_without_a_response(self):
         h, events, _ = self.serve(body(check_messages('relay', 1), CHECK_TOOLS))
         self.assertEqual(h.connection.calls[0][:3], ('setsockopt', socket.SOL_SOCKET, socket.SO_LINGER))

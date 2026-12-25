@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-
+from .conftest import _repo_root, plan_calls
 
 def proposal():
     return {
@@ -31,10 +31,13 @@ def proposal():
 def test_stage_prompt_has_its_own_emission_contract():
     from verifier.stage_emission import SYSTEM_PROMPT
 
-    assert "StagePlannerEmission" in SYSTEM_PROMPT
-    assert "planRef" not in SYSTEM_PROMPT
-    assert "taskPrompts is a top-level field beside manifest" in " ".join(SYSTEM_PROMPT.split())
-    assert "copy scope.priorPlan.acceptance unchanged" in " ".join(SYSTEM_PROMPT.split())
+    text = " ".join(SYSTEM_PROMPT.split())
+    assert "planRef" not in text
+    assert "one child per tool call: submit_task for each Task, submit_stage for each nested Stage" in text
+    assert "Never put children or Task prompts in that call" in text
+    assert "copy scope.priorPlan.acceptance unchanged" in text
+    # The worker writes these; asking for them invites the whole plan in one call.
+    assert not [field for field in ("version=1", "manifestVersion", "childMode") if field in text]
 
 
 # An exact-membership rejection names what differs; it reaches both the
@@ -356,6 +359,216 @@ def test_bound_emission_without_planning_input_refuses_references(tmp_path):
         parse_emission(json.dumps(body), schema)
 
 
+def answer(draft, name, **arguments):
+    return draft.answer({"type": "tool_call", "id": "call", "name": name, "args": arguments})
+
+
+def send(draft, document):
+    """Send a whole proposal child by child, and return the document its final call completes."""
+    from verifier.stage_emission import FinalCall
+
+    *children, (_, final) = plan_calls(document)
+    for name, arguments in children:
+        assert answer(draft, name, **arguments).status == "success"
+    return draft.complete(FinalCall.model_validate(final))
+
+
+def task(key, **spec):
+    path = f"prompts/{key}.md"
+    return {"childKey": key, "prompt": f"Produce {key}.txt",
+            "spec": {"promptPath": path, "filesTouched": [f"{key}.txt"], "declaredOutputPaths": [f"{key}.txt"], **spec}}
+
+
+def after(key, evidence="accepted"):
+    return [{"childKey": key, "evidence": evidence}]
+
+
+def direct_plan(kind):
+    body = proposal()
+    if kind == "tasks":
+        body["planningMarkdown"] = "# Plán\nZuerst \"b\", dann a"
+        children = [task("b", executionDependencies=after("a"), verification={"commands": ['python -c "print(1)"']}),
+                    task("a", caps=None, tidepool={"n": 2, "reduce": {"strategy": "quorum", "minSuccess": 1}}),
+                    task("c", executionDependencies=after("b"))]
+        body["taskPrompts"] = {child["spec"]["promptPath"]: child.pop("prompt") for child in children}
+        body["manifest"]["children"] = children
+        return body
+    body.pop("taskPrompts")
+    body["manifest"] = {"manifestVersion": 1, "childMode": "stages", "children": [
+        {"childKey": "late", "spec": {"title": "Late", "goal": "Join", "planningPrerequisites": after("early", "plan")}},
+        {"childKey": "early", "spec": {"title": "Early", "goal": "Begin", "policy": {"approval": {"mode": "required"}}}}]}
+    if kind == "no work":
+        body["manifest"] = {"manifestVersion": 1, "childMode": "tasks", "children": []}
+        body["noWork"] = {"reason": "Already satisfied", "evidenceRefs": [
+            {"path": "a", "commit": "a" * 40, "sha256": "b" * 64, "sourceUID": "stage-uid"}]}
+    return body
+
+
+@pytest.mark.parametrize("kind", ["tasks", "stages", "no work"])
+def test_a_plan_sent_child_by_child_is_the_document_sent_whole(kind):
+    from verifier.stage_emission import PlanDraft, StagePlannerEmission, parse_emission
+
+    body = direct_plan(kind)
+    sent = send(PlanDraft(StagePlannerEmission), body)
+    assert sent.model_dump_json(by_alias=True, exclude_none=True) == parse_emission(
+        json.dumps(body)).model_dump_json(by_alias=True, exclude_none=True)
+    assert len(sent.manifest.children) == len(body["manifest"]["children"])
+
+
+def broken_text(child):
+    """The spec as a server passes it on when a command lacks its closing quote."""
+    text = json.dumps({**child["spec"], "verification": {"commands": ["python -c 'print(1)'"]}})
+    return {**child, "spec": text.replace("print(1)'\"", "print(1)'", 1)}
+
+
+@pytest.mark.parametrize("name,child,diagnostic", [
+    ("submit_task", {"childKey": "b", "prompt": "Do", "spec": {"promptPath": "prompts/b.md", "filesTouched": ["b"]}},
+     'Refused ["b"]: spec.declaredOutputPaths: Field required'),
+    ("submit_task", broken_text(task("b")), 'Refused ["b"]: spec: sent as text that is not valid JSON'),
+    ("submit_task", {**task("b"), "prompt": "é" * 40000}, "prompt is 80000 bytes; at most 65536"),
+    ("submit_task", {**task("b"), "prompt": ""}, "prompt: String should have at least 1 character"),
+    ("submit_task", {**task("b"), "config": {}}, "config: Extra inputs are not permitted"),
+    ("submit_task", task("b", goal="Deliver"), "spec.goal: Extra inputs are not permitted"),
+    ("submit_task", task("b", promptPath="../b.md"), "spec.promptPath must be a relative path"),
+    ("submit_task", task("b", promptPath="prompts/a.md"), 'spec.promptPath is already used by ["a"]'),
+    ("submit_task", task("b", executionDependencies=after("b")), "spec.executionDependencies: a child that waits for itself"),
+    ("submit_task", task("b", executionDependencies=[{**after("a")[0], "revision": 1}]),
+     "spec.executionDependencies: symbolic dependency cannot carry a revision"),
+    ("submit_task", task("b", tidepool={"n": 2}), "tidepool requires reduce"),
+    ("submit_task", task("b", tidepool={"n": 15, "reduce": {"strategy": "quorum", "minSuccess": 1}}),
+     "17 children after tidepool expansion; at most 16"),
+    ("submit_stage", {"childKey": "b", "spec": {"title": "B", "goal": "Deliver"}}, "Tasks or nested Stages, never both"),
+    ("submit_task", {"spec": task("b")["spec"], "prompt": "Do"}, "Refused this child: childKey: Field required"),
+])
+def test_a_refused_child_leaves_the_others_in_place(name, child, diagnostic):
+    from verifier.stage_emission import FinalCall, PlanDraft, StagePlannerEmission
+
+    draft = PlanDraft(StagePlannerEmission)
+    assert answer(draft, "submit_task", **task("a")).content == 'Accepted ["a"]. The plan holds ["a"].'
+    refused = answer(draft, name, **child)
+    assert refused.status == "error" and diagnostic in refused.content and 'The plan holds ["a"].' in refused.content
+    accepted = answer(draft, "submit_task", **task("b"))
+    assert accepted.status == "success" and 'The plan holds ["a", "b"].' in accepted.content
+    plan = draft.complete(FinalCall.model_validate(plan_calls(proposal())[-1][1]))
+    assert plan.taskPrompts.keys() == {"prompts/a.md", "prompts/b.md"}
+
+
+@pytest.mark.parametrize("child,diagnostic", [
+    (("submit_task", task("c")), "3 Tasks; the Project's maxActiveTasks allows 2"),
+    (("submit_stage", {"childKey": "a", "spec": {"title": "A", "goal": "Deliver"}}), "maxDepth is 1"),
+    (("submit_stage", {"childKey": "a", "spec": {"title": "A", "goal": "Deliver", "contextRefs": [
+        {"path": "invented.md", "commit": "a" * 40, "sha256": "b" * 64, "sourceUID": "x"}]}}), 'unknown evidence reference ["invented.md"]'),
+], ids=["capacity", "depth", "reference"])
+def test_a_child_is_checked_against_its_dispatch_at_once(tmp_path, child, diagnostic):
+    from verifier.stage_emission import PlanDraft, bind_emission
+
+    limits = {"maxActiveTasks": 2, "maxDepth": 4 if "reference" in diagnostic else 1}
+    planning = {"baseCommit": "a" * 40, "scope": {"projectRef": {"uid": "project-uid"}}, "limits": limits}
+    draft = PlanDraft(bind_emission("Author the Stage proposal:\n" + json.dumps(planning), str(tmp_path)))
+    if child[0] == "submit_task":
+        for key in ("a", "b"):
+            answer(draft, "submit_task", **task(key))
+    refused = answer(draft, child[0], **child[1])
+    assert refused.status == "error" and diagnostic in refused.content
+
+
+@pytest.mark.parametrize("name,kind", [("submit_task", "tasks"), ("submit_stage", "stages")])
+def test_a_child_is_sent_as_typed_fields(name, kind):
+    """A nested object advertised as plain text comes back as one large string."""
+    from langchain_core.utils.function_calling import convert_to_openai_tool
+
+    from verifier.stage_emission import PlanDraft, StagePlannerEmission
+
+    draft = PlanDraft(StagePlannerEmission)
+    child = plan_calls(direct_plan(kind))[1][1]
+    advertised = convert_to_openai_tool(draft.tools[name])["function"]["parameters"]
+    assert set(advertised["required"]) == set(advertised["properties"]) == set(child)
+    spec = advertised["properties"]["spec"]
+    assert spec["type"] == "object" and set(child["spec"]) <= set(spec["properties"])
+    # Some servers pass it on as text all the same.
+    typed = answer(draft, name, **child), draft.children.copy()
+    as_text = answer(draft, name, **{**child, "spec": json.dumps(child["spec"])}), draft.children
+    assert typed[0].status == as_text[0].status == "success" and typed[1] == as_text[1]
+
+
+def test_a_child_can_be_replaced_and_removed():
+    from verifier.stage_emission import FinalCall, PlanDraft, StagePlannerEmission
+
+    draft = PlanDraft(StagePlannerEmission)
+    for key in ("a", "b", "c"):
+        answer(draft, "submit_task", **task(key))
+    replaced = {**task("a", promptPath="prompts/other.md"), "prompt": "Do it another way"}
+    assert answer(draft, "submit_task", **replaced).content == 'Accepted ["a"]. The plan holds ["a", "b", "c"].'
+    assert answer(draft, "remove_child", childKey="b").content == 'Removed ["b"]. The plan holds ["a", "c"].'
+    assert answer(draft, "remove_child", childKey="b").status == "error"
+    plan = draft.complete(FinalCall.model_validate(plan_calls(proposal())[-1][1]))
+    assert [child.childKey for child in plan.manifest.children] == ["a", "c"]
+    assert plan.taskPrompts == {"prompts/other.md": "Do it another way", "prompts/c.md": "Produce c.txt"}
+    for key in ("a", "c"):
+        answer(draft, "remove_child", childKey=key)
+    assert answer(draft, "submit_stage", childKey="a", spec={"title": "A", "goal": "Deliver"}).status == "success"
+
+
+def test_a_plan_is_not_completed_without_a_child_that_was_refused():
+    """A planner that forgets a refused child would lose its work without a trace."""
+    from verifier.stage_emission import FinalCall, PlanDraft, StagePlannerEmission
+
+    final = FinalCall.model_validate(plan_calls(proposal())[-1][1])
+    draft = PlanDraft(StagePlannerEmission)
+    for key in ("a", "b"):
+        answer(draft, "submit_task", **task(key))
+    for key in ("a", "lost"):
+        answer(draft, "submit_task", **task(key, filesTouched=[]))
+    with pytest.raises(ValueError, match=r'\["a", "lost"\] was refused and is not in the plan'):
+        draft.complete(final)
+    answer(draft, "submit_task", **task("a"))
+    assert answer(draft, "remove_child", childKey="lost").status == "success"
+    assert [child.childKey for child in draft.complete(final).manifest.children] == ["a", "b"]
+
+
+@pytest.mark.parametrize("change,diagnostic", [
+    ("sibling", 'names no sibling ["missing"]'), ("cycle", "dependency cycle"), ("criteria", 'acceptance ID ["done"]'),
+    ("empty", "requires explicit noWork"), ("no work", "nonempty work cannot claim noWork"),
+])
+def test_the_assembled_plan_meets_the_rules_that_span_children(change, diagnostic):
+    from verifier.stage_emission import FinalCall, PlanDraft, StagePlannerEmission
+
+    final = plan_calls(direct_plan("no work" if change == "no work" else "stages"))[-1][1]
+    draft = PlanDraft(StagePlannerEmission)
+    if change != "empty":
+        first = after({"sibling": "missing", "cycle": "b"}[change]) if change in ("sibling", "cycle") else []
+        answer(draft, "submit_task", **task("a", executionDependencies=first))
+        answer(draft, "submit_task", **task("b", executionDependencies=after("a")))
+    if change == "criteria":
+        final["acceptance"] = final["acceptance"] * 2
+    held = list(draft.children)
+    with pytest.raises(ValueError) as rejected:
+        draft.complete(FinalCall.model_validate(final))
+    refusal = draft.refusal(draft.reason(rejected.value))
+    assert diagnostic in refusal and f"The plan holds {json.dumps(held)}." in refusal
+    assert list(draft.children) == held
+
+
+def test_a_draft_accepts_the_reply_of_every_fixture_server():
+    """The offline endpoints answer as a planner; a plan the worker refuses would
+    end every qualification run at its first Stage."""
+    import ast
+
+    from verifier.stage_emission import PlanDraft, StagePlannerEmission
+
+    for path in ("hack/probe-inference/inference_fixture.py", "scripts/stage-cpu-comparison/testdata/parent-reviewed-server.py",
+                 "scripts/stage-qualification-admission/fixture_server.py"):
+        tree = ast.parse((_repo_root() / path).read_text())
+        tree.body = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "reply_calls"]
+        fixture = {}
+        exec(compile(tree, path, "exec"), fixture)
+        for kind in ("tasks", "stages", "no work"):
+            body = direct_plan(kind)
+            assert fixture["reply_calls"]("StagePlannerEmission", body) == plan_calls(body), path
+            send(PlanDraft(StagePlannerEmission), body)
+        assert fixture["reply_calls"]("git_read", {}) == [("git_read", {})]
+
+
 def test_stage_dispatch_refuses_invented_evidence(tmp_path, envelope_in_dict):
     from verifier import __main__ as entrypoint
 
@@ -472,7 +685,7 @@ def test_stage_dispatch_terminal_output_is_separate(tmp_path, envelope_in_dict, 
 
 def test_stage_agent_uses_read_tools_and_stage_response(monkeypatch):
     from verifier import agent
-    from verifier.stage_emission import StagePlannerEmission
+    from verifier.stage_emission import FinalCall, StagePlannerEmission
 
     captured = {}
 
@@ -492,8 +705,8 @@ def test_stage_agent_uses_read_tools_and_stage_response(monkeypatch):
         object(), "Deliver the outcome", role="planner", level="stage"
     )
     assert json.loads(raw) == proposal()
-    assert captured["response_format"].schema is StagePlannerEmission
-    assert {tool.name for tool in captured["tools"]} == {"git_read", "read_file"}
+    assert captured["response_format"].schema is FinalCall
+    assert {tool.name for tool in captured["tools"]} == {"git_read", "read_file", "submit_task", "submit_stage", "remove_child"}
     assert captured["system_prompt"] == agent.STAGE_PLANNER_SYSTEM_PROMPT
 
 

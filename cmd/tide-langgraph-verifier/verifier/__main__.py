@@ -252,9 +252,9 @@ WORKSPACE_ROOT_ENV = "TIDE_WORKSPACE_ROOT"
 DEFAULT_WORKSPACE_ROOT = "/workspace"
 
 # T-57-08-02: the ONE reason string both structured-output-miss classes route
-# through (RESEARCH.md Pitfall 1) — a run that never calls the emission tool
-# at all (structured_response stays unset, no exception raised) and a run
-# whose call fails Stage proposal validation are indistinguishable from a
+# through (RESEARCH.md Pitfall 1) — a run that never makes the final emission
+# call (structured_response stays unset, no exception raised) and a run
+# whose proposal fails Stage proposal validation are indistinguishable from a
 # refusal, and both must fail closed identically rather than reading as a
 # legitimate proposal. `detail` strings passed to
 # [_fail_emission_miss] are prefixed with this constant so the evaluator
@@ -395,11 +395,11 @@ def _fail_emission_miss(
     stage_env: EnvelopeIn | None = None,
 ) -> int:
     """Fail-closed helper for BOTH structured-output-miss classes
-    (T-57-08-02): the model never called the emission tool at all
+    (T-57-08-02): the model never completed its proposal with the final call
     (`structured_response` stays unset, no exception — RESEARCH.md
     Pitfall 1) and a Stage proposal that fails
     `stage_emission.parse_emission`. Both route here identically — a run
-    that never calls the tool is indistinguishable from a refusal.
+    that never makes that call is indistinguishable from a refusal.
 
     Writes exitCode=1 + terminalReason="invalid_output" to BOTH out.json
     and the termination stub — the exact closed-enum value
@@ -412,13 +412,10 @@ def _fail_emission_miss(
     validation failure the first pydantic error) — this becomes the
     evaluator feedback the re-emit loop shows the next attempt.
 
-    Two-layer split (RESEARCH.md Pitfall 1): `ToolStrategy(handle_errors=...)`
-    is the right layer for malformed tool-call ARGUMENTS (cheap, in-graph,
-    same invocation); this path is specifically for "never called the
-    tool" and for domain-level violations JSON Schema cannot express.
-    `ToolStrategy(handle_errors=...)` is not yet configured on the planner
-    entry (agent.py, plan 57-06's scope, not this plan's) — noted as a
-    candidate improvement in the SUMMARY rather than added here.
+    Two-layer split (RESEARCH.md Pitfall 1): a refused child or final call is
+    answered inside the agent loop, by the draft the planner sends its
+    proposal into (stage_emission.PlanDraft), and costs only that call. This
+    path is for a run that ended without completing its proposal.
 
     usage (D-1, plan 64-06): every call site of this helper is reached
     AFTER the model already ran (a schema-miss or recursion-exhausted

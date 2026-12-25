@@ -18,7 +18,7 @@ def load_handler():
 
 
 class OutcomeFixtureTest(unittest.TestCase):
-    def request(self, completed, *, path="/api/two/v1/chat/completions", tools=None, content="Check criterion both"):
+    def request(self, completed, *, path="/api/two/v1/chat/completions", tools=None, content="Check criterion both", every=False):
         body = {
             "model": "fixture-coder",
             "messages": [{"role": "user", "content": content}],
@@ -38,7 +38,9 @@ class OutcomeFixtureTest(unittest.TestCase):
         handler.end_headers = lambda: None
         with contextlib.redirect_stdout(io.StringIO()):
             handler.do_POST()
-        return json.loads(handler.wfile.getvalue())["choices"][0]["message"]["tool_calls"][0]["function"]
+        calls = json.loads(handler.wfile.getvalue())["choices"][0]["message"]["tool_calls"]
+        self.assertEqual(len({call["id"] for call in calls}), len(calls))
+        return [call["function"] for call in calls] if every else calls[0]["function"]
 
     def test_outcome_starts_with_read_only_evidence(self):
         self.assertEqual(self.request(False)["name"], "git_read")
@@ -51,10 +53,14 @@ class OutcomeFixtureTest(unittest.TestCase):
         self.assertEqual([(item["id"], item["verdict"]) for item in result["criteria"]], [("both", "APPROVED")])
 
     def nested_plan(self, goal, path="/api/nested/v1/chat/completions"):
-        response = self.request(True, path=path, tools=("StagePlannerEmission",),
-                                content="Author the Stage proposal from this immutable planning input:\n" + json.dumps({"scope": {"goal": goal}}))
-        self.assertEqual(response["name"], "StagePlannerEmission")
-        return json.loads(response["arguments"])
+        """The plan behind a planner's calls: each child on its own, then the final call."""
+        *children, final = self.request(True, path=path, tools=("StagePlannerEmission",), every=True,
+                                        content="Author the Stage proposal from this immutable planning input:\n" + json.dumps({"scope": {"goal": goal}}))
+        self.assertEqual(final["name"], "StagePlannerEmission")
+        self.assertEqual(set(json.loads(final["arguments"])), {"planningMarkdown", "acceptance"})
+        (submit,) = {call["name"] for call in children}
+        return {"manifest": {"childMode": {"submit_task": "tasks", "submit_stage": "stages"}[submit],
+                             "children": [json.loads(call["arguments"]) for call in children]}}
 
     def test_nested_stage_decomposition_and_stage_dependency(self):
         root = self.nested_plan("NESTED_ROOT")
