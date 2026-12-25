@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any
 
 import pydantic
 from langchain.agents import create_agent
-from langchain.agents.middleware import AgentMiddleware, hook_config
+from langchain.agents.middleware import AgentMiddleware, ModelResponse, hook_config
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.callbacks import BaseCallbackHandler, get_usage_metadata_callback
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -117,6 +117,15 @@ _DURATION = re.compile(r"\d+(\.\d+)?\s?m?s\b")
 MAX_OUTPUT_REMINDERS = 2
 _REPEATED_TOOL_ERROR_TEXT_CHARS = 300
 
+# A server that cannot read the call its own model wrote may answer with a
+# server error. Only its wording tells that from a failure of the server. A
+# wrong guess costs MAX_OUTPUT_REMINDERS more requests and one repair attempt.
+_UNREAD_CALL = re.compile(r"(pars|invalid).*tool call|tool call.*(pars|invalid)", re.IGNORECASE | re.DOTALL)
+_UNREAD_REPLY = (
+    "Your last reply was not read, and nothing in it was done. It was too long, or its tool call was not valid JSON. "
+    "The same reply will fail again. Send a shorter one with one call. Write a long file in parts."
+)
+
 
 class UnknownRoleError(Exception):
     """Raised by [build_agent_for_role] when `role` is not a ROLE_REGISTRY
@@ -164,6 +173,15 @@ class RepeatedCallError(Exception):
             f"repeated earlier calls for {rounds} rounds and learned nothing new, last {call['name']!r} with "
             f"{redact.string(json.dumps(call['args'], sort_keys=True))[:_REPEATED_TOOL_ERROR_TEXT_CHARS]}"
         )
+
+
+class UnreadReplyError(Exception):
+    """Raised out of the agent loop when no reply of the model could be read,
+    one after another. The model's own failure: the server error it may come
+    from is quoted, never chained, so it does not count as the provider's."""
+
+    def __init__(self, count: int, cause: str) -> None:
+        super().__init__(f"{count} replies in a row could not be read: {cause[:_REPEATED_TOOL_ERROR_TEXT_CHARS]}")
 
 
 def _stale_rounds(messages: Sequence) -> int:
@@ -254,6 +272,73 @@ class _RequestDeadline(AgentMiddleware):
         return handler(request)
 
 
+def _refused_call(error: Exception) -> bool:
+    """Whether a server error is about the tool call that the model wrote."""
+    status = getattr(getattr(error, "response", None), "status_code", None)
+    return type(status) is int and status >= 500 and _UNREAD_CALL.search(str(error)) is not None
+
+
+def _at_output_limit(reply: AIMessage) -> bool:
+    ended = reply.response_metadata
+    return ended.get("finish_reason") == "length" or ended.get("stop_reason") == "max_tokens"
+
+
+def _answer_unread(reply: AIMessage) -> tuple[AIMessage, list[ToolMessage]]:
+    """The reply with its unreadable calls made readable, and an error for each.
+    A server rejects a broken call sent back to it, and a call without an answer."""
+    unread = [{"type": "tool_call", "name": call["name"] or "unknown", "args": {}, "id": call["id"]}
+              for call in reply.invalid_tool_calls]
+    if not unread:
+        return reply, []
+    reply = reply.model_copy(update={"tool_calls": [*reply.tool_calls, *unread], "invalid_tool_calls": []})
+    return reply, [ToolMessage(
+        "This call was cut off, or its arguments are not valid JSON, so it was not read. Send it again. "
+        "If it is long, send it as the only call of the reply, and write a long file in parts.",
+        name=call["name"], tool_call_id=call["id"], status="error") for call in unread]
+
+
+class _UnreadReplies(AgentMiddleware):
+    """Tells a model that its reply was not read, so that it sends another one.
+
+    A reply that reaches the output limit inside a tool call loses that call.
+    The client reports it as invalid, or the server leaves it out and the reply
+    looks like a final answer, or the server refuses the reply with an error.
+
+    A reply without any call is sent back here only for a role without a
+    structured output. The other roles are reminded of theirs."""
+
+    def __init__(self, structured: bool) -> None:
+        super().__init__()
+        self.structured = structured
+
+    def wrap_model_call(self, request: Any, handler: Any) -> Any:
+        lost: list = []
+        reminders = min(MAX_OUTPUT_REMINDERS, _model_rounds - _rounds_used(request.messages) - 1)
+        while True:
+            refusal = ""
+            try:
+                response = handler(request.override(messages=[*request.messages, *lost]))
+            except Exception as exc:  # noqa: BLE001 — any other error is raised again
+                if not _refused_call(exc):
+                    raise
+                # No usage: what the refused reply cost stays unknown.
+                response, refusal = ModelResponse(result=[AIMessage(content="")]), str(exc)
+            reply, *answers = response.result
+            readable, unread = bool(reply.tool_calls), []
+            if readable or not self.structured:
+                reply, unread = _answer_unread(reply)
+            if readable or not refusal and not unread and (self.structured or not _at_output_limit(reply)):
+                return dataclasses.replace(response, result=[*lost, reply, *answers, *unread])
+            if reminders <= 0:
+                break
+            reminders -= 1
+            if not unread:
+                reply = reply if reply.text else reply.model_copy(update={"content": "(no text)"})
+                unread = [HumanMessage(_UNREAD_REPLY)]
+            lost += [reply, *unread]
+        raise UnreadReplyError(_rounds_used(lost) + 1, refusal or "a tool call was cut off or was not valid JSON")
+
+
 class _PlanCalls(AgentMiddleware):
     """Settles a planner's reply against its draft, in the order of its calls.
 
@@ -273,15 +358,8 @@ class _PlanCalls(AgentMiddleware):
         if not reply.tool_calls:
             return response
         applied = [self.draft.answer(call) for call in reply.tool_calls if call["name"] in self.draft.tools]
-        # A server rejects a broken call sent back to it, and a call without an answer.
-        unread = [{"type": "tool_call", "name": call["name"] or "unknown", "args": {}, "id": call["id"]}
-                  for call in reply.invalid_tool_calls]
-        if unread:
-            reply = reply.model_copy(update={"tool_calls": [*reply.tool_calls, *unread], "invalid_tool_calls": []})
-            applied += [ToolMessage(
-                "This call was cut off, or its arguments are not valid JSON, so it was not read. Send it again. "
-                "If it is long, send it as the only call of the reply.",
-                name=call["name"], tool_call_id=call["id"], status="error") for call in unread]
+        reply, unread = _answer_unread(reply)
+        applied += unread
         completed, reason = None, ""
         if response.structured_response is not None:
             try:
@@ -471,7 +549,8 @@ def build_agent_for_role(
         # A dispatch may only narrow its own schema: a Stage outcome check to
         # its exact criteria, a planner to the evidence it really has.
         raise ValueError("response format override must narrow the Stage role's own schema")
-    middleware = [_RepetitionGuard(response_format.schema.__name__ if response_format else ""), _RequestDeadline()]
+    middleware = [_RepetitionGuard(response_format.schema.__name__ if response_format else ""),
+                  _UnreadReplies(response_format is not None), _RequestDeadline()]
     if role == "planner":
         draft = draft or PlanDraft(response_format.schema)
         tools = [*tools, *draft.tools.values()]
@@ -535,7 +614,7 @@ def _add_usage_entry(totals: dict[str, int], entry: Any) -> None:
         totals["cache_creation_tokens"] += _safe_int(details.get("cache_creation"))
 
 
-def _aggregate_usage(usage_metadata_by_model: Any, result: Any) -> dict[str, int]:
+def _aggregate_usage(usage_metadata_by_model: Any, result: Any, replies_received: int = 0) -> dict[str, int]:
     """Total, provider-agnostic summation over every LLM invocation of one
     `run_agent` call (DEC-2b) — the flattened raw-usage contract
     `{input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
@@ -552,8 +631,8 @@ def _aggregate_usage(usage_metadata_by_model: Any, result: Any) -> dict[str, int
     multi-round dispatch.
 
     `iterations` (DEC-3) is the count of `AIMessage` instances in
-    `result["messages"]`, or 0 when `result` is None because the invoke
-    raised before producing one.
+    `result["messages"]`, or `replies_received` when `result` is None because
+    the invoke raised and left no transcript.
 
     Never raises: every lookup is defensively typed so a missing key, a
     None mapping, or an unexpected shape contributes 0 rather than crashing
@@ -571,7 +650,7 @@ def _aggregate_usage(usage_metadata_by_model: Any, result: Any) -> dict[str, int
         for message in result.get("messages") or []:
             _add_usage_entry(totals, getattr(message, "usage_metadata", None))
 
-    iterations = 0
+    iterations = replies_received
     if isinstance(result, dict):
         messages = result.get("messages")
         if isinstance(messages, list):
@@ -589,15 +668,18 @@ def _aggregate_usage(usage_metadata_by_model: Any, result: Any) -> dict[str, int
 
 
 class _ModelProgress(BaseCallbackHandler):
-    """Publish only request boundaries and the registered role to the Pod log."""
+    """Publish only request boundaries and the registered role to the Pod log,
+    and count the replies."""
 
     def __init__(self, role: str) -> None:
         self.role = role if role in ROLE_REGISTRY else "agent"
+        self.replies = 0
 
     def on_chat_model_start(self, serialized: Any, messages: Any, **kwargs: Any) -> None:
         print(f"started {self.role} model request", file=sys.stderr, flush=True)
 
     def on_llm_end(self, response: Any, **kwargs: Any) -> None:
+        self.replies += 1
         print(f"received {self.role} model response", file=sys.stderr, flush=True)
 
     def on_llm_error(self, error: BaseException, **kwargs: Any) -> None:
@@ -680,7 +762,7 @@ def run_agent(
     still leaves the sink fully populated before re-raising — never
     partially written, never a KeyError for a downstream reader. `iterations`
     (DEC-3) counts LLM invocations, i.e. the number of `AIMessage` instances
-    in the returned message list — matching what "iterations" meant for the
+    in the returned message list, or the replies received when the run raised — matching what "iterations" meant for the
     removed CLI runtime (one stream turn per iteration); it is informational
     only, no cap or gate reads it. When `usage_sink` is None (the default),
     this function behaves exactly as before D-1.
@@ -717,13 +799,14 @@ def run_agent(
         messages: list = [{"role": "user", "content": prompt}]
         reminders = MAX_OUTPUT_REMINDERS
         result: dict[str, Any] | None = None
+        progress = _ModelProgress(role)
         with get_usage_metadata_callback() as usage_callback:
             try:
                 try:
                     while True:
                         result = compiled.invoke(
                             {"messages": messages},
-                            config={"recursion_limit": recursion_limit(messages), "callbacks": [_ModelProgress(role)]},
+                            config={"recursion_limit": recursion_limit(messages), "callbacks": [progress]},
                         )
                         if "structured_response" not in result:
                             last = result["messages"][-1]
@@ -760,7 +843,7 @@ def run_agent(
                     raise GraphRecursionError(exhausted) from exc
             finally:
                 if usage_sink is not None:
-                    usage_sink.update(_aggregate_usage(usage_callback.usage_metadata, result))
+                    usage_sink.update(_aggregate_usage(usage_callback.usage_metadata, result, progress.replies))
     if response_format is not None:
         expected_type = response_format.schema
         structured = result.get("structured_response")
