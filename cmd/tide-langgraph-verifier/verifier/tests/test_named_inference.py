@@ -63,6 +63,13 @@ def test_go_endpoint_digest_and_no_public_sdk_fallback(tmp_path, envelope_in_dic
         inference.profile(env)
 
 
+@pytest.mark.parametrize("golden", ["inference_endpoint_golden.json", "inference_endpoint_grouped_golden.json"])
+def test_worker_accepts_the_digest_go_computed(tmp_path, envelope_in_dict, golden):
+    provider = json.loads((_repo_root() / "pkg/dispatch/testdata" / golden).read_text())
+    _, env = load_env(tmp_path, envelope_in_dict, provider=provider)
+    assert inference.profile(env)["digest"] == provider["endpoint"]["digest"]
+
+
 def test_named_request_limits_fit_a_full_reply_from_a_slow_server(tmp_path, envelope_in_dict):
     _, env = load_env(tmp_path, envelope_in_dict)
     env.raw["caps"] = {"wallClockSeconds": 1800}

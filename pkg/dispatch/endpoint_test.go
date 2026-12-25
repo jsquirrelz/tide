@@ -55,14 +55,27 @@ func TestSparkEndpointRegistry(t *testing.T) {
 }
 
 func TestInferenceEndpointWire(t *testing.T) {
-	e := endpointFixture().WithDigest()
+	grouped := endpointFixture()
+	grouped.CapacityGroup = "shared"
+	for file, e := range map[string]InferenceEndpoint{
+		"inference_endpoint_golden.json":         endpointFixture(),
+		"inference_endpoint_grouped_golden.json": grouped,
+	} {
+		t.Run(file, func(t *testing.T) { checkEndpointWire(t, file, e.WithDigest()) })
+	}
+}
+
+// The worker recomputes this digest, so each optional field needs its own
+// Go-emitted fixture.
+func checkEndpointWire(t *testing.T, file string, e InferenceEndpoint) {
+	t.Helper()
 	in := ProviderSpec{Vendor: e.Vendor(), Model: e.Model, EndpointRef: e.Name, Endpoint: &e}
 	data, err := json.MarshalIndent(in, "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}
 	data = append(data, '\n')
-	path := filepath.Join("testdata", "inference_endpoint_golden.json")
+	path := filepath.Join("testdata", file)
 	if os.Getenv("UPDATE_GOLDEN") == "1" {
 		if err := os.WriteFile(path, data, 0600); err != nil {
 			t.Fatal(err)

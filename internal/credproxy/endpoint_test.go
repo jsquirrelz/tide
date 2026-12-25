@@ -96,6 +96,7 @@ func TestNamedEndpointTLSPathCredentialsAndDenials(t *testing.T) {
 		{"/openai/v1/chat/completions", `{"model":"other"}`, token, 403},
 		{"/openai/v1/chat/completions", `{"model":"fixture-coder","models":["other"]}`, token, 403},
 		{"/openai/v1/chat/completions", `{"model":"fixture-coder","fallbacks":["other"]}`, token, 403},
+		{"/openai/v1/chat/completions", `{"model":"fixture-coder","route":"fallback"}`, token, 403},
 		{"/openai/v1/chat/completions", `{"model":"fixture-coder","provider":{"order":["other"]}}`, token, 403},
 		{"/openai/v1/chat/completions", `{"model":"fixture-coder"}`, "wrong-token", 401},
 	} {
