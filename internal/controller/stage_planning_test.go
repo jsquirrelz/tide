@@ -576,6 +576,64 @@ func TestStagePlanningParksPendingChildCollisionAfterApproval(t *testing.T) {
 	}
 }
 
+// Incident (2026-12-25): a repair plan with reworded acceptance criteria was
+// refused every few seconds, and only the manager log said so.
+func TestStagePlanningParksRefusedPlan(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	r, _, _, scope, _ := configuredOutcomePreparation(t)
+	meta.SetStatusCondition(&scope.Status.Conditions, metav1.Condition{Type: "Ready", Status: metav1.ConditionFalse, Reason: "StageRepairRequested", ObservedGeneration: scope.Generation})
+	if err := r.Status().Update(ctx, scope); err != nil {
+		t.Fatal(err)
+	}
+	refusal := stageadmission.RefuseProposal(errors.New("repair must preserve original acceptance criteria"))
+	for attempt := range 2 {
+		version := scope.ResourceVersion
+		err := r.holdStagePublication(ctx, scope, refusal)
+		if o, ok := stageadmission.OutcomeOf(err); !ok || o.Reason != planRefusedReason || o.After != 0 || !errors.Is(err, refusal) {
+			t.Fatalf("refused plan is not parked: %v", err)
+		}
+		if err := r.Get(ctx, client.ObjectKeyFromObject(scope), scope); err != nil {
+			t.Fatal(err)
+		}
+		ready := meta.FindStatusCondition(scope.Status.Conditions, "Ready")
+		if ready == nil || ready.Status != metav1.ConditionFalse || ready.Reason != planRefusedReason || ready.Message != refusal.Error() {
+			t.Fatal("Ready does not say why the plan was refused", ready)
+		}
+		if attempt > 0 && scope.ResourceVersion != version {
+			t.Fatal("an unchanged refusal was written again")
+		}
+	}
+	version, unread := scope.ResourceVersion, errors.New("list failed")
+	if err := r.holdStagePublication(ctx, scope, unread); err != unread || scope.ResourceVersion != version { //nolint:errorlint // the same error, not one like it
+		t.Fatalf("a failed read became a hold: %v", err)
+	}
+}
+
+func TestStagePlanProposalRefusesContentNotFailedReads(t *testing.T) {
+	t.Parallel()
+	r, _, project, scope, _ := configuredOutcomePreparation(t)
+	proposal := &stageadmission.PlannerProposal{
+		PlanningMarkdown: "a Task outside its repository",
+		Acceptance:       []tidev1.StageAcceptanceCriterion{{ID: "a", Description: "d"}},
+		Tasks: &stageadmission.ChildManifest[stageadmission.TaskProposal]{ChildMode: "tasks", Children: []stageadmission.ManifestChild[stageadmission.TaskProposal]{
+			{ChildKey: "outside", Spec: &stageadmission.TaskProposal{PromptPath: "prompt.md", DeclaredOutputPaths: []string{"../outside"}}}}},
+	}
+	if err := r.validateStagePlanProposal(t.Context(), nil, scope, project, proposal); !stageadmission.ProposalRefused(err) || !strings.Contains(err.Error(), "task child outside") {
+		t.Fatalf("content is not refused: %v", err)
+	}
+	r.APIReader = failingListReader{r.APIReader}
+	if err := r.validateStagePlanProposal(t.Context(), nil, scope, project, proposal); err == nil || stageadmission.ProposalRefused(err) {
+		t.Fatalf("a failed read is a refusal: %v", err)
+	}
+}
+
+type failingListReader struct{ client.Reader }
+
+func (failingListReader) List(context.Context, client.ObjectList, ...client.ListOption) error {
+	return errors.New("list failed")
+}
+
 func TestStageAdmissionRollbackRetainsSettledPlanner(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

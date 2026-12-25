@@ -83,19 +83,29 @@ func (r *StageReconciler) publishRecoveredStagePlan(ctx context.Context, expecte
 			}
 			return lease.Check(ctx)
 		}
-		err := r.publishPendingStagePlan(ctx, repo, &current, ancestry, lease)
-		if errors.Is(err, stageadmission.ErrNoApprovedProposal) {
-			return r.recordStagePublicationHold(ctx, &current, "NoApprovedProposal", "No proposal cleared independent review. Inspect the planning receipts before rescoping.")
-		}
-		// A collision outlasts any earlier hold, such as ApprovalRequired, so
-		// Ready names the object an operator must remove.
-		if o, ok := stageadmission.OutcomeOf(err); ok && o.Reason == stageadmission.PendingChildCollisionReason {
-			if patchErr := r.recordStagePublicationHold(ctx, &current, o.Reason, err.Error()); patchErr != nil {
-				return errors.Join(err, patchErr)
-			}
-		}
-		return err
+		return r.holdStagePublication(ctx, &current, r.publishPendingStagePlan(ctx, repo, &current, ancestry, lease))
 	})
+}
+
+const planRefusedReason = "PlanRefused"
+
+// holdStagePublication names in Ready the holds that only an operator clears. A
+// refused plan stays refused, so it parks. Other results come back unchanged.
+func (r *StageReconciler) holdStagePublication(ctx context.Context, current *tidev1.Stage, err error) error {
+	if errors.Is(err, stageadmission.ErrNoApprovedProposal) {
+		return r.recordStagePublicationHold(ctx, current, "NoApprovedProposal", "No proposal cleared independent review. Inspect the planning receipts before rescoping.")
+	}
+	if stageadmission.ProposalRefused(err) {
+		err = stageadmission.Park(planRefusedReason, err)
+	}
+	// Either outlasts any earlier hold, such as ApprovalRequired. A collision
+	// names the object to remove.
+	if o, ok := stageadmission.OutcomeOf(err); ok && (o.Reason == planRefusedReason || o.Reason == stageadmission.PendingChildCollisionReason) {
+		if patchErr := r.recordStagePublicationHold(ctx, current, o.Reason, err.Error()); patchErr != nil {
+			return errors.Join(err, patchErr)
+		}
+	}
+	return err
 }
 
 func (r *StageReconciler) publishPendingStagePlan(ctx context.Context, repo *gogit.Repository, current *tidev1.Stage, ancestry *stageadmission.Ancestry, lease *stageadmission.AdmissionLease) error {
@@ -247,7 +257,7 @@ func (r *StageReconciler) validateStagePlanProposal(ctx context.Context, repo *g
 			return err
 		}
 		if prior.Repair == nil || prior.Scope.PriorPlan == nil || !reflect.DeepEqual(prior.Scope.PriorPlan.Acceptance, proposal.Acceptance) {
-			return fmt.Errorf("repair must preserve original acceptance criteria")
+			return stageadmission.RefuseProposal(fmt.Errorf("repair must preserve original acceptance criteria"))
 		}
 	}
 	if proposal.Tasks != nil {
@@ -257,15 +267,15 @@ func (r *StageReconciler) validateStagePlanProposal(ctx context.Context, repo *g
 			}
 			spec := tidev1.TaskSpec{Verification: child.Spec.Verification, DeclaredOutputPaths: child.Spec.DeclaredOutputPaths}
 			if err := stageadmission.ValidateTaskAcceptanceContract(spec, policy); err != nil {
-				return fmt.Errorf("task child %s: %w", child.ChildKey, err)
+				return stageadmission.RefuseProposal(fmt.Errorf("task child %s: %w", child.ChildKey, err))
 			}
 		}
 	}
 	if err := inventory.ValidatePlannerProposalGraph(scope, scope.Status.PlannerExecution.TargetRevision, policy, proposal); err != nil {
-		return err
+		return stageadmission.RefuseProposal(err)
 	}
 	if err := r.checkStageTaskProposalConfiguration(project, proposal); err != nil {
-		return err
+		return stageadmission.RefuseProposal(err)
 	}
 	if err := r.checkStageProposalEvidence(ctx, repo, project, inventory, proposal); err != nil {
 		return err
