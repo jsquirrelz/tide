@@ -451,6 +451,7 @@ func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scop
 	wantState, wantCents, wantUnknown := stageExecutionCompleted, int64(37), int64(0)
 	if scenario == "terminal missing output" || scenario == "terminal invalid output" {
 		wantState, wantCents, wantUnknown = stageExecutionFailed, 250, 1
+		expectPlannerFailureParked(ctx, r, observed, "delete the Project and apply it again")
 	}
 	Expect(observed.Status.PlannerExecution.State).To(Equal(wantState))
 	Expect(observed.Status.PlannerExecution.Settled).To(BeTrue())
@@ -583,6 +584,34 @@ func assertPendingNestedStages(ctx context.Context, r *StageReconciler, parent *
 			Expect(err).NotTo(HaveOccurred())
 		}
 	}
+}
+
+// A planner runs once, so a failed one leaves its Stage waiting on a person. Live
+// r2-h2-q4-q4-python reported "planner dispatch is pending" after its planner
+// had failed; the Stage must say that it failed, why, and what replaces it.
+func expectPlannerFailureParked(ctx context.Context, r *StageReconciler, scope *tidev1.Stage, replacement string) {
+	GinkgoHelper()
+	repo, err := r.stageRepository(scope)
+	Expect(err).NotTo(HaveOccurred())
+	_, out, err := stageadmission.RecoverPlannerOutput(ctx, repo, scope)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(out.Reason).NotTo(BeEmpty())
+	version := scope.ResourceVersion
+	result, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(scope)})
+	Expect(err).NotTo(HaveOccurred())
+	Expect(result.RequeueAfter).To(Equal(parkedBackstop))
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(scope), scope)).To(Succeed())
+	Expect(scope.ResourceVersion).To(Equal(version), "an unchanged failure was written again")
+	ready, waiting := meta.FindStatusCondition(scope.Status.Conditions, "Ready"), meta.FindStatusCondition(scope.Status.Conditions, stageWaitingCondition)
+	Expect(ready).NotTo(BeNil())
+	Expect(ready.Reason).To(Equal(stagePlannerFailedReason))
+	Expect(ready.Message).To(And(ContainSubstring(scope.Status.PlannerExecution.ID), ContainSubstring(out.Reason), ContainSubstring(replacement)))
+	Expect(waiting).NotTo(BeNil())
+	Expect(waiting.Status).To(Equal(metav1.ConditionTrue))
+	Expect(waiting.Reason).To(Equal(ready.Reason))
+	supplied := scope.DeepCopy()
+	supplied.Spec.Plan = &tidev1.StagePlanBinding{Revision: scope.Status.PlannerExecution.TargetRevision}
+	Expect(stagePlannerFailed(supplied)).To(BeFalse(), "a supplied plan replaces the failed attempt")
 }
 
 // A Stage whose planner Job fails holds the Stage that depends on it. An
