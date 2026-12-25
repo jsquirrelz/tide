@@ -256,7 +256,7 @@ func validateRetainedTaskCheckSubject(ctx context.Context, repo *gogit.Repositor
 	if err != nil {
 		return err
 	}
-	if !reflect.DeepEqual(actual, input) {
+	if !actual.MatchesRetained(input) {
 		return fmt.Errorf("task check subject differs from retained executor evidence")
 	}
 	return nil

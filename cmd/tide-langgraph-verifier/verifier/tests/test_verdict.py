@@ -664,6 +664,25 @@ def test_run_commands_out_of_band_records_timeout_as_nonzero(
     assert "timed out after 2.5s" in gate_findings[0].evidence
 
 
+def test_assembled_verdict_keeps_what_the_verifier_found() -> None:
+    """Incident 2026-12-25: a rejected Task's receipt had no findings, and its
+    summary held the verifier's whole JSON document as one line."""
+    found = {"dimension": "correctness", "severity": "major", "confidence": "high",
+             "evidence": "ledger.py:12 drops the last record", "suggestedFix": "flush at end of input"}
+    said = json.dumps({"verdict": "REPAIRABLE", "summary": "one record is lost", "findings": [found]})
+
+    passed = entrypoint._assemble_verdict(said, [("make test", 0, "")])
+    assert (passed.verdict, passed.summary) == (verdict.Verdict.REPAIRABLE, "one record is lost")
+    assert [f.model_dump(by_alias=True) for f in passed.findings] == [found]
+
+    failed = entrypoint._assemble_verdict(said, [("make test", 2, "boom")])
+    assert [f.dimension for f in failed.findings] == ["gate-command", "correctness"]
+    assert failed.summary == "1 of 1 gate command(s) failed"
+
+    prose = entrypoint._assemble_verdict("it looks fine\nto me", [("make test", 0, "")])
+    assert (prose.verdict, prose.summary, prose.findings) == (verdict.Verdict.BLOCKED, "it looks fine to me", [])
+
+
 def test_timed_out_gate_command_writes_structured_verdict_not_crash(
     tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
 ) -> None:

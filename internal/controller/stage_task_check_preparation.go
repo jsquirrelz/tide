@@ -219,7 +219,7 @@ func (r *TaskReconciler) verifyStageTaskCheckDispatchInputOnce(ctx context.Conte
 		if err != nil {
 			return nil, err
 		}
-		if !reflect.DeepEqual(stored, fresh) || owner.UID != project.UID || owner.ResourceVersion != project.ResourceVersion {
+		if !fresh.MatchesRetained(stored) || owner.UID != project.UID || owner.ResourceVersion != project.ResourceVersion {
 			return nil, fmt.Errorf("task check current input or Project differs from retained admission")
 		}
 		{

@@ -922,7 +922,8 @@ def _assemble_verdict(
     """Assemble the final GateDecision (D-06/T-51-02).
 
     The LLM's own gate_decision text (parsed fail-closed via
-    verdict.classify_verdict, D-04) is the baseline verdict. ANY out-of-band
+    verdict.parse_gate_decision, D-04) is the baseline verdict, and its
+    findings are kept behind the gate commands' own. ANY out-of-band
     command exiting non-zero structurally FORCES the verdict down to
     REPAIRABLE (or BLOCKED if the LLM itself already said BLOCKED) —
     dominance only ever pulls a verdict DOWN, never up, and a red gate-command
@@ -935,7 +936,7 @@ def _assemble_verdict(
     also stays fail-closed: never APPROVED, mirroring tools.py's
     fail-closed-if-empty discipline.
     """
-    llm_verdict = verdict.classify_verdict(llm_result_text)
+    judged = verdict.parse_gate_decision(llm_result_text)
 
     gate_findings = [
         verdict.Finding(
@@ -952,14 +953,14 @@ def _assemble_verdict(
         summary = "no gate command ran: verification is not authored or unresolved"
     elif gate_findings:
         final_verdict = (
-            verdict.Verdict.BLOCKED if llm_verdict == verdict.Verdict.BLOCKED else verdict.Verdict.REPAIRABLE
+            verdict.Verdict.BLOCKED if judged.verdict == verdict.Verdict.BLOCKED else verdict.Verdict.REPAIRABLE
         )
         summary = f"{len(gate_findings)} of {len(command_results)} gate command(s) failed"
     else:
-        final_verdict = llm_verdict
-        summary = _one_line(llm_result_text)
+        final_verdict = judged.verdict
+        summary = _one_line(judged.summary or llm_result_text)
 
-    return verdict.GateDecision(verdict=final_verdict, summary=summary, findings=gate_findings)
+    return verdict.GateDecision(verdict=final_verdict, summary=summary, findings=gate_findings + judged.findings)
 
 
 def _executor_floor_gate_audit_line(gate_evidence: executor_evidence.ExecutorFloorGateEvidence | None) -> str:

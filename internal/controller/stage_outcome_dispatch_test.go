@@ -134,11 +134,13 @@ func TestStageOutcomePendingChildAvoidsLease(t *testing.T) {
 	}
 }
 
-// A running sibling must not hide the child whose executor can never finish.
+// A running sibling must not hide the child that can never be accepted, whether
+// its executor stopped or its check asked for changes. Incident 2026-12-25: a
+// Stage waited on a dependent Task and never named the rejected one before it.
 func TestStageOutcomeNamesStoppedChild(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	for _, state := range []string{stageExecutionFailed, stageExecutionUnknown} {
+	for _, state := range []string{stageExecutionFailed, stageExecutionUnknown, "TaskCheckRepairable", "TaskCheckUnknown"} {
 		t.Run(state, func(t *testing.T) {
 			t.Parallel()
 			r, project, parent, api := configuredSyntheticOutcomeDispatch(t)
@@ -146,6 +148,8 @@ func TestStageOutcomeNamesStoppedChild(t *testing.T) {
 			if err := api.List(ctx, &tasks, client.InNamespace(parent.Namespace)); err != nil || len(tasks.Items) < 2 {
 				t.Fatal("fixture requires sibling Tasks", err)
 			}
+			stopped := &tasks.Items[len(tasks.Items)-1]
+			check := stopped.Status.StageCheckExecution
 			for i := range tasks.Items {
 				tasks.Items[i].Status.StageCheckExecution = nil
 				if err := api.Status().Update(ctx, &tasks.Items[i]); err != nil {
@@ -155,16 +159,25 @@ func TestStageOutcomeNamesStoppedChild(t *testing.T) {
 			if err := r.checkPendingOutcomeChildren(ctx, project, parent); !errors.Is(err, stageadmission.ErrTaskAcceptancePending) || strings.Contains(err.Error(), "tide rescope") {
 				t.Fatal("unfinished children were reported as stopped", err)
 			}
-			stopped := &tasks.Items[len(tasks.Items)-1]
-			stopped.Status.StageExecution.State, stopped.Status.StageExecution.Settled = state, true
+			hold, wants := stageadmission.ErrTaskAcceptancePending, []string{stopped.Name, "tide rescope stage/" + parent.Name}
+			if strings.HasPrefix(state, "TaskCheck") {
+				hold = stageadmission.ErrTaskAcceptanceMissing
+				stopped.Status.StageCheckExecution = check
+				meta.SetStatusCondition(&stopped.Status.Conditions, metav1.Condition{Type: "StageReady", Status: metav1.ConditionFalse, Reason: state,
+					Message: "Check fixture stopped. " + stageTaskReplacement(*stopped.Spec.StageRef), ObservedGeneration: stopped.Generation})
+				withholdTaskAcceptance(t, r, parent, stopped)
+			} else {
+				stopped.Status.StageExecution.State, stopped.Status.StageExecution.Settled = state, true
+				wants = append(wants, stopped.Status.StageExecution.ID, state)
+			}
 			if err := api.Status().Update(ctx, stopped); err != nil {
 				t.Fatal(err)
 			}
 			err := r.checkPendingOutcomeChildren(ctx, project, parent)
-			if !errors.Is(err, stageadmission.ErrTaskAcceptancePending) {
+			if !errors.Is(err, hold) {
 				t.Fatal("stopped child no longer holds its parent", err)
 			}
-			for _, want := range []string{stopped.Name, stopped.Status.StageExecution.ID, state, "tide rescope stage/" + parent.Name} {
+			for _, want := range wants {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("parent hold %q omits %q", err, want)
 				}

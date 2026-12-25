@@ -119,7 +119,7 @@ func (r *TaskReconciler) observeStageTaskAdmission(ctx context.Context, current 
 	if verdict != "" {
 		markStageTaskCheckObserved(current, verdict)
 		if verdict == dispatch.VerdictRepairable {
-			ready.Reason, ready.Message = "TaskCheckRepairable", "Independent check requires repair before Task acceptance"
+			ready.Reason, ready.Message = taskCheckRepairable, fmt.Sprintf("Check %s asks for changes, and a Task runs once for each revision. %s", current.Status.StageCheckExecution.ID, stageTaskReplacement(current.Status.StageCheckExecution.Parent))
 		} else if halt := meta.FindStatusCondition(current.Status.Conditions, tidev1.ConditionVerifyHalt); halt != nil && halt.Status == metav1.ConditionFalse && halt.Reason == stageadmission.VerificationResolved && halt.ObservedGeneration == current.Generation {
 			ready.Reason, ready.Message = halt.Reason, halt.Message
 		}
@@ -130,6 +130,21 @@ func (r *TaskReconciler) observeStageTaskAdmission(ctx context.Context, current 
 		return race
 	}
 	return errors.Join(r.Status().Patch(ctx, current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{})), race)
+}
+
+const (
+	taskCheckRepairable = "TaskCheckRepairable"
+	taskCheckUnknown    = "TaskCheckUnknown"
+)
+
+// stoppedTaskCheck returns the published explanation of a check that ended
+// without acceptance and that nothing in this revision will repeat.
+func stoppedTaskCheck(task *tidev1.Task) string {
+	ready := meta.FindStatusCondition(task.Status.Conditions, "StageReady")
+	if ready == nil || ready.ObservedGeneration != task.Generation || ready.Reason != taskCheckRepairable && ready.Reason != taskCheckUnknown {
+		return ""
+	}
+	return ready.Message
 }
 
 // Task work never repeats within its admitted revision. Only a reviewed
@@ -172,7 +187,7 @@ func stageTaskCheckStopped(task *tidev1.Task) (reason, message string) {
 	if e == nil || !e.Settled || e.State != stageExecutionUnknown {
 		return "", ""
 	}
-	return "TaskCheckUnknown", fmt.Sprintf("Check %s stopped without a result and keeps its reserved charge. %s", e.ID, stageTaskReplacement(e.Parent))
+	return taskCheckUnknown, fmt.Sprintf("Check %s stopped without a result and keeps its reserved charge. %s", e.ID, stageTaskReplacement(e.Parent))
 }
 
 // stageTaskAwaitsDispatch reports that the latest execution is either settled

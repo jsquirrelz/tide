@@ -28,6 +28,7 @@ import (
 
 	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -86,6 +87,7 @@ func assertDurableTaskCheckIntent(t *testing.T, repo *gogit.Repository, original
 		if err != nil || envelope.StageTaskCheck.ID != e.ID || envelope.StageTaskCheck.ExecutorID != original.Status.StageExecution.ID || envelope.AttemptID != e.ID {
 			t.Fatal("durable intent did not render its exact native envelope", err)
 		}
+		assertTaskCheckPrompt(t, current, stored)
 		envelope.Provider.Params["temperature"] = "transport mutation"
 		if stored.Provider.Params["temperature"] != "0" {
 			t.Fatal("transport mutation changed the saved independent input")
@@ -97,6 +99,43 @@ func assertDurableTaskCheckIntent(t *testing.T, repo *gogit.Repository, original
 		assertTaskCheckIntentHolds(t, writer, task, current, input)
 		assertTaskCheckExecutionLifecycle(t, repo, current)
 	})
+}
+
+// Incident (local install, 2026-12-25): the checker of a plan's first Task was
+// not told what that Task was asked to do. It read the repository's README and
+// returned REPAIRABLE for a file that the second Task was to deliver.
+func assertTaskCheckPrompt(t *testing.T, task *tidev1.Task, input *TaskCheckInput) {
+	t.Helper()
+	rebound := func(version int) string {
+		t.Helper()
+		copy := *input
+		copy.Version = version
+		ref := task.Status.StageCheckExecution.Input
+		ref.SHA256 = plannerInputDigest(mustTaskCheckInputBytes(t, &copy))
+		e, err := NewTaskCheckExecution(task, ref, 1, metav1.NewTime(time.Unix(2500, 0)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		envelope, err := copy.Envelope(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return envelope.Prompt
+	}
+	prompt := rebound(input.Version)
+	_, instructions, found := strings.Cut(prompt, "\nTask instructions:\n")
+	if !found || instructions != input.Subject.Prompt {
+		t.Fatalf("the checker does not get the Task's exact instructions:\n%s", prompt)
+	}
+	for _, want := range []string{"Other Tasks deliver the rest", "blocker:", string(dispatch.VerdictApproved) + ":", string(dispatch.VerdictRepairable) + ":", string(dispatch.VerdictBlocked) + ":"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("the checker is not told %q", want)
+		}
+	}
+	// A check dispatched before an upgrade is compared with its original text.
+	if got := rebound(1); got != "Verify the exact integrated Task output using every retained acceptance check" {
+		t.Errorf("a version 1 check changed its text to %q", got)
+	}
 }
 
 func assertTaskCheckInputDecoding(t *testing.T, input *TaskCheckInput) {
@@ -206,6 +245,19 @@ func assertTaskCheckArtifactRecovery(t *testing.T, api client.Client, repo *gogi
 	stored, err := ReadTaskCheckInputArtifact(ctx, reopened, input.Subject.Task, ref)
 	if err != nil || !reflect.DeepEqual(stored, input) {
 		t.Fatal("callback mutation changed retained independent input", err)
+	}
+	// An input that was retained before an upgrade keeps its version and still
+	// matches the one that is built now, until something else differs.
+	earlier := *input
+	earlier.Version = 1
+	if ref, err = writer.Persist(ctx, task, &earlier); err != nil {
+		t.Fatal(err)
+	}
+	if stored, err = ReadTaskCheckInputArtifact(ctx, reopened, input.Subject.Task, ref); err != nil || stored.Version != 1 || !input.MatchesRetained(stored) {
+		t.Fatal("an earlier input no longer matches", err)
+	}
+	if stored.BaseCommit = strings.Repeat("a", 40); input.MatchesRetained(stored) || input.MatchesRetained(nil) {
+		t.Fatal("a different input matches")
 	}
 	for _, scenario := range []string{"hash", "owner", "source", "path", "execution", "commit"} {
 		t.Run("artifact/"+scenario, func(t *testing.T) {
