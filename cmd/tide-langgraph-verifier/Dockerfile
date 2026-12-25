@@ -107,6 +107,7 @@ COPY cmd/tide-langgraph-verifier/verifier/command_capture.py /app/verifier/comma
 COPY cmd/tide-langgraph-verifier/verifier/stage_task_check.py /app/verifier/stage_task_check.py
 COPY cmd/tide-langgraph-verifier/verifier/stage_outcome_check.py /app/verifier/stage_outcome_check.py
 COPY cmd/tide-langgraph-verifier/verifier/stage_emission.py /app/verifier/stage_emission.py
+COPY cmd/tide-langgraph-verifier/verifier/json_text.py /app/verifier/json_text.py
 COPY cmd/tide-langgraph-verifier/verifier/sandbox.py \
      cmd/tide-langgraph-verifier/verifier/__init__.py \
      cmd/tide-langgraph-verifier/verifier/__main__.py \

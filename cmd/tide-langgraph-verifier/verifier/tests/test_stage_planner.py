@@ -101,6 +101,55 @@ def test_stage_emission_rejects_invalid_batches(mutation):
 
 # The controller refuses these after the planner has exited, so the worker must
 # refuse them while the model can still repair its plan.
+def test_stage_emission_reads_nested_values_sent_as_text():
+    """A model can write a nested value as JSON text."""
+    from verifier.stage_emission import parse_emission
+
+    body = proposal()
+    texts = {key: json.dumps(value) if isinstance(value, (dict, list)) else value for key, value in body.items()}
+    assert parse_emission(json.dumps(texts)) == parse_emission(json.dumps(body))
+
+
+@pytest.mark.parametrize("command,right,wrong,read", [
+    ('python -c "print(1)"', 'print(1)\\""', 'print(1)\\"', 'print(1)\\"]}}'),
+    ("python -c 'print(1)'", "print(1)'\"", "print(1)'", "print(1)']}}"),
+    ('python -c "print(1)"', 'python -c \\"', 'python -c "', 'python -c "'),
+], ids=["not closed", "not closed after another quote", "not escaped"])
+def test_stage_emission_names_the_string_that_breaks_its_text(command, right, wrong, read):
+    """Incident (planner, local model server, 2026-12-25): a command in the manifest
+    lacked its closing quote, the server passed the argument on as text, and
+    "should be a valid dictionary" told the model nothing. It planned for 18
+    minutes and failed."""
+    from verifier.stage_emission import parse_emission
+
+    body = proposal()
+    body["manifest"]["children"][0]["spec"]["verification"] = {"commands": [command]}
+    body["manifest"]["children"].append(body["manifest"]["children"][0])
+    text = json.dumps(body["manifest"])
+    assert right in text
+    with pytest.raises(ValueError) as refused:
+        parse_emission(json.dumps(body | {"manifest": text.replace(right, wrong, 1)}))
+    message = str(refused.value)
+    assert "manifest" in message and "not valid JSON" in message
+    assert "starts with\npython -c" in message and read in message
+    assert "without quotes inside it" in message
+    assert "should be a valid dictionary" not in message
+
+
+@pytest.mark.parametrize("text,diagnostic", [
+    ('{"childMode": "tasks", "childMode": "stages"}', 'duplicate key "childMode"'),
+    ("[" * 100_000, "nesting"),
+    ("x" * 5000, "not valid JSON"),
+    ('["' + '\\"' * 100_000 + '\n"]', "Invalid control character"),
+], ids=["duplicate key", "deep", "long", "many quotes before a raw newline"])
+def test_stage_emission_refuses_hostile_text_briefly(text, diagnostic):
+    from verifier.stage_emission import parse_emission
+
+    with pytest.raises(ValueError) as refused:
+        parse_emission(json.dumps(proposal() | {"manifest": text}))
+    assert diagnostic in str(refused.value) and len(str(refused.value)) < 1000
+
+
 @pytest.mark.parametrize("mutation,diagnostic", [
     ("overrides", "siblingOverrides has 1 entries for n=2"),
     ("no reducer", "tidepool requires reduce"),

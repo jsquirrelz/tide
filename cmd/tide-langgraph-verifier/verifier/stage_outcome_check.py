@@ -15,6 +15,7 @@ import pydantic
 from langchain.agents.structured_output import ToolStrategy
 
 from .envelope import EnvelopeIn
+from .json_text import decoded
 from .stage_task_check import CheckError, COMMIT, DIGEST, _artifacts, _duplicates, _git, _shown, _text
 from .verdict import GateDecision, Verdict
 
@@ -39,6 +40,8 @@ class StageOutcomeDecision(GateDecision):
     summary: str = pydantic.Field(default="", max_length=4096)
     criteria: list[CriterionDecision] = pydantic.Field(min_length=1, max_length=32)
     no_work: NoWorkDecision | None = pydantic.Field(default=None, alias="noWork")
+
+    _decoded_outcome = pydantic.field_validator("criteria", "no_work", mode="before")(decoded)
 
 
 def criterion_mismatch(expected: list[str], criteria: list[CriterionDecision]) -> str:
