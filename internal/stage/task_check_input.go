@@ -211,7 +211,7 @@ func validateTaskCheckInput(input *TaskCheckInput) error {
 }
 
 func validateTaskCheckSubject(subject *TaskInput, e *tidev1.StageTaskExecution) error {
-	if subject == nil || subject.Version != 3 || e == nil {
+	if subject == nil || subject.Version < 3 || e == nil {
 		return fmt.Errorf("task check requires complete retained executor ancestry")
 	}
 	raw, err := encodeTaskInput(subject)

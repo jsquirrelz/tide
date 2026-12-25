@@ -515,7 +515,7 @@ func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scop
 			Expect(matched).To(Equal(proposedChildren))
 			if scenario == "Task hop latency" {
 				assertStageTaskHopLatency(ctx, r, observed, project)
-			} else if scenario == "Task dispatch" || scenario == "Task executor failed" || scenario == "Task integration failure" || scenario == "Task verifier blocked" || scenario == "Task acceptance" || stageTaskRecheckScenario(scenario) {
+			} else if scenario == "Task dispatch" || scenario == "Task executor failed" || strings.HasPrefix(scenario, "Task repair") || scenario == "Task integration failure" || scenario == "Task verifier blocked" || scenario == "Task acceptance" || stageTaskRecheckScenario(scenario) {
 				assertStageTaskNormalDispatch(ctx, r, observed, project, scenario != "Task dispatch" && scenario != "Task verifier blocked")
 			} else {
 				assertStageTaskAdmissionObservation(ctx, r, observed, project, scenario)

@@ -165,6 +165,5 @@ spec:
     repoURL: https://github.com/jsquirrelz/tide.git
     credsSecretRef: tide-secrets
 
-  # Phase 2 SUB-04: 3 attempts per task (v1 default — recovers transient 429s,
-  # surfaces genuinely-broken tasks quickly).
+  # Executor attempts of one Task, repairs included. 3 is the default.
   maxAttemptsPerTask: 3

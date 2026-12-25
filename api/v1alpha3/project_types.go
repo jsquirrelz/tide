@@ -635,8 +635,9 @@ type ProjectSpec struct {
 	// +optional
 	Budget BudgetConfig `json:"budget,omitempty"`
 
-	// MaxAttemptsPerTask caps the number of dispatch attempts per Task before
-	// the Task is marked failed (Phase 2+, consumed by TaskReconciler in Plan 09).
+	// MaxAttemptsPerTask bounds the executor attempts of one Task in one Stage
+	// revision, the first included. A further attempt repairs work that failed
+	// or that its independent check sent back. Unset means 3; 1 allows no repair.
 	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:validation:Maximum=10
 	// +optional

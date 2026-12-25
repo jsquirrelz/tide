@@ -5,6 +5,7 @@ import json
 import os
 from datetime import datetime
 
+import httpx
 import pytest
 
 from verifier import __main__ as entrypoint
@@ -15,19 +16,30 @@ BILLING_HALT = json.loads(BILLING_HALT_GOLDEN_FIXTURE.read_text())
 
 
 class _ProviderResponse:
-    def __init__(self, headers):
-        self.headers = headers
+    def __init__(self, headers, status_code):
+        self.headers, self.status_code = headers, status_code
 
 
 class _ProviderError(Exception):
     """The shape provider SDK status errors share: the HTTP response rides along."""
 
-    def __init__(self, headers):
-        super().__init__("Error code: 400")
-        self.response = _ProviderResponse(headers)
+    def __init__(self, headers, status_code=400):
+        super().__init__(f"Error code: {status_code}")
+        self.response = _ProviderResponse(headers, status_code)
 
 
-@pytest.mark.parametrize("outcome", ["completed", "empty", "scope", "agent-error", "build-error", "billing-exhaustion"])
+# Failures of the provider and not of the work: the controller spends no repair on them.
+PROVIDER_FAILURES = {
+    "rate-limit": _ProviderError({}, 429),
+    "server-error": _ProviderError({}, 503),
+    "lost-connection": httpx.ConnectError("connection refused"),
+    "timeout": httpx.ReadTimeout("read timed out"),
+}
+
+
+@pytest.mark.parametrize("outcome", [
+    "completed", "empty", "scope", "agent-error", "build-error", "billing-exhaustion", "bad-request", *PROVIDER_FAILURES,
+])
 def test_stage_executor_terminal_identity_and_usage(
     tmp_path, monkeypatch, fixture_worktree, envelope_in_dict, outcome,
 ):
@@ -50,6 +62,10 @@ def test_stage_executor_terminal_identity_and_usage(
         if outcome == "billing-exhaustion":
             # LangChain may wrap the SDK error; the marker survives in the cause.
             raise RuntimeError("model call failed") from _ProviderError({BILLING_HALT["header"]: BILLING_HALT["headerValue"]})
+        if outcome == "bad-request":
+            raise _ProviderError({})
+        if outcome in PROVIDER_FAILURES:
+            raise RuntimeError("model call failed") from PROVIDER_FAILURES[outcome]
         if outcome in ("completed", "scope"):
             path = "EXECUTOR_WROTE_THIS.txt" if outcome == "completed" else "outside.txt"
             (fixture_worktree / path).write_text("fixture result")
@@ -67,12 +83,12 @@ def test_stage_executor_terminal_identity_and_usage(
     assert datetime.fromisoformat(out["completedAt"].replace("Z", "+00:00")).tzinfo
     assert out["terminalReason"] == {
         "completed": "completed", "empty": "blocked", "scope": "blocked",
-        "agent-error": "tool_failure", "build-error": "tool_failure", "billing-exhaustion": "tool_failure",
-    }[outcome]
+    }.get(outcome, "tool_failure")
     # The controller halts the Project only on this prefix (billing_halt_golden.json).
     billing = out.get("reason", "").startswith(BILLING_HALT["reasonPrefix"])
     assert billing == (outcome == "billing-exhaustion")
     assert stub.get("reason", "").startswith(BILLING_HALT["reasonPrefix"]) == billing
+    assert out.get("reason", "").startswith(BILLING_HALT["providerPrefix"]) == (outcome in PROVIDER_FAILURES)
     assert out["terminalReason"] == stub["terminalReason"]
     if outcome == "build-error":
         assert "usage" not in out and "usage" not in stub

@@ -34,8 +34,12 @@ import (
 )
 
 func (r *TaskReconciler) prepareStageTaskCheckWithLease(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, lease *stageadmission.AdmissionLease) (*tidev1.Task, error) {
-	if task.Status.StageCheckExecution != nil {
+	if stageadmission.CurrentTaskCheck(task) != nil {
 		return task, nil
+	}
+	attempt := int32(1)
+	if previous := task.Status.StageCheckExecution; previous != nil {
+		attempt = previous.Attempt + 1
 	}
 	requested := metav1.NewTime(r.stageTaskCheckNow().UTC().Truncate(time.Second))
 	input, project, err := r.stageTaskCheckPreparationInputForBase(ctx, repo, task, lease, false, requested.Time)
@@ -55,7 +59,7 @@ func (r *TaskReconciler) prepareStageTaskCheckWithLease(ctx context.Context, rep
 			return lease.Check(ctx)
 		},
 	}
-	return writer.Ensure(ctx, task, input, 1, requested)
+	return writer.Ensure(ctx, task, input, attempt, requested)
 }
 
 // Current executor admission and independent runtime are resolved afresh before
@@ -104,7 +108,7 @@ func (r *TaskReconciler) stageTaskCheckPreparationInputForBase(ctx context.Conte
 	if err != nil {
 		return nil, nil, err
 	}
-	if task.Status.StageCheckExecution == nil {
+	if stageadmission.CurrentTaskCheck(task) == nil {
 		if requested.IsZero() {
 			return nil, nil, fmt.Errorf("initial Task check requires its requested clock")
 		}
@@ -144,7 +148,7 @@ func (r *TaskReconciler) stageTaskCheckBaseAndCaps(ctx context.Context, repo *go
 		return "", caps, fmt.Errorf("task check Project integration branch is unavailable or indirect")
 	}
 	checkBase := base.Hash().String()
-	if task.Status.StageCheckExecution == nil {
+	if stageadmission.CurrentTaskCheck(task) == nil {
 		return checkBase, caps, nil
 	}
 	stored, err := stageadmission.ReadTaskCheckExecutionInput(ctx, repo, task)

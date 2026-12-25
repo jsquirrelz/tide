@@ -20,6 +20,7 @@ import (
 	"context"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/log"
@@ -91,7 +92,7 @@ func stageTaskAwaitsCheck(task *tidev1.Task) bool {
 	if subject == nil || subject.State != stageExecutionCompleted || !subject.Settled || subject.Output == nil {
 		return false
 	}
-	e := task.Status.StageCheckExecution
+	e := stageadmission.CurrentTaskCheck(task)
 	return e == nil || !e.Settled && e.DispatchStartedAt == nil
 }
 

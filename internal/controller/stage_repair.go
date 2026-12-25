@@ -370,10 +370,10 @@ func stageRepairFindings(out dispatch.EnvelopeOut) []dispatch.RepairFinding {
 		findings = append(findings, dispatch.Finding{Evidence: "Failed integration gate: " + gate.Command})
 	}
 	findings = append(findings, out.Verdict.Findings...)
-	if len(findings) == 0 {
-		findings = append(findings, dispatch.Finding{Evidence: "Independent evaluation requested repair. " + out.Verdict.Summary})
+	if bounded := stageadmission.BoundRepairFindings(findings, repairFindingsMaxSummaryBytes); len(bounded) != 0 {
+		return bounded
 	}
-	return boundedRepairFindings(findings)
+	return stageadmission.BoundRepairFindings([]dispatch.Finding{{Evidence: "Independent evaluation requested repair. " + out.Verdict.Summary}}, repairFindingsMaxSummaryBytes)
 }
 
 func (r *StageReconciler) repairAccounting(repo *gogit.Repository, lease *stageadmission.AdmissionLease) budget.StageVerificationLoopAccounting {
@@ -571,37 +571,5 @@ func (r *StageReconciler) refreshStageRepairCost(ctx context.Context, repo *gogi
 }
 
 // An unbounded findings block must never reach a repair prompt.
-// repairFindingsMaxCount caps the finding count; repairFindingsMaxSummaryBytes
-// caps each finding's Summary (RunEvidence.Bounded's hard-byte-cut idiom).
-const (
-	repairFindingsMaxCount        = 10
-	repairFindingsMaxSummaryBytes = 300
-)
-
-// boundedRepairFindings condenses a verdict's Findings into the bounded
-// []dispatch.RepairFinding shape a repair prompt renders. Summary sources
-// from Finding.Evidence, falling back to SuggestedFix. The byte cut is not
-// UTF-8 aware: Summary is diagnostic text that is never re-parsed. Returns nil
-// for an empty input.
-func boundedRepairFindings(findings []dispatch.Finding) []dispatch.RepairFinding {
-	if len(findings) == 0 {
-		return nil
-	}
-	n := min(len(findings), repairFindingsMaxCount)
-	out := make([]dispatch.RepairFinding, 0, n)
-	for _, f := range findings[:n] {
-		summary := f.Evidence
-		if summary == "" {
-			summary = f.SuggestedFix
-		}
-		if len(summary) > repairFindingsMaxSummaryBytes {
-			summary = summary[:repairFindingsMaxSummaryBytes]
-		}
-		out = append(out, dispatch.RepairFinding{
-			Severity:   f.Severity,
-			Confidence: f.Confidence,
-			Summary:    summary,
-		})
-	}
-	return out
-}
+// repairFindingsMaxSummaryBytes caps each finding of a Stage repair prompt.
+const repairFindingsMaxSummaryBytes = 300

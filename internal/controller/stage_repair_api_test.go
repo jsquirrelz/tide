@@ -450,6 +450,9 @@ func exerciseStageRepairTask(ctx context.Context, r *StageReconciler, scope *tid
 	_, err = reconcile()
 	Expect(err).NotTo(HaveOccurred())
 	Expect(task.Status.StageExecution.Settled).To(BeTrue())
+	repairs, err := tr.stageTaskRevisionRepairs(ctx, repo, task)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(repairs).To(BeFalse(), "this loop records one executor for each Task")
 	// A check requested after a slow executor, with six minutes of the loop
 	// window left, starts its own infrastructure window afresh. Its cap must
 	// still fit what remains of the original loop window, or loop admission

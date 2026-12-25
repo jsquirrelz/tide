@@ -30,6 +30,17 @@ const BillingHaltHeader = "X-Tide-Billing-Halt"
 // (verifier/__main__.py); billing_halt_golden.json pins both sides.
 const BillingHaltReasonPrefix = "billing-halt:"
 
+// ProviderFailureReasonPrefix starts EnvelopeOut.Reason when the worker's model
+// call ended on a connection failure or a response that only the provider can
+// clear (rate limit or server error). The same golden pins both sides.
+const ProviderFailureReasonPrefix = "provider-failure:"
+
+// IsProviderFailure reports whether a failed dispatch output carries a worker
+// marker that places the failure at the provider, not at the dispatched work.
+func IsProviderFailure(out EnvelopeOut) bool {
+	return IsBillingExhaustion(out) || out.ExitCode != 0 && strings.HasPrefix(out.Reason, ProviderFailureReasonPrefix)
+}
+
 // IsBillingExhaustion reports whether a failed dispatch output carries the
 // worker's billing marker. Free text is never read: a provider message that
 // merely mentions credit cannot halt a Project, and a successful output never

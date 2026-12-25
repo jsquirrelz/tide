@@ -81,9 +81,9 @@ spec:
     # The runner provisions this separately from anthropic-creds.
     credsSecretRef: tide-secrets
 
-  # Phase 2 SUB-04 cap. 3 attempts per task is the v1 default — high enough
-  # to recover from transient 429s, low enough that a genuinely-broken task
-  # surfaces quickly.
+  # Executor attempts of one Task in one Stage revision, the first included.
+  # A failed attempt, or one its check sends back, is repaired by the next.
+  # 3 is the default; a Task that still fails then waits for a person.
   maxAttemptsPerTask: 3
 
 # ─────────────────────────────────────────────────────────────────────────

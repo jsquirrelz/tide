@@ -205,10 +205,11 @@ type EnvelopeIn struct {
 	// for Sonnet/Opus; 4,096 for Haiku — see PROJECT.md provider floor table).
 	SharedContext string `json:"sharedContext,omitempty"`
 
-	// RepairFindings carries a prior verdict's findings, condensed to
-	// severity/confidence/summary, when this dispatch is a Stage planner
-	// repair attempt (internal/stage/planner_input.go). Nil/empty on every
-	// other dispatch. Omitted from JSON when empty, mirroring
+	// RepairFindings carries what was wrong with the attempt this dispatch
+	// repairs, condensed to severity/confidence/summary: a verdict's findings
+	// for a Stage planner (internal/stage/planner_input.go) or a Task executor,
+	// or why the executor failed (internal/stage/task_repair.go). Nil/empty on
+	// every other dispatch. Omitted from JSON when empty, mirroring
 	// SharedContext/Dispatch/Dev.
 	RepairFindings []RepairFinding `json:"repairFindings,omitempty"`
 
@@ -322,11 +323,11 @@ type ReduceDispatchContext struct {
 	Strategy string `json:"strategy"`
 }
 
-// RepairFinding is a single finding carried to a Stage planner repair attempt
-// (EnvelopeIn.RepairFindings, D-04). Its shape is the compact,
-// human-readable one-liner condensed FOR the fresh planner attempt —
-// deliberately NOT [Finding] itself, whose Dimension/Evidence/SuggestedFix
-// fields are the verifier's own wire format, not a planner-prompt summary.
+// RepairFinding is a single finding carried to a planner or executor repair
+// attempt (EnvelopeIn.RepairFindings, D-04). Its shape is the compact,
+// human-readable one-liner condensed FOR the fresh attempt — deliberately NOT
+// [Finding] itself, whose Dimension/Evidence/SuggestedFix fields are the
+// verifier's own wire format, not a prompt summary.
 type RepairFinding struct {
 	// Severity is the originating finding's severity (e.g. "blocker",
 	// "advisory"). Free string, mirroring [Finding.Severity].

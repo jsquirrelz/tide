@@ -2,30 +2,56 @@
   "header": "X-Tide-Billing-Halt",
   "headerValue": "true",
   "reasonPrefix": "billing-halt:",
+  "providerPrefix": "provider-failure:",
   "cases": [
     {
       "name": "marked failure",
       "exitCode": 1,
       "reason": "billing-halt: agent-error: Error code: 400",
-      "billing": true
+      "billing": true,
+      "provider": true
     },
     {
       "name": "provider text without the marker",
       "exitCode": 1,
       "reason": "agent-error: Your credit balance is too low",
-      "billing": false
+      "billing": false,
+      "provider": false
     },
     {
       "name": "marker after other text",
       "exitCode": 1,
       "reason": "agent-error: billing-halt:",
-      "billing": false
+      "billing": false,
+      "provider": false
     },
     {
       "name": "marked success",
       "exitCode": 0,
       "reason": "billing-halt: stale",
-      "billing": false
+      "billing": false,
+      "provider": false
+    },
+    {
+      "name": "provider failure",
+      "exitCode": 1,
+      "reason": "provider-failure: agent-error: Error code: 503",
+      "billing": false,
+      "provider": true
+    },
+    {
+      "name": "provider text after other text",
+      "exitCode": 1,
+      "reason": "agent-error: provider-failure:",
+      "billing": false,
+      "provider": false
+    },
+    {
+      "name": "provider marker on success",
+      "exitCode": 0,
+      "reason": "provider-failure: stale",
+      "billing": false,
+      "provider": false
     }
   ]
 }
