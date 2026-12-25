@@ -335,6 +335,10 @@ type pushResult struct {
 	// the plan 35-02 objective contract plan 35-03 parses.
 	BaseSHA string `json:"baseSHA,omitempty"`
 	BaseRef string `json:"baseRef,omitempty"`
+
+	// Message is the redacted, bounded error text of a failed clone, for the
+	// Project's CloneFailed condition.
+	Message string `json:"message,omitempty"`
 }
 
 const (
@@ -609,10 +613,14 @@ func runClone(ctx context.Context, cfg pushConfig, stderr io.Writer) int {
 
 	destDir := filepath.Join(cfg.Workspace, "repo.git")
 	pat := os.Getenv("GIT_PAT") // empty PAT is fine for public repos
+	fail := func(exit int, reason, message string) int {
+		message = redactPAT(message, pat)
+		writeCloneEnvelope(cfg, "", exit, reason, message)
+		fmt.Fprintf(stderr, "tide-push: %s\n", message)
+		return exit
+	}
 	if _, err := pkggit.Clone(ctx, cfg.RepoURL, destDir, pat); err != nil {
-		writeCloneEnvelope(cfg, "", classifyGitError(err), "clone-failed")
-		fmt.Fprintf(stderr, "tide-push: clone failed: %v\n", redactPAT(err.Error(), pat))
-		return classifyGitError(err)
+		return fail(classifyGitError(err), "clone-failed", fmt.Sprintf("clone failed: %v", err))
 	}
 
 	// Mark the bare repo as group-shared so every subsequent git write — by the
@@ -625,9 +633,7 @@ func runClone(ctx context.Context, cfg pushConfig, stderr io.Writer) int {
 	// "insufficient permission for adding an object to repository database".
 	shareCmd := exec.Command("git", "-C", destDir, "config", "core.sharedRepository", "group")
 	if out, err := shareCmd.CombinedOutput(); err != nil {
-		writeCloneEnvelope(cfg, "", exitGenericFail, "clone-failed")
-		fmt.Fprintf(stderr, "tide-push: set core.sharedRepository: %v: %s\n", err, string(out))
-		return exitGenericFail
+		return fail(exitGenericFail, "clone-failed", fmt.Sprintf("set core.sharedRepository: %v: %s", err, out))
 	}
 
 	// B5: if --run-branch is set, create the run branch ref in the bare repo
@@ -649,13 +655,9 @@ func runClone(ctx context.Context, cfg pushConfig, stderr io.Writer) int {
 			// BASE-02/D-05: an unresolvable baseRef fails fast, classified on the
 			// envelope reason (exit 2 — the controller keys on reason, not code).
 			if errors.Is(err, pkggit.ErrBaseRefUnresolvable) {
-				writeCloneEnvelope(cfg, "", exitInvariant, "baseref-unresolvable")
-				fmt.Fprintf(stderr, "tide-push: %v\n", redactPAT(err.Error(), pat))
-				return exitInvariant
+				return fail(exitInvariant, "baseref-unresolvable", err.Error())
 			}
-			writeCloneEnvelope(cfg, "", exitGenericFail, "clone-failed")
-			fmt.Fprintf(stderr, "tide-push: EnsureRunBranch: %v\n", redactPAT(err.Error(), pat))
-			return exitGenericFail
+			return fail(exitGenericFail, "clone-failed", fmt.Sprintf("EnsureRunBranch: %v", err))
 		}
 		baseSHA = h.String()
 
@@ -664,9 +666,7 @@ func runClone(ctx context.Context, cfg pushConfig, stderr io.Writer) int {
 		if err != nil {
 			// Idempotent: if worktree already exists, log and continue.
 			if !strings.Contains(string(out), "already") {
-				writeCloneEnvelope(cfg, "", exitGenericFail, "clone-failed")
-				fmt.Fprintf(stderr, "tide-push: provision run worktree: %v: %s\n", err, redactPAT(string(out), pat))
-				return exitGenericFail
+				return fail(exitGenericFail, "clone-failed", fmt.Sprintf("provision run worktree: %v: %s", err, out))
 			}
 		}
 
@@ -678,17 +678,19 @@ func runClone(ctx context.Context, cfg pushConfig, stderr io.Writer) int {
 		// fails first on "cannot lock ref 'refs/heads/tide/wt-<uid>'" and then on
 		// "could not create leading directories of '/workspace/worktrees/<uid>/.git'".
 		if err := makeWorkspaceGroupShared(cfg.Workspace); err != nil {
-			writeCloneEnvelope(cfg, "", exitGenericFail, "clone-failed")
-			fmt.Fprintf(stderr, "tide-push: share workspace group perms: %v\n", err)
-			return exitGenericFail
+			return fail(exitGenericFail, "clone-failed", fmt.Sprintf("share workspace group perms: %v", err))
 		}
 	}
 
 	// Success on every clone path (with or without a run branch): the envelope
 	// carries the resolved baseSHA (empty on the legacy no-run-branch path).
-	writeCloneEnvelope(cfg, baseSHA, exitSuccess, "")
+	writeCloneEnvelope(cfg, baseSHA, exitSuccess, "", "")
 	return exitSuccess
 }
+
+// cloneMessageLimit keeps the envelope within the 4096 bytes Kubernetes keeps
+// of a termination message.
+const cloneMessageLimit = 1024
 
 // runPush stages cfg.ArtifactPaths into the per-run worktree, commits
 // with the W11 message + TIDE-bot signature, scans the resulting commit
@@ -1780,7 +1782,11 @@ func writePushEnvelope(
 // baseSHA is the resolved base commit on success (empty on failure and on the
 // no-run-branch legacy path); reason is empty on success and
 // baseref-unresolvable / clone-failed on the failure paths (Phase 35 D-05/D-11).
-func writeCloneEnvelope(cfg pushConfig, baseSHA string, exit int, reason string) {
+// message must be redacted already: a cut credential no longer matches.
+func writeCloneEnvelope(cfg pushConfig, baseSHA string, exit int, reason, message string) {
+	if len(message) > cloneMessageLimit {
+		message = strings.ToValidUTF8(message[:cloneMessageLimit], "")
+	}
 	pr := pushResult{
 		APIVersion: envelopeAPIVersion,
 		Kind:       envelopeKindClone,
@@ -1789,6 +1795,7 @@ func writeCloneEnvelope(cfg pushConfig, baseSHA string, exit int, reason string)
 		Reason:     reason,
 		BaseSHA:    baseSHA,
 		BaseRef:    cfg.BaseRef,
+		Message:    message,
 	}
 	data, err := json.Marshal(pr)
 	if err != nil {
