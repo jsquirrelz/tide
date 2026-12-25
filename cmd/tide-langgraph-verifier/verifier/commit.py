@@ -59,7 +59,8 @@ def _run(argv: list[str]) -> subprocess.CompletedProcess:
             argv,
             shell=False,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",  # a file name need not be UTF-8
             timeout=COMMIT_TIMEOUT_SECONDS,
             check=False,
         )
@@ -167,20 +168,17 @@ def worktree_diff_paths(worktree_dir: str) -> list[str]:
     by [committed_delta_paths] (CR-01, 60-REVIEW.md). The `=v1` pin
     (IN-02) decouples the parse below from any status.short/porcelain-v2
     git config the image might ever grow: v1's short format is a fixed
-    2-character status code, a single space, then the path — a rename line
-    ("R  old -> new") reports the new path only, matching
-    [changed_file_manifest]'s post-commit convention.
+    2-character status code, a single space, then the path.
+
+    Every path is one file under its real name, because the caller compares
+    it with the declared files: a new directory is listed file by file, `-z`
+    leaves names unquoted, and a rename reports both the old and the new path.
     """
-    status = _run(["git", "-C", worktree_dir, "status", "--porcelain=v1"])
-    paths: list[str] = []
-    for line in status.stdout.splitlines():
-        if not line:
-            continue
-        rest = line[3:]
-        if " -> " in rest:
-            rest = rest.split(" -> ", 1)[1]
-        paths.append(rest.strip('"'))
-    return paths
+    status = _run(
+        ["git", "-C", worktree_dir, "status", "--porcelain=v1", "-z",
+         "--untracked-files=all", "--no-renames"]
+    )
+    return [entry[3:] for entry in status.stdout.split("\0") if entry]
 
 
 def worktree_head_sha(worktree_dir: str) -> str:
@@ -217,11 +215,13 @@ def committed_delta_paths(worktree_dir: str, base_sha: str) -> list[str]:
     carries beyond base_sha — the COMMITTED half of the CR-01 chokepoint
     (60-REVIEW.md): a model-driven `git commit` routed through run_command
     (or any smuggled shell) hides its paths from `git status --porcelain`,
-    but not from a base..HEAD tree diff. Rename detection is deliberately
-    left off, so a rename reports BOTH the old and the new path — stricter,
-    fail-closed scoping."""
-    result = _run(["git", "-C", worktree_dir, "diff", "--name-only", base_sha, "HEAD"])
-    return [line.strip().strip('"') for line in result.stdout.splitlines() if line.strip()]
+    but not from a base..HEAD tree diff. Rename detection is off, so a
+    rename reports BOTH the old and the new path — stricter, fail-closed
+    scoping. `-z` leaves names unquoted."""
+    result = _run(
+        ["git", "-C", worktree_dir, "diff", "--name-only", "-z", "--no-renames", base_sha, "HEAD"]
+    )
+    return [path for path in result.stdout.split("\0") if path]
 
 
 def agent_commits(worktree_dir: str, base_sha: str) -> list[str]:
@@ -277,13 +277,15 @@ def changed_file_manifest(
     the PRE-truncation count, so a caller can observe truncation even when
     the returned list itself was cut.
     """
-    result = _run(["git", "-C", worktree_dir, "show", "--name-status", "--format="])
+    result = _run(
+        ["git", "-c", "core.quotePath=off", "-C", worktree_dir, "show", "--name-status", "--format="]
+    )
     all_files: list[tuple[str, str]] = []
     for line in result.stdout.rstrip("\n").splitlines():
         line = line.strip()
         if not line:
             continue
-        fields = line.split()
+        fields = line.split("\t")
         if len(fields) < 2:
             continue
         # Rename/copy lines are "R100\told\tnew" (or M/A/D "M\tpath") — the

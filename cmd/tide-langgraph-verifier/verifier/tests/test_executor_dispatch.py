@@ -212,6 +212,54 @@ def test_empty_diff_fails_closed_as_blocked(
     assert stub["terminalReason"] == "blocked"
 
 
+def test_many_undeclared_files_are_counted_not_listed(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    (fixture_worktree / "build").mkdir()
+    for n in range(12):
+        (fixture_worktree / "build" / f"{n:02}.o").write_text("object\n")
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_executor_envelope(envelope_in_dict)))
+
+    assert entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(tmp_path / "termination-log"),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent("built something"),
+    ) == 1
+
+    reason = json.loads((tmp_path / "out.json").read_text())["reason"]
+    assert "build/09.o and 2 more not in DeclaredOutputPaths" in reason
+    assert "build/10.o" not in reason
+
+
+def test_declared_files_in_a_new_directory_are_committed(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+) -> None:
+    """Incident 2026-12-25: git status names a new directory once, as
+    "internal/operator/", so a Task that wrote only declared files was blocked."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    declared = ["internal/operator/approve.go", "internal/operator/reject.go"]
+    (fixture_worktree / "internal" / "operator").mkdir(parents=True)
+    for path in declared:
+        (fixture_worktree / path).write_text("package operator\n")
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_executor_envelope(envelope_in_dict, declaredOutputPaths=declared)))
+
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(tmp_path / "termination-log"),
+        build_model=lambda env: object(),
+        run_agent_fn=_fake_run_agent("moved the package"),
+    )
+
+    assert exit_code == 0, (tmp_path / "out.json").read_text()
+    assert set(declared) <= set(_committed_tree(fixture_worktree))
+
+
 # ---------------------------------------------------------------------------
 # DeclaredOutputPaths violation -> rejected fail-closed BEFORE any commit
 # lands, even though the worktree diff is real and non-empty.
