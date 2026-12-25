@@ -32,6 +32,7 @@ import (
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/operator"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -111,7 +112,7 @@ func TestStageImportReviewAndCreate(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &proposal); err != nil {
 		t.Fatal(err)
 	}
-	if !approvalDigest(proposal.ReviewSHA256) || proposal.Project == nil || proposal.Provenance == nil ||
+	if !operator.ApprovalDigest(proposal.ReviewSHA256) || proposal.Project == nil || proposal.Provenance == nil ||
 		proposal.Provenance.SourceCommit != artifact.Commit || proposal.Provenance.SourceProject.UID != string(source.UID) {
 		t.Fatal("review lost its binding to the source Project or retained commit")
 	}

@@ -39,6 +39,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/operator"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 )
 
@@ -62,7 +63,7 @@ func resumeRun(
 		}
 		return fmt.Errorf("get project: %w", err)
 	}
-	if err := requireStageProject(&proj); err != nil {
+	if err := operator.RequireStageProject(&proj); err != nil {
 		return err
 	}
 	return fmt.Errorf("stage recovery requires the exact verification target shown by tide watch %s", projectName)
@@ -145,7 +146,7 @@ func resumeBilling(
 		}
 		return fmt.Errorf("get project: %w", err)
 	}
-	if err := requireStageProject(&proj); err != nil {
+	if err := operator.RequireStageProject(&proj); err != nil {
 		return err
 	}
 	if string(proj.UID) != projectUID {

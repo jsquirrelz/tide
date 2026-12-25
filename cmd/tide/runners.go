@@ -23,25 +23,8 @@ limitations under the License.
 package main
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
-
-	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 )
-
-// requireStageProject refuses a Project of the removed fixed hierarchy. The
-// controller never reconciles one (LegacyTopologyUnsupported), so a mutating
-// verb acting on it would record intent nothing will ever read. Deletion via
-// `tide cancel` stays available.
-func requireStageProject(p *tidev1alpha3.Project) error {
-	if p.Spec.TopologyMode.Effective() == tidev1alpha3.TopologyModeStages {
-		return nil
-	}
-	return fmt.Errorf("tide: project %q uses the removed Milestone/Phase/Plan/Wave hierarchy (%s); "+
-		"recreate it with spec.topologyMode: stages, or delete it with tide cancel",
-		p.Name, tidev1alpha3.ReasonLegacyTopologyUnsupported)
-}
 
 // runDescribeBudget is the cobra RunE adapter for `tide describe-budget`.
 func runDescribeBudget(cmd *cobra.Command, args []string) error {

@@ -18,13 +18,12 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"strings"
-	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/operator"
 	"github.com/jsquirrelz/tide/internal/stage"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/uuid"
@@ -36,13 +35,6 @@ type stageRevisionOptions struct {
 	UID, ProjectUID, Digest string
 	Revision, Generation    int64
 }
-
-// stageWriteAttempts bounds the rereads one operator write makes while a
-// running Stage's controller keeps writing its status. A reconcile writes
-// status in bursts, so each reread waits a little longer.
-const stageWriteAttempts = 5
-
-var stageWriteBackoff = 200 * time.Millisecond
 
 // fence checks what an operator approved at inspection: the Stage incarnation,
 // its Project, its spec generation and its admitted revision key. Status
@@ -68,50 +60,7 @@ func (o stageRevisionOptions) fence(scope *tidev1.Stage) error {
 func (o stageRevisionOptions) writeFencedStage(ctx context.Context, c client.Client, key client.ObjectKey,
 	write func(*tidev1.Stage) error,
 ) error {
-	return writeFenced(ctx, c, key, o.fence, write)
-}
-
-// writeFenced runs write against a fresh read of the Stage that passes fence.
-// When write fails and a reread shows the Stage moved while the fence still
-// holds, a status write raced this attempt, through the write's optimistic
-// lock or a snapshot check inside write: read again, up to stageWriteAttempts.
-// An observation race inside write (stage.ErrObservationChanged), such as a
-// Project inventory read that saw the Project's status move, is the same race
-// on another object, and also reads again. A changed fence ends the write instead.
-func writeFenced(ctx context.Context, c client.Client, key client.ObjectKey,
-	fence, write func(*tidev1.Stage) error,
-) error {
-	var failed error
-	for attempt := range stageWriteAttempts {
-		if attempt > 0 {
-			select {
-			case <-ctx.Done():
-				return errors.Join(failed, ctx.Err())
-			case <-time.After(time.Duration(attempt) * stageWriteBackoff):
-			}
-		}
-		var scope tidev1.Stage
-		if err := c.Get(ctx, key, &scope); err != nil {
-			return err
-		}
-		if err := fence(&scope); err != nil {
-			return err
-		}
-		if failed = write(&scope); failed == nil {
-			return nil
-		}
-		if errors.Is(failed, stage.ErrObservationChanged) {
-			continue
-		}
-		var moved tidev1.Stage
-		if err := c.Get(ctx, key, &moved); err != nil || moved.ResourceVersion == scope.ResourceVersion {
-			return failed
-		}
-		if err := fence(&moved); err != nil {
-			return err
-		}
-	}
-	return failed
+	return operator.WriteFenced(ctx, c, key, o.fence, write)
 }
 
 func cullStage(ctx context.Context, c client.Client, ns, target string, o stageRevisionOptions,
@@ -119,7 +68,7 @@ func cullStage(ctx context.Context, c client.Client, ns, target string, o stageR
 ) error {
 	name, ok := strings.CutPrefix(target, "stage/")
 	if !ok || len(validation.IsDNS1123Subdomain(name)) != 0 || o.UID == "" || o.ProjectUID == "" ||
-		o.Generation < 1 || o.Revision < 1 || !approvalDigest(o.Digest) || strings.TrimSpace(reason) == "" {
+		o.Generation < 1 || o.Revision < 1 || !operator.ApprovalDigest(o.Digest) || strings.TrimSpace(reason) == "" {
 		return fmt.Errorf("tide: Stage cull requires stage/name, --reason, --revision, --digest, " +
 			"--expected-uid, --project-uid and --generation")
 	}
