@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 	"reflect"
+	"slices"
 	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -66,7 +67,8 @@ var stageIndexes = map[string]client.IndexerFunc{
 // dropped wake only delays a decision the poll still reaches. Parked holds are
 // not polled; the changes they wait on (Project spec, conditions, budget,
 // rescope and deletion; Stage spec, receipts and acceptance; for an exhausted
-// Project capacity or edge bound, any member's membership) all still wake.
+// Project capacity or edge bound and for changed plan inputs, any member's
+// membership) all still wake.
 // An accepted Stage's backstop is long, so every API input its retained proof
 // reads wakes it: its own object and outcome Job, the Project's structure,
 // each child, and the membership view of every Stage and Task of the Project,
@@ -233,8 +235,9 @@ func nativeProjectRef(object client.Object) (tidev1.ScopeRef, bool) {
 
 // membershipReaders wakes the Stages of the changed object's Project that read
 // its whole membership, matched in the informer cache: accepted Stages, whose
-// retained proof reads it, and Stages parked on an exhausted Project-wide
-// bound, which a member leaving or changing revision can free.
+// retained proof reads it, Stages parked on an exhausted Project-wide bound,
+// which a member leaving or changing revision can free, and Stages whose
+// finished plan waits for an ancestor's inputs to be restored.
 func (r *StageReconciler) membershipReaders(ctx context.Context, object client.Object) []reconcile.Request {
 	projectRef, ok := nativeProjectRef(object)
 	if !ok {
@@ -247,17 +250,17 @@ func (r *StageReconciler) membershipReaders(ctx context.Context, object client.O
 	}
 	var requests []reconcile.Request
 	for i := range stages.Items {
-		if scope := &stages.Items[i]; scope.Spec.ProjectRef == projectRef && (stageAcceptedCurrent(scope) || stageParkedOnProjectBound(scope)) {
+		if scope := &stages.Items[i]; scope.Spec.ProjectRef == projectRef && (stageAcceptedCurrent(scope) || stageParkedOnMembership(scope)) {
 			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(scope)})
 		}
 	}
 	return requests
 }
 
-func stageParkedOnProjectBound(scope *tidev1.Stage) bool {
+func stageParkedOnMembership(scope *tidev1.Stage) bool {
 	waiting := meta.FindStatusCondition(scope.Status.Conditions, stageWaitingCondition)
 	return waiting != nil && waiting.Status == metav1.ConditionTrue &&
-		(waiting.Reason == stageadmission.ProjectCapacityExceeded || waiting.Reason == stageadmission.ProjectGraphEdgeLimitExceeded)
+		slices.Contains([]string{stageadmission.ProjectCapacityExceeded, stageadmission.ProjectGraphEdgeLimitExceeded, stageadmission.PlanInputsChangedReason}, waiting.Reason)
 }
 
 func stageAcceptedCurrent(scope *tidev1.Stage) bool {

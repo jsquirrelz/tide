@@ -195,10 +195,7 @@ func checkPublicationInput(scope *tidev1.Stage, input *PlannerInput, e *tidev1.S
 	if actual.PriorPlan != nil && actual.PriorPlan.Revision == e.TargetRevision && actual.PriorPlan.Artifact.ExecutionID == e.ID {
 		actual.PriorPlan = input.Scope.PriorPlan
 	}
-	if !reflect.DeepEqual(actual, input.Scope) {
-		return fmt.Errorf("planner publication scope differs from retained input")
-	}
-	return nil
+	return checkInputsCurrent("scope.", &actual, &input.Scope)
 }
 
 func (p PlannerPlanPublication) check(ctx context.Context, scope *tidev1.Stage, project *tidev1.Project, input *PlannerInput) error {
@@ -213,7 +210,7 @@ func (p PlannerPlanPublication) check(ctx context.Context, scope *tidev1.Stage, 
 	if err := p.Reader.Get(ctx, client.ObjectKeyFromObject(project), &owner); err != nil {
 		return err
 	}
-	if err := FenceVersion("project changed during planner publication", project, &owner, owner.DeletionTimestamp.IsZero() && reflect.DeepEqual(owner.Spec.StageLimits, input.Limits)); err != nil {
+	if err := FenceVersion("project changed during planner publication", project, &owner, owner.DeletionTimestamp.IsZero()); err != nil {
 		return err
 	}
 	return p.Check(ctx, fresh.DeepCopy(), owner.DeepCopy(), input)
