@@ -554,11 +554,17 @@ spec:
                   for future admission.
                 properties:
                   maxActiveStages:
+                    description: |-
+                      MaxActiveStages bounds the current Stages of the whole Project, running or
+                      not. An accepted Stage keeps its place.
                     format: int32
                     maximum: 64
                     minimum: 1
                     type: integer
                   maxActiveTasks:
+                    description: |-
+                      MaxActiveTasks bounds the current Tasks of the whole Project, running or
+                      not. An accepted Task keeps its place. It does not limit how many run at once.
                     format: int32
                     maximum: 256
                     minimum: 1
