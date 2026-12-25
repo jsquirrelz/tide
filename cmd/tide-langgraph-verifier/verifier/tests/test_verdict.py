@@ -104,6 +104,17 @@ def test_parse_gate_decision_preserves_summary_and_findings() -> None:
     assert decoded.findings[0].dimension == "correctness"
 
 
+def test_a_decision_reads_nested_values_sent_as_text() -> None:
+    from verifier.stage_outcome_check import StageOutcomeDecision
+
+    finding, criterion = {"severity": "blocker", "evidence": "x"}, {"id": "both", "verdict": "REPAIRABLE", "reason": "x"}
+    body = {"verdict": "REPAIRABLE", "findings": [finding], "criteria": [criterion], "noWork": None}
+    texts = body | {key: json.dumps(body[key]) for key in ("findings", "criteria", "noWork")}
+    assert StageOutcomeDecision.model_validate(texts) == StageOutcomeDecision.model_validate(body)
+    with pytest.raises(ValueError, match="not valid JSON"):
+        StageOutcomeDecision.model_validate(body | {"findings": '[{"evidence": "says \\"no\\"}]'})
+
+
 @pytest.mark.parametrize(
     "raw",
     [
