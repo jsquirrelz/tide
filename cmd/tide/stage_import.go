@@ -28,6 +28,7 @@ import (
 
 	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/operator"
 	stage "github.com/jsquirrelz/tide/internal/stage"
 	"github.com/spf13/cobra"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -44,7 +45,7 @@ func newStageImportCmd() *cobra.Command {
 		Short: "Review a committed Stage import or create the exact reviewed Project",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if file == "" || repository == "" || cmd.Flags().Changed("create") && !approvalDigest(create) {
+			if file == "" || repository == "" || cmd.Flags().Changed("create") && !operator.ApprovalDigest(create) {
 				return fmt.Errorf("stage-import requires -f and --repository, and --create requires a reviewed SHA-256")
 			}
 			project, err := readImportProject(file)

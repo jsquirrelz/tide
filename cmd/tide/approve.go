@@ -15,7 +15,7 @@ limitations under the License.
 */
 
 // approve.go — `tide approve` cobra command + testable seam. A stage/name
-// target records a revision-bound Stage approval (approve_stage.go). A bare
+// target records a revision-bound Stage approval (internal/operator). A bare
 // project name never approves anything by discovery: it lists the pending
 // Stage revisions the operator must name explicitly. --system writes the
 // canonical tideproject.k8s/approve-system=true annotation on the named
@@ -36,6 +36,7 @@ import (
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/gates"
+	"github.com/jsquirrelz/tide/internal/operator"
 )
 
 // approveRun is the testable seam for the project-addressed forms. With
@@ -107,7 +108,7 @@ func approveProject(ctx context.Context, c client.Client, ns, projectName string
 		}
 		return fmt.Errorf("get project: %w", err)
 	}
-	if err := requireStageProject(&proj); err != nil {
+	if err := operator.RequireStageProject(&proj); err != nil {
 		return err
 	}
 	return stageApprovalCandidates(ctx, c, &proj)
@@ -136,7 +137,7 @@ func patchApproveAnnotation(ctx context.Context, c client.Client, obj client.Obj
 // newApproveCmd is the cobra command constructor for `tide approve`.
 func newApproveCmd() *cobra.Command {
 	var systemFlag, expectedVersion string
-	var stageOptions stageApprovalOptions
+	var stageOptions operator.StageApprovalOptions
 	c := &cobra.Command{
 		Use:   "approve <project|stage/name>",
 		Short: "Approve an exact Stage revision or a SystemExperiment promotion",
@@ -153,7 +154,7 @@ func newApproveCmd() *cobra.Command {
 				if systemFlag != "" {
 					return fmt.Errorf("tide: Stage approval cannot be combined with --system")
 				}
-				if _, err := validateStageApproval(args[0], stageOptions); err != nil {
+				if _, err := operator.ValidateStageApproval(args[0], stageOptions); err != nil {
 					return err
 				}
 				// Status writes move a running Stage's resourceVersion, so it never
@@ -162,7 +163,7 @@ func newApproveCmd() *cobra.Command {
 					_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "Flag --resource-version is ignored for stage/name: "+
 						"status writes move it; --generation fences the inspected spec")
 				}
-			} else if stageOptions != (stageApprovalOptions{}) || expectedVersion != "" {
+			} else if stageOptions != (operator.StageApprovalOptions{}) || expectedVersion != "" {
 				return fmt.Errorf("tide: --revision, --digest, --actor, --expected-uid, --project-uid, " +
 					"--generation and --resource-version require stage/name")
 			}
@@ -178,7 +179,12 @@ func newApproveCmd() *cobra.Command {
 				ns = "default"
 			}
 			if stageTarget {
-				return approveStage(cmd.Context(), c, ns, args[0], stageOptions, cmd.OutOrStdout())
+				if err := operator.ApproveStage(cmd.Context(), c, ns, args[0], stageOptions); err != nil {
+					return err
+				}
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Recorded approval for %s/%s revision %d (%s); "+
+					"admission and dispatch checks remain pending.\n", ns, args[0], stageOptions.Revision, stageOptions.Digest)
+				return nil
 			}
 			return approveRun(cmd.Context(), c, ns, args[0], systemFlag, cmd.OutOrStdout())
 		},

@@ -24,8 +24,7 @@ import (
 	"testing"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
-	stageadmission "github.com/jsquirrelz/tide/internal/stage"
-	"k8s.io/apimachinery/pkg/api/meta"
+	"github.com/jsquirrelz/tide/internal/operator"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -33,7 +32,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
 
-func stageApprovalFixture() (*tidev1.Project, *tidev1.Stage, stageApprovalOptions) {
+func stageApprovalFixture() (*tidev1.Project, *tidev1.Stage, operator.StageApprovalOptions) {
 	project := makeProject("root")
 	project.UID = "project-uid"
 	project.Spec.TopologyMode = tidev1.TopologyModeStages
@@ -45,128 +44,7 @@ func stageApprovalFixture() (*tidev1.Project, *tidev1.Stage, stageApprovalOption
 	manifest.SHA256 = strings.Repeat("d", 64)
 	stage := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "selected", Namespace: "default", UID: "stage-uid", ResourceVersion: "4", Generation: 3}, Spec: tidev1.StageSpec{ProjectRef: ref, ParentRef: ref, ParentAdmission: tidev1.StageParentAdmission{Revision: 1, PlanDigest: strings.Repeat("f", 64), ChildKey: "root"}, Title: "Review", Goal: "Deliver", Plan: &tidev1.StagePlanBinding{Revision: key.Revision, Digest: key.PlanDigest, Artifact: artifact, ChildrenManifest: manifest, ChildMode: "tasks"}}}
 	stage.Status.PendingRevision = &tidev1.StageAdmissionRecord{Key: key, Artifact: artifact, Manifest: manifest, ManifestDigest: manifest.SHA256, EffectivePolicyDigest: strings.Repeat("e", 64), ChildMode: "tasks"}
-	return project, stage, stageApprovalOptions{Revision: 2, Digest: key.PlanDigest, Actor: "operator@example.invalid", UID: string(stage.UID), ProjectUID: string(project.UID), Generation: stage.Generation}
-}
-
-func TestApproveStagePinsRevisionAndRefusesStaleWrites(t *testing.T) {
-	succeeds := map[string]bool{"approve": true, "status moved": true, "write race": true, "ancestry race": true}
-	for _, scenario := range []string{"approve", "status moved", "write race", "ancestry race", "generation", "uid", "project",
-		"revision", "digest", "pending artifact", "missing pending", "legacy project", "spec race", "pending race",
-		"policy race", "never settles"} {
-		t.Run(scenario, func(t *testing.T) {
-			project, stage, options := stageApprovalFixture()
-			switch scenario {
-			case "generation":
-				options.Generation--
-			case "uid":
-				options.UID = "old"
-			case "project":
-				options.ProjectUID = "old"
-			case "revision":
-				options.Revision++
-			case "digest":
-				options.Digest = strings.Repeat("f", 64)
-			case "pending artifact":
-				stage.Status.PendingRevision.Artifact.SHA256 = strings.Repeat("f", 64)
-			case "missing pending":
-				stage.Status.PendingRevision = nil
-			case "legacy project":
-				project.Spec.TopologyMode = tidev1.TopologyModeLegacy
-			}
-			// concurrent rewrites the Stage the way a running controller or
-			// another writer does between the command's read and its write.
-			concurrent := func(ctx context.Context, cl client.Client) error {
-				current := &tidev1.Stage{}
-				if err := cl.Get(ctx, client.ObjectKeyFromObject(stage), current); err != nil {
-					return err
-				}
-				switch scenario {
-				case "write race":
-					current.Annotations = map[string]string{"concurrent": "preserved"}
-					return cl.Update(ctx, current)
-				case "spec race":
-					current.Spec.Title = "Retitled"
-					current.Generation++
-					return cl.Update(ctx, current)
-				case "pending race":
-					current.Status.PendingRevision.Key.Revision++
-				case "policy race":
-					current.Status.PendingRevision.EffectivePolicyDigest = strings.Repeat("9", 64)
-				}
-				meta.SetStatusCondition(&current.Status.Conditions, metav1.Condition{Type: "Observed",
-					Status: metav1.ConditionTrue, Reason: "Churn", Message: current.ResourceVersion})
-				return cl.Status().Update(ctx, current)
-			}
-			writes, gets := 0, 0
-			c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithStatusSubresource(&tidev1.Stage{}).WithObjects(project, stage).WithInterceptorFuncs(interceptor.Funcs{
-				Get: func(ctx context.Context, cl client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-					if _, ok := obj.(*tidev1.Stage); ok && key.Name == stage.Name {
-						// The second Stage read is the ancestry check's.
-						if gets++; scenario == "ancestry race" && gets == 2 {
-							if err := concurrent(ctx, cl); err != nil {
-								return err
-							}
-						}
-					}
-					return cl.Get(ctx, key, obj, opts...)
-				},
-				SubResourcePatch: func(ctx context.Context, cl client.Client, sub string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
-					writes++
-					if scenario == "never settles" || writes == 1 && strings.HasSuffix(scenario, "race") && scenario != "ancestry race" {
-						if err := concurrent(ctx, cl); err != nil {
-							return err
-						}
-					}
-					return cl.SubResource(sub).Patch(ctx, obj, patch, opts...)
-				}}).Build()
-			if scenario == "status moved" {
-				if err := concurrent(context.Background(), c); err != nil {
-					t.Fatal(err)
-				}
-			}
-			err := approveStage(context.Background(), c, "default", "stage/selected", options, io.Discard)
-			if (err == nil) != succeeds[scenario] {
-				t.Fatalf("scenario %s: %v", scenario, err)
-			}
-			var current tidev1.Stage
-			if err := c.Get(context.Background(), client.ObjectKeyFromObject(stage), &current); err != nil {
-				t.Fatal(err)
-			}
-			if !succeeds[scenario] {
-				if current.Status.Approval != nil {
-					t.Fatal("failed approval wrote status")
-				}
-				if scenario == "never settles" && writes != stageWriteAttempts {
-					t.Fatalf("unsettled status retried %d times; want %d", writes, stageWriteAttempts)
-				}
-				return
-			}
-			if !stageadmission.ApprovalMatches(&current, current.Status.PendingRevision.EffectivePolicyDigest) ||
-				current.Status.Approval.Actor != options.Actor {
-				t.Fatalf("approval not bound: %+v", current.Status.Approval)
-			}
-			switch scenario {
-			case "write race":
-				if writes != 2 || current.Annotations["concurrent"] != "preserved" {
-					t.Fatalf("status race not retried on a fresh read: writes=%d annotations=%v", writes, current.Annotations)
-				}
-			case "approve":
-				stamp := current.Status.Approval.ApprovedAt
-				if err := approveStage(context.Background(), c, "default", "stage/selected", options, io.Discard); err != nil {
-					t.Fatal(err)
-				}
-				if writes != 1 {
-					t.Fatal("repeated approval rewrote status")
-				}
-				if err := c.Get(context.Background(), client.ObjectKeyFromObject(stage), &current); err != nil {
-					t.Fatal(err)
-				}
-				if !current.Status.Approval.ApprovedAt.Equal(&stamp) {
-					t.Fatal("repeated approval changed timestamp")
-				}
-			}
-		})
-	}
+	return project, stage, operator.StageApprovalOptions{Revision: 2, Digest: key.PlanDigest, Actor: "operator@example.invalid", UID: string(stage.UID), ProjectUID: string(project.UID), Generation: stage.Generation}
 }
 
 func TestApproveStageRejectsInvalidCommandFlagsBeforeClient(t *testing.T) {
