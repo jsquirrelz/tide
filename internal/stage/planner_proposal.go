@@ -76,31 +76,32 @@ func DecodePlannerProposal(raw []byte, limits *tidev1.StageLimits, validate func
 		return nil, fmt.Errorf("planner proposal requires whole-batch semantic validation")
 	}
 	if len(raw) > plannerProposalMaxBytes || !utf8.Valid(raw) {
-		return nil, fmt.Errorf("invalid planner proposal encoding or byte size")
+		return nil, RefuseProposal(fmt.Errorf("invalid planner proposal encoding or byte size"))
 	}
 	manifestFieldsErr, manifestJSONErr := inspectManifestJSON(raw, reflect.TypeFor[plannerProposalWire]())
 	if err := manifestJSONErr; err != nil {
-		return nil, err
+		return nil, RefuseProposal(err)
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	var wire plannerProposalWire
 	if err := decoder.Decode(&wire); err != nil {
-		return nil, err
+		return nil, RefuseProposal(err)
 	}
 	if err := manifestFieldsErr; err != nil {
-		return nil, err
+		return nil, RefuseProposal(err)
 	}
 	if wire.Version != 1 || wire.PlanningMarkdown == "" || len(wire.PlanningMarkdown) > plannerTextMaxBytes {
-		return nil, fmt.Errorf("invalid planner proposal version or document")
+		return nil, RefuseProposal(fmt.Errorf("invalid planner proposal version or document"))
 	}
 	if err := validatePlannerAcceptance(wire.Acceptance, wire.NoWork); err != nil {
-		return nil, err
+		return nil, RefuseProposal(err)
 	}
 	result := &PlannerProposal{PlanningMarkdown: wire.PlanningMarkdown, Acceptance: wire.Acceptance, NoWork: wire.NoWork, TaskPrompts: wire.TaskPrompts}
 	if err := result.decodeManifest(wire.Manifest, limits); err != nil {
-		return nil, err
+		return nil, RefuseProposal(err)
 	}
+	// The validate callback also reads the cluster, so it marks its own refusals.
 	if err := validate(result); err != nil {
 		return nil, err
 	}

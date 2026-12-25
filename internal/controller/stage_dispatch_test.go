@@ -403,10 +403,7 @@ func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scop
 			taskModel := project.Spec.Subagent.Levels.Task.Model
 			project.Spec.Subagent.Levels.Task.Model = ""
 			Expect(k8sClient.Update(ctx, project)).To(Succeed())
-			_, heldErr := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(observed)})
-			Expect(heldErr).To(HaveOccurred(), "invalid Task provider must prevent plan publication")
-			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(observed), observed)).To(Succeed())
-			Expect(observed.Spec.Plan).To(BeNil())
+			expectPlanRefused(ctx, r, observed, "task provider: ")
 			Expect(observed.Status.PlannerExecution.Settled).To(BeTrue(), "publication hold must not block accounting")
 			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
 			project.Spec.Subagent.Levels.Task.Model = taskModel
