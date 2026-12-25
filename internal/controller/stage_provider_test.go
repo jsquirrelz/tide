@@ -19,6 +19,8 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"strings"
 	"testing"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -29,6 +31,76 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+func TestRolesResolveTheirOwnProfiles(t *testing.T) {
+	raw, err := os.ReadFile("../../examples/inference/shared-server-endpoints.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	profiles, err := pkgdispatch.ParseInferenceEndpoints(string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	image := "example.invalid/worker@sha256:" + strings.Repeat("a", 64)
+	defaults := ProviderDefaults{Endpoints: profiles, Image: image, Models: map[string]string{"stage": "unrelated", "task": "unrelated"}}
+	planner := StageReconciler{}
+	planner.Deps.HelmProviderDefaults = defaults
+	planner.Deps.VerifierImage = image
+	executor := TaskReconciler{}
+	executor.Deps.HelmProviderDefaults = defaults
+	executor.Deps.VerifierImage = image
+	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: "agents"}}
+	stage := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: project.Namespace}}
+	task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Namespace: project.Namespace}}
+	sub := &project.Spec.Subagent
+	sub.Levels.Stage = &tidev1.LevelConfig{Endpoint: "planning-model"}
+	sub.Levels.Task = &tidev1.LevelConfig{Endpoint: "coding-model"}
+	sub.VerifierEndpoint = "planning-model"
+	check := func(role, name string, got pkgdispatch.ProviderSpec, err error) {
+		t.Helper()
+		if err != nil || got.ValidateEndpoint(project.Namespace) != nil || got.EndpointRef != name ||
+			got.Endpoint == nil || got.Endpoint.Digest != profiles[name].Digest || got.Model != profiles[name].Model {
+			t.Fatalf("%s failed to resolve %s: %v", role, name, err)
+		}
+	}
+	provider := ResolveProvider(project, stagePlannerLevel, defaults)
+	check("planner", "planning-model", provider, nil)
+	if !vendorOverrideModelSatisfied(project, stagePlannerLevel, provider.Vendor, defaults) {
+		t.Error("the named planner's pinned model was ignored")
+	}
+	if err := planner.checkStageTaskProvider(project, task); err != nil {
+		t.Errorf("task proposal: %v", err)
+	}
+	provider, _, _, err = resolveStageTaskRuntime(project, task, defaults)
+	check("executor", "coding-model", provider, err)
+	provider, _, _, err = executor.resolveStageTaskCheckRuntime(project, task)
+	check("task check", "planning-model", provider, err)
+	provider, _, _, err = planner.resolveStageOutcomeRuntime(project, stage)
+	check("outcome check", "planning-model", provider, err)
+
+	for _, override := range []*tidev1.DispatchOverride{{Model: profiles["planning-model"].Model}, {Vendor: "anthropic"}} {
+		task.Spec.DispatchOverride = override
+		if planner.checkStageTaskProvider(project, task) == nil {
+			t.Fatal("conflicting proposal accepted")
+		}
+		if _, _, _, err := resolveStageTaskRuntime(project, task, defaults); err == nil {
+			t.Fatal("conflicting executor accepted")
+		}
+	}
+	task.Spec.DispatchOverride = nil
+	sub.Levels.Stage.Model = profiles["coding-model"].Model
+	if ResolveProvider(project, stagePlannerLevel, defaults).ValidateEndpoint(project.Namespace) == nil {
+		t.Fatal("conflicting planner accepted")
+	}
+	sub.VerifierEndpoint = "missing"
+	if _, _, _, err := executor.resolveStageTaskCheckRuntime(project, task); err == nil {
+		t.Fatal("unknown verifier fell back")
+	}
+	task.Namespace = "ungranted"
+	if _, _, _, err := resolveStageTaskRuntime(project, task, defaults); err == nil {
+		t.Fatal("unauthorized namespace accepted")
+	}
+}
 
 func TestStageProviderUsesDedicatedConfiguration(t *testing.T) {
 	t.Parallel()

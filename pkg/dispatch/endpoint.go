@@ -31,22 +31,36 @@ import (
 // InferenceEndpoint is an operator-owned, immutable dispatch profile. API
 // compatibility is independent of service identity and pricing.
 type InferenceEndpoint struct {
-	Name                  string   `json:"name"`
-	Namespaces            []string `json:"namespaces"`
-	Protocol              string   `json:"protocol"`
-	BaseURL               string   `json:"baseURL"`
-	Model                 string   `json:"model"`
-	Revision              string   `json:"revision"`
-	SecretName            string   `json:"secretName"`
-	SecretKey             string   `json:"secretKey"`
-	CASecretName          string   `json:"caSecretName,omitempty"`
-	MaxConcurrent         int      `json:"maxConcurrent"`
-	ReserveCents          int64    `json:"reserveCents"`
-	UsageMode             string   `json:"usageMode"`
-	InputCentsPerMillion  *int64   `json:"inputCentsPerMillion,omitempty"`
-	OutputCentsPerMillion *int64   `json:"outputCentsPerMillion,omitempty"`
-	OpenRouterProvider    string   `json:"openRouterProvider,omitempty"`
-	Digest                string   `json:"digest,omitempty"`
+	Name                  string        `json:"name"`
+	Namespaces            []string      `json:"namespaces"`
+	Protocol              string        `json:"protocol"`
+	BaseURL               string        `json:"baseURL"`
+	Model                 string        `json:"model"`
+	Revision              string        `json:"revision"`
+	SecretName            string        `json:"secretName"`
+	SecretKey             string        `json:"secretKey"`
+	CASecretName          string        `json:"caSecretName,omitempty"`
+	MaxConcurrent         int           `json:"maxConcurrent"`
+	ReserveCents          int64         `json:"reserveCents"`
+	UsageMode             string        `json:"usageMode"`
+	InputCentsPerMillion  *int64        `json:"inputCentsPerMillion,omitempty"`
+	OutputCentsPerMillion *int64        `json:"outputCentsPerMillion,omitempty"`
+	OpenRouterProvider    string        `json:"openRouterProvider,omitempty"`
+	CapacityGroup         CapacityGroup `json:"capacityGroup,omitempty"`
+	Digest                string        `json:"digest,omitempty"`
+}
+
+// CapacityGroup names an installation-wide, exclusive model Job slot. Only
+// omission opts out. An explicit null or empty string must not disable the cap.
+type CapacityGroup string
+
+func (g *CapacityGroup) UnmarshalJSON(data []byte) error {
+	var name string
+	if err := json.Unmarshal(data, &name); err != nil || !endpointName.MatchString(name) {
+		return errors.New("invalid inference endpoint capacity group")
+	}
+	*g = CapacityGroup(name)
+	return nil
 }
 
 var endpointName = regexp.MustCompile(`^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
@@ -75,6 +89,7 @@ func (e InferenceEndpoint) Validate() error {
 func (e InferenceEndpoint) validateIdentity() error {
 	bad := errors.New("invalid inference endpoint identity or capacity")
 	if !endpointName.MatchString(e.Name) || len(e.Namespaces) == 0 || len(e.Namespaces) > 64 ||
+		(e.CapacityGroup != "" && !endpointName.MatchString(string(e.CapacityGroup))) ||
 		!endpointName.MatchString(e.SecretName) || !secretKeyName.MatchString(e.SecretKey) ||
 		(e.CASecretName != "" && !endpointName.MatchString(e.CASecretName)) ||
 		(e.Protocol != "anthropic" && e.Protocol != ProtocolOpenAIChat) ||

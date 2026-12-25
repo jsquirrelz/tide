@@ -276,6 +276,25 @@ func TestStageOutcomeRepairNeedsFreshEndpointSlot(t *testing.T) {
 	if err := check(); err == nil || !strings.Contains(err.Error(), "capacity exhausted") {
 		t.Fatalf("replacement borrowed a slot on a full endpoint: %v", err)
 	}
+	// The settled receipt cannot lend a repair a slot held by another
+	// model on the same device, even when the repair uses a fresh alias.
+	repair := endpoint
+	repair.Name, repair.Model, repair.CapacityGroup = "repair-check", "other-model", "shared"
+	repair = repair.WithDigest()
+	endpoint.CapacityGroup = repair.CapacityGroup
+	r.Deps.EndpointAdmission.Profiles = map[string]dispatch.InferenceEndpoint{
+		endpoint.Name: endpoint.WithDigest(), repair.Name: repair,
+	}
+	provider = dispatch.ProviderSpec{EndpointRef: repair.Name, Endpoint: &repair, Vendor: repair.Vendor(), Model: repair.Model}
+	if err := check(); err != podjob.ErrEndpointCapacityExhausted {
+		t.Fatalf("repair bypassed another alias on the same device: %v", err)
+	}
+	if err := r.Delete(ctx, busy); err != nil {
+		t.Fatal(err)
+	}
+	if err := check(); err != nil {
+		t.Fatalf("repair did not resume after group release: %v", err)
+	}
 }
 
 type endpointInventoryCounter struct {

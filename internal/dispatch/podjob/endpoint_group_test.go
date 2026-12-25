@@ -1,0 +1,295 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package podjob
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"sync/atomic"
+	"testing"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+)
+
+type groupFixture struct {
+	client.Client
+	profiles map[string]dispatch.InferenceEndpoint
+}
+
+func newGroupFixture(t *testing.T) *groupFixture {
+	t.Helper()
+	raw, err := os.ReadFile("../../../examples/inference/shared-server-endpoints.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	profiles, err := dispatch.ParseInferenceEndpoints(string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scheme := runtime.NewScheme()
+	for _, add := range []func(*runtime.Scheme) error{corev1.AddToScheme, batchv1.AddToScheme, tidev1.AddToScheme} {
+		if err := add(scheme); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Allow two namespaces and make the alias caps looser than the group.
+	for name, p := range profiles {
+		p.Namespaces = []string{"agents", "other"}
+		p.MaxConcurrent = 2
+		profiles[name] = p.WithDigest()
+	}
+	separate := profiles["planning-model"]
+	separate.Name, separate.CapacityGroup = "separate", "independent"
+	profiles[separate.Name] = separate.WithDigest()
+	builder := fake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(&batchv1.Job{}, &corev1.Pod{})
+	for _, ns := range separate.Namespaces {
+		for _, name := range []string{"planning-model-key", "coding-model-key", "model-server-ca"} {
+			builder.WithObjects(&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name},
+				Data: map[string][]byte{"api-key": []byte("fixture"), "ca.crt": []byte("fixture")}})
+		}
+	}
+	return &groupFixture{Client: builder.Build(), profiles: profiles}
+}
+
+func (f *groupFixture) admission() *EndpointAdmission {
+	return &EndpointAdmission{Reader: endpointPreflightReader{Reader: f.Client}, Profiles: f.profiles, ReadyForDispatch: func() bool { return true }}
+}
+
+func (f *groupFixture) job(t *testing.T, ns, id, alias string, role JobKind) (*batchv1.Job, dispatch.ProviderSpec) {
+	t.Helper()
+	o := namedOptions(t, role)
+	o.ProjectUID = "project-" + id
+	o.Project.Namespace, o.Project.Name, o.Project.UID = ns, o.ProjectUID, types.UID(o.ProjectUID)
+	o.Task.Namespace, o.Task.Name, o.Task.UID = ns, "task-"+id, types.UID("task-"+id)
+	o.Task.Status.Attempt = 1
+	for _, obj := range []client.Object{o.Project, o.Task} {
+		if err := f.Create(t.Context(), obj); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e := f.profiles[alias]
+	p := dispatch.ProviderSpec{Endpoint: &e, EndpointRef: alias, Vendor: e.Vendor(), Model: e.Model}
+	o.EnvelopeInJSON, _ = json.Marshal(dispatch.EnvelopeIn{Provider: p, SignedToken: o.SignedToken, TaskUID: string(o.Task.UID)})
+	job, err := BuildJobSpecChecked(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job.UID = types.UID("job-" + id)
+	job.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(o.Task, tidev1.GroupVersion.WithKind("Task"))}
+	job.Spec.Suspend = new(true)
+	return job, p
+}
+
+func TestSharedCapacityRaceAndRestart(t *testing.T) {
+	ctx := t.Context()
+	f := newGroupFixture(t)
+	a := f.admission()
+	first, p1 := f.job(t, "agents", "first", "planning-model", JobKindExecutor)
+	second, p2 := f.job(t, "other", "second", "coding-model", JobKindExecutor)
+	jobs := []*batchv1.Job{first, second}
+	providers := []dispatch.ProviderSpec{p1, p2}
+	var intents atomic.Int32
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for i, j := range jobs {
+		go func() {
+			<-start
+			results <- a.CreateWithIntent(ctx, f, j, func(held context.Context) error {
+				intents.Add(1)
+				return a.CheckProviderCapacity(held, j.Namespace, providers[i], nil)
+			})
+		}()
+	}
+	close(start)
+	left, right := <-results, <-results
+	if left != nil {
+		left, right = right, left
+	}
+	if left != nil || !errors.Is(right, ErrEndpointCapacityExhausted) || intents.Load() != 1 {
+		t.Fatalf("expected one commit and one retryable hold, got %v / %v, intents=%d", left, right, intents.Load())
+	}
+	if hold, ok := stageadmission.OutcomeOf(right); !ok || hold.Reason != "EndpointCapacityExhausted" || hold.After <= 0 {
+		t.Fatal("shared capacity must report a retryable endpoint hold")
+	}
+	if first.ResourceVersion == "" {
+		first, second, p1, p2 = second, first, p2, p1
+	}
+	a = f.admission()
+	if err := a.CheckExisting(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.CheckProviderCapacity(ctx, first.Namespace, p1, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.CheckProviderCapacity(ctx, second.Namespace, p2, nil); !errors.Is(err, ErrEndpointCapacityExhausted) {
+		t.Fatalf("preflight lost shared slot: %v", err)
+	}
+	for _, kind := range []JobKind{JobKindPlanner, JobKindVerifier, JobKindExecutor} {
+		j, _ := f.job(t, "agents", string(kind), p2.EndpointRef, kind)
+		if err := a.Create(ctx, f, j); !errors.Is(err, ErrEndpointCapacityExhausted) {
+			t.Fatalf("%s bypassed busy group: %v", kind, err)
+		}
+	}
+	other, _ := f.job(t, "agents", "independent", "separate", JobKindExecutor)
+	if err := a.Create(ctx, f, other); err != nil {
+		t.Fatalf("unrelated capacity blocked: %v", err)
+	}
+	first.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobFailed, Status: corev1.ConditionTrue}}
+	if err := f.Status().Update(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Create(ctx, f, second); err != nil {
+		t.Fatalf("held Job failed to resume after failure: %v", err)
+	}
+}
+
+type groupCreateFailure struct {
+	client.Client
+	persist bool
+}
+
+var errLostResponse = errors.New("lost create response")
+
+func (c groupCreateFailure) Create(ctx context.Context, obj client.Object, opts ...client.CreateOption) error {
+	if c.persist {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := c.Client.Create(ctx, obj, opts...); err != nil {
+			return err
+		}
+	}
+	return errLostResponse
+}
+
+func TestCapacityGroupCreationFailures(t *testing.T) {
+	for _, scenario := range []string{"cancel before intent", "failed intent", "failed create", "lost response after commit", "incomplete pods", "missing label", "template mismatch", "changed revision"} {
+		t.Run(scenario, func(t *testing.T) {
+			f := newGroupFixture(t)
+			first, p := f.job(t, "agents", "first", "planning-model", JobKindExecutor)
+			next, _ := f.job(t, "agents", "next", "coding-model", JobKindExecutor)
+			a := f.admission()
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var writer client.Client = f
+			committed := scenario == "lost response after commit"
+			wantIntent := false
+			switch scenario {
+			case "cancel before intent":
+				cancel()
+			case "failed intent":
+				wantIntent = true
+			case "failed create", "lost response after commit":
+				wantIntent = true
+				writer = groupCreateFailure{Client: f, persist: committed}
+			case "incomplete pods":
+				a.Reader = endpointPreflightReader{Reader: f, afterList: func(list client.ObjectList) error {
+					if _, ok := list.(*corev1.PodList); ok {
+						list.SetContinue("more")
+					}
+					return nil
+				}}
+			case "missing label":
+				delete(first.Labels, EndpointLabel)
+			case "template mismatch":
+				first.Spec.Template.Annotations[EndpointAnnotation] = next.Annotations[EndpointAnnotation]
+			case "changed revision":
+				current := *p.Endpoint
+				current.Revision = "replacement"
+				f.profiles[current.Name] = current.WithDigest()
+			}
+			called := false
+			err := a.CreateWithIntent(ctx, writer, first, func(context.Context) error {
+				called = true
+				if scenario == "failed intent" {
+					return errors.New("intent failed")
+				}
+				cancel() // A successful commit must finish despite caller shutdown.
+				return nil
+			})
+			if err == nil || called != wantIntent || committed && !errors.Is(err, errLostResponse) {
+				t.Fatalf("intent=%v err=%v", called, err)
+			}
+			err = f.admission().Create(t.Context(), f, next)
+			if committed && !errors.Is(err, ErrEndpointCapacityExhausted) || !committed && err != nil {
+				t.Fatalf("incorrect capacity after restart: %v", err)
+			}
+		})
+	}
+}
+
+func TestCapacityGroupSurvivesProfileChangesAndOrphanPods(t *testing.T) {
+	ctx := t.Context()
+	f := newGroupFixture(t)
+	first, p := f.job(t, "agents", "original", "planning-model", JobKindExecutor)
+	next, _ := f.job(t, "agents", "next", "coding-model", JobKindExecutor)
+	if err := f.admission().Create(ctx, f, first); err != nil {
+		t.Fatal(err)
+	}
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "worker", Namespace: first.Namespace, UID: "pod",
+		Annotations: first.Spec.Template.Annotations, OwnerReferences: []metav1.OwnerReference{*metav1.NewControllerRef(first, batchv1.SchemeGroupVersion.WithKind("Job"))}},
+		Status: corev1.PodStatus{Phase: corev1.PodRunning}}
+	if err := f.Create(ctx, pod); err != nil {
+		t.Fatal(err)
+	}
+	moved := *p.Endpoint
+	moved.Revision, moved.CapacityGroup = "new-revision", "independent"
+	f.profiles[moved.Name] = moved.WithDigest()
+	a := f.admission()
+	if a.CheckExisting(ctx, first) == nil || a.CheckProviderCapacity(ctx, first.Namespace, p, first) == nil {
+		t.Fatal("stale retained profile authorized after restart")
+	}
+	other, _ := f.job(t, "other", "other", "separate", JobKindExecutor)
+	for _, j := range []*batchv1.Job{next, other} {
+		if err := a.Create(ctx, f, j); !errors.Is(err, ErrEndpointCapacityExhausted) {
+			t.Fatalf("lost historical or current membership: %v", err)
+		}
+	}
+	delete(f.profiles, moved.Name)
+	a = f.admission()
+	first.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}
+	if err := f.Status().Update(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Create(ctx, f, next); !errors.Is(err, ErrEndpointCapacityExhausted) {
+		t.Fatalf("terminal Job released a live Pod: %v", err)
+	}
+	if err := f.Delete(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Create(ctx, f, next); !errors.Is(err, ErrEndpointCapacityExhausted) {
+		t.Fatalf("orphaned Pod lost its original reservation: %v", err)
+	}
+	pod.Status.Phase = corev1.PodSucceeded
+	if err := f.Status().Update(ctx, pod); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Create(ctx, f, next); err != nil {
+		t.Fatalf("stopped Pod leaked a reservation: %v", err)
+	}
+}

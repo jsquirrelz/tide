@@ -81,6 +81,10 @@ func (r providerRoute) isAllowed(method, path string) bool {
 // (server.go), so the two sites can never drift.
 const anthropicMessagesPath = "/v1/messages"
 
+// openAIChatPath is the only inference path of an OpenAI-compatible endpoint
+// profile and one of the OpenAI route's allowed paths.
+const openAIChatPath = "/v1/chat/completions"
+
 // anthropicRoute is the /anthropic provider route. Its allowlist and billing
 // classifier are byte-identical in effect to the pre-Phase-63 single-upstream
 // baseline (the legacy allowedRoutes pair + isCreditExhaustion, guarded to
@@ -110,7 +114,7 @@ var openaiRoute = providerRoute{
 	Upstream:  "https://api.openai.com",
 	KeyEnvVar: "OPENAI_API_KEY",
 	Allowlist: []RouteSpec{
-		{Method: http.MethodPost, PathPrefix: "/v1/chat/completions"},
+		{Method: http.MethodPost, PathPrefix: openAIChatPath},
 		{Method: http.MethodPost, PathPrefix: "/v1/responses"},
 	},
 	IsBillingExhaustion: isOpenAIQuotaExhaustion,

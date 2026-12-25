@@ -50,6 +50,74 @@ Use a separately evaluated verifier profile when appropriate; role independence 
 
 For OpenRouter, use `protocol: "openai-chat"`, `baseURL: "https://openrouter.ai/api/v1"`, the exact catalog model ID, an explicit `openRouterProvider` slug and its namespace-local key. The proxy overwrites routing with that pin (`order`, `only`, `allow_fallbacks: false`, `require_parameters: true`), and refuses alternate model lists. Prefer the complete provider endpoint slug when comparing a specific backend; a base provider slug can include its variants. No provider/model slug is preselected or claimed conformant. [Provider routing](https://openrouter.ai/docs/guides/routing/provider-selection).
 
+## Two models behind one server
+
+[shared-server-endpoints.json](../examples/inference/shared-server-endpoints.json) is
+a fictional manager registry for two models behind one HTTPS gateway. Both opt into
+`"capacityGroup": "shared-server"`. The group reserves **one model Job at a time**
+across aliases, Projects and namespaces watched by this installation. Keep
+`maxConcurrent` on every profile. The stricter limit applies. Group names use
+the same lower-case syntax as endpoint names. Omit the field to retain
+per-alias admission and the original digest format. Empty and null values
+fail startup. URLs, model names and credentials never imply shared capacity.
+
+For an existing Stage Project in the granted namespace, this example uses
+one model to plan and verify and the other to implement changes.
+These choices illustrate routing only. They encode no benchmark preference.
+
+```yaml
+spec:
+  subagent:
+    levels:
+      stage:
+        endpoint: planning-model
+      task:
+        endpoint: coding-model
+    verifierEndpoint: planning-model
+```
+
+The selected profile supplies the explicit model and protocol. A Stage
+selection covers root, nested and repair planning. Task attempts and executor
+repairs use the Task selection. The read-only Task and outcome checks use
+the verifier selection. Approval, independent checks, budget limits and
+delivery controls still apply. A Task model override cannot change profiles.
+Use a local selection for every model role in use. Unselected roles retain
+their normal defaults.
+
+### Operator rollout and rollback
+
+1. Pause new dispatch through existing controls. Drain the affected Jobs and
+   Pods, including suspended work, before moving aliases, changing pinned
+   profiles or downgrading. Preserve receipts and resolve outstanding attempts
+   through the normal recovery process. Keep the previous registry, role
+   settings and image pins for rollback.
+2. Replace the example destination, Secret references, model IDs, revisions,
+   namespace grants and budget estimates. A served alias can name a
+   modified variant. Confirm the exact artifact behind it before using results
+   from that model. Pin weights, quantization,
+   template and serving build in each revision. Use scoped keys and enforce
+   exact local routing at the gateway. Disable upstream fallback and restrict
+   egress. The profile digest binds configuration. TIDE cannot attest to
+   weights loaded behind a gateway or manage model swaps.
+3. Prepare compatible worker and credential-proxy images before enabling
+   grouped profiles. Set the manager registry snapshot and roll the elected
+   manager with compatible image pins. Wait for reservation recovery. Verify
+   a small approved canary with both aliases, checking Job and Pod stamps,
+   usage digests, served model, capacity hold and release. Keep the gateway
+   serialized through unload, load and readiness. An unavailable exact model
+   must fail closed. Include cold loads in timeout and capacity measurements.
+4. To roll back, pause and drain again. Restore the saved Project selections
+   and registry together with compatible images, then verify recovery before
+   resuming. Older versions do not understand grouped digests. Keep a single
+   alias or an external serving quota if reverting to per-alias limits.
+
+A further model can use its own profile with the same
+`capacityGroup` after separate qualification of the gateway, structured
+planner tool calls, actual prompt and output context, latency, timeouts,
+memory and sequential swaps. Selecting it at `levels.stage` affects every
+Stage planner. Root-only selection and benchmark-based Task routing are
+outside this configuration.
+
 ## Credential and network boundary
 
 The worker SDK uses only the authenticated loopback TLS sidecar, regardless of ambient public SDK base-URL variables. The sidecar receives only the selected key and signing key. It permits one exact POST inference route and model; other protocols, query/path aliases, alternate model lists and redirected upstream responses fail closed. Bodies are capped at 2 MiB. SDK retries are disabled for named endpoints, with a 16,384-token output ceiling and a 600-second request timeout, or the rest of the Job's wall clock when that is shorter: enough for a full reply at 30 tokens a second. A server that counts the ceiling against its context, or a model with a lower output limit, may refuse the request. The timeout is not a strict wall-clock or currency ceiling for an entire Job.
@@ -67,7 +135,23 @@ complete proxy/TLS route before dispatch; Pod TCP readiness alone is insufficien
 
 A shared admission coordinator serializes uncached Job list/create across all production dispatch roles. Manager startup gates this coordinator and all five production reconcilers until an uncached reservation snapshot is published. A recovery read failure stops startup. The shared F-67 obligation projection retains queued, running and completed-unsettled Jobs and excludes acknowledged dispatches. Failed reads or ambiguous identity/estimates keep recovery closed; runtime interrupted-settlement qualification remains open. Nonterminal Jobs are durable capacity reservations keyed by the stable alias across granted namespaces. A manager restart retains them; profile revision changes do not erase them. Named configuration requires leader election. Each sidecar allows one inference request in flight; overlapping requests receive 429. Limits count whole Jobs, including workspace setup/tool execution, so they conservatively bound inference concurrency.
 
-One active manager installation owns a capacity domain. Independent installations or multiple aliases pointing at the same hardware require disjoint server capacity or a serving-side quota. Job scanning is linear in retained Jobs; the implementation favors a simple durable source of truth over a separate lease service. Measure control-plane load before scaling to large Job inventories. Lowering a limit blocks new admission without terminating existing Jobs. Keep serving-side queue, context, sequence and GPU memory limits as independent controls.
+One active manager installation owns a capacity domain. Separate installations,
+ungrouped aliases and direct clients need disjoint capacity or a serving-side
+quota. Within a group, the manager counts suspended and deleting Jobs, terminal
+Jobs with active or terminating Pods, and live Pods retained after Job deletion.
+Job and Pod evidence is deduplicated by namespace, Job name and UID. Admission
+checks both the original stamped group and current alias membership. This
+protects a transition while the old identity remains observable. A stale
+profile cannot authorize a new dispatch or activate a retained Job. Restore
+its exact profile or reconcile that attempt before proceeding.
+
+Busy capacity returns the existing retryable `EndpointCapacityExhausted`
+hold before creation intent. A fresh reconciliation reads durable occupancy.
+Incomplete inventories fail closed. Grouped scans require uncached list
+access to Jobs and Pods in the watch scope, bounded at 4096 objects of each
+kind. Size retention accordingly. A released compute slot does not erase an
+unsettled budget obligation. Keep serving-side queue, context, sequence and
+GPU memory limits as independent controls.
 
 Every named profile requires positive `reserveCents`. Admission compares Project spend plus outstanding Job estimates (at least that reserve) against configured budget caps. These are conservative dispatch estimates, **not** a transactional billing ledger or a hard monetary ceiling: settlement lag, long Jobs, panel reservations and infrastructure charges need independent quotas and reconciliation.
 

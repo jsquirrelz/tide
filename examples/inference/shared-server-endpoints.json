@@ -1,0 +1,32 @@
+[
+  {
+    "name": "planning-model",
+    "namespaces": ["agents"],
+    "protocol": "openai-chat",
+    "baseURL": "https://models.example.invalid/v1",
+    "model": "example-planner",
+    "revision": "example-planner-weights-template-server-r1",
+    "secretName": "planning-model-key",
+    "secretKey": "api-key",
+    "caSecretName": "model-server-ca",
+    "maxConcurrent": 1,
+    "reserveCents": 1,
+    "usageMode": "unknown",
+    "capacityGroup": "shared-server"
+  },
+  {
+    "name": "coding-model",
+    "namespaces": ["agents"],
+    "protocol": "openai-chat",
+    "baseURL": "https://models.example.invalid/v1",
+    "model": "example-coder",
+    "revision": "example-coder-weights-template-server-r1",
+    "secretName": "coding-model-key",
+    "secretKey": "api-key",
+    "caSecretName": "model-server-ca",
+    "maxConcurrent": 1,
+    "reserveCents": 1,
+    "usageMode": "unknown",
+    "capacityGroup": "shared-server"
+  }
+]

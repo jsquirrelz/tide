@@ -63,7 +63,7 @@ func (p *Proxy) enforceEndpointRequest(w http.ResponseWriter, r *http.Request, p
 	if e == nil {
 		return true
 	}
-	expected := "/v1/chat/completions"
+	expected := openAIChatPath
 	prefix := "/openai"
 	if e.Protocol == "anthropic" {
 		expected = anthropicMessagesPath
@@ -94,11 +94,13 @@ func (p *Proxy) enforceEndpointRequest(w http.ResponseWriter, r *http.Request, p
 	}
 	// Replace provider routing with the trusted pin; refuse alternate models.
 	// The trusted profile is the sole provider routing authority.
-	if e.OpenRouterProvider != "" {
-		if _, ok := body["models"]; ok {
+	for _, key := range []string{"models", "fallbacks", "route"} {
+		if _, ok := body[key]; ok {
 			http.Error(w, "forbidden: alternate models", http.StatusForbidden)
 			return false
 		}
+	}
+	if e.OpenRouterProvider != "" {
 		routing, _ := json.Marshal(map[string]any{"order": []string{e.OpenRouterProvider}, "only": []string{e.OpenRouterProvider}, "allow_fallbacks": false, "require_parameters": true})
 		body["provider"] = routing
 	} else if _, ok := body["provider"]; ok {
