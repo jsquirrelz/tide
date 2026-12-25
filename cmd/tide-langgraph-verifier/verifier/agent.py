@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 import pydantic
 from langchain.agents import create_agent
-from langchain.agents.middleware import AgentMiddleware
+from langchain.agents.middleware import AgentMiddleware, hook_config
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.callbacks import BaseCallbackHandler, get_usage_metadata_callback
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -33,7 +33,9 @@ from contextlib import nullcontext
 from verifier.stage_emission import SYSTEM_PROMPT as STAGE_PLANNER_SYSTEM_PROMPT
 from verifier.stage_emission import StagePlannerEmission
 
-from verifier.tools import GATE_COMMAND_ENV, edit_file, git_read, read_file, run_command, run_gate_command, write_file
+from verifier.tools import (
+    GATE_COMMAND_ENV, edit_file, git_read, read_file, request_timeout, run_command, run_gate_command, write_file,
+)
 from verifier.verdict import GateDecision
 
 if TYPE_CHECKING:
@@ -122,32 +124,51 @@ class RepeatedToolError(Exception):
 
 class _RepeatedToolErrorGuard(AgentMiddleware):
     """Ends the loop before the next model request once the most recent
-    REPEATED_TOOL_ERROR_LIMIT tool results are one tool's identical error.
+    REPEATED_TOOL_ERROR_LIMIT replies got nothing but one tool's identical error.
 
     A structured output the framework rejects comes back without an error
     status. An accepted one ends the loop, so any result under its name that
-    precedes another model request is a rejection."""
+    precedes another model request is a rejection.
+
+    A reply without a tool call also ends the loop. Only a role without tools
+    gets here with one: the framework would ask it again, unchanged, until the
+    recursion limit."""
 
     def __init__(self, structured_tool: str = "") -> None:
         super().__init__()
         self.structured_tool = structured_tool
 
-    def before_model(self, state: Any, runtime: Any) -> None:  # noqa: ARG002
-        results: list[ToolMessage] = []
+    @hook_config(can_jump_to=["end"])
+    def before_model(self, state: Any, runtime: Any) -> dict[str, Any] | None:  # noqa: ARG002
+        if isinstance(state["messages"][-1], AIMessage):
+            return {"jump_to": "end"}
+        replies, results = 0, []
         for message in reversed(state["messages"]):
             if isinstance(message, ToolMessage):
                 results.append(message)
-                if len(results) == REPEATED_TOOL_ERROR_LIMIT:
+            elif isinstance(message, AIMessage):
+                replies += 1
+                if replies == REPEATED_TOOL_ERROR_LIMIT:
                     break
-            elif not isinstance(message, AIMessage):
+            else:
                 break
-        if len(results) < REPEATED_TOOL_ERROR_LIMIT or any(
+        if replies < REPEATED_TOOL_ERROR_LIMIT or any(
             m.status != "error" and m.name != self.structured_tool for m in results
         ):
             return None
         if len({(m.name, str(m.content)) for m in results}) == 1:
-            raise RepeatedToolError(results[0].name or "", str(results[0].content), len(results))
+            raise RepeatedToolError(results[0].name or "", str(results[0].content), replies)
         return None
+
+
+class _RequestDeadline(AgentMiddleware):
+    """Limits a request that has a timeout to the time its Job has left."""
+
+    def wrap_model_call(self, request: Any, handler: Any) -> Any:
+        timeout = getattr(request.model, "request_timeout", None) or getattr(request.model, "default_request_timeout", None)
+        if isinstance(timeout, (int, float)):
+            request = request.override(model_settings={**request.model_settings, "timeout": request_timeout(timeout)})
+        return handler(request)
 
 
 class EmissionExhaustedError(Exception):
@@ -261,6 +282,15 @@ def _registered_format(role: str, level: str) -> Any:
     return ROLE_REGISTRY[role][1]
 
 
+def _is_document(schema: type[pydantic.BaseModel], message: Any) -> bool:
+    """Whether a reply without the tool call still holds the whole result."""
+    try:
+        schema.model_validate_json(message.text)
+    except pydantic.ValidationError:
+        return False
+    return True
+
+
 def _with_output_reminder(messages: list, tool: str) -> list:
     """The transcript with its last reply reduced to text, since a server
     rejects a broken tool call sent back to it, and a request for the call."""
@@ -311,7 +341,7 @@ def build_agent_for_role(
         model,
         tools=tools,
         system_prompt=system_prompt,
-        middleware=[_RepeatedToolErrorGuard(response_format.schema.__name__ if response_format else "")],
+        middleware=[_RepeatedToolErrorGuard(response_format.schema.__name__ if response_format else ""), _RequestDeadline()],
         response_format=response_format,
     )
 
@@ -447,8 +477,8 @@ def run_agent(
     by_alias=True — byte-compatible with what each consumer parses. A run
     that ends without calling the synthesized structured-output tool leaves
     structured_response unset (verified at the pinned langchain==1.3.14: no
-    retry, no raise) and is asked again MAX_OUTPUT_REMINDERS times; after
-    that the prose fallback is what a fail-closed caller (verdict.classify_verdict
+    retry, no raise). Unless its text is that document, it is asked again
+    MAX_OUTPUT_REMINDERS times; after that the prose fallback is what a fail-closed caller (verdict.classify_verdict
     today; stage_emission.parse_emission for the planner) then classifies as unsuccessful
     — never a silent success. The executor role's response_format is None
     (D-13, prose-only — see ROLE_REGISTRY), so it always takes the prose
@@ -535,7 +565,8 @@ def run_agent(
                             {"messages": messages},
                             config={"recursion_limit": RECURSION_LIMIT, "callbacks": [_ModelProgress(role)]},
                         )
-                        if not reminders or "structured_response" in result:
+                        if (not reminders or "structured_response" in result
+                                or _is_document(response_format.schema, result["messages"][-1])):
                             break
                         reminders -= 1
                         messages = _with_output_reminder(result["messages"], response_format.schema.__name__)
@@ -560,5 +591,4 @@ def run_agent(
         structured = result.get("structured_response")
         if isinstance(structured, expected_type):
             return structured.model_dump_json(by_alias=True, exclude_none=(role == "planner"))
-    content = result["messages"][-1].content
-    return content if isinstance(content, str) else str(content)
+    return str(result["messages"][-1].text)

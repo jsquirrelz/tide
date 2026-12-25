@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 from graphlib import CycleError, TopologicalSorter
 from pathlib import PurePosixPath
@@ -14,13 +13,12 @@ from verifier.models.stage_planner_emission import Manifest, Manifest1
 from verifier.models.stage_planner_emission import (
     StagePlannerEmission as GeneratedEmission,
 )
-from verifier.stage_task_check import CheckError, _duplicates, _git, _shown
+from verifier.stage_task_check import CheckError, _artifacts, _duplicates, _shown
 
 MAX_EMISSION_BYTES = 1024 * 1024
 MAX_MANIFEST_BYTES = 262144
 MAX_TEXT_BYTES = 65536
 MAX_CHILDREN = 16
-MAX_EVIDENCE_BYTES = 2 * 1024 * 1024
 
 
 def _relative_path(path: str) -> bool:
@@ -34,7 +32,7 @@ def _relative_path(path: str) -> bool:
     )
 
 
-def _check_tidepools(children: list[dict]) -> None:
+def _check_tidepools(children: list[dict], limit: int = MAX_CHILDREN) -> None:
     """Mirrors validateTaskProposalTidepool and taskMemberKeys in internal/stage."""
     members = len(children)
     for child in children:
@@ -50,8 +48,8 @@ def _check_tidepools(children: list[dict]) -> None:
         if pool["reduce"]["minSuccess"] > n:
             raise ValueError(f"{where}: minSuccess {pool['reduce']['minSuccess']} exceeds n={n}")
         members += n
-    if members > MAX_CHILDREN:
-        raise ValueError(f"{members} children after tidepool expansion; at most {MAX_CHILDREN}")
+    if members > limit:
+        raise ValueError(f"{members} children after tidepool expansion; at most {limit}")
 
 
 def _check_siblings(children: list[dict]) -> None:
@@ -67,31 +65,6 @@ def _check_siblings(children: list[dict]) -> None:
             TopologicalSorter(graph).prepare()
         except CycleError as exc:
             raise ValueError(f"{field} has a dependency cycle {_shown(exc.args[1])}") from exc
-
-
-def _check_overlap(children: list[dict]) -> None:
-    """Two Tasks that change one path must be ordered, or integration conflicts."""
-    after = {
-        child["childKey"]: {d["childKey"] for d in child["spec"].get("executionDependencies", []) if d.get("childKey")}
-        for child in children
-    }
-    for key in TopologicalSorter(after).static_order():
-        after[key] = after[key].union(*(after[name] for name in after[key]))
-    for n, second in enumerate(children):
-        for first in children[:n]:
-            keys = [first["childKey"], second["childKey"]]
-            if keys[0] in after[keys[1]] or keys[1] in after[keys[0]]:
-                continue
-            shared = [
-                path for path in first["spec"]["filesTouched"]
-                if any(path == other or path.startswith(other + "/") or other.startswith(path + "/")
-                       for other in second["spec"]["filesTouched"])
-            ]
-            if shared:
-                raise ValueError(
-                    f"Tasks {_shown(keys)} both change {_shown(shared)}: merge them into one Task, "
-                    "or order them with an execution dependency"
-                )
 
 
 class StagePlannerEmission(GeneratedEmission):
@@ -179,8 +152,6 @@ class StagePlannerEmission(GeneratedEmission):
                         raise ValueError("bound dependency requires a revision")
         _check_tidepools(children)
         _check_siblings(children)
-        if manifest["childMode"] == "tasks":
-            _check_overlap(children)
         return self
 
 
@@ -197,19 +168,20 @@ def _references(value):
 
 
 def bind_emission(prompt: str, worktree: str) -> type[StagePlannerEmission]:
-    """The emission schema bound to the evidence this dispatch really has.
+    """The emission schema bound to the evidence and child limit of this dispatch.
 
-    The controller accepts a reference to a retained artifact, or to a file at
-    the Project's base commit. A planner can only know the first from its
-    input. Without a readable input every reference is refused. Proposals under
-    round are model-authored and lend no authority.
+    The controller accepts a reference to a Stage's published plan, or to a file
+    at the Project's base commit. A planner can only know the first from its
+    scope: a repair names an evaluator's report, and proposals under round are
+    model-authored. Without a readable input every reference is refused.
     """
     try:
         planning = json.loads(prompt.partition("\n")[2])
         base, owner = planning["baseCommit"], planning["scope"]["projectRef"]["uid"]
-        supplied = list(_references({key: value for key, value in planning.items() if key != "round"}))
+        supplied = [ref for ref in _references(planning["scope"]) if ref["sourceUID"] != owner]
+        limit = (planning.get("limits") or {}).get("maxChildren") or MAX_CHILDREN
     except (ValueError, KeyError, TypeError, AttributeError):
-        base, owner, supplied = None, None, []
+        base, owner, supplied, limit = None, None, [], MAX_CHILDREN
 
     def known(ref: dict) -> bool:
         if ref in supplied:
@@ -217,24 +189,24 @@ def bind_emission(prompt: str, worktree: str) -> type[StagePlannerEmission]:
         if base is None or ref["commit"] != base or ref["sourceUID"] != owner or "executionID" in ref:
             return False
         try:
-            data = _git(worktree, "cat-file", "blob", f"{base}:{ref['path']}", limit=MAX_EVIDENCE_BYTES)
+            artifact = _artifacts(worktree, base, [ref["path"]], limit=MAX_MANIFEST_BYTES)[0]
         except CheckError:
             return False
-        return hashlib.sha256(data).hexdigest() == ref["sha256"]
+        return artifact["sha256"] == ref["sha256"]
 
-    def real_evidence(emission):
+    def within_dispatch(emission):
         body = emission.model_dump(mode="json", exclude_none=True)
+        _check_tidepools(body["manifest"]["children"], limit)
         if unknown := list(dict.fromkeys(ref["path"] for ref in _references(body) if not known(ref))):
             raise ValueError(
                 f"unknown evidence reference {_shown(unknown)}: remove every checkRef and contextRef that cites it. "
-                "A reference is copied unchanged from the planning input, or names a file at baseCommit "
-                "with its exact sha256 and the Project uid as sourceUID"
+                "A reference may only be copied unchanged from the scope of the planning input"
             )
         return emission
 
     return pydantic.create_model(
         "StagePlannerEmission", __base__=StagePlannerEmission, __doc__=StagePlannerEmission.__doc__,
-        __validators__={"real_evidence": model_validator(mode="after")(real_evidence)},
+        __validators__={"within_dispatch": model_validator(mode="after")(within_dispatch)},
     )
 
 

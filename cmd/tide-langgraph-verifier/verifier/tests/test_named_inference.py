@@ -75,6 +75,38 @@ def test_named_request_limits_fit_a_full_reply_from_a_slow_server(tmp_path, enve
     assert inference.model_kwargs(env)["timeout"] == 120
 
 
+@pytest.mark.parametrize("elapsed,allowed", [(0, 600), (700, 200), (2000, 1)])
+@pytest.mark.parametrize("vendor", ["openai", "anthropic"])
+def test_a_request_ends_before_the_job_does(tmp_path, fixture_worktree, monkeypatch, vendor, elapsed, allowed):
+    """A request that outlives its Job loses the receipt that lets the
+    controller retry a check, so each one gets only the time that is left."""
+    from langchain.chat_models import init_chat_model
+    from verifier import agent, tools
+
+    seen, clock = [], [1000.0]
+    monkeypatch.setattr(tools.time, "monotonic", lambda: clock[0])
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    tools.begin_gate_commands(900)
+    clock[0] += elapsed
+
+    def handle(request):
+        seen.append(request.extensions["timeout"]["read"])
+        return httpx.Response(200, json={
+            "openai": {"id": "r", "object": "chat.completion", "created": 1, "model": "m",
+                       "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "done"}}]},
+            "anthropic": {"id": "r", "type": "message", "role": "assistant", "model": "m", "stop_reason": "end_turn",
+                          "stop_sequence": None, "content": [{"type": "text", "text": "done"}],
+                          "usage": {"input_tokens": 1, "output_tokens": 1}}}[vendor])
+
+    model = init_chat_model("m", model_provider=vendor, api_key="fixture", base_url="https://127.0.0.1:8443",
+                            timeout=600, max_retries=0)
+    with httpx.Client(transport=httpx.MockTransport(handle), base_url="https://127.0.0.1:8443") as client:
+        sdk = model.root_client if vendor == "openai" else model._client
+        monkeypatch.setattr(sdk, "_client", client)
+        assert agent.run_agent(model, "work", role="executor") == "done"
+    assert seen == [allowed]
+
+
 def test_endpoint_rejection_is_terminal_before_model(tmp_path, envelope_in_dict):
     provider = provider_fixture()
     provider["endpoint"]["digest"] = "wrong"

@@ -132,23 +132,44 @@ def test_run_agent_ends_on_one_rejected_emission_repeated(fixture_worktree: Path
     assert capsys.readouterr().err.count("started planner model request") == agent.REPEATED_TOOL_ERROR_LIMIT
 
 
+EMISSION = {
+    "version": 1, "planningMarkdown": "# Plan", "acceptance": [{"id": "done", "description": "It works"}],
+    "manifest": {"manifestVersion": 1, "childMode": "tasks", "children": [{"childKey": "work", "spec": {
+        "promptPath": "prompts/work.md", "filesTouched": ["out.txt"], "declaredOutputPaths": ["out.txt"]}}]},
+    "taskPrompts": {"prompts/work.md": "Write out.txt"},
+}
+
+
+@pytest.mark.parametrize("role,level,document", [
+    ("planner", "stage", EMISSION),
+    ("verifier", "", {"verdict": "APPROVED", "summary": "gate passed", "findings": []}),
+])
+def test_run_agent_accepts_a_structured_output_sent_as_text(fixture_worktree: Path, capsys, role, level, document) -> None:
+    """A server that ignores tool_choice may still return the right document."""
+    replies = [AIMessage(content=json.dumps(document)), *_only_prose("The result is above.")]
+    assert json.loads(agent.run_agent(_fake_model(replies), "do it", role=role, level=level)) == document
+    assert capsys.readouterr().err.count(f"started {role} model request") == 1
+
+
+def test_run_agent_counts_rejected_replies_not_the_calls_in_one(fixture_worktree: Path) -> None:
+    """The framework answers every parallel structured call with one error."""
+    calls = [{"name": "StagePlannerEmission", "args": EMISSION, "id": f"call-{n}"}
+             for n in range(agent.REPEATED_TOOL_ERROR_LIMIT)]
+    model = _fake_model([AIMessage(content="", tool_calls=calls), AIMessage(content="", tool_calls=calls[:1])])
+    assert json.loads(agent.run_agent(model, "plan it", role="planner", level="stage"))["version"] == 1
+
+
 def test_run_agent_asks_again_when_a_reply_skips_the_structured_output(fixture_worktree: Path) -> None:
     """Incident (Stage planner on Spark, 2026-12-24): a server that ignores
     tool_choice lets the model answer in prose, or stop at the token limit
     inside the call. Either ended the planner without a proposal."""
-    emission = {
-        "version": 1, "planningMarkdown": "# Plan", "acceptance": [{"id": "done", "description": "It works"}],
-        "manifest": {"manifestVersion": 1, "childMode": "tasks", "children": [{"childKey": "work", "spec": {
-            "promptPath": "prompts/work.md", "filesTouched": ["out.txt"], "declaredOutputPaths": ["out.txt"]}}]},
-        "taskPrompts": {"prompts/work.md": "Write out.txt"},
-    }
     counts = {"input_tokens": 100, "output_tokens": 10, "total_tokens": 110}
     model = _fake_model([
         AIMessage(content="Here is my plan.", usage_metadata=counts),
         AIMessage(content="", usage_metadata=counts, invalid_tool_calls=[
             {"name": "StagePlannerEmission", "args": '{"version": 1, "plann', "id": "call-1", "error": None}]),
         AIMessage(content="", usage_metadata=counts, tool_calls=[
-            {"name": "StagePlannerEmission", "args": emission, "id": "call-2"}]),
+            {"name": "StagePlannerEmission", "args": EMISSION, "id": "call-2"}]),
     ])
     usage: dict[str, Any] = {}
     result = agent.run_agent(model, "plan it", role="planner", level="stage", usage_sink=usage)
@@ -157,10 +178,13 @@ def test_run_agent_asks_again_when_a_reply_skips_the_structured_output(fixture_w
     assert usage["iterations"] == 3 and usage["usage_complete"] is True
 
 
-def test_run_agent_stops_asking_for_the_structured_output(fixture_worktree: Path, capsys) -> None:
-    prose = [AIMessage(content=f"plan {n}") for n in range(10)]
-    assert agent.run_agent(_fake_model(prose), "plan it", role="planner", level="stage") == f"plan {agent.MAX_OUTPUT_REMINDERS}"
-    assert capsys.readouterr().err.count("started planner model request") == agent.MAX_OUTPUT_REMINDERS + 1
+@pytest.mark.parametrize("role,level", [("planner", "stage"), ("verifier", ""), ("reduce", "")])
+def test_run_agent_stops_asking_for_the_structured_output(fixture_worktree: Path, capsys, role, level) -> None:
+    """Without tools the framework itself asks again until the recursion
+    limit, so a prose-only reducer made 75 requests."""
+    prose = [AIMessage(content=f"plan {n}") for n in range(100)]
+    assert agent.run_agent(_fake_model(prose), "do it", role=role, level=level) == f"plan {agent.MAX_OUTPUT_REMINDERS}"
+    assert capsys.readouterr().err.count(f"started {role} model request") == agent.MAX_OUTPUT_REMINDERS + 1
 
 
 def test_run_agent_failure_after_a_reminder_leaves_usage_unsettled(fixture_worktree: Path) -> None:

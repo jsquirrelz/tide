@@ -108,9 +108,7 @@ def test_stage_emission_rejects_invalid_batches(mutation):
     ("unknown sibling", 'names no sibling ["missing"]'),
     ("self", "dependency cycle"),
     ("cycle", "dependency cycle"),
-    ("overlap", 'Tasks ["work", "second"] both change ["out.txt"]'),
-    ("overlap under directory", 'Tasks ["work", "second"] both change ["out.txt"]'),
-    ("ordered through a third", None),
+    ("shared path", None),
     ("valid", None),
 ])
 def test_stage_emission_applies_controller_task_rules(mutation, diagnostic):
@@ -145,18 +143,10 @@ def test_stage_emission_applies_controller_task_rules(mutation, diagnostic):
         body["taskPrompts"]["prompts/second.md"] = "Check out.txt"
         if mutation == "cycle":
             spec["executionDependencies"] = after("second")
-    if mutation in ("overlap", "overlap under directory", "ordered through a third"):
-        second = {**spec, "promptPath": "prompts/second.md"}
-        children.append({"childKey": "second", "spec": second})
+    if mutation == "shared path":
+        # Concurrent edits of one file can merge; integration holds a real conflict.
+        children.append({"childKey": "second", "spec": {**spec, "promptPath": "prompts/second.md"}})
         body["taskPrompts"]["prompts/second.md"] = "Change out.txt again"
-        if mutation == "overlap under directory":
-            second["filesTouched"] = ["out.txt/part.txt"]
-        if mutation == "ordered through a third":
-            middle = {**spec, "promptPath": "prompts/middle.md", "filesTouched": ["other.txt"],
-                      "declaredOutputPaths": ["other.txt"], "executionDependencies": after("work")}
-            children.append({"childKey": "middle", "spec": middle})
-            body["taskPrompts"]["prompts/middle.md"] = "Write other.txt"
-            second["executionDependencies"] = after("middle")
     if diagnostic is None:
         parse_emission(json.dumps(body))
         return
@@ -166,7 +156,8 @@ def test_stage_emission_applies_controller_task_rules(mutation, diagnostic):
 
 
 @pytest.mark.parametrize("place", ["checkRefs", "evidenceRefs", "contextRefs"])
-@pytest.mark.parametrize("source", ["base", "supplied", "digest", "commit", "owner", "missing file", "execution", "untrusted round"])
+@pytest.mark.parametrize("source", ["base", "supplied", "digest", "commit", "owner", "missing file", "execution", "untrusted round",
+                                    "repair report", "imported", "too large", "symlink"])
 def test_bound_emission_accepts_only_real_evidence(fixture_worktree, place, source):
     import hashlib
     import subprocess
@@ -176,16 +167,29 @@ def test_bound_emission_accepts_only_real_evidence(fixture_worktree, place, sour
     def git(*args):
         return subprocess.run(["git", "-C", str(fixture_worktree), *args], check=True, capture_output=True).stdout
 
+    (fixture_worktree / "large.md").write_bytes(b"x" * 262145)
+    (fixture_worktree / "link.md").symlink_to("README.md")
+    git("add", "large.md", "link.md")
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "evidence")
+
+    def digest(path):
+        return hashlib.sha256(git("cat-file", "blob", f"HEAD:{path}")).hexdigest()
+
     base = git("rev-parse", "HEAD").decode().strip()
     ref = {"path": "README.md", "commit": base, "sourceUID": "project-uid",
-           "sha256": hashlib.sha256(git("show", "HEAD:README.md")).hexdigest()}
+           "sha256": digest("README.md")}
     retained = {"path": "plan.md", "commit": "a" * 40, "sha256": "b" * 64, "sourceUID": "stage-uid"}
-    planning = {"baseCommit": base, "scope": {"projectRef": {"uid": "project-uid"}, "contextRefs": [retained]},
-                "round": {"merge": [{"checkRefs": [{**retained, "path": "other.md"}]}]}}
+    planning = {"baseCommit": base, "scope": {"projectRef": {"uid": "project-uid"}, "contextRefs": [
+                    retained, {**ref, "path": "imported.md", "commit": "e" * 40}]},
+                "round": {"merge": [{"checkRefs": [{**retained, "path": "other.md"}]}]},
+                "repair": {"outcome": {**retained, "path": "report.json", "executionID": "check"}}}
     ref = {"base": ref, "supplied": retained, "digest": {**ref, "sha256": "c" * 64},
            "commit": {**ref, "commit": "d" * 40}, "owner": {**ref, "sourceUID": "stage-uid"},
            "missing file": {**ref, "path": "absent.md"}, "execution": {**ref, "executionID": "attempt"},
-           "untrusted round": {**retained, "path": "other.md"}}[source]
+           "untrusted round": {**retained, "path": "other.md"}, "repair report": planning["repair"]["outcome"],
+           "imported": planning["scope"]["contextRefs"][1],
+           "too large": {**ref, "path": "large.md", "sha256": digest("large.md")},
+           "symlink": {**ref, "path": "link.md", "sha256": digest("link.md")}}[source]
     body = proposal()
     if place == "checkRefs":
         body["acceptance"][0]["checkRefs"] = [ref]
@@ -203,6 +207,18 @@ def test_bound_emission_accepts_only_real_evidence(fixture_worktree, place, sour
     with pytest.raises(ValueError, match="unknown evidence reference") as rejected:
         parse_emission(json.dumps(body), schema)
     assert ref["path"] in str(rejected.value)
+
+
+def test_bound_emission_applies_the_project_child_limit(tmp_path):
+    from verifier.stage_emission import bind_emission, parse_emission
+
+    planning = {"baseCommit": "a" * 40, "scope": {"projectRef": {"uid": "project-uid"}}, "limits": {"maxChildren": 2}}
+    schema = bind_emission("Author the Stage proposal:\n" + json.dumps(planning), str(tmp_path))
+    body = proposal()
+    parse_emission(json.dumps(body), schema)
+    body["manifest"]["children"][0]["spec"]["tidepool"] = {"n": 2, "reduce": {"strategy": "quorum", "minSuccess": 2}}
+    with pytest.raises(ValueError, match="3 children after tidepool expansion; at most 2"):
+        parse_emission(json.dumps(body), schema)
 
 
 def test_bound_emission_without_planning_input_refuses_references(tmp_path):
