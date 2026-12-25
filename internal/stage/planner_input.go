@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -98,6 +99,52 @@ func NewPlannerInput(scope *tidev1.Stage, project *tidev1.Project, policy Resolv
 		return nil, err
 	}
 	return DecodePlannerInput(raw)
+}
+
+// PlanInputsChangedReason parks a finished plan that was written from inputs
+// that are no longer current.
+const PlanInputsChangedReason = "PlanInputsChanged"
+
+// CheckPlannerInputCurrent requires the inputs of a finished plan to be the
+// current ones and names those that are not. Only restoring them publishes it.
+func CheckPlannerInputCurrent(current, retained *PlannerInput) error {
+	return checkInputsCurrent("", current, retained)
+}
+
+func checkInputsCurrent(prefix string, current, retained any) error {
+	now, err := canonicalFields(current)
+	if err != nil {
+		return err
+	}
+	then, err := canonicalFields(retained)
+	if err != nil {
+		return err
+	}
+	var changed []string
+	for field := range now {
+		if _, kept := then[field]; !kept {
+			then[field] = nil
+		}
+	}
+	for field, value := range then {
+		if !bytes.Equal(value, now[field]) {
+			changed = append(changed, prefix+field)
+		}
+	}
+	if len(changed) == 0 {
+		return nil
+	}
+	slices.Sort(changed)
+	return Park(PlanInputsChangedReason, fmt.Errorf("the finished plan was written for other planning inputs. Changed since: %s. Restore them to publish it", strings.Join(changed, ", ")))
+}
+
+func canonicalFields(value any) (map[string]json.RawMessage, error) {
+	raw, err := canonicalJSON(value)
+	if err != nil {
+		return nil, err
+	}
+	var fields map[string]json.RawMessage
+	return fields, json.Unmarshal(raw, &fields)
 }
 
 func encodePlannerInput(input *PlannerInput) ([]byte, error) {

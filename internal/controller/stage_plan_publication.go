@@ -18,7 +18,6 @@ package controller
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -98,9 +97,10 @@ func (r *StageReconciler) holdStagePublication(ctx context.Context, current *tid
 	if stageadmission.ProposalRefused(err) {
 		err = stageadmission.Park(planRefusedReason, err)
 	}
-	// Either outlasts any earlier hold, such as ApprovalRequired. A collision
-	// names the object to remove.
-	if o, ok := stageadmission.OutcomeOf(err); ok && (o.Reason == planRefusedReason || o.Reason == stageadmission.PendingChildCollisionReason) {
+	// Each outlasts any earlier hold, such as ApprovalRequired. A collision
+	// names the object to remove, changed inputs name what to restore.
+	reported := []string{planRefusedReason, stageadmission.PendingChildCollisionReason, stageadmission.PlanInputsChangedReason}
+	if o, ok := stageadmission.OutcomeOf(err); ok && slices.Contains(reported, o.Reason) {
 		if patchErr := r.recordStagePublicationHold(ctx, current, o.Reason, err.Error()); patchErr != nil {
 			return errors.Join(err, patchErr)
 		}
@@ -199,10 +199,13 @@ func (r *StageReconciler) checkStagePlanPublication(ctx context.Context, repo *g
 	}
 	normalized := scope.DeepCopy()
 	normalized.Spec.Plan = input.Scope.PriorPlan.DeepCopy()
-	actual, err := stageadmission.NewPlannerInput(normalized, project, policy, ResolveProvider(project, stagePlannerLevel, r.Deps.HelmProviderDefaults), resolveImage(project, stagePlannerLevel, r.Deps.HelmProviderDefaults), project.Status.Git.BaseSHA, input.TargetRevision, input.Caps, stagePlannerInputAncestry(chain)...)
+	// The model, image and caps that wrote the plan and the limits it was told
+	// to fit are its history. validateStagePlanProposal applies current limits.
+	actual, err := stageadmission.NewPlannerInput(normalized, project, policy, input.Provider, input.Image, project.Status.Git.BaseSHA, input.TargetRevision, input.Caps, stagePlannerInputAncestry(chain)...)
 	if err != nil {
 		return err
 	}
+	actual.Limits = input.Limits
 	if input.Repair != nil {
 		if !r.StageAdmissionEnabled || !isStageRepairPlanner(scope) {
 			return fmt.Errorf("repair publication needs the current rejected revision")
@@ -227,16 +230,8 @@ func (r *StageReconciler) checkStagePlanPublication(ctx context.Context, repo *g
 	if input.Version == 1 {
 		actual.Version, actual.Ancestry = 1, nil
 	}
-	a, err := json.Marshal(actual)
-	if err != nil {
+	if err := stageadmission.CheckPlannerInputCurrent(actual, input); err != nil {
 		return err
-	}
-	b, err := json.Marshal(input)
-	if err != nil {
-		return err
-	}
-	if !reflect.DeepEqual(a, b) {
-		return fmt.Errorf("planner publication inputs changed")
 	}
 	return fenceStagePlannerAncestry(ctx, r.APIReader, chain)
 }

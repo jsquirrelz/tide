@@ -628,6 +628,69 @@ func TestStagePlanProposalRefusesContentNotFailedReads(t *testing.T) {
 	}
 }
 
+// Incident (local install, 2026-12-25): a new default worker image stranded a
+// finished plan at "planner publication inputs changed", which only the manager
+// log said. What wrote the plan and what it was told to fit are its history.
+func TestStagePlanningPublishesAFinishedPlanAfterRuntimeChanges(t *testing.T) {
+	t.Parallel()
+	other := "example.invalid/other@sha256:" + strings.Repeat("c", 64)
+	for _, tc := range []struct {
+		name   string
+		change func(*StageReconciler, *tidev1.Project, *tidev1.Stage)
+		held   string
+	}{
+		{name: "nothing", change: func(*StageReconciler, *tidev1.Project, *tidev1.Stage) {}},
+		{name: "default worker image", change: func(r *StageReconciler, _ *tidev1.Project, _ *tidev1.Stage) {
+			r.Deps.HelmProviderDefaults.Image = other
+		}},
+		{name: "Project worker image", change: func(_ *StageReconciler, p *tidev1.Project, _ *tidev1.Stage) { p.Spec.Subagent.Image = other }},
+		{name: "planner model", change: func(_ *StageReconciler, p *tidev1.Project, _ *tidev1.Stage) {
+			p.Spec.Subagent.Levels.Stage = &tidev1.LevelConfig{Model: "another-model"}
+		}},
+		{name: "raised limits", change: func(_ *StageReconciler, p *tidev1.Project, _ *tidev1.Stage) {
+			p.Spec.StageLimits = &tidev1.StageLimits{MaxActiveTasks: new(int32(200))}
+		}},
+		{name: "policy", held: "policy", change: func(_ *StageReconciler, _ *tidev1.Project, s *tidev1.Stage) {
+			s.Spec.Policy = &tidev1.StagePolicy{Verification: &tidev1.StageVerificationPolicy{MaxRepairAttempts: new(int32(2))}}
+		}},
+		{name: "budget", held: "scope.budget", change: func(_ *StageReconciler, _ *tidev1.Project, s *tidev1.Stage) {
+			s.Spec.Budget = &tidev1.BudgetEnvelope{AllocatedCents: 5}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			r, _, project, scope, _ := configuredOutcomePreparation(t)
+			r.StageAdmissionEnabled = true
+			scope.Status.AdmittedRevision = nil
+			if err := r.Status().Update(ctx, scope); err != nil {
+				t.Fatal(err)
+			}
+			tc.change(r, project, scope)
+			for _, changed := range []client.Object{project, scope} {
+				if err := r.Update(ctx, changed); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err := r.publishRecoveredStagePlan(ctx, scope)
+			if err := r.Get(ctx, client.ObjectKeyFromObject(scope), scope); err != nil {
+				t.Fatal(err)
+			}
+			if tc.held == "" {
+				if err != nil || scope.Status.AdmittedRevision == nil {
+					t.Fatalf("a finished plan is stranded: %v", err)
+				}
+				return
+			}
+			o, ok := stageadmission.OutcomeOf(err)
+			ready := meta.FindStatusCondition(scope.Status.Conditions, "Ready")
+			if !ok || o.Reason != "PlanInputsChanged" || ready == nil || ready.Reason != o.Reason || !strings.Contains(ready.Message, tc.held) || scope.Status.AdmittedRevision != nil {
+				t.Fatalf("a changed input is not reported on the Stage: %v %+v", err, ready)
+			}
+		})
+	}
+}
+
 type failingListReader struct{ client.Reader }
 
 func (failingListReader) List(context.Context, client.ObjectList, ...client.ListOption) error {
