@@ -139,6 +139,13 @@ schema-validation failures, walks the `StatusError.ErrStatus.Details.Causes`
 slice and prints each violation field-by-field — operators see
 `spec.targetRepo: required value` instead of a wall of JSON.
 
+The controller starts only worker images pinned as `name@sha256:` and 64
+lowercase hex digits. When a `Project` names another image, `apply` prints a
+warning on stderr with the field and the image, and says whether planning,
+Tasks or both will not start. The Project is still applied; stdout and the exit
+status do not change. An image that comes from the chart's default is not
+checked.
+
 ### 3.2 `watch` — live Project status
 
 ```bash
