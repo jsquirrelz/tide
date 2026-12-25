@@ -54,11 +54,13 @@ const (
 	// validation (D-C1).
 	credproxyEndpoint = "https://127.0.0.1:8443"
 
-	// defaultPlannerIterations is applied when the operator has not set
-	// Caps.Iterations on a planner dispatch (the Caps type doesn't carry
-	// per-Kind iteration defaults; only the wall-clock floor differs by Kind
-	// via podjob.DefaultCaps).
-	defaultPlannerIterations = 20
+	// The default Caps.Iterations per Kind: the model rounds the worker runs
+	// before it stops the dispatch. An executor edits and tests in the same
+	// loop: two Tasks on this repository ran out of 50 rounds, one with half of
+	// its wall clock left.
+	defaultPlannerIterations  = 50
+	defaultVerifierIterations = 50
+	defaultExecutorIterations = 100
 
 	// rolePlanner is the shared "planner" dispatch-role literal (envelope
 	// Role field, tideproject.k8s/role label value, and the span-emission

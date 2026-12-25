@@ -200,18 +200,25 @@ def test_run_agent_failure_after_a_reminder_leaves_usage_unsettled(fixture_workt
     assert usage["usage_complete"] is False
 
 
-def test_run_agent_bounds_model_rounds_not_graph_steps(fixture_worktree: Path, capsys) -> None:
+@pytest.mark.parametrize(("iterations", "rounds"), [
+    (None, agent.MAX_MODEL_ROUNDS), (0, agent.MAX_MODEL_ROUNDS), ("7", agent.MAX_MODEL_ROUNDS), (True, agent.MAX_MODEL_ROUNDS),
+    (7, 7), (agent.MAX_MODEL_ROUNDS + 5, agent.MAX_MODEL_ROUNDS + 5),
+])
+def test_run_agent_bounds_model_rounds_not_graph_steps(fixture_worktree: Path, capsys, iterations, rounds) -> None:
     """Incident (Stage coding executor on Spark, 2026-12-22): the repeated-
     error guard runs as its own graph node before every model request, so
     one tool round costs three graph steps, not two. The unchanged step
-    limit of 100 silently cut the executor from 50 model rounds to 33."""
+    limit of 100 silently cut the executor from 50 model rounds to 33.
+    Incident (2026-12-25): caps.iterations was sent and never read, so no Task
+    could be given more than the default."""
+    agent.begin_model_rounds(iterations)
     reading = [AIMessage(content="", tool_calls=[{"name": "read_file", "args": {"path": "README.md"}, "id": f"call-{n}"}])
                for n in range(agent.MAX_MODEL_ROUNDS + 10)]
 
-    with pytest.raises(GraphRecursionError):
+    with pytest.raises(GraphRecursionError, match=f"all {rounds} model rounds"):
         agent.run_agent(_fake_model(reading), "fix it", role="executor")
 
-    assert capsys.readouterr().err.count("started executor model request") == agent.MAX_MODEL_ROUNDS
+    assert capsys.readouterr().err.count("started executor model request") == rounds
 
 
 def test_run_agent_keeps_going_after_an_error_the_model_recovers_from(fixture_worktree: Path) -> None:
@@ -599,9 +606,9 @@ def test_run_agent_passes_explicit_recursion_limit(monkeypatch) -> None:
     result = agent.run_agent(_fake_model(["unused"]), "go")
 
     assert result == "final answer"
-    assert captured["config"]["recursion_limit"] == agent.RECURSION_LIMIT
+    assert captured["config"]["recursion_limit"] == agent.recursion_limit()
     assert len(captured["config"]["callbacks"]) == 1
-    assert agent.RECURSION_LIMIT < 9999
+    assert agent.recursion_limit() < 9999
 
 
 def test_run_agent_planner_role_gets_emission_contract_system_prompt(monkeypatch) -> None:
@@ -738,7 +745,7 @@ def test_run_agent_planner_recursion_error_converts_to_emission_exhausted(monkey
     with pytest.raises(agent.EmissionExhaustedError) as excinfo:
         agent.run_agent(_fake_model(["unused"]), "go", role="planner")
 
-    assert "Recursion limit of 100" in str(excinfo.value)
+    assert str(excinfo.value) == f"used all {agent.MAX_MODEL_ROUNDS} model rounds (caps.iterations) without finishing"
 
 
 def test_run_agent_non_planner_recursion_error_reraises_unchanged(monkeypatch) -> None:

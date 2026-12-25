@@ -1036,7 +1036,9 @@ def main(
         return _fail(resolved_in_path, stub_path, "envelope-missing")
     except envelope.EnvelopeError as exc:
         return _fail(resolved_in_path, stub_path, f"envelope-invalid: {exc}")
-    tools.begin_gate_commands((env.raw.get("caps") or {}).get("wallClockSeconds"))
+    caps = env.raw.get("caps") or {}
+    tools.begin_gate_commands(caps.get("wallClockSeconds"))
+    agent.begin_model_rounds(caps.get("iterations"))
 
     if "mcp" in env.raw:
         original_run_agent = run_agent_fn
@@ -1201,7 +1203,7 @@ def main(
     raw_usage: dict[str, Any] = {}
 
     if role == "planner":
-        # HARDENING (c): a planner run that exhausts RECURSION_LIMIT without
+        # HARDENING (c): a planner run that uses its last model round without
         # a schema-valid emission converts to agent.EmissionExhaustedError
         # (agent.run_agent) and routes here as a structured invalid_output —
         # NOT the generic agent-error crash path below. This except clause

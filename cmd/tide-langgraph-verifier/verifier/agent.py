@@ -63,10 +63,22 @@ if TYPE_CHECKING:
 # The bound is model rounds; the graph limit derives from it. Each round
 # runs the repeated-tool-error guard, the model and the tools as three graph
 # steps, so a fixed step limit of 100 silently cut the 50 rounds to 33 once
-# the guard landed.
+# the guard landed. The controller sets the bound per dispatch, in the
+# envelope's caps.iterations; the constant is for an envelope without one.
 MAX_MODEL_ROUNDS = 50
 _GRAPH_STEPS_PER_ROUND = 3
-RECURSION_LIMIT = MAX_MODEL_ROUNDS * _GRAPH_STEPS_PER_ROUND
+_model_rounds = MAX_MODEL_ROUNDS
+
+
+def begin_model_rounds(iterations: object) -> None:
+    """Bound this dispatch's model rounds by the envelope's caps.iterations."""
+    global _model_rounds
+    _model_rounds = iterations if type(iterations) is int and iterations > 0 else MAX_MODEL_ROUNDS
+
+
+def recursion_limit() -> int:
+    return _model_rounds * _GRAPH_STEPS_PER_ROUND
+
 
 TOOLS = [git_read, run_gate_command]
 
@@ -173,13 +185,13 @@ class _RequestDeadline(AgentMiddleware):
 
 class EmissionExhaustedError(Exception):
     """Raised by [run_agent], for role=="planner" ONLY, when the planner
-    agent loop hits RECURSION_LIMIT without ever producing a schema-valid
+    agent loop uses its last model round without ever producing a schema-valid
     StagePlannerEmission (plan 57-20 HARDENING c) — the deterministic
     reclassification of the 57-15 recursion crash into a fail-closed
     emission miss. `__main__.py`'s planner branch catches this and routes
     it through `_fail_emission_miss` (terminalReason="invalid_output")
     instead of the generic "agent-error" path. Every other role's
-    GraphRecursionError propagates UNCHANGED — this is not a general
+    GraphRecursionError keeps its type — this is not a general
     recursion-limit handler."""
 
 
@@ -485,7 +497,7 @@ def run_agent(
     fallback path; __main__.py's executor branch never reads
     structured_response.
 
-    Passes `config={"recursion_limit": RECURSION_LIMIT}` EXPLICITLY at
+    Passes `config={"recursion_limit": recursion_limit()}` EXPLICITLY at
     invoke time — never rely on create_agent's framework default.
 
     The planner role splits the HOW from the WHAT (plan 57-20 ROOT fix):
@@ -563,7 +575,7 @@ def run_agent(
                     while True:
                         result = compiled.invoke(
                             {"messages": messages},
-                            config={"recursion_limit": RECURSION_LIMIT, "callbacks": [_ModelProgress(role)]},
+                            config={"recursion_limit": recursion_limit(), "callbacks": [_ModelProgress(role)]},
                         )
                         if (not reminders or "structured_response" in result
                                 or _is_document(response_format.schema, result["messages"][-1])):
@@ -573,16 +585,16 @@ def run_agent(
                         # A failure from here on has no complete transcript.
                         result = None
                 except GraphRecursionError as exc:
+                    exhausted = f"used all {_model_rounds} model rounds (caps.iterations) without finishing"
                     if role == "planner":
                         # HARDENING (c): a schema-blind/non-converging planner
                         # loop must fail CLOSED as a structured emission miss,
                         # never crash as an opaque agent-error — see
                         # EmissionExhaustedError. An executor's recursion
                         # exhaustion is a DIFFERENT failure shape (no
-                        # emission contract to miss) and falls through to
-                        # the bare `raise` below, unchanged.
-                        raise EmissionExhaustedError(str(exc)) from exc
-                    raise
+                        # emission contract to miss) and keeps its type.
+                        raise EmissionExhaustedError(exhausted) from exc
+                    raise GraphRecursionError(exhausted) from exc
             finally:
                 if usage_sink is not None:
                     usage_sink.update(_aggregate_usage(usage_callback.usage_metadata, result))

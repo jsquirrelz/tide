@@ -30,7 +30,7 @@ func TestStageTaskRuntimeResolution(t *testing.T) {
 	task.Namespace = "test"
 	defaults := ProviderDefaults{Image: "example.invalid/executor@sha256:" + strings.Repeat("a", 64), Models: map[string]string{"task": "gpt-5.4-mini"}, PerLevelVendors: map[string]string{"task": "openai"}}
 	provider, image, caps, err := resolveStageTaskRuntime(project, task, defaults)
-	if err != nil || provider.Vendor != "openai" || provider.Model != "gpt-5.4-mini" || image != defaults.Image || caps.WallClockSeconds != 1200 || caps.Iterations != 20 || caps.InputTokens != 1000000 || caps.OutputTokens != 131072 {
+	if err != nil || provider.Vendor != "openai" || provider.Model != "gpt-5.4-mini" || image != defaults.Image || caps.WallClockSeconds != 1200 || caps.Iterations != 100 || caps.InputTokens != 1000000 || caps.OutputTokens != 131072 {
 		t.Fatalf("bounded runtime defaults differ: %v", err)
 	}
 	if task.Spec.Caps != nil {
