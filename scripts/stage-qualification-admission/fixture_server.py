@@ -119,6 +119,19 @@ def respond(body):
     return 'GateDecision', {'verdict': 'APPROVED', 'summary': 'deterministic fixture', 'findings': []}
 
 
+def reply_calls(name, args):
+    """The calls of one reply. A planner sends each child of its plan on its own, then the final call."""
+    if name != 'StagePlannerEmission':
+        return [(name, args)]
+    manifest, calls = args['manifest'], []
+    for child in manifest['children']:
+        if manifest['childMode'] == 'stages':
+            calls.append(('submit_stage', child))
+        else:
+            calls.append(('submit_task', {**child, 'prompt': args['taskPrompts'][child['spec']['promptPath']]}))
+    return calls + [(name, {key: args[key] for key in ('planningMarkdown', 'acceptance', 'noWork') if key in args})]
+
+
 class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
@@ -135,9 +148,9 @@ class Handler(BaseHTTPRequestHandler):
         call = respond(body)
         message = {'role': 'assistant', 'content': 'completed'}
         if call:
-            name, args = call
-            message = {'role': 'assistant', 'content': None, 'tool_calls': [{'id': 'fixture_call', 'type': 'function',
-                                                                              'function': {'name': name, 'arguments': json.dumps(args)}}]}
+            message = {'role': 'assistant', 'content': None, 'tool_calls': [
+                {'id': f'fixture_call_{n}', 'type': 'function', 'function': {'name': name, 'arguments': json.dumps(args)}}
+                for n, (name, args) in enumerate(reply_calls(*call))]}
         response = {'id': 'fixture', 'object': 'chat.completion', 'created': 1, 'model': 'fixture-coder',
                     'choices': [{'index': 0, 'message': message, 'finish_reason': 'tool_calls' if call else 'stop'}],
                     'usage': {'prompt_tokens': 8, 'completion_tokens': 2, 'total_tokens': 10}}
