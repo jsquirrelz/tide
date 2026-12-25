@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from graphlib import CycleError, TopologicalSorter
 from pathlib import PurePosixPath
 
 from pydantic import model_validator
@@ -15,6 +16,7 @@ from verifier.stage_task_check import _duplicates, _shown
 MAX_EMISSION_BYTES = 1024 * 1024
 MAX_MANIFEST_BYTES = 262144
 MAX_TEXT_BYTES = 65536
+MAX_CHILDREN = 16
 
 
 def _relative_path(path: str) -> bool:
@@ -26,6 +28,41 @@ def _relative_path(path: str) -> bool:
         and not PurePosixPath(path).is_absolute()
         and all(part not in ("", ".", "..") for part in path.split("/"))
     )
+
+
+def _check_tidepools(children: list[dict]) -> None:
+    """Mirrors validateTaskProposalTidepool and taskMemberKeys in internal/stage."""
+    members = len(children)
+    for child in children:
+        pool = child["spec"].get("tidepool")
+        if pool is None:
+            continue
+        n, where = pool["n"], f"Task {_shown([child['childKey']])}"
+        overrides = pool.get("siblingOverrides")
+        if overrides and len(overrides) != n:
+            raise ValueError(f"{where}: siblingOverrides has {len(overrides)} entries for n={n}")
+        if pool.get("reduce") is None:
+            raise ValueError(f"{where}: tidepool requires reduce")
+        if pool["reduce"]["minSuccess"] > n:
+            raise ValueError(f"{where}: minSuccess {pool['reduce']['minSuccess']} exceeds n={n}")
+        members += n
+    if members > MAX_CHILDREN:
+        raise ValueError(f"{members} children after tidepool expansion; at most {MAX_CHILDREN}")
+
+
+def _check_siblings(children: list[dict]) -> None:
+    keys = {child["childKey"] for child in children}
+    for field in ("planningPrerequisites", "executionDependencies"):
+        graph = {
+            child["childKey"]: [d["childKey"] for d in child["spec"].get(field, []) if d.get("childKey")]
+            for child in children
+        }
+        if unknown := sorted({name for names in graph.values() for name in names} - keys):
+            raise ValueError(f"{field} names no sibling {_shown(unknown)}")
+        try:
+            TopologicalSorter(graph).prepare()
+        except CycleError as exc:
+            raise ValueError(f"{field} has a dependency cycle {_shown(exc.args[1])}") from exc
 
 
 class StagePlannerEmission(GeneratedEmission):
@@ -97,6 +134,8 @@ class StagePlannerEmission(GeneratedEmission):
                     seen.add(key)
                     if dependency.get("target") and not dependency.get("revision"):
                         raise ValueError("bound dependency requires a revision")
+        _check_tidepools(children)
+        _check_siblings(children)
         return self
 
 
@@ -133,6 +172,11 @@ children. Prefer direct Tasks when the outcome needs no further decomposition.
 Choose nested Stages only when independently planned sub-outcomes are useful.
 Use only authored spec fields exposed by the emission schema. Server identities,
 parent membership, revision digests and admission seals belong to the controller.
+Optional fields inherit the Project's settings. Omit caps, verification, gate,
+tidepool, dispatchOverride, sharedContext and dev from every Task unless the
+goal asks for what they change. A checkRef cites an artifact named in the user
+input with that exact commit, path and digest; omit checkRefs otherwise, and
+never compose a commit, digest or UID.
 
 For Tasks, include complete instructions in taskPrompts, keyed by each Task's
 promptPath. Each path must be unique and relative without dot components. Declare

@@ -85,6 +85,58 @@ def test_stage_emission_rejects_invalid_batches(mutation):
         assert INVALID_BATCH_DIAGNOSTICS[mutation] in str(rejected.value)
 
 
+# The controller refuses these after the planner has exited, so the worker must
+# refuse them while the model can still repair its plan.
+@pytest.mark.parametrize("mutation,diagnostic", [
+    ("overrides", "siblingOverrides has 1 entries for n=2"),
+    ("no reducer", "tidepool requires reduce"),
+    ("threshold", "minSuccess 3 exceeds n=2"),
+    ("fanout", "17 children after tidepool expansion"),
+    ("unknown sibling", 'names no sibling ["missing"]'),
+    ("self", "dependency cycle"),
+    ("cycle", "dependency cycle"),
+    ("valid", None),
+])
+def test_stage_emission_applies_controller_task_rules(mutation, diagnostic):
+    from verifier.stage_emission import parse_emission
+
+    body = proposal()
+    children = body["manifest"]["children"]
+    spec = children[0]["spec"]
+    pool = {"n": 2, "reduce": {"strategy": "quorum", "minSuccess": 2}}
+
+    def after(key):
+        return [{"childKey": key, "evidence": "accepted"}]
+
+    if mutation in ("overrides", "no reducer", "threshold", "fanout", "valid"):
+        spec["tidepool"] = pool
+    if mutation == "overrides":
+        pool["siblingOverrides"] = [{"vendor": "openai"}]
+    elif mutation == "no reducer":
+        pool.pop("reduce")
+    elif mutation == "threshold":
+        pool["reduce"]["minSuccess"] = 3
+    elif mutation == "fanout":
+        pool["n"] = 16
+    elif mutation == "unknown sibling":
+        spec["executionDependencies"] = after("missing")
+    elif mutation == "self":
+        spec["executionDependencies"] = after("work")
+    if mutation in ("cycle", "valid"):
+        second = {**spec, "promptPath": "prompts/second.md", "executionDependencies": after("work")}
+        second.pop("tidepool", None)
+        children.append({"childKey": "second", "spec": second})
+        body["taskPrompts"]["prompts/second.md"] = "Check out.txt"
+        if mutation == "cycle":
+            spec["executionDependencies"] = after("second")
+    if diagnostic is None:
+        parse_emission(json.dumps(body))
+        return
+    with pytest.raises(ValueError) as rejected:
+        parse_emission(json.dumps(body))
+    assert diagnostic in str(rejected.value)
+
+
 def test_stage_emission_preserves_tasks_and_nested_stages():
     from verifier.stage_emission import parse_emission
 
