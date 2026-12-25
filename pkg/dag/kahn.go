@@ -38,7 +38,8 @@ type Edge struct {
 // Returns *CycleError if the graph contains a cycle; the error's
 // InvolvedNodes lists every node whose indegree never resolved to zero,
 // sorted lexicographically. Returns a plain error (not a CycleError) when an
-// edge references a node that was not declared in nodes.
+// edge references a node that was not declared in nodes, and a plain error
+// naming the duplicated ID when nodes declares the same NodeID twice.
 //
 // Complexity: O(V + E). Per the spec's "schedule is derived, not cached"
 // principle this is intentionally cheap so the reconciler can call it on
@@ -47,6 +48,9 @@ func ComputeWaves(nodes []NodeID, edges []Edge) ([][]NodeID, error) {
 	indegree := make(map[NodeID]int, len(nodes))
 	nodeSet := make(map[NodeID]struct{}, len(nodes))
 	for _, n := range nodes {
+		if _, ok := nodeSet[n]; ok {
+			return nil, fmt.Errorf("duplicate node: %s", n)
+		}
 		indegree[n] = 0
 		nodeSet[n] = struct{}{}
 	}
