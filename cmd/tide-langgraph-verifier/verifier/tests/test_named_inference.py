@@ -63,6 +63,16 @@ def test_go_endpoint_digest_and_no_public_sdk_fallback(tmp_path, envelope_in_dic
         inference.profile(env)
 
 
+def test_named_request_timeout_fits_a_full_reply_from_a_slow_server(tmp_path, envelope_in_dict):
+    _, env = load_env(tmp_path, envelope_in_dict)
+    env.raw["caps"] = {"wallClockSeconds": 1800}
+    kwargs = inference.model_kwargs(env)
+    # A local server at 59 tokens/s needed 76 s for a full reply.
+    assert kwargs["timeout"] >= kwargs["max_tokens"] / 15
+    env.raw["caps"] = {"wallClockSeconds": 120}
+    assert inference.model_kwargs(env)["timeout"] == 120
+
+
 def test_endpoint_rejection_is_terminal_before_model(tmp_path, envelope_in_dict):
     provider = provider_fixture()
     provider["endpoint"]["digest"] = "wrong"
