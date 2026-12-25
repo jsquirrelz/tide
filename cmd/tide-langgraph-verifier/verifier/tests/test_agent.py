@@ -32,6 +32,11 @@ def _fake_model(messages: list) -> FakeToolCallingModel:
     return FakeToolCallingModel(messages=iter(messages))
 
 
+def _only_prose(content: str) -> list[AIMessage]:
+    """Every reply of a model that never calls its structured output."""
+    return [AIMessage(content=content)] * (agent.MAX_OUTPUT_REMINDERS + 1)
+
+
 # ---------------------------------------------------------------------------
 # agent.py
 # ---------------------------------------------------------------------------
@@ -65,7 +70,7 @@ def test_run_agent_one_tool_call_then_final_answer(monkeypatch, fixture_worktree
                 content="",
                 tool_calls=[{"name": "run_gate_command", "args": {}, "id": "call-1"}],
             ),
-            AIMessage(content="gate passed"),
+            *_only_prose("gate passed"),
         ]
     )
 
@@ -112,6 +117,63 @@ def test_run_agent_ends_on_one_tool_error_repeated(fixture_worktree: Path, capsy
         f"tool 'read_file' returned the same error {agent.REPEATED_TOOL_ERROR_LIMIT} times in a row: ")
     requests = capsys.readouterr().err.count("started executor model request")
     assert requests == agent.REPEATED_TOOL_ERROR_LIMIT
+
+
+def test_run_agent_ends_on_one_rejected_emission_repeated(fixture_worktree: Path, capsys) -> None:
+    """Incident (Stage planner on Spark, 2026-12-24): the framework returns a
+    rejected structured output without an error status, so the guard never
+    counted it and one identical plan was resubmitted 14 times."""
+    rejected = [AIMessage(content="", tool_calls=[{"name": "StagePlannerEmission", "args": {"version": 1}, "id": f"call-{n}"}])
+                for n in range(10)]
+    with pytest.raises(agent.RepeatedToolError) as excinfo:
+        agent.run_agent(_fake_model(rejected), "plan it", role="planner", level="stage")
+
+    assert excinfo.value.tool == "StagePlannerEmission"
+    assert capsys.readouterr().err.count("started planner model request") == agent.REPEATED_TOOL_ERROR_LIMIT
+
+
+def test_run_agent_asks_again_when_a_reply_skips_the_structured_output(fixture_worktree: Path) -> None:
+    """Incident (Stage planner on Spark, 2026-12-24): a server that ignores
+    tool_choice lets the model answer in prose, or stop at the token limit
+    inside the call. Either ended the planner without a proposal."""
+    emission = {
+        "version": 1, "planningMarkdown": "# Plan", "acceptance": [{"id": "done", "description": "It works"}],
+        "manifest": {"manifestVersion": 1, "childMode": "tasks", "children": [{"childKey": "work", "spec": {
+            "promptPath": "prompts/work.md", "filesTouched": ["out.txt"], "declaredOutputPaths": ["out.txt"]}}]},
+        "taskPrompts": {"prompts/work.md": "Write out.txt"},
+    }
+    counts = {"input_tokens": 100, "output_tokens": 10, "total_tokens": 110}
+    model = _fake_model([
+        AIMessage(content="Here is my plan.", usage_metadata=counts),
+        AIMessage(content="", usage_metadata=counts, invalid_tool_calls=[
+            {"name": "StagePlannerEmission", "args": '{"version": 1, "plann', "id": "call-1", "error": None}]),
+        AIMessage(content="", usage_metadata=counts, tool_calls=[
+            {"name": "StagePlannerEmission", "args": emission, "id": "call-2"}]),
+    ])
+    usage: dict[str, Any] = {}
+    result = agent.run_agent(model, "plan it", role="planner", level="stage", usage_sink=usage)
+
+    assert json.loads(result)["manifest"]["children"][0]["childKey"] == "work"
+    assert usage["iterations"] == 3 and usage["usage_complete"] is True
+
+
+def test_run_agent_stops_asking_for_the_structured_output(fixture_worktree: Path, capsys) -> None:
+    prose = [AIMessage(content=f"plan {n}") for n in range(10)]
+    assert agent.run_agent(_fake_model(prose), "plan it", role="planner", level="stage") == f"plan {agent.MAX_OUTPUT_REMINDERS}"
+    assert capsys.readouterr().err.count("started planner model request") == agent.MAX_OUTPUT_REMINDERS + 1
+
+
+def test_run_agent_failure_after_a_reminder_leaves_usage_unsettled(fixture_worktree: Path) -> None:
+    counts = {"input_tokens": 100, "output_tokens": 10, "total_tokens": 110}
+
+    def replies():
+        yield AIMessage(content="Here is my plan.", usage_metadata=counts)
+        raise ConnectionError("endpoint went away")
+
+    usage: dict[str, Any] = {}
+    with pytest.raises(ConnectionError):
+        agent.run_agent(FakeToolCallingModel(messages=replies()), "plan it", role="planner", level="stage", usage_sink=usage)
+    assert usage["usage_complete"] is False
 
 
 def test_run_agent_bounds_model_rounds_not_graph_steps(fixture_worktree: Path, capsys) -> None:
@@ -184,7 +246,7 @@ def test_run_agent_sums_usage_across_rounds(monkeypatch, fixture_worktree: Path)
     )
     usage_sink: dict[str, Any] = {}
 
-    result_text = agent.run_agent(model, "run the gate command", usage_sink=usage_sink)
+    result_text = agent.run_agent(model, "run the gate command", role="executor", usage_sink=usage_sink)
 
     assert result_text == "gate passed"
     # Hand-written sums, not recomputed from the implementation.
@@ -206,7 +268,7 @@ def test_run_agent_usage_sink_optional(monkeypatch, fixture_worktree: Path) -> N
                 content="",
                 tool_calls=[{"name": "run_gate_command", "args": {}, "id": "call-1"}],
             ),
-            AIMessage(content="gate passed"),
+            *_only_prose("gate passed"),
         ]
     )
 
@@ -244,7 +306,7 @@ def test_run_agent_usage_sink_missing_metadata_is_zero(monkeypatch, fixture_work
     model = _fake_model([AIMessage(content="looks fine to me")])
     usage_sink: dict[str, Any] = {}
 
-    result_text = agent.run_agent(model, "verify the candidate", usage_sink=usage_sink)
+    result_text = agent.run_agent(model, "change the file", role="executor", usage_sink=usage_sink)
 
     assert result_text == "looks fine to me"
     assert usage_sink == {
@@ -290,7 +352,7 @@ def test_run_agent_usage_sink_clamps_negative_metadata(monkeypatch, fixture_work
     )
     usage_sink: dict[str, Any] = {}
 
-    result_text = agent.run_agent(model, "run the gate command", usage_sink=usage_sink)
+    result_text = agent.run_agent(model, "run the gate command", role="executor", usage_sink=usage_sink)
 
     assert result_text == "gate passed"
     # Hand-written expectations: each negative contributes 0, each
@@ -333,7 +395,7 @@ def test_run_agent_ignores_model_supplied_gate_command(monkeypatch, fixture_work
                     }
                 ],
             ),
-            AIMessage(content="gate passed"),
+            *_only_prose("gate passed"),
         ]
     )
 
@@ -373,11 +435,11 @@ def test_run_agent_returns_structured_gate_decision_json(monkeypatch, fixture_wo
 
 
 def test_run_agent_prose_final_message_falls_back_to_text(monkeypatch, fixture_worktree: Path) -> None:
-    """A run that never calls the GateDecision tool has no structured_response
-    (verified behavior at langchain==1.3.14: no retry, no raise) — run_agent
-    returns the prose, which classify_verdict fail-closes to BLOCKED."""
+    """A run that never calls the GateDecision tool, even when asked again,
+    has no structured_response — run_agent returns the prose, which
+    classify_verdict fail-closes to BLOCKED."""
     monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
-    model = _fake_model([AIMessage(content="looks fine to me")])
+    model = _fake_model(_only_prose("looks fine to me"))
 
     result_text = agent.run_agent(model, "verify the candidate")
 
@@ -526,7 +588,7 @@ def test_run_agent_planner_role_gets_emission_contract_system_prompt(monkeypatch
 
     class _FakeCompiledGraph:
         def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
-            captured["messages"] = inputs["messages"]
+            captured.setdefault("messages", inputs["messages"])
             return {"messages": [AIMessage(content="final answer")]}
 
     def _fake_build_agent_for_role(model, role, **kwargs):  # noqa: ARG001
@@ -717,7 +779,7 @@ def test_main_happy_path_writes_trivial_envelope_out(
     )
     stub_path = tmp_path / "termination-log"
 
-    fake_model = _fake_model(["the gate command passed"])
+    fake_model = _fake_model(_only_prose("the gate command passed"))
 
     exit_code = entrypoint.main(
         in_path=str(in_path),

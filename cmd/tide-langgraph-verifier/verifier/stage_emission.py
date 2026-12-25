@@ -2,21 +2,25 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from graphlib import CycleError, TopologicalSorter
 from pathlib import PurePosixPath
 
-from pydantic import model_validator
+import pydantic
+from pydantic import field_validator, model_validator
 
+from verifier.models.stage_planner_emission import Manifest, Manifest1
 from verifier.models.stage_planner_emission import (
     StagePlannerEmission as GeneratedEmission,
 )
-from verifier.stage_task_check import _duplicates, _shown
+from verifier.stage_task_check import CheckError, _duplicates, _git, _shown
 
 MAX_EMISSION_BYTES = 1024 * 1024
 MAX_MANIFEST_BYTES = 262144
 MAX_TEXT_BYTES = 65536
 MAX_CHILDREN = 16
+MAX_EVIDENCE_BYTES = 2 * 1024 * 1024
 
 
 def _relative_path(path: str) -> bool:
@@ -65,7 +69,46 @@ def _check_siblings(children: list[dict]) -> None:
             raise ValueError(f"{field} has a dependency cycle {_shown(exc.args[1])}") from exc
 
 
+def _check_overlap(children: list[dict]) -> None:
+    """Two Tasks that change one path must be ordered, or integration conflicts."""
+    after = {
+        child["childKey"]: {d["childKey"] for d in child["spec"].get("executionDependencies", []) if d.get("childKey")}
+        for child in children
+    }
+    for key in TopologicalSorter(after).static_order():
+        after[key] = after[key].union(*(after[name] for name in after[key]))
+    for n, second in enumerate(children):
+        for first in children[:n]:
+            keys = [first["childKey"], second["childKey"]]
+            if keys[0] in after[keys[1]] or keys[1] in after[keys[0]]:
+                continue
+            shared = [
+                path for path in first["spec"]["filesTouched"]
+                if any(path == other or path.startswith(other + "/") or other.startswith(path + "/")
+                       for other in second["spec"]["filesTouched"])
+            ]
+            if shared:
+                raise ValueError(
+                    f"Tasks {_shown(keys)} both change {_shown(shared)}: merge them into one Task, "
+                    "or order them with an execution dependency"
+                )
+
+
 class StagePlannerEmission(GeneratedEmission):
+    @field_validator("manifest", mode="before")
+    @classmethod
+    def validate_declared_mode(cls, manifest):
+        """Report only the declared mode's errors. The union checks both
+        shapes, so a rejected task manifest was told to use 'stages'."""
+        mode = manifest.get("childMode") if isinstance(manifest, dict) else None
+        if mode not in ("stages", "tasks"):
+            return manifest
+        try:
+            return (Manifest if mode == "stages" else Manifest1).model_validate(manifest)
+        except pydantic.ValidationError as exc:
+            shown = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()[:MAX_CHILDREN]]
+            raise ValueError(f"manifest with childMode {mode}: {'; '.join(shown)}") from None
+
     @model_validator(mode="after")
     def validate_transport(self):
         body = self.model_dump(mode="json", exclude_none=True)
@@ -136,7 +179,63 @@ class StagePlannerEmission(GeneratedEmission):
                         raise ValueError("bound dependency requires a revision")
         _check_tidepools(children)
         _check_siblings(children)
+        if manifest["childMode"] == "tasks":
+            _check_overlap(children)
         return self
+
+
+def _references(value):
+    """Every artifact reference in a JSON value, at any depth."""
+    if isinstance(value, dict):
+        if {"path", "commit", "sha256", "sourceUID"} <= value.keys():
+            yield value
+            return
+        value = list(value.values())
+    if isinstance(value, list):
+        for item in value:
+            yield from _references(item)
+
+
+def bind_emission(prompt: str, worktree: str) -> type[StagePlannerEmission]:
+    """The emission schema bound to the evidence this dispatch really has.
+
+    The controller accepts a reference to a retained artifact, or to a file at
+    the Project's base commit. A planner can only know the first from its
+    input. Without a readable input every reference is refused. Proposals under
+    round are model-authored and lend no authority.
+    """
+    try:
+        planning = json.loads(prompt.partition("\n")[2])
+        base, owner = planning["baseCommit"], planning["scope"]["projectRef"]["uid"]
+        supplied = list(_references({key: value for key, value in planning.items() if key != "round"}))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        base, owner, supplied = None, None, []
+
+    def known(ref: dict) -> bool:
+        if ref in supplied:
+            return True
+        if base is None or ref["commit"] != base or ref["sourceUID"] != owner or "executionID" in ref:
+            return False
+        try:
+            data = _git(worktree, "cat-file", "blob", f"{base}:{ref['path']}", limit=MAX_EVIDENCE_BYTES)
+        except CheckError:
+            return False
+        return hashlib.sha256(data).hexdigest() == ref["sha256"]
+
+    def real_evidence(emission):
+        body = emission.model_dump(mode="json", exclude_none=True)
+        if unknown := list(dict.fromkeys(ref["path"] for ref in _references(body) if not known(ref))):
+            raise ValueError(
+                f"unknown evidence reference {_shown(unknown)}: remove every checkRef and contextRef that cites it. "
+                "A reference is copied unchanged from the planning input, or names a file at baseCommit "
+                "with its exact sha256 and the Project uid as sourceUID"
+            )
+        return emission
+
+    return pydantic.create_model(
+        "StagePlannerEmission", __base__=StagePlannerEmission, __doc__=StagePlannerEmission.__doc__,
+        __validators__={"real_evidence": model_validator(mode="after")(real_evidence)},
+    )
 
 
 def _unique_object(pairs):
@@ -148,7 +247,7 @@ def _unique_object(pairs):
     return result
 
 
-def parse_emission(raw: str) -> StagePlannerEmission:
+def parse_emission(raw: str, schema: type[StagePlannerEmission] = StagePlannerEmission) -> StagePlannerEmission:
     if not isinstance(raw, str):
         raise ValueError("Stage proposal must be JSON text")
     if len(raw.encode("utf-8")) > MAX_EMISSION_BYTES:
@@ -157,7 +256,7 @@ def parse_emission(raw: str) -> StagePlannerEmission:
         value = json.loads(raw, object_pairs_hook=_unique_object)
     except RecursionError as exc:
         raise ValueError("Stage proposal nesting exceeds parser limit") from exc
-    return StagePlannerEmission.model_validate(value)
+    return schema.model_validate(value)
 
 
 SYSTEM_PROMPT = """You author one TIDE Stage, at any nesting depth.
@@ -174,17 +273,19 @@ Use only authored spec fields exposed by the emission schema. Server identities,
 parent membership, revision digests and admission seals belong to the controller.
 Optional fields inherit the Project's settings. Omit caps, verification, gate,
 tidepool, dispatchOverride, sharedContext and dev from every Task unless the
-goal asks for what they change. A checkRef cites an artifact named in the user
-input with that exact commit, path and digest; omit checkRefs otherwise, and
-never compose a commit, digest or UID.
+goal asks for what they change. Omit checkRefs unless the user input supplies
+the exact reference; never compose a commit, digest or UID.
 
 For Tasks, include complete instructions in taskPrompts, keyed by each Task's
-promptPath. Each path must be unique and relative without dot components. Declare
+promptPath. taskPrompts is a top-level field beside manifest, never inside it. Set each promptPath to prompts/<childKey>.md and use that exact text
+as its taskPrompts key. Each path must be unique and relative without dot components. Declare
 filesTouched and declaredOutputPaths accurately. Dependencies name a sibling by
 childKey without a revision, or a bound Stage/Task target plus revision. Project
 completion is not a dependency target; plan evidence targets Stages. Execution requires accepted
 evidence. Declare dependencies, never a schedule or waves. Independent work may
-run concurrently, so serialize Tasks that would conflict on files.
+run concurrently, so serialize Tasks that would conflict on files. Every Task
+must change its declared files; a Task with no change fails. Never add a Task
+that only runs tests or verifies: TIDE verifies each Task and the Stage itself.
 
 An empty manifest requires explicit noWork with committed evidence references;
 it is a proposal for independent acceptance, never automatic success. Nonempty
