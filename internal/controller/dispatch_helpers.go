@@ -474,6 +474,13 @@ func ResolveProvider(project *tideprojectv1alpha3.Project, level string, helmDef
 // chartModelAgreesWithVendor). The chart's baked Anthropic per-level model
 // under a non-default vendor still never counts.
 func vendorOverrideModelSatisfied(project *tideprojectv1alpha3.Project, level, vendor string, helmDefaults ProviderDefaults) bool {
+	// An explicitly selected profile already pins its model. Require the
+	// resolved pair (including any authored overrides) and namespace to agree
+	// before counting the pin. Never borrow a chart model for a named route.
+	if endpointRef(project, level, false) != "" {
+		provider := ResolveProvider(project, level, helmDefaults)
+		return provider.Vendor == vendor && provider.ValidateEndpoint(project.Namespace) == nil
+	}
 	key := levelOverrideKey(level)
 	levelCfg := levelConfigForDispatch(project, level)
 

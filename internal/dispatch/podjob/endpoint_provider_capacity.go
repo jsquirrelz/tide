@@ -54,6 +54,9 @@ func (a *EndpointAdmission) CheckProviderCapacity(ctx context.Context, namespace
 		return errors.New("endpoint request is outside the installation namespace")
 	}
 	defer a.lockUnlessHeld(ctx)()
+	if err := a.checkProfile(*endpoint); err != nil {
+		return err
+	}
 	if existing != nil {
 		if existing.UID == "" || existing.ResourceVersion == "" || existing.Namespace != namespace || existing.Labels[EndpointLabel] != endpoint.Name {
 			return errors.New("endpoint preflight requires the exact retained Job")
@@ -61,16 +64,17 @@ func (a *EndpointAdmission) CheckProviderCapacity(ctx context.Context, namespace
 		if err := a.fenceEndpointJob(ctx, existing); err != nil {
 			return err
 		}
+		if endpoint.CapacityGroup != "" {
+			if stamp, err := a.jobProfile(existing); err != nil || stamp.Digest != endpoint.Digest {
+				return errors.New("endpoint preflight retained profile mismatch")
+			}
+		}
 	}
-	slots, err := a.providerOccupiedSlots(ctx, endpoint.Name)
+	slots, err := a.providerOccupiedSlots(ctx, *endpoint, existing)
 	if err != nil {
 		return err
 	}
-	included := existing != nil && slots[executorSlot{existing.Namespace, existing.Name, existing.UID}]
-	if len(slots) > endpoint.MaxConcurrent || len(slots) == endpoint.MaxConcurrent && !included {
-		return ErrEndpointCapacityExhausted
-	}
-	fence, err := a.providerOccupiedSlots(ctx, endpoint.Name)
+	fence, err := a.providerOccupiedSlots(ctx, *endpoint, existing)
 	if err != nil {
 		return err
 	}
@@ -81,6 +85,7 @@ func (a *EndpointAdmission) CheckProviderCapacity(ctx context.Context, namespace
 	}
 	return ctx.Err()
 }
+
 func (a *EndpointAdmission) providerInventoryOptions() []client.ListOption {
 	options := []client.ListOption{client.Limit(4097)}
 	if a.WatchNamespace != "" {
@@ -88,8 +93,15 @@ func (a *EndpointAdmission) providerInventoryOptions() []client.ListOption {
 	}
 	return options
 }
-func providerInventoryMatches(object client.Object, name string) (bool, error) {
-	if object.GetLabels()[EndpointLabel] == name {
+
+func (a *EndpointAdmission) matchesAlias(alias string, target dispatch.InferenceEndpoint) bool {
+	return alias == target.Name || target.CapacityGroup != "" && a.Profiles[alias].CapacityGroup == target.CapacityGroup
+}
+
+// Count the alias under both its original and its current group during a
+// registry change. This also covers Jobs created before grouping was enabled.
+func (a *EndpointAdmission) providerInventoryMatches(object client.Object, target dispatch.InferenceEndpoint) (bool, error) {
+	if a.matchesAlias(object.GetLabels()[EndpointLabel], target) {
 		return true, nil
 	}
 	raw := object.GetAnnotations()[EndpointAnnotation]
@@ -103,7 +115,8 @@ func providerInventoryMatches(object client.Object, name string) (bool, error) {
 	if err := json.Unmarshal([]byte(raw), &endpoint); err != nil {
 		return false, errors.New("endpoint preflight profile is unreadable")
 	}
-	if endpoint.Name != name {
+	originalGroup := target.CapacityGroup != "" && endpoint.CapacityGroup == target.CapacityGroup
+	if !originalGroup && !a.matchesAlias(endpoint.Name, target) {
 		return false, nil
 	}
 	if err := endpoint.ValidateResolved(object.GetNamespace()); err != nil {
@@ -111,11 +124,18 @@ func providerInventoryMatches(object client.Object, name string) (bool, error) {
 	}
 	return true, nil
 }
-func (a *EndpointAdmission) providerOccupiedSlots(ctx context.Context, name string) (map[executorSlot]bool, error) {
+
+func (a *EndpointAdmission) providerOccupiedSlots(ctx context.Context, target dispatch.InferenceEndpoint, existing *batchv1.Job) (map[executorSlot]bool, error) {
 	var jobs batchv1.JobList
 	if err := a.Reader.List(ctx, &jobs, a.providerInventoryOptions()...); err != nil {
 		return nil, err
 	}
+	return a.checkProviderSlots(ctx, target, &jobs, existing)
+}
+
+// Reuse the authoritative Job inventory from admission, under the same lock
+// as creation. A group has a single slot, stricter than any valid alias cap.
+func (a *EndpointAdmission) checkProviderSlots(ctx context.Context, target dispatch.InferenceEndpoint, jobs *batchv1.JobList, existing *batchv1.Job) (map[executorSlot]bool, error) {
 	if jobs.ResourceVersion == "" || jobs.Continue != "" || len(jobs.Items) > 4096 {
 		return nil, errors.New("endpoint preflight Job inventory is incomplete or exceeds bound")
 	}
@@ -123,7 +143,7 @@ func (a *EndpointAdmission) providerOccupiedSlots(ctx context.Context, name stri
 	var selected []batchv1.Job
 	for i := range jobs.Items {
 		j := &jobs.Items[i]
-		matches, err := providerInventoryMatches(j, name)
+		matches, err := a.providerInventoryMatches(j, target)
 		if err != nil {
 			return nil, err
 		}
@@ -134,16 +154,27 @@ func (a *EndpointAdmission) providerOccupiedSlots(ctx context.Context, name stri
 			return nil, errors.New("endpoint preflight Job lacks observed identity")
 		}
 		selected = append(selected, *j)
-		if !isJobTerminal(j) || j.Status.Active > 0 {
+		if !isJobTerminal(j) || j.Status.Active > 0 || j.Status.Terminating != nil && *j.Status.Terminating > 0 {
 			slots[executorSlot{j.Namespace, j.Name, j.UID}] = true
 		}
 	}
-	if err := a.providerOccupiedPodSlots(ctx, name, selected, slots); err != nil {
+	if err := a.providerOccupiedPodSlots(ctx, target, selected, slots); err != nil {
 		return nil, err
+	}
+	limit := target.MaxConcurrent
+	if target.CapacityGroup != "" {
+		limit = 1
+	}
+	if existing != nil && !slots[executorSlot{existing.Namespace, existing.Name, existing.UID}] {
+		return nil, errors.New("endpoint capacity lost retained Job")
+	}
+	if len(slots) > limit || len(slots) == limit && existing == nil {
+		return nil, ErrEndpointCapacityExhausted
 	}
 	return slots, nil
 }
-func (a *EndpointAdmission) providerOccupiedPodSlots(ctx context.Context, name string, jobs []batchv1.Job, slots map[executorSlot]bool) error {
+
+func (a *EndpointAdmission) providerOccupiedPodSlots(ctx context.Context, target dispatch.InferenceEndpoint, jobs []batchv1.Job, slots map[executorSlot]bool) error {
 	var pods corev1.PodList
 	if err := a.Reader.List(ctx, &pods, a.providerInventoryOptions()...); err != nil {
 		return err
@@ -157,7 +188,7 @@ func (a *EndpointAdmission) providerOccupiedPodSlots(ctx context.Context, name s
 	}
 	for i := range pods.Items {
 		pod := &pods.Items[i]
-		matches, err := providerInventoryMatches(pod, name)
+		matches, err := a.providerInventoryMatches(pod, target)
 		if err != nil {
 			return err
 		}

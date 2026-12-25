@@ -1,0 +1,32 @@
+[
+  {
+    "name": "spark-qwen4",
+    "namespaces": ["agents"],
+    "protocol": "openai-chat",
+    "baseURL": "https://spark.example.invalid/v1",
+    "model": "qwen4:35b-a3b",
+    "revision": "example-qwen4-weights-template-server-r1",
+    "secretName": "spark-qwen4-key",
+    "secretKey": "api-key",
+    "caSecretName": "spark-ca",
+    "maxConcurrent": 1,
+    "reserveCents": 1,
+    "usageMode": "unknown",
+    "capacityGroup": "spark"
+  },
+  {
+    "name": "spark-coder-next",
+    "namespaces": ["agents"],
+    "protocol": "openai-chat",
+    "baseURL": "https://spark.example.invalid/v1",
+    "model": "coder-next-abliterated",
+    "revision": "example-coder-next-variant-weights-template-server-r1",
+    "secretName": "spark-coder-next-key",
+    "secretKey": "api-key",
+    "caSecretName": "spark-ca",
+    "maxConcurrent": 1,
+    "reserveCents": 1,
+    "usageMode": "unknown",
+    "capacityGroup": "spark"
+  }
+]

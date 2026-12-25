@@ -23,7 +23,7 @@ REQUEST_TIMEOUT_SECONDS = 600
 # Canonical Go struct order, pinned by the Go-emitted wire fixture.
 _FIELDS = ("name", "namespaces", "protocol", "baseURL", "model", "revision", "secretName",
            "secretKey", "caSecretName", "maxConcurrent", "reserveCents", "usageMode",
-           "inputCentsPerMillion", "outputCentsPerMillion", "openRouterProvider")
+           "inputCentsPerMillion", "outputCentsPerMillion", "openRouterProvider", "capacityGroup")
 
 
 def profile(env):
