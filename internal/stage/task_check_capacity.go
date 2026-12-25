@@ -42,7 +42,7 @@ func checkTaskVerifierCapacity(task *tidev1.Task, ancestry *Ancestry, inventory 
 
 func taskCheckOccupied(task *tidev1.Task) (bool, error) {
 	e := task.Status.StageCheckExecution
-	if e == nil {
+	if e == nil || e.Settled && CurrentTaskCheck(task) == nil {
 		return false, nil
 	}
 	if err := validateTaskCheckExecution(task, e); err != nil {

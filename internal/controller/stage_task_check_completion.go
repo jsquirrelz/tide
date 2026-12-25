@@ -36,7 +36,7 @@ import (
 // content must not strand accounting for an already dispatched original attempt.
 // It records independent verifier termination only, never Task acceptance or integration.
 func (r *TaskReconciler) reconcileStageTaskCheckCompletion(ctx context.Context, task *tidev1.Task) (bool, ctrl.Result, error) {
-	e := task.Status.StageCheckExecution
+	e := stageadmission.CurrentTaskCheck(task)
 	if e == nil || e.Reservation == nil || e.DispatchStartedAt == nil {
 		return false, ctrl.Result{}, nil
 	}

@@ -120,5 +120,5 @@ spec:
     repoURL: http://git-http-server.tide-sample-medium.svc.cluster.local/demo-remote.git
     credsSecretRef: tide-secrets
 
-  # Phase 2 SUB-04 cap. 3 attempts per task is the v1 default.
+  # Executor attempts of one Task, repairs included. 3 is the default.
   maxAttemptsPerTask: 3

@@ -37,7 +37,7 @@ import sys
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 # The image installs no pydantic plugin, so the entry-point scan for one is
 # skipped. Model builds are not deferred process-wide: langchain derives each
@@ -531,14 +531,20 @@ def _empty_diff_blocked(
     return 1
 
 
-def _executor_changes(env: EnvelopeIn) -> tuple[str, str, list[str]]:
+def _executor_changes(env: EnvelopeIn, start_sha: str) -> tuple[str, str, list[str]]:
     """The worktree's checkout base, its HEAD, and every path that differs from
-    the base, whether the agent committed the change or left it."""
+    the base, whether the agent committed the change or left it.
+
+    A repair starts from an earlier attempt's commit, start_sha. The base stays
+    the Task's own, so the paths cover that attempt's changes too, and there
+    are none while this attempt has added nothing."""
     worktree_dir = tools._worktree_dir()
     base_sha = commit.worktree_base_sha(worktree_dir, env.raw.get("branch", ""))
     head_sha = commit.worktree_head_sha(worktree_dir)
     committed_paths = commit.committed_delta_paths(worktree_dir, base_sha)
     uncommitted_paths = commit.worktree_diff_paths(worktree_dir)
+    if head_sha == start_sha and not uncommitted_paths:
+        return base_sha, head_sha, []
     return base_sha, head_sha, list(dict.fromkeys(committed_paths + uncommitted_paths))
 
 
@@ -554,8 +560,24 @@ def _name_some(paths: list[str], separator: str) -> str:
     return named
 
 
+def _repair_section(findings: list[dict[str, Any]]) -> str:
+    """What was wrong with the attempt that this one repairs."""
+    problems = "".join(
+        f"  - {'[' + finding['severity'] + '] ' if finding.get('severity') else ''}{finding.get('summary', '')}\n"
+        for finding in findings
+    )
+    return (
+        "\n\nAn earlier attempt at these instructions was not accepted. The worktree may already hold its work, "
+        "so read the files before you write. Fix every problem below, finish whatever is still missing, and keep "
+        f"what is already right:\n{problems}"
+    )
+
+
 def _executor_prompt(env: EnvelopeIn, prompt: str) -> str:
-    """The Task's instructions and the paths its commit is checked against."""
+    """The Task's instructions, what an earlier attempt got wrong, and the
+    paths the commit is checked against."""
+    if findings := env.raw.get("repairFindings"):
+        prompt += _repair_section(findings)
     declared = env.raw.get("declaredOutputPaths") or []
     if not declared:
         return prompt
@@ -567,16 +589,16 @@ def _executor_prompt(env: EnvelopeIn, prompt: str) -> str:
     )
 
 
-def _executor_finish_problem(env: EnvelopeIn) -> str:
+def _executor_finish_problem(env: EnvelopeIn, start_sha: str) -> str:
     """What [_handle_executor_result] would reject, told to the executor while
     it can still act. Only the finish step decides."""
     try:
-        _, _, paths = _executor_changes(env)
+        _, _, paths = _executor_changes(env, start_sha)
     except commit.CommitError:
         return ""  # the finish step reports it
     if not paths:
         return (
-            "The worktree has no changes, so this Task would fail. Files that .gitignore excludes do not count. "
+            "You have changed nothing in the worktree, so this Task would fail. Files that .gitignore excludes do not count. "
             "Make the change that the Task asks for, then reply with your summary."
         )
     if stray := _undeclared(env, paths):
@@ -595,6 +617,7 @@ def _handle_executor_result(
     env: EnvelopeIn,
     result_text: str,
     *,
+    start_sha: str = "",
     usage: dict[str, Any] | None = None,
 ) -> int:
     """The executor branch (Phase 60 MIG-05, D-11/D-12/D-13's pod-side
@@ -630,7 +653,7 @@ def _handle_executor_result(
     # force-committing one makes it part of the branch delta, and it is
     # then scope-checked like any other write.
     try:
-        base_sha, head_sha_before, diff_paths = _executor_changes(env)
+        base_sha, head_sha_before, diff_paths = _executor_changes(env, start_sha)
     except commit.CommitError as exc:
         return _fail(
             in_path,
@@ -1301,15 +1324,16 @@ def main(
         # pytest and any future warm-pod reuse alike).
         tools.reset_command_trace()
         try:
+            start_sha = commit.worktree_head_sha(tools._worktree_dir()) if env.raw.get("repairFindings") else ""
             result_text = run_agent_fn(model, _executor_prompt(env, prompt), role=role, level=env.level, usage_sink=raw_usage,
-                                       finish_problem=lambda: _executor_finish_problem(env))
+                                       finish_problem=lambda: _executor_finish_problem(env, start_sha))
         except Exception as exc:  # noqa: BLE001 — fail-closed: any executor agent-loop failure is a structured, nonzero exit
             return _fail(
                 resolved_in_path, stub_path, _agent_error_reason(exc), usage=_assemble_usage(env, raw_usage),
                 terminal_reason=_loop_terminal_reason(exc), stage_env=env,
             )
         return _handle_executor_result(
-            resolved_in_path, stub_path, env, result_text, usage=_assemble_usage(env, raw_usage)
+            resolved_in_path, stub_path, env, result_text, start_sha=start_sha, usage=_assemble_usage(env, raw_usage)
         )
 
     if role == "reduce":
@@ -1525,16 +1549,35 @@ def main(
 # pins both against the Go side.
 BILLING_HALT_HEADER = "X-Tide-Billing-Halt"
 BILLING_HALT_REASON_PREFIX = "billing-halt:"
+# The controller does not count an executor failure with this prefix as the
+# Task's own, so it asks for no repair. The same golden pins it.
+PROVIDER_FAILURE_REASON_PREFIX = "provider-failure:"
 
 
-def _billing_exhausted(exc: BaseException) -> bool:
-    """Provider SDK status errors keep their HTTP response; LangChain may wrap
-    them, so the whole cause chain is searched. Only the credproxy header
-    counts, never provider wording."""
+def _cause_chain(exc: BaseException) -> Iterator[BaseException]:
+    """LangChain may wrap a provider SDK's error, so callers search every cause."""
     seen: set[int] = set()
     current: BaseException | None = exc
     while current is not None and id(current) not in seen:
         seen.add(id(current))
+        yield current
+        current = current.__cause__ or current.__context__
+
+
+def _provider_failed(exc: BaseException) -> bool:
+    """A lost connection, a rate limit or a server error: nothing the dispatched
+    work did or can fix. Other responses can come from what the model sent."""
+    for current in _cause_chain(exc):
+        status = getattr(getattr(current, "response", None), "status_code", None)
+        if isinstance(current, stage_task_check.TRANSPORT_ERRORS) or type(status) is int and (status == 429 or status >= 500):
+            return True
+    return False
+
+
+def _billing_exhausted(exc: BaseException) -> bool:
+    """Provider SDK status errors keep their HTTP response. Only the credproxy
+    header counts, never provider wording."""
+    for current in _cause_chain(exc):
         headers = getattr(getattr(current, "response", None), "headers", None)
         if headers is not None:
             try:
@@ -1543,15 +1586,17 @@ def _billing_exhausted(exc: BaseException) -> bool:
                 value = None
             if isinstance(value, str) and value.strip().lower() == "true":
                 return True
-        current = current.__cause__ or current.__context__
     return False
 
 
 def _agent_error_reason(exc: BaseException) -> str:
-    """The failure reason of a model-calling loop, marked when the provider
-    reported exhausted credit so the controller holds all new Project work."""
+    """The failure reason of a model-calling loop. Exhausted credit is marked so
+    the controller holds all new Project work, any other provider failure so it
+    is not taken for a fault in the work."""
     reason = f"agent-error: {exc}"
-    return f"{BILLING_HALT_REASON_PREFIX} {reason}" if _billing_exhausted(exc) else reason
+    if _billing_exhausted(exc):
+        return f"{BILLING_HALT_REASON_PREFIX} {reason}"
+    return f"{PROVIDER_FAILURE_REASON_PREFIX} {reason}" if _provider_failed(exc) else reason
 
 
 def _loop_terminal_reason(exc: BaseException) -> str:

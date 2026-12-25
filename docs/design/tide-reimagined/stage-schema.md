@@ -48,6 +48,17 @@ iteration counts evaluator attempts starting at 1; effectiveMaxIterations is
 1 + resolved maxRepairAttempts. This explicit conversion must be covered by A07.
 Task's current VerificationSpec and its locking semantics remain unchanged.
 
+A Task repairs within its revision. A settled executor failure with a result,
+or a `REPAIRABLE` Task check, requests the next executor attempt until
+`Project.spec.maxAttemptsPerTask` (3 when unset, the first attempt included).
+The Task input binds the predecessor's archived receipts, the bounded findings
+and the commit the attempt starts from: the rejected one, or where the failed
+attempt started. The base commit, prompt, paths and criteria stay the approved
+ones, so no approval is asked again, and a new independent check judges the
+whole change. A `BLOCKED` verdict, an Unknown receipt, a provider or billing
+failure and a hold request nothing. Tasks that a Stage repair planned keep one
+attempt, because that Stage's loop membership records one executor for each.
+
 A repairable independent Stage verdict can request the next revision
 of a planner-authored plan. The planner input binds the original loop ID,
 the exact retained verdict artifact and bounded findings. The proposal

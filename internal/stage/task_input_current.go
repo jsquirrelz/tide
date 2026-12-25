@@ -66,7 +66,11 @@ func verifyCurrentTaskInput(ctx context.Context, reader client.Reader, repo *gog
 	if err != nil {
 		return nil, err
 	}
-	fresh, err := newTaskInput(ctx, reader, repo, &current, provider, image, caps, executor)
+	var source *TaskRepairSource
+	if repair := stored.Repair; repair != nil {
+		source = &TaskRepairSource{ExecutorID: repair.ExecutorID, CheckID: repair.CheckID, Attempt: current.Status.StageExecution.Attempt - 1}
+	}
+	fresh, err := newTaskInput(ctx, reader, repo, &current, provider, image, caps, executor, source)
 	if err != nil {
 		return nil, err
 	}

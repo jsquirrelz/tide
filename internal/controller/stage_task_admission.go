@@ -73,7 +73,10 @@ func (r *TaskReconciler) reconcileStageTaskAdmission(ctx context.Context, expect
 	if handled, result, err := r.reconcileStageTaskCheckCompletion(ctx, &current); handled {
 		return result, errors.Join(err, r.recordStageTaskCheckCondition(ctx, &current, err))
 	}
-	if e := current.Status.StageCheckExecution; e != nil && e.State == stageExecutionFailed && e.Settled && e.Output != nil {
+	if handled, result, err := r.reconcileStageTaskRepair(ctx, &current); handled {
+		return result, errors.Join(prerequisiteOutcome(err), r.recordStageTaskDispatchCondition(ctx, &current, err))
+	}
+	if e := stageadmission.CurrentTaskCheck(&current); e != nil && e.State == stageExecutionFailed && e.Settled && e.Output != nil {
 		result, err := r.reconcileStageTaskCheckFailure(ctx, &current)
 		if err != nil {
 			return result, errors.Join(err, r.recordStageTaskCheckCondition(ctx, &current, err))
@@ -119,7 +122,7 @@ func (r *TaskReconciler) observeStageTaskAdmission(ctx context.Context, current 
 	if verdict != "" {
 		markStageTaskCheckObserved(current, verdict)
 		if verdict == dispatch.VerdictRepairable {
-			ready.Reason, ready.Message = taskCheckRepairable, fmt.Sprintf("Check %s asks for changes, and a Task runs once for each revision. %s", current.Status.StageCheckExecution.ID, stageTaskReplacement(current.Status.StageCheckExecution.Parent))
+			ready.Reason, ready.Message = taskCheckRepairable, fmt.Sprintf("Check %s asks for changes to executor attempt %d, and no further attempt started. %s", current.Status.StageCheckExecution.ID, current.Status.StageExecution.Attempt, stageTaskReplacement(current.Status.StageCheckExecution.Parent))
 		} else if halt := meta.FindStatusCondition(current.Status.Conditions, tidev1.ConditionVerifyHalt); halt != nil && halt.Status == metav1.ConditionFalse && halt.Reason == stageadmission.VerificationResolved && halt.ObservedGeneration == current.Generation {
 			ready.Reason, ready.Message = halt.Reason, halt.Message
 		}
@@ -147,15 +150,15 @@ func stoppedTaskCheck(task *tidev1.Task) string {
 	return ready.Message
 }
 
-// Task work never repeats within its admitted revision. Only a reviewed
-// replacement of the containing Stage can supersede the failed attempt.
+// Once a revision starts no further attempt, only a reviewed replacement of the
+// containing Stage can supersede the last one.
 func stageTaskReplacement(parent tidev1.TaskStageRef) string {
 	return fmt.Sprintf("Review the retained evidence, then replace revision %d with tide rescope stage/%s", parent.Revision, parent.Name)
 }
 
-// An executor runs once for each admitted revision. Settled work without a
-// completed result can never be accepted, so name the attempt and the reviewed
-// replacement that recovers it instead of reporting acceptance as pending.
+// Settled work without a completed result can never be accepted. When no repair
+// follows it, name the attempt and the reviewed replacement that recovers it
+// instead of reporting acceptance as pending.
 func (r *TaskReconciler) stageTaskExecutorStopped(ctx context.Context, task *tidev1.Task) (reason, message string) {
 	e := task.Status.StageExecution
 	if !e.Settled {
@@ -172,7 +175,7 @@ func (r *TaskReconciler) stageTaskExecutorStopped(ctx context.Context, task *tid
 				}
 			}
 		}
-		return "TaskExecutorFailed", fmt.Sprintf("Executor %s failed %s. %s", e.ID, outcome, recovery)
+		return "TaskExecutorFailed", fmt.Sprintf("Executor %s attempt %d failed %s, and no further attempt started. %s", e.ID, e.Attempt, outcome, recovery)
 	case stageExecutionUnknown:
 		return "TaskExecutorUnknown", fmt.Sprintf("Executor %s stopped without a result and keeps its reserved charge. %s", e.ID, recovery)
 	}
@@ -183,7 +186,7 @@ func (r *TaskReconciler) stageTaskExecutorStopped(ctx context.Context, task *tid
 // Task can never be accepted at this revision. Name the attempt and the
 // reviewed replacement instead of reporting acceptance as pending.
 func stageTaskCheckStopped(task *tidev1.Task) (reason, message string) {
-	e := task.Status.StageCheckExecution
+	e := stageadmission.CurrentTaskCheck(task)
 	if e == nil || !e.Settled || e.State != stageExecutionUnknown {
 		return "", ""
 	}
@@ -193,7 +196,7 @@ func stageTaskCheckStopped(task *tidev1.Task) (reason, message string) {
 // stageTaskAwaitsDispatch reports that the latest execution is either settled
 // successfully or was never started, so only new dispatch can advance the Task.
 func stageTaskAwaitsDispatch(task *tidev1.Task) bool {
-	if e := task.Status.StageCheckExecution; e != nil {
+	if e := stageadmission.CurrentTaskCheck(task); e != nil {
 		return e.DispatchStartedAt == nil || e.State == stageExecutionCompleted && e.Settled
 	}
 	e := task.Status.StageExecution

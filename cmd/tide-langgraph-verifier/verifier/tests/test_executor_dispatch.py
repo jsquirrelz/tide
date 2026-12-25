@@ -317,7 +317,65 @@ def test_executor_hears_what_its_finish_step_would_reject(
     assert "EXECUTOR_WROTE_THIS.txt" in _committed_tree(fixture_worktree)
     assert not any("__pycache__" in path for path in _committed_tree(fixture_worktree))
     asked = [m.text for m in seen[-1] if m.type == "human"][-1]
-    assert ("__pycache__/ledger.pyc" if scenario == "stray file" else "no changes") in asked
+    assert ("__pycache__/ledger.pyc" if scenario == "stray file" else "You have changed nothing") in asked
+
+
+REPAIR_FINDINGS = [
+    {"severity": "BLOCKER", "confidence": "HIGH", "summary": "sub returns the sum"},
+    {"severity": "", "confidence": "", "summary": "Failed check (exit 1): go test ./..."},
+]
+
+
+@pytest.mark.parametrize("scenario", ["repaired", "unchanged", "stray file of the first attempt"])
+def test_executor_repairs_an_earlier_attempt(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict, scenario: str
+) -> None:
+    """A repair starts at the rejected commit. It hears what was wrong, must add
+    something of its own, and delivers one commit on the Task's original base."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+
+    def git(*args: str) -> str:
+        return subprocess.run(["git", "-C", str(fixture_worktree), *args], capture_output=True, text=True, check=True).stdout.strip()
+
+    base = git("rev-parse", "HEAD")
+    declared = ["first.txt", "second.txt"]
+    (fixture_worktree / "first.txt").write_text("wrong\n")
+    if scenario == "stray file of the first attempt":
+        (fixture_worktree / "stray.txt").write_text("stray\n")
+    git("add", "-A")
+    git("commit", "-qm", "rejected attempt")
+    rejected = git("rev-parse", "HEAD")
+    fixed = _tool("write_file", path="first.txt", content="right\n")
+    done = AIMessage(content="Finished.")
+    seen: list[list] = []
+
+    class Model(FakeToolCallingModel):
+        def _generate(self, messages, *args, **kwargs):
+            seen.append(messages)
+            return super()._generate(messages, *args, **kwargs)
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_executor_envelope(envelope_in_dict, declaredOutputPaths=declared, repairFindings=REPAIR_FINDINGS)))
+    replies = [done] * 9 if scenario == "unchanged" else [done, fixed] + [done] * 9
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(tmp_path / "termination-log"),
+        build_model=lambda env: Model(messages=iter(replies)),
+    )
+    out = json.loads((tmp_path / "out.json").read_text())
+
+    prompt = seen[0][-1].text
+    assert "An earlier attempt at these instructions was not accepted" in prompt
+    assert "  - [BLOCKER] sub returns the sum\n  - Failed check (exit 1): go test ./...\n" in prompt
+    assert "You have changed nothing" in [m.text for m in seen[1] if m.type == "human"][-1]
+    if scenario != "repaired":
+        assert exit_code == 1 and out["terminalReason"] == "blocked"
+        assert ("stray.txt" if scenario.startswith("stray") else "produced no changes") in out["reason"]
+        assert git("rev-parse", "HEAD") == rejected
+        return
+    assert exit_code == 0, out
+    assert git("rev-parse", "HEAD^") == base and out["git"]["headSHA"] == git("rev-parse", "HEAD")
+    assert git("show", "HEAD:first.txt") == "right"
 
 
 # ---------------------------------------------------------------------------

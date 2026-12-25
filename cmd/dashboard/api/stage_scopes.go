@@ -171,10 +171,13 @@ func stageTaskScopeState(task *tidev1.Task) string {
 			return ready.Reason
 		}
 	}
-	if task.Status.StageCheckExecution != nil {
-		return "Checking" + task.Status.StageCheckExecution.State
+	execution, check := task.Status.StageExecution, task.Status.StageCheckExecution
+	// A repaired Task still shows its previous attempt's check until the next
+	// one replaces it.
+	if check != nil && (execution == nil || check.ExecutorID == execution.ID) {
+		return "Checking" + check.State
 	}
-	if execution := task.Status.StageExecution; execution != nil {
+	if execution != nil {
 		if execution.State == "Completed" {
 			return scopeStateAwaitingAcceptance
 		}

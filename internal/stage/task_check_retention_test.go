@@ -265,6 +265,9 @@ func assertTaskCheckRetention(t *testing.T, source client.Client, originalRepo *
 				}
 				t.Fatalf("check archive exact evidence: ref=%t ancestry=%t execution=%t\nactual=%#v\nexpected=%#v", reflect.DeepEqual(saved, ref), reflect.DeepEqual(record.Ancestry, input.Ancestry), reflect.DeepEqual(record.Execution, *e), record.Execution, *e)
 			}
+			if scenario == "approved" || scenario == "repairable" || scenario == "tool failure" || scenario == "Unknown" {
+				assertCheckedTaskRepair(t, api, repo, task, input, scenario)
+			}
 			writer.AuthorName = "Changed configuration"
 			again, err := writer.Persist(ctx, task)
 			if err != nil || !reflect.DeepEqual(again, ref) {

@@ -1,0 +1,229 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package stage
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	gogit "github.com/go-git/go-git/v5"
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
+)
+
+const (
+	taskRepairInputVersion    = 4
+	repairFindingsMaxCount    = 10
+	taskRepairFindingMaxBytes = 1200
+)
+
+// ErrTaskNotRepairable marks a settled attempt that another one cannot repair:
+// its check asks for a person or approved it, its provider failed, its model
+// never ran, or it left no result to start from.
+var ErrTaskNotRepairable = errors.New("task attempt is not repairable")
+
+// TaskRepairSource names the settled attempt that the next one repairs. CheckID
+// is empty when the executor itself failed.
+type TaskRepairSource struct {
+	ExecutorID string
+	CheckID    string
+	Attempt    int32
+}
+
+// TaskRepair is what an attempt after the first starts from. BaseCommit of the
+// input stays the Task's original base, so declared paths and integration still
+// cover the whole change and not only the part this attempt adds.
+type TaskRepair struct {
+	ExecutorID  string                   `json:"executorID"`
+	CheckID     string                   `json:"checkID,omitempty"`
+	StartCommit string                   `json:"startCommit"`
+	Findings    []dispatch.RepairFinding `json:"findings"`
+}
+
+// StartCommit is the exact commit the executor's worktree is checked out at.
+func (input *TaskInput) StartCommit() string {
+	if input.Repair != nil {
+		return input.Repair.StartCommit
+	}
+	return input.BaseCommit
+}
+
+// CurrentTaskCheck returns the check of the Task's current executor attempt. A
+// repaired Task keeps its previous attempt's settled check until the next one
+// replaces it, and that check says nothing about the current work.
+func CurrentTaskCheck(task *tidev1.Task) *tidev1.StageTaskCheckExecution {
+	e, check := task.Status.StageExecution, task.Status.StageCheckExecution
+	if e == nil || check == nil || check.ExecutorID != e.ID {
+		return nil
+	}
+	return check
+}
+
+// ReadTaskRepair rebuilds a repair from the archived receipts of the attempt it
+// replaces, never from current status. It grants no dispatch authority.
+func ReadTaskRepair(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, source TaskRepairSource) (*TaskRepair, error) {
+	if task == nil || task.Spec.ProjectRef == nil || task.Spec.StageRef == nil {
+		return nil, fmt.Errorf("task repair requires Stage ownership")
+	}
+	owner := tidev1.ScopeRef{Kind: kindTask, Name: task.Name, UID: string(task.UID)}
+	_, settled, err := ReadTaskSettlement(ctx, repo, task.Namespace, *task.Spec.ProjectRef, owner, source.ExecutorID)
+	if err != nil {
+		return nil, err
+	}
+	e := settled.Execution
+	if e.Attempt != source.Attempt || e.Parent != *task.Spec.StageRef {
+		return nil, fmt.Errorf("task repair source is not the previous attempt of this revision")
+	}
+	if e.Output == nil || e.State != plannerFailed && e.State != plannerCompleted {
+		return nil, fmt.Errorf("%w: executor %s left no result", ErrTaskNotRepairable, e.ID)
+	}
+	prior := task.DeepCopy()
+	prior.Status.StageExecution, prior.Status.StageCheckExecution = &e, nil
+	input, err := ReadTaskExecutionInput(ctx, repo, prior)
+	if err != nil {
+		return nil, err
+	}
+	out, err := ReadTaskOutput(ctx, repo, prior, *e.Output)
+	if err != nil {
+		return nil, err
+	}
+	if err := ValidateTaskOutputInput(input, prior, out); err != nil {
+		return nil, err
+	}
+	if e.State == plannerFailed {
+		if source.CheckID != "" {
+			return nil, fmt.Errorf("failed Task executor cannot have an independent check")
+		}
+		return failedTaskRepair(input, e, out)
+	}
+	return rejectedTaskRepair(ctx, repo, prior, owner, source.CheckID, out)
+}
+
+// A failed attempt leaves no commit, so the next one starts where it did and
+// still sees the findings it was given.
+func failedTaskRepair(input *TaskInput, e tidev1.StageTaskExecution, out dispatch.EnvelopeOut) (*TaskRepair, error) {
+	if dispatch.IsProviderFailure(out) || out.Usage.Iterations == 0 && out.Usage.InputTokens == 0 && out.Usage.OutputTokens == 0 {
+		return nil, fmt.Errorf("%w: executor %s failed outside its own work", ErrTaskNotRepairable, e.ID)
+	}
+	cause := strings.TrimSpace(out.Reason)
+	if cause == "" {
+		cause = string(out.TerminalReason)
+	}
+	findings := BoundRepairFindings([]dispatch.Finding{{Evidence: "The previous attempt failed: " + cause}}, taskRepairFindingMaxBytes)
+	if input.Repair != nil {
+		findings = append(findings, input.Repair.Findings...)
+	}
+	return &TaskRepair{ExecutorID: e.ID, StartCommit: input.StartCommit(), Findings: findings[:min(len(findings), repairFindingsMaxCount)]}, nil
+}
+
+func rejectedTaskRepair(ctx context.Context, repo *gogit.Repository, prior *tidev1.Task, owner tidev1.ScopeRef, checkID string, executed dispatch.EnvelopeOut) (*TaskRepair, error) {
+	if checkID == "" {
+		return nil, fmt.Errorf("completed Task executor requires its independent check")
+	}
+	_, settled, err := ReadTaskCheckSettlement(ctx, repo, prior.Namespace, *prior.Spec.ProjectRef, owner, checkID)
+	if err != nil {
+		return nil, err
+	}
+	check := settled.Execution
+	if check.ExecutorID != prior.Status.StageExecution.ID {
+		return nil, fmt.Errorf("task repair check belongs to another executor")
+	}
+	if check.State != plannerCompleted || check.Output == nil {
+		return nil, fmt.Errorf("%w: check %s reached no verdict", ErrTaskNotRepairable, check.ID)
+	}
+	prior.Status.StageCheckExecution = &check
+	out, err := ReadTaskCheckOutput(ctx, repo, prior, *check.Output)
+	if err != nil {
+		return nil, err
+	}
+	if out.Verdict == nil || out.Verdict.Verdict != dispatch.VerdictRepairable || out.StageTaskCheck == nil {
+		return nil, fmt.Errorf("%w: check %s does not ask for changes", ErrTaskNotRepairable, check.ID)
+	}
+	if executed.Git == nil || executed.Git.HeadSHA != out.StageTaskCheck.CandidateCommit {
+		return nil, fmt.Errorf("task repair candidate differs from the checked one")
+	}
+	return &TaskRepair{ExecutorID: check.ExecutorID, CheckID: check.ID, StartCommit: executed.Git.HeadSHA, Findings: taskCheckFindings(out)}, nil
+}
+
+func taskCheckFindings(out dispatch.EnvelopeOut) []dispatch.RepairFinding {
+	result := out.StageTaskCheck
+	findings := make([]dispatch.Finding, 0, len(out.Verdict.Findings)+len(result.Commands)+1)
+	for _, command := range result.Commands {
+		if command.ExitCode != 0 {
+			findings = append(findings, dispatch.Finding{Evidence: fmt.Sprintf("Failed check (exit %d): %s", command.ExitCode, command.Command)})
+		}
+	}
+	if gate := result.IntegrationGateResult; gate != nil && gate.ExitCode != 0 {
+		findings = append(findings, dispatch.Finding{Evidence: fmt.Sprintf("Failed integration gate (exit %d): %s", gate.ExitCode, gate.Command)})
+	}
+	for _, finding := range out.Verdict.Findings {
+		if finding.Evidence != "" && finding.SuggestedFix != "" {
+			finding.Evidence += " Suggested fix: " + finding.SuggestedFix
+		}
+		findings = append(findings, finding)
+	}
+	if bounded := BoundRepairFindings(findings, taskRepairFindingMaxBytes); len(bounded) != 0 {
+		return bounded
+	}
+	return BoundRepairFindings([]dispatch.Finding{{Evidence: "The independent check asked for changes. " + out.Verdict.Summary}}, taskRepairFindingMaxBytes)
+}
+
+// BoundRepairFindings condenses a verdict's findings into the bounded shape a
+// repair prompt renders. Each summary comes from Evidence, else SuggestedFix.
+// A finding without either tells a model nothing and is left out.
+func BoundRepairFindings(findings []dispatch.Finding, maxBytes int) []dispatch.RepairFinding {
+	var out []dispatch.RepairFinding
+	for _, f := range findings {
+		summary := strings.TrimSpace(f.Evidence)
+		if summary == "" {
+			summary = strings.TrimSpace(f.SuggestedFix)
+		}
+		if summary == "" {
+			continue
+		}
+		if len(out) == repairFindingsMaxCount {
+			break
+		}
+		if len(summary) > maxBytes {
+			summary = strings.ToValidUTF8(summary[:maxBytes], "")
+		}
+		out = append(out, dispatch.RepairFinding{Severity: f.Severity, Confidence: f.Confidence, Summary: summary})
+	}
+	return out
+}
+
+func validateTaskInputRepair(input *TaskInput) error {
+	repair := input.Repair
+	if (repair != nil) != (input.Version == taskRepairInputVersion) {
+		return fmt.Errorf("task input version differs from its repair")
+	}
+	if repair == nil {
+		return nil
+	}
+	if !boundedText(repair.ExecutorID, 253) || repair.CheckID != "" && !boundedText(repair.CheckID, 253) || !validRootCommit(repair.StartCommit) || len(repair.Findings) < 1 || len(repair.Findings) > repairFindingsMaxCount {
+		return fmt.Errorf("invalid Task repair")
+	}
+	for _, finding := range repair.Findings {
+		if strings.TrimSpace(finding.Summary) == "" || len(finding.Summary) > taskRepairFindingMaxBytes || !utf8.ValidString(finding.Summary) {
+			return fmt.Errorf("invalid Task repair finding")
+		}
+	}
+	return nil
+}

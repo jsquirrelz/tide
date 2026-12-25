@@ -300,6 +300,10 @@ func assertStageTaskNormalDispatch(ctx context.Context, parent *StageReconciler,
 		Expect(fault.creates).To(Equal(2))
 		return
 	}
+	if project.Annotations["test.tideproject.k8s/task-repair"] != "" {
+		assertStageTaskRepairAPI(ctx, parent, tr, project, work, dependent, fault, reconcile)
+		return
+	}
 	// Hold new admission and disable dispatch while completing this original Job.
 	tr.StageTaskDispatchEnabled = false
 	ready = false

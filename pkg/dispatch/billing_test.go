@@ -29,24 +29,29 @@ type billingHaltCase struct {
 	ExitCode int    `json:"exitCode"`
 	Reason   string `json:"reason"`
 	Billing  bool   `json:"billing"`
+	Provider bool   `json:"provider"`
 }
 
 type billingHaltFixture struct {
-	Header       string            `json:"header"`
-	HeaderValue  string            `json:"headerValue"`
-	ReasonPrefix string            `json:"reasonPrefix"`
-	Cases        []billingHaltCase `json:"cases"`
+	Header         string            `json:"header"`
+	HeaderValue    string            `json:"headerValue"`
+	ReasonPrefix   string            `json:"reasonPrefix"`
+	ProviderPrefix string            `json:"providerPrefix"`
+	Cases          []billingHaltCase `json:"cases"`
 }
 
 // The worker reads this golden to emit the same header check and reason
-// prefix the controller classifies. Regenerate with
+// prefixes the controller classifies. Regenerate with
 // TIDE_UPDATE_BILLING_HALT_GOLDEN=1.
 func TestBillingHaltGolden(t *testing.T) {
-	want := billingHaltFixture{Header: BillingHaltHeader, HeaderValue: "true", ReasonPrefix: BillingHaltReasonPrefix, Cases: []billingHaltCase{
-		{Name: "marked failure", ExitCode: 1, Reason: BillingHaltReasonPrefix + " agent-error: Error code: 400", Billing: true},
+	want := billingHaltFixture{Header: BillingHaltHeader, HeaderValue: "true", ReasonPrefix: BillingHaltReasonPrefix, ProviderPrefix: ProviderFailureReasonPrefix, Cases: []billingHaltCase{
+		{Name: "marked failure", ExitCode: 1, Reason: BillingHaltReasonPrefix + " agent-error: Error code: 400", Billing: true, Provider: true},
 		{Name: "provider text without the marker", ExitCode: 1, Reason: "agent-error: Your credit balance is too low", Billing: false},
 		{Name: "marker after other text", ExitCode: 1, Reason: "agent-error: " + BillingHaltReasonPrefix, Billing: false},
 		{Name: "marked success", ExitCode: 0, Reason: BillingHaltReasonPrefix + " stale", Billing: false},
+		{Name: "provider failure", ExitCode: 1, Reason: ProviderFailureReasonPrefix + " agent-error: Error code: 503", Provider: true},
+		{Name: "provider text after other text", ExitCode: 1, Reason: "agent-error: " + ProviderFailureReasonPrefix},
+		{Name: "provider marker on success", ExitCode: 0, Reason: ProviderFailureReasonPrefix + " stale"},
 	}}
 	raw, err := json.MarshalIndent(want, "", "  ")
 	if err != nil {
@@ -66,8 +71,12 @@ func TestBillingHaltGolden(t *testing.T) {
 		t.Fatalf("%s is stale; regenerate with TIDE_UPDATE_BILLING_HALT_GOLDEN=1", billingHaltGolden)
 	}
 	for _, c := range want.Cases {
-		if got := IsBillingExhaustion(EnvelopeOut{ExitCode: c.ExitCode, Reason: c.Reason}); got != c.Billing {
+		out := EnvelopeOut{ExitCode: c.ExitCode, Reason: c.Reason}
+		if got := IsBillingExhaustion(out); got != c.Billing {
 			t.Errorf("%s: IsBillingExhaustion = %v, want %v", c.Name, got, c.Billing)
+		}
+		if got := IsProviderFailure(out); got != c.Provider {
+			t.Errorf("%s: IsProviderFailure = %v, want %v", c.Name, got, c.Provider)
 		}
 	}
 }
