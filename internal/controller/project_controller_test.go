@@ -39,6 +39,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
 func TestProjectBudgetGateRetriesFailedReset(t *testing.T) {
@@ -1151,6 +1152,7 @@ func TestStageTaskNamesDisabledDispatch(t *testing.T) {
 		enabled bool
 		work    *tideprojectv1alpha3.StageTaskExecution
 		check   *tideprojectv1alpha3.StageTaskCheckExecution
+		verdict dispatch.Verdict
 		reason  string
 	}{
 		"prepared executor":          {work: prepared, reason: "StageDispatchDisabled"},
@@ -1161,6 +1163,7 @@ func TestStageTaskNamesDisabledDispatch(t *testing.T) {
 		"failed executor":            {work: execution("Failed", true), reason: "TaskExecutorFailed"},
 		"unknown check":              {work: execution("Completed", true), check: check("Unknown", true), reason: "TaskCheckUnknown"},
 		"unknown check, enabled":     {enabled: true, work: execution("Completed", true), check: check("Unknown", true), reason: "TaskCheckUnknown"},
+		"check asks for changes":     {enabled: true, work: execution("Completed", true), check: check("Completed", true), verdict: dispatch.VerdictRepairable, reason: "TaskCheckRepairable"},
 		"unsettled unknown check":    {enabled: true, work: execution("Completed", true), check: check("Unknown", false), reason: "TaskAcceptancePending"},
 		"settled executor, enabled":  {enabled: true, work: execution("Completed", true), reason: "TaskAcceptancePending"},
 		"no execution before launch": {reason: "StageRuntimeUnavailable"},
@@ -1173,7 +1176,7 @@ func TestStageTaskNamesDisabledDispatch(t *testing.T) {
 			if err := c.Get(ctx, client.ObjectKeyFromObject(task), task); err != nil {
 				t.Fatal(err)
 			}
-			if err := r.observeStageTaskAdmission(ctx, task, ""); err != nil {
+			if err := r.observeStageTaskAdmission(ctx, task, tc.verdict); err != nil {
 				t.Fatal(err)
 			}
 			ready := meta.FindStatusCondition(task.Status.Conditions, "StageReady")
@@ -1181,7 +1184,7 @@ func TestStageTaskNamesDisabledDispatch(t *testing.T) {
 				t.Fatalf("want %s: %+v", tc.reason, ready)
 			}
 			// Stopped work names its reviewed replacement, never a pending wait.
-			if tc.reason == "TaskCheckUnknown" && !strings.Contains(ready.Message, "tide rescope stage/stage") {
+			if (tc.reason == "TaskCheckUnknown" || tc.reason == "TaskCheckRepairable") && !strings.Contains(ready.Message, "tide rescope stage/stage") {
 				t.Fatalf("stopped check names no replacement: %s", ready.Message)
 			}
 		})

@@ -108,14 +108,18 @@ func (r *StageReconciler) checkPendingOutcomeChildren(ctx context.Context, proje
 				ref.PlanDigest != record.Key.PlanDigest {
 				continue
 			}
+			// Stopped work never becomes eligible, so report it before siblings
+			// that can still finish.
 			if task.Status.StageCheckExecution != nil {
-				if pending == nil && r.outcomeChildReceiptAbsent(ctx, &repo, parent, task) {
+				stopped := stoppedTaskCheck(task)
+				if (pending == nil || stopped != "") && r.outcomeChildReceiptAbsent(ctx, &repo, parent, task) {
+					if stopped != "" {
+						return fmt.Errorf("stage outcome child %s UID %s: %s: %w", task.Name, task.UID, stopped, stageadmission.ErrTaskAcceptanceMissing)
+					}
 					pending = fmt.Errorf("stage outcome child %s UID %s revision %d: %w", task.Name, task.UID, ref.Revision, stageadmission.ErrTaskAcceptanceMissing)
 				}
 				continue
 			}
-			// Stopped work never becomes eligible, so report it before siblings
-			// that can still finish.
 			if e := task.Status.StageExecution; e != nil && e.Settled && (e.State == stageExecutionFailed || e.State == stageExecutionUnknown) {
 				return fmt.Errorf("stage outcome child %s UID %s executor %s is %s. %s: %w", task.Name, task.UID, e.ID, e.State, stageTaskReplacement(*ref), stageadmission.ErrTaskAcceptancePending)
 			}
