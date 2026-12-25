@@ -3,13 +3,14 @@ seam-conformant entrypoint) — Task 3, D-01/D-02/D-04/D-07(revised)."""
 
 from __future__ import annotations
 
+import itertools
 import json
 from pathlib import Path
 from typing import Any
 
 import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.errors import GraphRecursionError
 
 from verifier import __main__ as entrypoint
@@ -26,6 +27,9 @@ class FakeToolCallingModel(GenericFakeChatModel):
 
     def bind_tools(self, tools, *, tool_choice=None, **kwargs):  # noqa: ARG002
         return self
+
+
+_call_ids = itertools.count()
 
 
 def _fake_model(messages: list) -> FakeToolCallingModel:
@@ -95,6 +99,10 @@ def test_executor_reports_live_rounds_without_payloads(fixture_worktree: Path, c
         "started executor model request", "received executor model response",
         "started executor model request", "received executor model response",
     ]
+
+
+def _call(name: str, **args: Any) -> AIMessage:
+    return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": f"call-{next(_call_ids)}"}])
 
 
 def _read_file_without_path(rounds: int) -> list[AIMessage]:
@@ -212,8 +220,7 @@ def test_run_agent_bounds_model_rounds_not_graph_steps(fixture_worktree: Path, c
     Incident (2026-12-25): caps.iterations was sent and never read, so no Task
     could be given more than the default."""
     agent.begin_model_rounds(iterations)
-    reading = [AIMessage(content="", tool_calls=[{"name": "read_file", "args": {"path": "README.md"}, "id": f"call-{n}"}])
-               for n in range(agent.MAX_MODEL_ROUNDS + 10)]
+    reading = [_call("read_file", path=f"missing-{n}.md") for n in range(agent.MAX_MODEL_ROUNDS + 10)]
 
     with pytest.raises(GraphRecursionError, match=f"all {rounds} model rounds"):
         agent.run_agent(_fake_model(reading), "fix it", role="executor")
@@ -231,19 +238,84 @@ def test_run_agent_keeps_going_after_an_error_the_model_recovers_from(fixture_wo
     assert agent.run_agent(_fake_model(recovered), "fix it", role="executor") == "done"
 
 
-def test_main_repeated_tool_error_fails_closed_as_tool_failure(tmp_path: Path, envelope_in_dict) -> None:
+class _RecordingModel(FakeToolCallingModel):
+    """Keeps the text of every user message each request ends with."""
+
+    told: list = []
+
+    def _generate(self, messages, *args, **kwargs):
+        self.told.append(messages[-1].text if isinstance(messages[-1], HumanMessage) else "")
+        return super()._generate(messages, *args, **kwargs)
+
+
+@pytest.mark.parametrize("cycle", [
+    [("run_command", {"command": "exit 2"})],
+    [("read_file", {"path": "README.md"}), ("run_command", {"command": "exit 2"})],
+], ids=["one call", "two calls in turn"])
+def test_run_agent_ends_a_loop_that_learns_nothing(fixture_worktree: Path, monkeypatch, cycle) -> None:
+    """Incident (Coder-Next executor on Spark, 2026-12-25): a type check named
+    one error, and the model ran it again about 85 times, to the round cap. A
+    failing command is a result, not a tool error, so nothing counted it."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    monkeypatch.setattr(agent.run_command, "func", lambda command: f"exit_code=2\nran in {next(_call_ids)}.5s")
+    model = _RecordingModel(messages=(_call(name, **args) for name, args in itertools.cycle(cycle)), told=[])
+
+    with pytest.raises(agent.RepeatedCallError, match=r"'run_command' .*exit 2|'read_file' .*README.md"):
+        agent.run_agent(model, "fix it", role="executor")
+
+    every, times = agent.STALE_ROUNDS_PER_REMINDER, agent.MAX_STALE_REMINDERS
+    assert len(model.told) == len(cycle) + every * (times + 1)
+    reminders = [n for n, text in enumerate(model.told) if "already" in text]
+    assert reminders == [len(cycle) + every * n for n in range(1, times + 1)]
+
+
+def test_run_agent_leaves_a_loop_that_makes_progress_alone(fixture_worktree: Path, monkeypatch) -> None:
+    """The same check fails the same way after every edit, and a file that
+    changed is read again: both tell the model something new."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    monkeypatch.setattr(agent.run_command, "func", lambda command: "exit_code=2")
+    rounds = 3 * agent.STALE_ROUNDS_PER_REMINDER
+    working = [reply for n in range(rounds) for reply in (
+        _call("write_file", path="out.txt", content=f"try {n}"), _call("run_command", command="sh check.sh"),
+        _call("read_file", path="out.txt"), _call("run_command", command="sh check.sh"))]
+    for reply in working:
+        reply.tool_calls[0]["id"] = "call_0"  # some servers number the calls of each reply from zero
+    model = _RecordingModel(messages=iter([*working, AIMessage(content="done")]), told=[])
+
+    assert agent.run_agent(model, "fix it", role="executor") == "done"
+    assert not any("already" in text for text in model.told)
+
+
+def test_run_agent_continues_after_it_is_told_of_a_repeated_call(fixture_worktree: Path, monkeypatch) -> None:
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    replies = [_call("read_file", path="README.md") for _ in range(agent.STALE_ROUNDS_PER_REMINDER + 1)]
+    assert agent.run_agent(_fake_model([*replies, AIMessage(content="done")]), "fix it", role="executor") == "done"
+
+
+def test_repeated_call_error_redacts_the_call() -> None:
+    secret = "ghp_" + "a" * 36
+    assert secret not in str(agent.RepeatedCallError({"name": "run_command", "args": {"command": f"echo {secret}"}}, 9))
+
+
+@pytest.mark.parametrize("error,reason", [
+    (agent.RepeatedToolError("read_file", "path: Field required", agent.REPEATED_TOOL_ERROR_LIMIT),
+     "agent-error: tool 'read_file' returned the same error"),
+    (agent.RepeatedCallError({"name": "run_command", "args": {"command": "sh check.sh"}}, 9),
+     "agent-error: repeated earlier calls for 9 rounds and learned nothing new, last 'run_command' with"),
+])
+def test_main_repetition_fails_closed_as_tool_failure(tmp_path: Path, envelope_in_dict, error, reason) -> None:
     in_path = tmp_path / "in.json"
     in_path.write_text(json.dumps(envelope_in_dict(provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"})))
     stub_path = tmp_path / "termination-log"
 
     def _repeating(model, prompt, **kwargs):  # noqa: ARG001
-        raise agent.RepeatedToolError("read_file", "path: Field required", agent.REPEATED_TOOL_ERROR_LIMIT)
+        raise error
 
     assert entrypoint.main(in_path=str(in_path), termination_message_path=str(stub_path),
                            build_model=lambda env: object(), run_agent_fn=_repeating) != 0
     stub = json.loads(stub_path.read_text())
     assert stub["terminalReason"] == "tool_failure"
-    assert stub["reason"].startswith("agent-error: tool 'read_file' returned the same error")
+    assert stub["reason"].startswith(reason)
 
 
 def test_run_agent_sums_usage_across_rounds(monkeypatch, fixture_worktree: Path) -> None:
