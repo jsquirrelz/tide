@@ -546,8 +546,11 @@ Project budget headroom/recovery state, and Stage ancestor planner-concurrency
 ceilings. Current Requested/Running attempts count within the owning subtree;
 terminal, unrelated and old-revision records do not. These observations reserve
 neither money nor a global worker slot and must be repeated at Job admission.
-Input caps use the existing planner wall-clock floor, 20 iterations, 1,000,000
+Input caps use the existing planner wall-clock floor, 50 iterations, 1,000,000
 input tokens and 131,072 output tokens; runtime qualification remains required.
+An iteration is one model round. The worker stops a dispatch that has used its
+last one: 50 for a planner or a check, 100 for a Task that sets no
+`caps.iterations`. The token caps are recorded and not enforced.
 
 Project context currently binds regular files at the initialized Project base.
 Stage context binds current published plan/document or manifest references.

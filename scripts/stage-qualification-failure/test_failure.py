@@ -1363,8 +1363,8 @@ class Budgets(unittest.TestCase):
         executor_floor = const('internal/dispatch/podjob/caps.go', r'^const executorCapsFloorSeconds int32 = (\d+)$')
         grace = const('internal/dispatch/podjob/jobspec.go', r'^\s*DefaultWallClockGraceSeconds = (\d+)$')
         activation = 60 * const('internal/controller/stage_job.go', r'^const stageJobActivationWindow = (\d+) \* time\.Minute$')
-        iterations = const('internal/controller/stage_task_runtime.go', r'^\s*caps\.Iterations = (\d+)$')
-        rounds = const('cmd/tide-langgraph-verifier/verifier/agent.py', r'^MAX_MODEL_ROUNDS = (\d+)$')
+        executor_rounds, check_rounds = (const('internal/controller/dispatch_helpers.go', rf'^\s*default{kind}Iterations\s*= (\d+)$')
+                                         for kind in ('Executor', 'Verifier'))
         verification = failure.failure_project(target(), 'p', 'g')['spec']['stageDefaults']['verification']
         window = 60 * int(re.fullmatch(r'(\d+)m', verification['maxDuration']).group(1))
         lease = int(re.search(r'^  leaseDurationSeconds: (\d+)$', (repo / 'charts/tide/values.yaml').read_text(), re.M).group(1))
@@ -1376,10 +1376,9 @@ class Budgets(unittest.TestCase):
         self.assertLessEqual(lifetime + grace, check_cap)
         self.assertLess(lifetime + grace, executor_floor)
         tasks = failure.fixture.TASKS
-        turns = max(max(tasks[k].executor_reads + 2 for k in ('left', 'early')), max(tasks[k].check_rounds + 2 for k in ('right', 'late')))
-        self.assertLessEqual(turns, iterations)
-        # The worker bounds model rounds, one per agent turn; its graph step limit derives from them.
-        self.assertLessEqual(turns, rounds)
+        # The worker bounds model rounds, one per agent turn, by the envelope's caps.iterations.
+        self.assertLessEqual(max(tasks[k].executor_reads + 2 for k in ('left', 'early')), executor_rounds)
+        self.assertLessEqual(max(tasks[k].check_rounds + 2 for k in ('right', 'late')), check_rounds)
         for hold, span in failure.HOLD_SPANS.items():
             with self.subTest(hold=hold):
                 self.assertLessEqual(span, lifetime)

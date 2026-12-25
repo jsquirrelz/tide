@@ -47,18 +47,18 @@ func resolveStageTaskRuntime(project *tidev1.Project, task *tidev1.Task, default
 	if !found || name == "" || len(name) > 512 || strings.ContainsAny(name, " \t\r\n") || len(digest) != 64 || strings.ToLower(digest) != digest || digestErr != nil {
 		return empty, "", dispatch.Caps{}, fmt.Errorf("stage Task runtime requires a digest-pinned image")
 	}
-	caps, err := resolveStageTaskCaps(task.Spec.Caps)
+	caps, err := resolveStageTaskCaps(task.Spec.Caps, defaultExecutorIterations)
 	return provider, image, caps, err
 }
 
-func resolveStageTaskCaps(authored *tidev1.Caps) (dispatch.Caps, error) {
+func resolveStageTaskCaps(authored *tidev1.Caps, iterations int) (dispatch.Caps, error) {
 	if authored != nil && (authored.WallClockSeconds < 0 || authored.Iterations < 0 || authored.InputTokens < 0 || authored.OutputTokens < 0) {
 		return dispatch.Caps{}, fmt.Errorf("stage Task runtime caps must not be negative")
 	}
 	resolved := podjob.DefaultCaps(authored, podjob.JobKindExecutor)
 	caps := dispatch.Caps{WallClockSeconds: int(resolved.WallClockSeconds), Iterations: int(resolved.Iterations), InputTokens: resolved.InputTokens, OutputTokens: resolved.OutputTokens}
 	if caps.Iterations == 0 {
-		caps.Iterations = 20
+		caps.Iterations = iterations
 	}
 	if caps.InputTokens == 0 {
 		caps.InputTokens = 1000000
