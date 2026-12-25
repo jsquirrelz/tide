@@ -22,6 +22,7 @@ import (
 	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -35,7 +36,7 @@ func (r *TaskReconciler) reconcileStageTaskCheckDispatch(ctx context.Context, ta
 	if !r.StageTaskDispatchEnabled || subject == nil || subject.State != stageExecutionCompleted || !subject.Settled || subject.Output == nil {
 		return false, ctrl.Result{}, nil
 	}
-	e := task.Status.StageCheckExecution
+	e := stageadmission.CurrentTaskCheck(task)
 	if e != nil {
 		if e.Output != nil || e.Settled || e.State != stageExecutionRequested && e.State != stageExecutionRunning {
 			return false, ctrl.Result{}, nil

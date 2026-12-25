@@ -33,7 +33,7 @@ import (
 // Acceptance follows accounting recovery. New publication uses the development
 // dispatch gate; existing immutable acceptance remains observable during rollback.
 func (r *TaskReconciler) reconcileStageTaskAcceptance(ctx context.Context, task *tidev1.Task) (bool, ctrl.Result, error) {
-	e := task.Status.StageCheckExecution
+	e := stageadmission.CurrentTaskCheck(task)
 	if e == nil || e.State != stageExecutionCompleted || !e.Settled || e.Output == nil {
 		return false, ctrl.Result{}, nil
 	}

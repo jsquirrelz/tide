@@ -554,7 +554,8 @@ def support_resources(target):
 def failure_project(target, name, goal, infrastructure_attempts=None):
     spec = json.loads((HERE.parent / 'stage-cpu-comparison/testdata/current-project-spec.json').read_text())
     url = base.repository_url(target.namespace)
-    spec.update(outcomePrompt=goal, targetRepo=url, budget=dict(absoluteCapCents=2000))
+    # The procedures observe one executor attempt and what its Task reports.
+    spec.update(outcomePrompt=goal, targetRepo=url, budget=dict(absoluteCapCents=2000), maxAttemptsPerTask=1)
     spec['git'] = dict(repoURL=url, credsSecretRef='git-fixture', baseRef='main')
     spec['subagent']['image'] = target.images['worker']
     # Stage outcome commands pass on the fixture base. Quality comes from the verdicts.

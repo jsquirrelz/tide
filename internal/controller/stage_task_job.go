@@ -74,7 +74,7 @@ func (r *TaskReconciler) stageTaskJobWithToken(task *tidev1.Task, project *tidev
 		EnvelopeInJSON: raw, SubagentImage: input.Image, CredproxyImage: r.Deps.CredproxyImage,
 		SecretUID: secretUID, PVCName: pvc, EstimatedCostCents: e.Reservation.Cents,
 		AgentName: name, AgentEmail: email,
-		WorktreeCheckoutImage: r.Deps.TidePushImage, WorktreeBranch: input.BaseCommit,
+		WorktreeCheckoutImage: r.Deps.TidePushImage, WorktreeBranch: input.StartCommit(),
 		PricingOverridesJSON: r.Deps.PricingOverridesJSON, EgressProxyEndpoint: r.Deps.EgressProxyEndpoint,
 	})
 	if err != nil {

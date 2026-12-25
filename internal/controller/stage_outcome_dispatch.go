@@ -110,7 +110,7 @@ func (r *StageReconciler) checkPendingOutcomeChildren(ctx context.Context, proje
 			}
 			// Stopped work never becomes eligible, so report it before siblings
 			// that can still finish.
-			if task.Status.StageCheckExecution != nil {
+			if stageadmission.CurrentTaskCheck(task) != nil {
 				stopped := stoppedTaskCheck(task)
 				if (pending == nil || stopped != "") && r.outcomeChildReceiptAbsent(ctx, &repo, parent, task) {
 					if stopped != "" {

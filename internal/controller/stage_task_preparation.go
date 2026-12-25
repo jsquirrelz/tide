@@ -39,7 +39,7 @@ func (r *TaskReconciler) prepareStageTaskWithLease(ctx context.Context, repo *go
 		return task, nil
 	}
 	requested := metav1.NewTime(time.Now().Truncate(time.Second))
-	input, project, err := r.stageTaskPreparationInput(ctx, repo, task, lease, requested.Time)
+	input, project, err := r.stageTaskPreparationInput(ctx, repo, task, lease, requested.Time, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +63,7 @@ func (r *TaskReconciler) prepareStageTaskWithLease(ctx context.Context, repo *go
 	name, email := resolveAgentIdentity(project, r.Deps.HelmProviderDefaults)
 	writer := stageadmission.TaskIntentWriter{Reader: r.Deps.CompletionReader, Status: r.Status(), Repository: repo, AuthorName: name, AuthorEmail: email,
 		Check: func(ctx context.Context, current *tidev1.Task, expected *stageadmission.TaskInput) error {
-			actual, _, err := r.stageTaskPreparationInput(ctx, repo, current, lease, requested.Time)
+			actual, _, err := r.stageTaskPreparationInput(ctx, repo, current, lease, requested.Time, nil)
 			if err != nil {
 				return err
 			}
@@ -76,7 +76,7 @@ func (r *TaskReconciler) prepareStageTaskWithLease(ctx context.Context, repo *go
 	return writer.Ensure(ctx, task, input, 1, requested)
 }
 
-func (r *TaskReconciler) stageTaskPreparationInput(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, lease *stageadmission.AdmissionLease, requested time.Time) (*stageadmission.TaskInput, *tidev1.Project, error) {
+func (r *TaskReconciler) stageTaskPreparationInput(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, lease *stageadmission.AdmissionLease, requested time.Time, source *stageadmission.TaskRepairSource) (*stageadmission.TaskInput, *tidev1.Project, error) {
 	ancestry, err := stageadmission.ReadTaskAncestry(ctx, r.Deps.CompletionReader, task)
 	if err != nil {
 		return nil, nil, err
@@ -92,12 +92,17 @@ func (r *TaskReconciler) stageTaskPreparationInput(ctx context.Context, repo *go
 	if err != nil {
 		return nil, nil, err
 	}
-	input, err := stageadmission.NewTaskExecutorInput(ctx, r.Deps.CompletionReader, repo, task, provider, image, caps)
+	var input *stageadmission.TaskInput
+	if source == nil {
+		input, err = stageadmission.NewTaskExecutorInput(ctx, r.Deps.CompletionReader, repo, task, provider, image, caps)
+	} else {
+		input, err = stageadmission.NewTaskRepairInput(ctx, r.Deps.CompletionReader, repo, task, provider, image, caps, *source)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
-	if _, err := repo.CommitObject(plumbing.NewHash(input.BaseCommit)); err != nil {
-		return nil, nil, fmt.Errorf("task preparation base commit is unavailable: %w", err)
+	if _, err := repo.CommitObject(plumbing.NewHash(input.StartCommit())); err != nil {
+		return nil, nil, fmt.Errorf("task preparation start commit is unavailable: %w", err)
 	}
 	if project.Spec.MCP != nil || project.Spec.Memory != nil && project.Spec.Memory.Mode != stageMemoryDisabled {
 		return nil, nil, fmt.Errorf("task preparation MCP and memory authority remain unqualified")

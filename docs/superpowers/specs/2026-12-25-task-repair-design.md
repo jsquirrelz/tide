@@ -19,7 +19,8 @@ built or removed; the decision is to build it.
   executor or check, which leaves no evidence to repair from; a provider or
   billing failure, which is not the Task's; any declared hold.
 - **Starting point:** after a rejected check, the rejected commit. After a
-  failed executor, the first attempt's base. The input keeps the original base
+  failed executor, which leaves no commit, wherever that attempt started, with
+  the findings it was given still attached. The input keeps the original base
   beside the starting commit, so declared paths are still checked against the
   Task's whole change.
 - **What the model sees:** the admitted prompt, unchanged, then the check's

@@ -44,8 +44,8 @@ func stageTaskHasDeletionReservation(task *tidev1.Task) bool {
 // stopped. Preserve the immutable charge and stop it before obligation scanning.
 func (r *TaskReconciler) stopDeletedStageTaskCheckUnknownWork(ctx context.Context, task *tidev1.Task, project *tidev1.Project, lease *stageadmission.AdmissionLease) error {
 	e := task.Status.StageCheckExecution
-	if e == nil || e.State != stageExecutionUnknown || e.Reservation == nil || e.DispatchStartedAt == nil {
-		return nil
+	if e == nil || e.State != stageExecutionUnknown || e.Reservation == nil || e.DispatchStartedAt == nil || supersededStageTaskCheck(task) {
+		return nil // Historical cleanup stops an earlier attempt's check.
 	}
 	if lease == nil {
 		return fmt.Errorf("late Task check deletion requires original Project Lease")
@@ -76,6 +76,9 @@ func (r *TaskReconciler) cleanupDeletedStageTaskCheck(ctx context.Context, task 
 	repo, err := openStageRepository(r.StageWorkspaceRoot, task.Spec.ProjectRef.UID)
 	if err != nil {
 		return err
+	}
+	if supersededStageTaskCheck(task) {
+		return readStageTaskCheckSettlement(ctx, repo, task)
 	}
 	input, err := stageadmission.ReadTaskCheckExecutionInput(ctx, repo, task)
 	if err != nil {
@@ -227,10 +230,20 @@ func (r *TaskReconciler) checkDeletedStageTaskCheckAuthority(ctx context.Context
 	return lease.CheckProject(ctx, project)
 }
 
+// An earlier attempt's check was archived before the next executor could
+// replace its subject. Only that archive is left to confirm.
+func supersededStageTaskCheck(task *tidev1.Task) bool {
+	e := task.Status.StageCheckExecution
+	return e != nil && e.Settled && stageadmission.CurrentTaskCheck(task) == nil
+}
+
 func (r *TaskReconciler) verifyDeletedStageTaskCheck(ctx context.Context, task *tidev1.Task, lease *stageadmission.AdmissionLease) error {
 	repo, err := openStageRepository(r.StageWorkspaceRoot, task.Spec.ProjectRef.UID)
 	if err != nil {
 		return err
+	}
+	if supersededStageTaskCheck(task) {
+		return readStageTaskCheckSettlement(ctx, repo, task)
 	}
 	if err := r.checkDeletedStageTaskCheckAuthority(ctx, repo, task, lease); err != nil {
 		return err

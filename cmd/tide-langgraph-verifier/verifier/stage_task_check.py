@@ -25,6 +25,11 @@ CHECK_ID = re.compile(r"tide-stage-check-[a-f0-9]{40}\Z")
 EXECUTOR_ID = re.compile(r"tide-stage-task-[a-f0-9]{40}\Z")
 
 
+# An interrupted model call. Provider SDKs can wrap one of these, so callers
+# search the cause chain and never match model output or exception messages.
+TRANSPORT_ERRORS = (httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocolError)
+
+
 class CheckError(Exception):
     """Missing or conflicting independent check evidence, always fail closed."""
 
@@ -116,7 +121,7 @@ class TaskCheck:
         # The credential relay aborts its connection when its upstream round
         # trip fails, which reaches the worker as a remote protocol error.
         for _ in range(8):
-            if isinstance(error, (httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocolError)):
+            if isinstance(error, TRANSPORT_ERRORS):
                 self.validate_checkpoint()
                 return dict(self.context, jobUID=self.job_uid, checkedCommit=self.checkpoint,
                             infrastructureFailure="inference_transport", commands=[], artifacts=[])

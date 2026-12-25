@@ -71,7 +71,7 @@ func stageTaskCheckCandidateFixture(root string, project *tidev1.Project, task *
 	treeHash, err := repo.Storer.SetEncodedObject(encoded)
 	Expect(err).NotTo(HaveOccurred())
 	author := object.Signature{Name: "Fixture", Email: "fixture@example.invalid", When: time.Unix(1000, 0).UTC()}
-	commit := &object.Commit{Author: author, Committer: author, TreeHash: treeHash, ParentHashes: []plumbing.Hash{base.Hash}, Message: "fixture candidate"}
+	commit := &object.Commit{Author: author, Committer: author, TreeHash: treeHash, ParentHashes: []plumbing.Hash{base.Hash}, Message: fmt.Sprintf("fixture candidate %d", task.Status.StageExecution.Attempt)}
 	encoded = &plumbing.MemoryObject{}
 	Expect(commit.Encode(encoded)).To(Succeed())
 	candidate, err := repo.Storer.SetEncodedObject(encoded)

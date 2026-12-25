@@ -247,7 +247,7 @@ A role left denied by an interrupted run is removed together with the release.
 
 ## Not covered
 
-- **A REPAIRABLE Task check with bounded Task-level repair.** `TaskCheckRepairable` holds the Task, but Task work never repeats within its admitted revision (`internal/controller/stage_task_admission.go`). Only a reviewed replacement of the containing Stage repairs it, so bounded repair is qualified at the Stage level (`a07-repair`).
+- **Task-level repair.** The kit's Projects set `maxAttemptsPerTask` to 1, so a failed executor or a REPAIRABLE Task check holds its Task. Repair within a revision is covered by the controller API suite (`internal/controller/stage_task_repair_api_test.go`), and bounded Stage repair by `a07-repair`.
 - **A denied Stage acceptance patch.** `a07-accept` withdraws `tasks/status` (Task acceptance). Stage acceptance is written by the same manager through `stages/status`, and that variant is not exercised.
 - **Relay drops on planner or executor traffic.** The worker classifies transport retries only on the Task check path. Only that path is dropped.
 

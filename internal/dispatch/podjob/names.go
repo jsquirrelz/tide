@@ -33,7 +33,7 @@ import (
 // lag). AlreadyExists on duplicate Create == successful idempotent dispatch.
 //
 // The attempt number is incremented by TaskReconciler at Job-creation time
-// (D-B5), not at Job-completion time. Retry cap: Project.Spec.maxAttemptsPerTask.
+// (D-B5), not at Job-completion time. Bound: Project.Spec.maxAttemptsPerTask.
 func JobName(taskUID types.UID, attempt int) string {
 	return fmt.Sprintf("tide-task-%s-%d", taskUID, attempt)
 }

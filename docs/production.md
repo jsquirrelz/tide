@@ -35,7 +35,8 @@ namespace bootstrap see [docs/INSTALL.md](INSTALL.md).
 - **`budget.rollingWindowCapCents` + `rollingWindowDuration`** add a window-relative cap
   (default window 24h) on top of the lifetime cap — useful for capping daily burn.
 - **Cost scales with fan-out and model choice.** Planning runs once per Stage revision (more
-  with `planning.candidates`); execution fans out per Task. Use cheap models for mechanical
+  with `planning.candidates`); execution fans out per Task, and a Task that fails or is sent
+  back by its check runs again, up to `maxAttemptsPerTask` times (3 when unset). Use cheap models for mechanical
   work and stronger models only where they pay off — set `subagent.levels.{stage,task}.model`
   (e.g. Sonnet Stage planners, Haiku task execution). Start with a small cap and raise it once you've
   seen a real run's actual spend (`Status.budget.costSpentCents`).
