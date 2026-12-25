@@ -534,6 +534,64 @@ def _empty_diff_blocked(
     return 1
 
 
+def _executor_changes(env: EnvelopeIn) -> tuple[str, str, list[str]]:
+    """The worktree's checkout base, its HEAD, and every path that differs from
+    the base, whether the agent committed the change or left it."""
+    worktree_dir = tools._worktree_dir()
+    base_sha = commit.worktree_base_sha(worktree_dir, env.raw.get("branch", ""))
+    head_sha = commit.worktree_head_sha(worktree_dir)
+    committed_paths = commit.committed_delta_paths(worktree_dir, base_sha)
+    uncommitted_paths = commit.worktree_diff_paths(worktree_dir)
+    return base_sha, head_sha, list(dict.fromkeys(committed_paths + uncommitted_paths))
+
+
+def _undeclared(env: EnvelopeIn, paths: list[str]) -> list[str]:
+    declared = env.raw.get("declaredOutputPaths") or []
+    return [p for p in paths if not _path_in_declared_scope(p, declared)]
+
+
+def _name_some(paths: list[str], separator: str) -> str:
+    named = separator.join(paths[:MAX_NAMED_VIOLATIONS])
+    if len(paths) > MAX_NAMED_VIOLATIONS:
+        named += f" and {len(paths) - MAX_NAMED_VIOLATIONS} more"
+    return named
+
+
+def _executor_prompt(env: EnvelopeIn, prompt: str) -> str:
+    """The Task's instructions and the paths its commit is checked against."""
+    declared = env.raw.get("declaredOutputPaths") or []
+    if not declared:
+        return prompt
+    return (
+        prompt + "\n\nThis Task may change only these paths:\n"
+        + "".join(f"  - {path}\n" for path in declared)
+        + "Your work is rejected if anything else in the worktree is new or changed when you finish, "
+        "build and test output included. Files that .gitignore excludes do not count."
+    )
+
+
+def _executor_finish_problem(env: EnvelopeIn) -> str:
+    """What [_handle_executor_result] would reject, told to the executor while
+    it can still act. Only the finish step decides."""
+    try:
+        _, _, paths = _executor_changes(env)
+    except commit.CommitError:
+        return ""  # the finish step reports it
+    if not paths:
+        return (
+            "The worktree has no changes, so this Task would fail. Files that .gitignore excludes do not count. "
+            "Make the change that the Task asks for, then reply with your summary."
+        )
+    if stray := _undeclared(env, paths):
+        return (
+            "Your work would be rejected. These paths are new or changed, and this Task may not change them:\n  - "
+            + _name_some(stray, "\n  - ")
+            + "\nDelete the new ones. Restore a file that existed before with `git show HEAD:<path> > <path>`. "
+            "If you run a check again, delete what it leaves behind. Then reply with your summary."
+        )
+    return ""
+
+
 def _handle_executor_result(
     in_path: str,
     stub_path: str,
@@ -575,10 +633,7 @@ def _handle_executor_result(
     # force-committing one makes it part of the branch delta, and it is
     # then scope-checked like any other write.
     try:
-        base_sha = commit.worktree_base_sha(worktree_dir, env.raw.get("branch", ""))
-        head_sha_before = commit.worktree_head_sha(worktree_dir)
-        committed_paths = commit.committed_delta_paths(worktree_dir, base_sha)
-        uncommitted_paths = commit.worktree_diff_paths(worktree_dir)
+        base_sha, head_sha_before, diff_paths = _executor_changes(env)
     except commit.CommitError as exc:
         return _fail(
             in_path,
@@ -589,19 +644,14 @@ def _handle_executor_result(
             stage_env=env,
         )
 
-    diff_paths = list(dict.fromkeys(committed_paths + uncommitted_paths))
     if not diff_paths:
         return _empty_diff_blocked(in_path, stub_path, usage=usage, stage_env=env)
 
-    declared_output_paths = env.raw.get("declaredOutputPaths") or []
-    violations = [p for p in diff_paths if not _path_in_declared_scope(p, declared_output_paths)]
+    violations = _undeclared(env, diff_paths)
     if violations:
-        named = "; ".join(violations[:MAX_NAMED_VIOLATIONS])
-        if len(violations) > MAX_NAMED_VIOLATIONS:
-            named += f" and {len(violations) - MAX_NAMED_VIOLATIONS} more"
         detail = (
             "declared-output-paths-violation: "
-            f"{named} not in DeclaredOutputPaths {declared_output_paths!r}"
+            f"{_name_some(violations, '; ')} not in DeclaredOutputPaths {env.raw.get('declaredOutputPaths') or []!r}"
         )
         if head_sha_before != base_sha:
             # Surface WHICH agent-created commit(s) carried the violation
@@ -1253,7 +1303,8 @@ def main(
         # pytest and any future warm-pod reuse alike).
         tools.reset_command_trace()
         try:
-            result_text = run_agent_fn(model, prompt, role=role, level=env.level, usage_sink=raw_usage)
+            result_text = run_agent_fn(model, _executor_prompt(env, prompt), role=role, level=env.level, usage_sink=raw_usage,
+                                       finish_problem=lambda: _executor_finish_problem(env))
         except Exception as exc:  # noqa: BLE001 — fail-closed: any executor agent-loop failure is a structured, nonzero exit
             return _fail(
                 resolved_in_path, stub_path, _agent_error_reason(exc), usage=_assemble_usage(env, raw_usage),

@@ -592,12 +592,12 @@ def test_executor_without_a_declared_gate_gets_no_gate_tool(monkeypatch) -> None
 
 
 def test_run_agent_passes_explicit_recursion_limit(monkeypatch) -> None:
-    captured: dict[str, Any] = {}
+    configs: list[dict[str, Any]] = []
 
     class _FakeCompiledGraph:
         def invoke(self, inputs, config=None, **kwargs):  # noqa: ARG002
-            captured["config"] = config
-            return {"messages": [AIMessage(content="final answer")]}
+            configs.append(config)
+            return {"messages": [*inputs["messages"], AIMessage(content="final answer")]}
 
     monkeypatch.setattr(
         agent, "build_agent_for_role", lambda model, role, **kwargs: _FakeCompiledGraph()
@@ -606,8 +606,11 @@ def test_run_agent_passes_explicit_recursion_limit(monkeypatch) -> None:
     result = agent.run_agent(_fake_model(["unused"]), "go")
 
     assert result == "final answer"
-    assert captured["config"]["recursion_limit"] == agent.recursion_limit()
-    assert len(captured["config"]["callbacks"]) == 1
+    # Each reply that is sent back has used one of the dispatch's rounds.
+    steps = agent.recursion_limit() // agent._model_rounds
+    assert [c["recursion_limit"] for c in configs] == [
+        agent.recursion_limit() - steps * n for n in range(agent.MAX_OUTPUT_REMINDERS + 1)]
+    assert all(len(c["callbacks"]) == 1 for c in configs)
     assert agent.recursion_limit() < 9999
 
 
