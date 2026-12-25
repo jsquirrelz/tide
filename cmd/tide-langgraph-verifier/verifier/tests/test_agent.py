@@ -474,6 +474,16 @@ def test_run_agent_failure_after_a_reminder_leaves_usage_unsettled(fixture_workt
     with pytest.raises(ConnectionError):
         agent.run_agent(FakeToolCallingModel(messages=replies()), "plan it", role="planner", level="stage", usage_sink=usage)
     assert usage["usage_complete"] is False
+    assert usage["iterations"] == 1
+
+
+def test_a_run_whose_first_request_fails_counts_no_round(fixture_worktree: Path) -> None:
+    """The controller reads no rounds and no tokens as a failure outside the
+    work, which it does not repair."""
+    usage: dict[str, Any] = {}
+    with pytest.raises(openai.APIStatusError):
+        agent.run_agent(_StrictModel(_server_error(503, "overloaded")), "fix it", role="executor", usage_sink=usage)
+    assert (usage["iterations"], usage["input_tokens"], usage["output_tokens"]) == (0, 0, 0)
 
 
 @pytest.mark.parametrize(("iterations", "rounds"), [
@@ -489,11 +499,13 @@ def test_run_agent_bounds_model_rounds_not_graph_steps(fixture_worktree: Path, c
     could be given more than the default."""
     agent.begin_model_rounds(iterations)
     reading = [_call("read_file", path=f"missing-{n}.md") for n in range(agent.MAX_MODEL_ROUNDS + 10)]
+    usage: dict[str, Any] = {}
 
     with pytest.raises(GraphRecursionError, match=f"all {rounds} model rounds"):
-        agent.run_agent(_fake_model(reading), "fix it", role="executor")
+        agent.run_agent(_fake_model(reading), "fix it", role="executor", usage_sink=usage)
 
     assert capsys.readouterr().err.count("started executor model request") == rounds
+    assert usage["iterations"] == rounds
 
 
 def test_run_agent_bounds_the_rounds_of_a_planner(fixture_worktree: Path) -> None:

@@ -614,7 +614,7 @@ def _add_usage_entry(totals: dict[str, int], entry: Any) -> None:
         totals["cache_creation_tokens"] += _safe_int(details.get("cache_creation"))
 
 
-def _aggregate_usage(usage_metadata_by_model: Any, result: Any) -> dict[str, int]:
+def _aggregate_usage(usage_metadata_by_model: Any, result: Any, replies_received: int = 0) -> dict[str, int]:
     """Total, provider-agnostic summation over every LLM invocation of one
     `run_agent` call (DEC-2b) — the flattened raw-usage contract
     `{input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
@@ -631,8 +631,8 @@ def _aggregate_usage(usage_metadata_by_model: Any, result: Any) -> dict[str, int
     multi-round dispatch.
 
     `iterations` (DEC-3) is the count of `AIMessage` instances in
-    `result["messages"]`, or 0 when `result` is None because the invoke
-    raised before producing one.
+    `result["messages"]`, or `replies_received` when `result` is None because
+    the invoke raised and left no transcript.
 
     Never raises: every lookup is defensively typed so a missing key, a
     None mapping, or an unexpected shape contributes 0 rather than crashing
@@ -650,7 +650,7 @@ def _aggregate_usage(usage_metadata_by_model: Any, result: Any) -> dict[str, int
         for message in result.get("messages") or []:
             _add_usage_entry(totals, getattr(message, "usage_metadata", None))
 
-    iterations = 0
+    iterations = replies_received
     if isinstance(result, dict):
         messages = result.get("messages")
         if isinstance(messages, list):
@@ -668,15 +668,18 @@ def _aggregate_usage(usage_metadata_by_model: Any, result: Any) -> dict[str, int
 
 
 class _ModelProgress(BaseCallbackHandler):
-    """Publish only request boundaries and the registered role to the Pod log."""
+    """Publish only request boundaries and the registered role to the Pod log,
+    and count the replies."""
 
     def __init__(self, role: str) -> None:
         self.role = role if role in ROLE_REGISTRY else "agent"
+        self.replies = 0
 
     def on_chat_model_start(self, serialized: Any, messages: Any, **kwargs: Any) -> None:
         print(f"started {self.role} model request", file=sys.stderr, flush=True)
 
     def on_llm_end(self, response: Any, **kwargs: Any) -> None:
+        self.replies += 1
         print(f"received {self.role} model response", file=sys.stderr, flush=True)
 
     def on_llm_error(self, error: BaseException, **kwargs: Any) -> None:
@@ -759,7 +762,7 @@ def run_agent(
     still leaves the sink fully populated before re-raising — never
     partially written, never a KeyError for a downstream reader. `iterations`
     (DEC-3) counts LLM invocations, i.e. the number of `AIMessage` instances
-    in the returned message list — matching what "iterations" meant for the
+    in the returned message list, or the replies received when the run raised — matching what "iterations" meant for the
     removed CLI runtime (one stream turn per iteration); it is informational
     only, no cap or gate reads it. When `usage_sink` is None (the default),
     this function behaves exactly as before D-1.
@@ -796,13 +799,14 @@ def run_agent(
         messages: list = [{"role": "user", "content": prompt}]
         reminders = MAX_OUTPUT_REMINDERS
         result: dict[str, Any] | None = None
+        progress = _ModelProgress(role)
         with get_usage_metadata_callback() as usage_callback:
             try:
                 try:
                     while True:
                         result = compiled.invoke(
                             {"messages": messages},
-                            config={"recursion_limit": recursion_limit(messages), "callbacks": [_ModelProgress(role)]},
+                            config={"recursion_limit": recursion_limit(messages), "callbacks": [progress]},
                         )
                         if "structured_response" not in result:
                             last = result["messages"][-1]
@@ -839,7 +843,7 @@ def run_agent(
                     raise GraphRecursionError(exhausted) from exc
             finally:
                 if usage_sink is not None:
-                    usage_sink.update(_aggregate_usage(usage_callback.usage_metadata, result))
+                    usage_sink.update(_aggregate_usage(usage_callback.usage_metadata, result, progress.replies))
     if response_format is not None:
         expected_type = response_format.schema
         structured = result.get("structured_response")
