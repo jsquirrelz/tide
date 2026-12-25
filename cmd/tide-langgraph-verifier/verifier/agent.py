@@ -15,6 +15,7 @@ defaulted mid-run.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import re
@@ -35,7 +36,7 @@ from verifier.executor_prompt import render_executor_system_prompt
 from contextlib import nullcontext
 
 from verifier.stage_emission import SYSTEM_PROMPT as STAGE_PLANNER_SYSTEM_PROMPT
-from verifier.stage_emission import StagePlannerEmission
+from verifier.stage_emission import FinalCall, PlanDraft, StagePlannerEmission
 
 from verifier.tools import (
     GATE_COMMAND_ENV, edit_file, git_read, read_file, request_timeout, run_command, run_gate_command, write_file,
@@ -67,7 +68,8 @@ if TYPE_CHECKING:
 # The bound is model rounds; the graph limit derives from it. Each round
 # runs the repeated-tool-error guard, the model and the tools as three graph
 # steps, so a fixed step limit of 100 silently cut the 50 rounds to 33 once
-# the guard landed. The controller sets the bound per dispatch, in the
+# the guard landed. A round without a tools step costs two, so the guard counts
+# the rounds themselves. The controller sets the bound per dispatch, in the
 # envelope's caps.iterations; the constant is for an envelope without one.
 MAX_MODEL_ROUNDS = 50
 _GRAPH_STEPS_PER_ROUND = 3
@@ -83,7 +85,7 @@ def begin_model_rounds(iterations: object) -> None:
 def recursion_limit(messages: Sequence = ()) -> int:
     """The graph steps left to a loop that resumes from this transcript, so a
     reply that is sent back never buys more rounds than the bound."""
-    return (_model_rounds - _rounds_used(messages)) * _GRAPH_STEPS_PER_ROUND
+    return max(1, (_model_rounds - _rounds_used(messages)) * _GRAPH_STEPS_PER_ROUND)
 
 
 def _rounds_used(messages: Sequence) -> int:
@@ -195,7 +197,10 @@ class _RepetitionGuard(AgentMiddleware):
 
     A reply without a tool call also ends the loop. Only a role without tools
     gets here with one: the framework would ask it again, unchanged, until the
-    recursion limit."""
+    recursion limit.
+
+    It also ends the loop at the dispatch's last model round, which the graph's
+    step limit allows to pass when a round runs no tools step."""
 
     def __init__(self, structured_tool: str = "") -> None:
         super().__init__()
@@ -205,6 +210,8 @@ class _RepetitionGuard(AgentMiddleware):
     def before_model(self, state: Any, runtime: Any) -> dict[str, Any] | None:  # noqa: ARG002
         if isinstance(state["messages"][-1], AIMessage):
             return {"jump_to": "end"}
+        if _rounds_used(state["messages"]) >= _model_rounds:
+            raise GraphRecursionError(f"all {_model_rounds} model rounds are used")
         replies, results = 0, []
         for message in reversed(state["messages"]):
             if isinstance(message, ToolMessage):
@@ -245,6 +252,50 @@ class _RequestDeadline(AgentMiddleware):
         if isinstance(timeout, (int, float)):
             request = request.override(model_settings={**request.model_settings, "timeout": request_timeout(timeout)})
         return handler(request)
+
+
+class _PlanCalls(AgentMiddleware):
+    """Settles a planner's reply against its draft, in the order of its calls.
+
+    The framework judges a final call before it runs the other tools of the
+    same reply, and runs those at the same time. A final call sent beside
+    children would complete a plan without them, and two submissions of one
+    child would race. So the draft's own calls are applied here, and the final
+    call then completes the plan they leave."""
+
+    def __init__(self, draft: PlanDraft) -> None:
+        super().__init__()
+        self.draft = draft
+
+    def wrap_model_call(self, request: Any, handler: Any) -> Any:
+        response = handler(request)
+        reply, *answers = response.result
+        if not reply.tool_calls:
+            return response
+        applied = [self.draft.answer(call) for call in reply.tool_calls if call["name"] in self.draft.tools]
+        # A server rejects a broken call sent back to it, and a call without an answer.
+        unread = [{"type": "tool_call", "name": call["name"] or "unknown", "args": {}, "id": call["id"]}
+                  for call in reply.invalid_tool_calls]
+        if unread:
+            reply = reply.model_copy(update={"tool_calls": [*reply.tool_calls, *unread], "invalid_tool_calls": []})
+            applied += [ToolMessage(
+                "This call was cut off, or its arguments are not valid JSON, so it was not read. Send it again. "
+                "If it is long, send it as the only call of the reply.",
+                name=call["name"], tool_call_id=call["id"], status="error") for call in unread]
+        completed, reason = None, ""
+        if response.structured_response is not None:
+            try:
+                if unread:
+                    raise ValueError("another call of the same reply was not read")
+                completed = self.draft.complete(response.structured_response)
+            except ValueError as exc:
+                reason = self.draft.reason(exc)
+        if completed is None:
+            # A refusal by the framework holds only its reason: it is worded
+            # before the children of the reply are applied.
+            answers = [answer.model_copy(update={"content": self.draft.refusal(reason or answer.text), "status": "error"})
+                       for answer in answers]
+        return dataclasses.replace(response, result=[reply, *answers, *applied], structured_response=completed)
 
 
 class EmissionExhaustedError(Exception):
@@ -317,9 +368,11 @@ ROLE_REGISTRY: dict[str, tuple[list, Any]] = {
     "verifier": ([git_read, run_gate_command], ToolStrategy(GateDecision)),
     # The Stage planner reads the repository and returns one structured
     # Stage proposal; it never changes the repository, so it gets no write,
-    # edit or command tool. Planners dispatch only at level "stage"
-    # (internal/stage/planner_input.go); [build_agent_for_role] refuses any
-    # other level.
+    # edit or command tool. The tools that send the proposal child by child
+    # belong to one dispatch's draft: [build_agent_for_role] adds them, and
+    # narrows the structured output to the final call. Planners dispatch only
+    # at level "stage" (internal/stage/planner_input.go);
+    # [build_agent_for_role] refuses any other level.
     "planner": ([git_read, read_file], ToolStrategy(StagePlannerEmission)),
     # Zero tools, intentionally. Phase 56 D-06: "the reducer receives refs,
     # never blobs" — a reduce dispatch judges from declared prompt text
@@ -375,10 +428,12 @@ def _with_reminder(messages: list, reminder: str) -> list:
     return [*messages[:-1], said, HumanMessage(reminder)]
 
 
-def _missing_output(schema: type[pydantic.BaseModel], result: dict[str, Any]) -> str:
+def _missing_output(schema: type[pydantic.BaseModel], result: dict[str, Any], draft: PlanDraft | None) -> str:
     """The reminder for a run that ended without its structured output."""
     if "structured_response" in result or _is_document(schema, result["messages"][-1]):
         return ""
+    if draft is not None:
+        return draft.reminder()
     return (
         f"That reply contained no complete {schema.__name__} call, so nothing was recorded. "
         f"Return your result now by calling {schema.__name__}. Keep it short enough to finish in one reply."
@@ -387,10 +442,14 @@ def _missing_output(schema: type[pydantic.BaseModel], result: dict[str, Any]) ->
 
 def build_agent_for_role(
     model: BaseChatModel, role: str | None, *, system_prompt: str | None = None, mcp_tools=None, level: str = "",
-    response_format: Any = None,
+    response_format: Any = None, draft: PlanDraft | None = None,
 ) -> Any:
     """Build the LangGraph agent for `role`, resolving its tool set and
     response_format from ROLE_REGISTRY exactly once (D-11).
+
+    A planner sends its proposal through `draft`, the caller's or a new one:
+    the agent gets the draft's tools and only the final call as its structured
+    output, and its structured response is the whole validated proposal.
 
     Raises UnknownRoleError for any role that is not a registry key —
     including "" and None, which cover a malformed or absent envelope Role.
@@ -412,6 +471,12 @@ def build_agent_for_role(
         # A dispatch may only narrow its own schema: a Stage outcome check to
         # its exact criteria, a planner to the evidence it really has.
         raise ValueError("response format override must narrow the Stage role's own schema")
+    middleware = [_RepetitionGuard(response_format.schema.__name__ if response_format else ""), _RequestDeadline()]
+    if role == "planner":
+        draft = draft or PlanDraft(response_format.schema)
+        tools = [*tools, *draft.tools.values()]
+        response_format = ToolStrategy(FinalCall, handle_errors=draft.reason)
+        middleware.append(_PlanCalls(draft))
     # An executor Job carries TIDE_GATE_COMMAND only when a gate is declared;
     # without one run_gate_command can only refuse, so it is not offered.
     if role == "executor" and not os.environ.get(GATE_COMMAND_ENV, ""):
@@ -424,7 +489,7 @@ def build_agent_for_role(
         model,
         tools=tools,
         system_prompt=system_prompt,
-        middleware=[_RepetitionGuard(response_format.schema.__name__ if response_format else ""), _RequestDeadline()],
+        middleware=middleware,
         response_format=response_format,
     )
 
@@ -564,7 +629,10 @@ def run_agent(
     retry, no raise). Unless its text is that document, it is asked again
     MAX_OUTPUT_REMINDERS times; after that the prose fallback is what a fail-closed caller (verdict.classify_verdict
     today; stage_emission.parse_emission for the planner) then classifies as unsuccessful
-    — never a silent success. The executor role's response_format is None
+    — never a silent success. A planner sends its proposal child by child into
+    a draft that lives as long as this call, reminders included; the
+    StagePlannerEmission returned is the one the draft assembled and validated
+    whole. The executor role's response_format is None
     (D-13, prose-only — see ROLE_REGISTRY), so it always takes the prose
     fallback path; __main__.py's executor branch never reads
     structured_response.
@@ -641,6 +709,9 @@ def run_agent(
             kwargs["level"] = level
         if response_format is not None:
             kwargs["response_format"] = response_format
+        draft = None
+        if role == "planner":
+            draft = kwargs["draft"] = PlanDraft((response_format or _registered_format(role, level)).schema)
         compiled = build_agent_for_role(model, role, system_prompt=resolved_system_prompt, **kwargs)
         response_format = response_format or _registered_format(role, level)
         messages: list = [{"role": "user", "content": prompt}]
@@ -654,11 +725,20 @@ def run_agent(
                             {"messages": messages},
                             config={"recursion_limit": recursion_limit(messages), "callbacks": [_ModelProgress(role)]},
                         )
+                        if "structured_response" not in result:
+                            last = result["messages"][-1]
+                            if isinstance(last, ToolMessage):
+                                # The framework stops after a refused structured output
+                                # once the other tools of that reply have run.
+                                messages, result = result["messages"], None
+                                continue
+                            if draft is not None and (completed := draft.complete_text(last.text)):
+                                result["structured_response"] = completed
                         if not reminders or _rounds_used(result["messages"]) >= _model_rounds:
                             break
                         reminder = ""
                         if response_format:
-                            reminder = _missing_output(response_format.schema, result)
+                            reminder = _missing_output(response_format.schema, result, draft)
                         elif finish_problem:
                             reminder = finish_problem()
                         if not reminder:

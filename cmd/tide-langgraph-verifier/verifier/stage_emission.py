@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from graphlib import CycleError, TopologicalSorter
 from pathlib import PurePosixPath
+from typing import Any, ClassVar
 
 import pydantic
-from pydantic import field_validator, model_validator
+from langchain_core.messages import ToolMessage
+from langchain_core.tools import StructuredTool, ToolException
+from pydantic import Field, constr, field_validator, model_validator
 
 from verifier.json_text import decoded
-from verifier.models.stage_planner_emission import Manifest, Manifest1
+from verifier.models.stage_planner_emission import Child, Child1, Manifest, Manifest1
 from verifier.models.stage_planner_emission import (
     StagePlannerEmission as GeneratedEmission,
 )
@@ -73,6 +77,33 @@ def _check_capacity(mode: str, members: int, limits: dict, level: int) -> None:
             f"{members} Stages; the Project's maxActiveStages leaves {room} below this Stage: plan fewer Stages, or Tasks")
 
 
+def _check_child(child: dict, prompt: str | None) -> None:
+    """The rules a child must meet on its own, whatever its siblings are."""
+    spec = child["spec"]
+    if "promptPath" in spec:
+        if not _relative_path(spec["promptPath"]):
+            raise ValueError("spec.promptPath must be a relative path without dot components")
+        if (size := len(prompt.encode("utf-8"))) > MAX_TEXT_BYTES:
+            raise ValueError(f"prompt is {size} bytes; at most {MAX_TEXT_BYTES}")
+    for field in ("planningPrerequisites", "executionDependencies"):
+        seen = set()
+        for dependency in spec.get(field, []):
+            if bool(dependency.get("childKey")) == bool(dependency.get("target")):
+                raise ValueError(f"spec.{field}: dependency requires exactly one symbolic or bound target")
+            if dependency.get("childKey") == child["childKey"]:
+                raise ValueError(f"spec.{field}: a child that waits for itself is a dependency cycle")
+            if dependency.get("childKey") and dependency.get("revision") is not None:
+                raise ValueError(f"spec.{field}: symbolic dependency cannot carry a revision")
+            if dependency.get("target") and dependency["evidence"] == "plan" and dependency["target"]["kind"] != "Stage":
+                raise ValueError(f"spec.{field}: plan evidence requires a Stage target")
+            key = json.dumps(dependency, sort_keys=True)
+            if key in seen:
+                raise ValueError(f"spec.{field}: duplicate Stage dependency")
+            seen.add(key)
+            if dependency.get("target") and not dependency.get("revision"):
+                raise ValueError(f"spec.{field}: bound dependency requires a revision")
+
+
 def _check_siblings(children: list[dict]) -> None:
     keys = {child["childKey"] for child in children}
     for field in ("planningPrerequisites", "executionDependencies"):
@@ -88,7 +119,18 @@ def _check_siblings(children: list[dict]) -> None:
             raise ValueError(f"{field} has a dependency cycle {_shown(exc.args[1])}") from exc
 
 
+def _problems(exc: pydantic.ValidationError) -> str:
+    """Each field with what is wrong with it."""
+    shown = ((".".join(map(str, e["loc"])), e["msg"].removeprefix("Value error, ")) for e in exc.errors()[:MAX_CHILDREN])
+    return "; ".join(": ".join(filter(None, problem)) for problem in shown)
+
+
 class StagePlannerEmission(GeneratedEmission):
+    # The rules of one dispatch that a draft can check before its plan is
+    # complete. bind_emission sets both.
+    check_fanout: ClassVar[Callable[[str, list[dict]], None]] = staticmethod(lambda mode, children: None)
+    check_references: ClassVar[Callable[[Any], None]] = staticmethod(lambda value: None)
+
     @field_validator("manifest", mode="before")
     @classmethod
     def validate_declared_mode(cls, manifest):
@@ -100,8 +142,7 @@ class StagePlannerEmission(GeneratedEmission):
         try:
             return (Manifest if mode == "stages" else Manifest1).model_validate(manifest)
         except pydantic.ValidationError as exc:
-            shown = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()[:MAX_CHILDREN]]
-            raise ValueError(f"manifest with childMode {mode}: {'; '.join(shown)}") from None
+            raise ValueError(f"manifest with childMode {mode}: {_problems(exc)}") from None
 
     # The last "before" validator declared runs first.
     _decoded = field_validator("manifest", "acceptance", "noWork", "taskPrompts", mode="before")(decoded)
@@ -144,36 +185,8 @@ class StagePlannerEmission(GeneratedEmission):
                 "taskPrompts must match every Task promptPath exactly: "
                 + "; ".join(f"{label} {_shown(values)}" for label, values in differences if values)
             )
-        for path, prompt in prompts.items():
-            if not _relative_path(path) or len(prompt.encode("utf-8")) > MAX_TEXT_BYTES:
-                raise ValueError("invalid Task prompt path or byte size")
         for child in children:
-            for field in ("planningPrerequisites", "executionDependencies"):
-                seen = set()
-                for dependency in child["spec"].get(field, []):
-                    if bool(dependency.get("childKey")) == bool(
-                        dependency.get("target")
-                    ):
-                        raise ValueError(
-                            "dependency requires exactly one symbolic or bound target"
-                        )
-                    if (
-                        dependency.get("childKey")
-                        and dependency.get("revision") is not None
-                    ):
-                        raise ValueError("symbolic dependency cannot carry a revision")
-                    if (
-                        dependency.get("target")
-                        and dependency["evidence"] == "plan"
-                        and dependency["target"]["kind"] != "Stage"
-                    ):
-                        raise ValueError("plan evidence requires a Stage target")
-                    key = json.dumps(dependency, sort_keys=True)
-                    if key in seen:
-                        raise ValueError("duplicate Stage dependency")
-                    seen.add(key)
-                    if dependency.get("target") and not dependency.get("revision"):
-                        raise ValueError("bound dependency requires a revision")
+            _check_child(child, prompts.get(child["spec"].get("promptPath")))
         _check_tidepools(children)
         _check_siblings(children)
         return self
@@ -232,24 +245,31 @@ def bind_emission(prompt: str, worktree: str) -> type[StagePlannerEmission]:
             return False
         return artifact["sha256"] == ref["sha256"]
 
-    def within_dispatch(emission):
-        body = emission.model_dump(mode="json", exclude_none=True)
-        manifest = body["manifest"]
-        members = _check_tidepools(manifest["children"], limits.get("maxChildren") or MAX_CHILDREN)
-        _check_capacity(manifest["childMode"], members, limits, level)
-        if unknown := list(dict.fromkeys(ref["path"] for ref in _references(body) if not known(ref))):
+    def check_fanout(mode: str, children: list[dict]) -> None:
+        members = _check_tidepools(children, limits.get("maxChildren") or MAX_CHILDREN)
+        _check_capacity(mode, members, limits, level)
+
+    def check_references(value: Any) -> None:
+        if unknown := list(dict.fromkeys(ref["path"] for ref in _references(value) if not known(ref))):
             raise ValueError(
                 f"unknown evidence reference {_shown(unknown)}: remove every checkRef and contextRef that cites it. "
                 "A reference may only be copied unchanged from the scope of the planning input"
             )
+
+    def within_dispatch(emission):
+        body = emission.model_dump(mode="json", exclude_none=True)
+        check_fanout(body["manifest"]["childMode"], body["manifest"]["children"])
+        check_references(body)
         if criteria is not None:
             _check_repair(criteria, body["acceptance"])
         return emission
 
-    return pydantic.create_model(
+    bound = pydantic.create_model(
         "StagePlannerEmission", __base__=StagePlannerEmission, __doc__=StagePlannerEmission.__doc__,
         __validators__={"within_dispatch": model_validator(mode="after")(within_dispatch)},
     )
+    bound.check_fanout, bound.check_references = staticmethod(check_fanout), staticmethod(check_references)
+    return bound
 
 
 def _unique_object(pairs):
@@ -273,18 +293,182 @@ def parse_emission(raw: str, schema: type[StagePlannerEmission] = StagePlannerEm
     return schema.model_validate(value)
 
 
+class SubmitTask(Child1):
+    """Submit one Task of the plan. A childKey the plan already holds is replaced."""
+
+    prompt: constr(min_length=1, max_length=MAX_TEXT_BYTES) = Field(
+        ..., description="The complete instructions for the Task, stored at spec.promptPath.")
+
+    _decoded = field_validator("spec", mode="before")(decoded)
+
+
+class SubmitStage(Child):
+    """Submit one nested Stage of the plan. A childKey the plan already holds is replaced."""
+
+    _decoded = field_validator("spec", mode="before")(decoded)
+
+
+class RemoveChild(pydantic.BaseModel):
+    """Remove one child from the plan, or give up a child that was refused."""
+
+    childKey: str
+
+
+# The generated fields that belong to the plan as a whole. It carries the name
+# of the document it completes.
+FinalCall = pydantic.create_model(
+    "StagePlannerEmission",
+    __config__=pydantic.ConfigDict(extra="forbid"),
+    __doc__="Complete the plan from the children it holds. Call this once every child is accepted.",
+    __validators__={"_decoded": field_validator("acceptance", "noWork", mode="before")(decoded)},
+    **{name: (field.annotation, field) for name, field in GeneratedEmission.model_fields.items()
+       if name in ("planningMarkdown", "acceptance", "noWork")},
+)
+
+
+class PlanDraft:
+    """The plan of one dispatch while its planner sends it child by child.
+
+    One large tool call loses the whole plan to one wrong character. Here each
+    child is checked when it arrives, and a refusal leaves the others in place.
+    """
+
+    def __init__(self, schema: type[StagePlannerEmission]) -> None:
+        self.schema = schema
+        self.mode = "tasks"
+        self.children: dict[str, dict] = {}
+        self.prompts: dict[str, str] = {}
+        # Children whose last submission was refused. A plan completed without
+        # them would lose work the planner meant to be in it.
+        self.refused: set[str] = set()
+        self.tools = {
+            name: StructuredTool.from_function(
+                apply, name=name, description=arguments.__doc__, args_schema=arguments,
+                handle_validation_error=_problems, handle_tool_error=True)
+            for name, arguments, apply in (
+                ("submit_task", SubmitTask, self._submit_task),
+                ("submit_stage", SubmitStage, self._submit_stage),
+                ("remove_child", RemoveChild, self._remove),
+            )
+        }
+
+    def _held(self) -> str:
+        return f"The plan holds {_shown(list(self.children), MAX_CHILDREN)}."
+
+    def _submit_task(self, childKey: str, spec: pydantic.BaseModel, prompt: str) -> str:
+        return self._submit("tasks", childKey, spec, prompt)
+
+    def _submit_stage(self, childKey: str, spec: pydantic.BaseModel) -> str:
+        return self._submit("stages", childKey, spec)
+
+    def _submit(self, mode: str, key: str, spec: pydantic.BaseModel, prompt: str = "") -> str:
+        child = {"childKey": key, "spec": spec.model_dump(mode="json", exclude_none=True)}
+        siblings = [held for name, held in self.children.items() if name != key]
+        try:
+            if siblings and mode != self.mode:
+                raise ValueError("a plan has Tasks or nested Stages, never both: remove every child it holds first")
+            _check_child(child, prompt)
+            path = child["spec"].get("promptPath")
+            if taken := [held["childKey"] for held in siblings if path and held["spec"]["promptPath"] == path]:
+                raise ValueError(f"spec.promptPath is already used by {_shown(taken)}")
+            _check_tidepools([*siblings, child])
+            self.schema.check_fanout(mode, [*siblings, child])
+            self.schema.check_references(child)
+        except ValueError as exc:
+            raise ToolException(str(exc)) from exc
+        self.mode, self.children[key], self.prompts[key] = mode, child, prompt
+        self.refused.discard(key)
+        return f"Accepted {_shown([key])}. {self._held()}"
+
+    def _remove(self, childKey: str) -> str:
+        if childKey not in self.children and childKey not in self.refused:
+            raise ToolException("the plan has no such child")
+        self.children.pop(childKey, None)
+        self.prompts.pop(childKey, None)
+        self.refused.discard(childKey)
+        return f"Removed {_shown([childKey])}. {self._held()}"
+
+    def answer(self, call: dict) -> ToolMessage:
+        """Apply one of the draft's tool calls and reply to it."""
+        message = self.tools[call["name"]].invoke(call)
+        if message.status == "error":
+            key = call["args"].get("childKey")
+            named = isinstance(key, str)
+            if named and call["name"] != "remove_child":
+                self.refused.add(key)
+            message.content = (
+                f"Refused {_shown([key]) if named else 'this child'}: {message.content}. "
+                f"{self._held()} Correct this one call and send it again."
+            )
+        return message
+
+    def complete(self, final: pydantic.BaseModel) -> StagePlannerEmission:
+        """The document the final call completes, checked like one sent whole."""
+        if self.refused:
+            raise ValueError(
+                f"the last submission of {_shown(sorted(self.refused))} was refused and is not in the plan: "
+                "send it again corrected, or call remove_child for it"
+            )
+        document = {
+            "version": 1,
+            "manifest": {"manifestVersion": 1, "childMode": self.mode, "children": list(self.children.values())},
+            **final.model_dump(mode="json", exclude_none=True),
+        }
+        if self.children and self.mode == "tasks":
+            document["taskPrompts"] = {child["spec"]["promptPath"]: self.prompts[key] for key, child in self.children.items()}
+        return parse_emission(json.dumps(document, ensure_ascii=False), self.schema)
+
+    def complete_text(self, text: str) -> StagePlannerEmission | None:
+        """The document, when a reply without a tool call holds the final call as text."""
+        try:
+            return self.complete(FinalCall.model_validate_json(text))
+        except ValueError:
+            return None
+
+    @staticmethod
+    def reason(exc: Exception) -> str:
+        """Why a final call does not complete the plan."""
+        cause: BaseException | None = exc
+        while cause is not None and not isinstance(cause, pydantic.ValidationError):
+            cause = getattr(cause, "source", None) or cause.__cause__
+        return _problems(cause) if cause else str(exc)
+
+    def refusal(self, reason: str) -> str:
+        """The answer to a final call that does not complete the plan."""
+        return (
+            f"Refused: {reason}. {self._held()} "
+            f"Correct only the child or the field this names, then call {FinalCall.__name__} again."
+        )
+
+    def reminder(self) -> str:
+        """The answer to a reply that holds no complete tool call."""
+        return (
+            f"That reply contained no complete tool call, so nothing in it was recorded. {self._held()} "
+            f"Send the next child with submit_task or submit_stage. When the plan holds every child, call {FinalCall.__name__}. "
+            "Keep each call short enough to finish in one reply."
+        )
+
+
 SYSTEM_PROMPT = """You author one TIDE Stage, at any nesting depth.
 Use the assigned goal, context and resolved planning policy in the user input.
-Read repository evidence with the available read tools. Return a structured
-StagePlannerEmission; do not apply Kubernetes objects or change the repository.
+Read repository evidence with the available read tools. Do not apply Kubernetes
+objects or change the repository.
 
-Include version=1, a complete planningMarkdown document, and 1–32 acceptance
-criteria with unique IDs and verifiable descriptions. Supply one manifest with
-manifestVersion=1, childMode=tasks or stages, and at most 16 uniquely keyed
+Send the plan one child per tool call: submit_task for each Task, submit_stage
+for each nested Stage. Every call is checked at once, and its reply lists the
+children the plan holds. A refusal names what to correct and changes no other
+child, so send only that child again. A childKey sent again replaces that child;
+remove_child removes one, or gives up a refused one. When the plan holds every
+child, call StagePlannerEmission once with a complete planningMarkdown document
+and 1–32 acceptance criteria with unique IDs and verifiable descriptions. Never
+put children or Task prompts in that call. If it is refused, the plan keeps its
+children: correct only what the refusal names, then call it again.
+
+A plan has Tasks or nested Stages, never both, and at most 16 uniquely keyed
 children. The limits in the user input can lower that: maxActiveTasks and
 maxActiveStages bound all Tasks and Stages of the Project, running or not. Prefer direct Tasks when the outcome needs no further decomposition.
 Choose nested Stages only when independently planned sub-outcomes are useful.
-Use only authored spec fields exposed by the emission schema. Server identities,
+Use only authored spec fields exposed by the tool schemas. Server identities,
 parent membership, revision digests and admission seals belong to the controller.
 Optional fields inherit the Project's settings. Omit caps, verification, gate,
 tidepool, dispatchOverride, sharedContext and dev from every Task unless the
@@ -292,10 +476,12 @@ goal asks for what they change. Omit checkRefs unless the user input supplies
 the exact reference; never compose a commit, digest or UID.
 When the user input has repair, plan only what its findings need and copy
 scope.priorPlan.acceptance unchanged.
+When the user input has round.merge, its proposals keep the prompt of each Task
+in taskPrompts under the Task's promptPath: send it as that Task's prompt.
 
-For Tasks, include complete instructions in taskPrompts, keyed by each Task's
-promptPath. taskPrompts is a top-level field beside manifest, never inside it. Set each promptPath to prompts/<childKey>.md and use that exact text
-as its taskPrompts key. Each path must be unique and relative without dot components. Declare
+For every Task, put its complete instructions in prompt, beside spec and never
+inside it, and set spec.promptPath to prompts/<childKey>.md. Each path must be
+unique and relative without dot components. Declare
 filesTouched and declaredOutputPaths accurately. Dependencies name a sibling by
 childKey without a revision, or a bound Stage/Task target plus revision. Project
 completion is not a dependency target; plan evidence targets Stages. Execution requires accepted
@@ -304,10 +490,11 @@ run concurrently, so serialize Tasks that would conflict on files. Every Task
 must change its declared files; a Task with no change fails. Never add a Task
 that only runs tests or verifies: TIDE verifies each Task and the Stage itself.
 
-An empty manifest requires explicit noWork with committed evidence references;
-it is a proposal for independent acceptance, never automatic success. Nonempty
-work cannot include noWork. The entire response is limited to 1 MiB, the manifest
-to 256 KiB, and each planning document or Task prompt to 64 KiB of UTF-8 bytes.
+A plan without children requires noWork in the StagePlannerEmission call, with
+committed evidence references; it is a proposal for independent acceptance,
+never automatic success. A plan with children cannot include noWork. The entire
+plan is limited to 1 MiB, its children to 256 KiB without their prompts, and
+planningMarkdown and each Task prompt to 64 KiB of UTF-8 bytes.
 The controller validates capabilities, ancestry, limits, policy, approval and
 artifact provenance before admitting any child. Emission alone authorizes no work.
 """

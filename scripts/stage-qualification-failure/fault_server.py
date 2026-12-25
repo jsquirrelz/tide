@@ -302,14 +302,14 @@ class Faults:
         return Action('reply', ('StageOutcomeDecision', decision), 0, dict(kind='outcome', goal=scope['goal'], verdict=verdict))
 
 
-def completion(call, rounds):
+def completion(calls, rounds):
     message = {'role': 'assistant', 'content': 'completed'}
-    if call:
-        name, args = call
+    if calls:
         message = {'role': 'assistant', 'content': None, 'tool_calls': [
-            {'id': f'failure_call_{rounds}', 'type': 'function', 'function': {'name': name, 'arguments': json.dumps(args)}}]}
+            {'id': f'failure_call_{rounds}_{n}', 'type': 'function', 'function': {'name': name, 'arguments': json.dumps(args)}}
+            for n, (name, args) in enumerate(calls)]}
     return {'id': 'fixture', 'object': 'chat.completion', 'created': 1, 'model': 'fixture-coder',
-            'choices': [{'index': 0, 'message': message, 'finish_reason': 'tool_calls' if call else 'stop'}],
+            'choices': [{'index': 0, 'message': message, 'finish_reason': 'tool_calls' if calls else 'stop'}],
             'usage': {'prompt_tokens': 8, 'completion_tokens': 2, 'total_tokens': 10}}
 
 
@@ -379,7 +379,8 @@ def handler(reviewed, faults, authorization, holds=None, emit=print):
                 emit(json.dumps(dict(event='fixture-fault', kind='credit-exhausted', task=action.payer), sort_keys=True), flush=True)
                 return self.answer(EXHAUSTED_STATUS, EXHAUSTED_BODY)
             rounds = sum(m.get('role') == 'tool' for m in body.get('messages', []))
-            self.answer(200, json.dumps(completion(action.call, rounds)).encode())
+            calls = reviewed['reply_calls'](*action.call) if action.call else []
+            self.answer(200, json.dumps(completion(calls, rounds)).encode())
             emit(json.dumps({'event': 'fixture-request', 'tool': action.call[0] if action.call else 'final', 'tokens': 10, 'scenario': 'failure'}), flush=True)
 
         def answer(self, status, data):

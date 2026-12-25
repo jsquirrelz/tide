@@ -27,6 +27,16 @@ def command_sandbox_unit_seam(monkeypatch, request):
     monkeypatch.setattr(sandbox, "check", lambda: None)
 
 
+def plan_calls(document: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """The tool calls that send one Stage proposal: each child, then the final call."""
+    prompts = document.get("taskPrompts")
+    calls = [("submit_stage", child) if prompts is None else
+             ("submit_task", {**child, "prompt": prompts[child["spec"]["promptPath"]]})
+             for child in document["manifest"]["children"]]
+    final = {key: document[key] for key in ("planningMarkdown", "acceptance", "noWork") if key in document}
+    return [*calls, ("StagePlannerEmission", final)]
+
+
 @pytest.fixture(autouse=True)
 def fresh_gate_budget():
     """main() leaves its gate deadline and recorded results in the process."""

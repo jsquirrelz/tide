@@ -290,6 +290,13 @@ def test_actual_langgraph_executor_calls_official_sdk_and_owns_cleanup(monkeypat
     assert any(c["method"] == "tools/call" for c in wire.calls)
 
 
+@pytest.mark.parametrize("name", ["submit_task", "submit_stage", "remove_child"])
+def test_an_mcp_tool_cannot_take_the_name_of_a_draft_tool(name):
+    model = FakeToolCallingModel(messages=iter([AIMessage(content="done")]))
+    with pytest.raises(ValueError, match="collision"):
+        agent.build_agent_for_role(model, "planner", level="stage", mcp_tools=[SimpleNamespace(name=name)])
+
+
 def test_reducer_never_receives_mcp_tools():
     model = FakeToolCallingModel(messages=iter([AIMessage(content="done")]))
     with pytest.raises(ValueError):
