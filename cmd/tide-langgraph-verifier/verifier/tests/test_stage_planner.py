@@ -33,6 +33,8 @@ def test_stage_prompt_has_its_own_emission_contract():
 
     assert "StagePlannerEmission" in SYSTEM_PROMPT
     assert "planRef" not in SYSTEM_PROMPT
+    assert "taskPrompts is a top-level field beside manifest" in " ".join(SYSTEM_PROMPT.split())
+    assert "copy scope.priorPlan.acceptance unchanged" in " ".join(SYSTEM_PROMPT.split())
 
 
 # An exact-membership rejection names what differs; it reaches both the
@@ -47,6 +49,9 @@ INVALID_BATCH_DIAGNOSTICS = {
     "acceptance": None,
     "over fanout": None,
     "legacy": None,
+    "misplaced prompts": "manifest with childMode tasks: taskPrompts: Extra inputs are not permitted",
+    "stage fields on a task": "manifest with childMode tasks: children.0.spec.goal: Extra inputs are not permitted",
+    "task fields on a stage": "manifest with childMode stages: children.0.spec.title: Field required",
 }
 
 
@@ -72,6 +77,12 @@ def test_stage_emission_rejects_invalid_batches(mutation):
         body["acceptance"] = []
     elif mutation == "over fanout":
         body["manifest"]["children"] *= 17
+    elif mutation == "misplaced prompts":
+        body["manifest"]["taskPrompts"] = body.pop("taskPrompts")
+    elif mutation == "stage fields on a task":
+        body["manifest"]["children"][0]["spec"]["goal"] = "Deliver"
+    elif mutation == "task fields on a stage":
+        body["manifest"]["childMode"] = "stages"
     else:
         body = {
             "children": [
@@ -83,6 +94,191 @@ def test_stage_emission_rejects_invalid_batches(mutation):
         parse_emission(json.dumps(body))
     if INVALID_BATCH_DIAGNOSTICS[mutation]:
         assert INVALID_BATCH_DIAGNOSTICS[mutation] in str(rejected.value)
+    # Incident (local model server, 2026-12-24): a rejected task manifest was also checked as
+    # a stage manifest; told to use 'stages', the model planned a nested Stage.
+    assert "should be 'stages'" not in str(rejected.value)
+
+
+# The controller refuses these after the planner has exited, so the worker must
+# refuse them while the model can still repair its plan.
+@pytest.mark.parametrize("mutation,diagnostic", [
+    ("overrides", "siblingOverrides has 1 entries for n=2"),
+    ("no reducer", "tidepool requires reduce"),
+    ("threshold", "minSuccess 3 exceeds n=2"),
+    ("fanout", "17 children after tidepool expansion"),
+    ("unknown sibling", 'names no sibling ["missing"]'),
+    ("self", "dependency cycle"),
+    ("cycle", "dependency cycle"),
+    ("shared path", None),
+    ("valid", None),
+])
+def test_stage_emission_applies_controller_task_rules(mutation, diagnostic):
+    from verifier.stage_emission import parse_emission
+
+    body = proposal()
+    children = body["manifest"]["children"]
+    spec = children[0]["spec"]
+    pool = {"n": 2, "reduce": {"strategy": "quorum", "minSuccess": 2}}
+
+    def after(key):
+        return [{"childKey": key, "evidence": "accepted"}]
+
+    if mutation in ("overrides", "no reducer", "threshold", "fanout", "valid"):
+        spec["tidepool"] = pool
+    if mutation == "overrides":
+        pool["siblingOverrides"] = [{"vendor": "openai"}]
+    elif mutation == "no reducer":
+        pool.pop("reduce")
+    elif mutation == "threshold":
+        pool["reduce"]["minSuccess"] = 3
+    elif mutation == "fanout":
+        pool["n"] = 16
+    elif mutation == "unknown sibling":
+        spec["executionDependencies"] = after("missing")
+    elif mutation == "self":
+        spec["executionDependencies"] = after("work")
+    if mutation in ("cycle", "valid"):
+        second = {**spec, "promptPath": "prompts/second.md", "executionDependencies": after("work")}
+        second.pop("tidepool", None)
+        children.append({"childKey": "second", "spec": second})
+        body["taskPrompts"]["prompts/second.md"] = "Check out.txt"
+        if mutation == "cycle":
+            spec["executionDependencies"] = after("second")
+    if mutation == "shared path":
+        # Concurrent edits of one file can merge; integration holds a real conflict.
+        children.append({"childKey": "second", "spec": {**spec, "promptPath": "prompts/second.md"}})
+        body["taskPrompts"]["prompts/second.md"] = "Change out.txt again"
+    if diagnostic is None:
+        parse_emission(json.dumps(body))
+        return
+    with pytest.raises(ValueError) as rejected:
+        parse_emission(json.dumps(body))
+    assert diagnostic in str(rejected.value)
+
+
+@pytest.mark.parametrize("place", ["checkRefs", "evidenceRefs", "contextRefs"])
+@pytest.mark.parametrize("source", ["base", "supplied", "digest", "commit", "owner", "missing file", "execution", "untrusted round",
+                                    "repair report", "imported", "too large", "symlink"])
+def test_bound_emission_accepts_only_real_evidence(fixture_worktree, place, source):
+    import hashlib
+    import subprocess
+
+    from verifier.stage_emission import bind_emission, parse_emission
+
+    def git(*args):
+        return subprocess.run(["git", "-C", str(fixture_worktree), *args], check=True, capture_output=True).stdout
+
+    (fixture_worktree / "large.md").write_bytes(b"x" * 262145)
+    (fixture_worktree / "link.md").symlink_to("README.md")
+    git("add", "large.md", "link.md")
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "evidence")
+
+    def digest(path):
+        return hashlib.sha256(git("cat-file", "blob", f"HEAD:{path}")).hexdigest()
+
+    base = git("rev-parse", "HEAD").decode().strip()
+    ref = {"path": "README.md", "commit": base, "sourceUID": "project-uid",
+           "sha256": digest("README.md")}
+    retained = {"path": "plan.md", "commit": "a" * 40, "sha256": "b" * 64, "sourceUID": "stage-uid"}
+    planning = {"baseCommit": base, "scope": {"projectRef": {"uid": "project-uid"}, "contextRefs": [
+                    retained, {**ref, "path": "imported.md", "commit": "e" * 40}]},
+                "round": {"merge": [{"checkRefs": [{**retained, "path": "other.md"}]}]}}
+    report = {**retained, "path": "report.json", "executionID": "check"}
+    if source == "repair report":
+        planning["repair"] = {"outcome": report}
+        planning["scope"]["priorPlan"] = {"acceptance": proposal()["acceptance"]}
+    ref = {"base": ref, "supplied": retained, "digest": {**ref, "sha256": "c" * 64},
+           "commit": {**ref, "commit": "d" * 40}, "owner": {**ref, "sourceUID": "stage-uid"},
+           "missing file": {**ref, "path": "absent.md"}, "execution": {**ref, "executionID": "attempt"},
+           "untrusted round": {**retained, "path": "other.md"}, "repair report": report,
+           "imported": planning["scope"]["contextRefs"][1],
+           "too large": {**ref, "path": "large.md", "sha256": digest("large.md")},
+           "symlink": {**ref, "path": "link.md", "sha256": digest("link.md")}}[source]
+    body = proposal()
+    if place == "checkRefs":
+        body["acceptance"][0]["checkRefs"] = [ref]
+    elif place == "evidenceRefs":
+        body["manifest"]["children"], body["taskPrompts"] = [], {}
+        body["noWork"] = {"reason": "Already satisfied", "evidenceRefs": [ref]}
+    else:
+        body["manifest"] = {"manifestVersion": 1, "childMode": "stages", "children": [
+            {"childKey": "sub", "spec": {"title": "Sub", "goal": "Deliver", "contextRefs": [ref]}}]}
+        body.pop("taskPrompts")
+    schema = bind_emission("Author the Stage proposal:\n" + json.dumps(planning), str(fixture_worktree))
+    if source in ("base", "supplied"):
+        parse_emission(json.dumps(body), schema)
+        return
+    with pytest.raises(ValueError, match="unknown evidence reference") as rejected:
+        parse_emission(json.dumps(body), schema)
+    assert ref["path"] in str(rejected.value)
+
+
+def test_bound_emission_applies_the_project_child_limit(tmp_path):
+    from verifier.stage_emission import bind_emission, parse_emission
+
+    planning = {"baseCommit": "a" * 40, "scope": {"projectRef": {"uid": "project-uid"}}, "limits": {"maxChildren": 2}}
+    schema = bind_emission("Author the Stage proposal:\n" + json.dumps(planning), str(tmp_path))
+    body = proposal()
+    parse_emission(json.dumps(body), schema)
+    body["manifest"]["children"][0]["spec"]["tidepool"] = {"n": 2, "reduce": {"strategy": "quorum", "minSuccess": 2}}
+    with pytest.raises(ValueError, match="3 children after tidepool expansion; at most 2"):
+        parse_emission(json.dumps(body), schema)
+
+
+@pytest.mark.parametrize("change,differs", [
+    ("none", None), ("reworded", '["done"]'), ("dropped", '["safe"]'), ("added", '["extra"]'), ("reordered", "order"),
+])
+def test_bound_emission_keeps_the_criteria_under_repair(tmp_path, change, differs):
+    """Incident (local install, 2026-12-25): a repair plan clarified one
+    criterion. The controller refuses that after the planner has exited, so the
+    Stage stayed at StageRepairRequested."""
+    from verifier.stage_emission import bind_emission, parse_emission
+
+    criteria = [{"id": "done", "description": "The output passes its check"}, {"id": "safe", "description": "Nothing else changes"}]
+    planning = {"baseCommit": "a" * 40, "repair": {"loopID": "check", "findings": []},
+                "scope": {"projectRef": {"uid": "project-uid"}, "priorPlan": {"acceptance": criteria}}}
+    body = {**proposal(), "acceptance": {
+        "none": criteria, "reworded": [{**criteria[0], "description": "The output passes both checks"}, criteria[1]],
+        "dropped": criteria[:1], "added": [*criteria, {"id": "extra", "description": "More"}], "reordered": criteria[::-1],
+    }[change]}
+    schema = bind_emission("Author the Stage proposal:\n" + json.dumps(planning), str(tmp_path))
+    if differs is None:
+        parse_emission(json.dumps(body), schema)
+        return
+    with pytest.raises(ValueError, match="a repair keeps scope.priorPlan.acceptance unchanged") as rejected:
+        parse_emission(json.dumps(body), schema)
+    assert differs in str(rejected.value)
+
+
+def test_bound_emission_without_planning_input_refuses_references(tmp_path):
+    from verifier.stage_emission import bind_emission, parse_emission
+
+    schema = bind_emission("Deliver the outcome", str(tmp_path))
+    body = proposal()
+    parse_emission(json.dumps(body), schema)
+    body["acceptance"][0]["checkRefs"] = [{"path": "a", "commit": "a" * 40, "sha256": "b" * 64, "sourceUID": "x"}]
+    with pytest.raises(ValueError, match="unknown evidence reference"):
+        parse_emission(json.dumps(body), schema)
+
+
+def test_stage_dispatch_refuses_invented_evidence(tmp_path, envelope_in_dict):
+    from verifier import __main__ as entrypoint
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(envelope_in_dict(
+        role="planner", level="stage", provider={"vendor": "anthropic", "model": "claude-sonnet-4-6"})))
+    body = proposal()
+    body["acceptance"][0]["checkRefs"] = [{"path": "a", "commit": "a" * 40, "sha256": "b" * 64, "sourceUID": "x"}]
+    formats = []
+
+    def run(model, prompt, **kwargs):
+        formats.append(kwargs["response_format"].schema)
+        return json.dumps(body)
+
+    code = entrypoint.main(in_path=str(in_path), termination_message_path=str(tmp_path / "stub"),
+                           build_model=lambda env: object(), run_agent_fn=run)
+    assert code == 1 and formats[0].__name__ == "StagePlannerEmission"
+    assert json.loads((tmp_path / "out.json").read_text())["terminalReason"] == "invalid_output"
 
 
 def test_stage_emission_preserves_tasks_and_nested_stages():

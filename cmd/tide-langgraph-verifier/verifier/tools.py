@@ -122,26 +122,35 @@ _FORBIDDEN_RUN_COMMAND_RE = re.compile(
 MAX_READ_FILE_BYTES = 262144
 
 
-_gate_deadline: float | None = None
+_wall_clock_end: float | None = None
 _recorded_gate_results: dict[str, str] = {}
 
 
 def begin_gate_commands(wall_clock_seconds: object) -> None:
-    """Start one dispatch's gate budget and forget the last one's results.
+    """Start one dispatch's wall clock and forget the last one's gate results.
 
     `wall_clock_seconds` is the envelope's caps.wallClockSeconds, from which the
     controller also derives the Job deadline."""
-    global _gate_deadline
+    global _wall_clock_end
     _recorded_gate_results.clear()
     known = type(wall_clock_seconds) is int and wall_clock_seconds > 0
-    _gate_deadline = time.monotonic() + wall_clock_seconds - GATE_MODEL_RESERVE_SECONDS if known else None
+    _wall_clock_end = time.monotonic() + wall_clock_seconds if known else None
 
 
 def gate_command_timeout() -> float:
     """Seconds the next gate command may run. Commands share the budget in turn."""
-    if _gate_deadline is None:
+    if _wall_clock_end is None:
         return GATE_COMMAND_TIMEOUT_SECONDS
-    return max(GATE_COMMAND_TIMEOUT_SECONDS, round(_gate_deadline - time.monotonic()))
+    return max(GATE_COMMAND_TIMEOUT_SECONDS, round(_wall_clock_end - GATE_MODEL_RESERVE_SECONDS - time.monotonic()))
+
+
+def request_timeout(limit: float) -> float:
+    """Seconds the next model request may run: `limit`, or the rest of the wall
+    clock when that is shorter. The Job's grace period after it is left for the
+    worker to report the request that timed out."""
+    if _wall_clock_end is None:
+        return limit
+    return min(limit, max(1, _wall_clock_end - time.monotonic()))
 
 
 def record_gate_result(command: str, output: str) -> None:

@@ -42,7 +42,7 @@ OUTCOME_MARKER = 'Pinned Stage outcome subject:\n'
 TASK_MARKER = re.compile(r'FAILURE_TASK:([a-z]+)')
 CHECKED_CONTENT = re.compile(r'^\+fixture ([a-z]+)$', re.M)
 PLANNING = ('StagePlannerEmission', 'StageOutcomeDecision', 'GateDecision', 'ChildCRDEmission')
-# The worker's client times out a single request after 60 seconds.
+# Well under the worker's request timeout, so a held request always gets its answer.
 HOLD_SECONDS = 45
 RELEASES = '/tmp/fixture-releases'
 HOLD_NAME = re.compile(r'[a-z]+\.(executor|check|seat|exhausted)')

@@ -44,7 +44,7 @@ def _fake_run_agent(text: str, *, usage: dict | None = None, captured: dict | No
     `usage_sink` with `usage` when given and records the call's keyword
     arguments into `captured`."""
 
-    def _fn(model, prompt, role: str = "verifier", level: str = "", *, usage_sink: dict | None = None):  # noqa: ARG001
+    def _fn(model, prompt, role: str = "verifier", level: str = "", *, usage_sink: dict | None = None, response_format=None):  # noqa: ARG001
         if captured is not None:
             captured.update(role=role, level=level, prompt=prompt)
         if usage is not None and usage_sink is not None:
@@ -417,7 +417,7 @@ def test_emission_exhausted_recursion_limit_fails_closed_with_burned_usage(tmp_p
     "invalid_output", NOT read as a generic "agent-error", and still carry
     the tokens it burned on BOTH documents."""
 
-    def _raising_run_agent(model, prompt, role: str = "verifier", level: str = "", *, usage_sink: dict | None = None):  # noqa: ARG001
+    def _raising_run_agent(model, prompt, role: str = "verifier", level: str = "", *, usage_sink: dict | None = None, response_format=None):  # noqa: ARG001
         if usage_sink is not None:
             usage_sink.update(
                 {

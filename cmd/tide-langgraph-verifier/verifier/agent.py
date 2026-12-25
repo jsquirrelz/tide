@@ -21,10 +21,10 @@ from typing import TYPE_CHECKING, Any
 
 import pydantic
 from langchain.agents import create_agent
-from langchain.agents.middleware import AgentMiddleware
+from langchain.agents.middleware import AgentMiddleware, hook_config
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.callbacks import BaseCallbackHandler, get_usage_metadata_callback
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.errors import GraphRecursionError
 
 from verifier.executor_prompt import render_executor_system_prompt
@@ -33,7 +33,9 @@ from contextlib import nullcontext
 from verifier.stage_emission import SYSTEM_PROMPT as STAGE_PLANNER_SYSTEM_PROMPT
 from verifier.stage_emission import StagePlannerEmission
 
-from verifier.tools import GATE_COMMAND_ENV, edit_file, git_read, read_file, run_command, run_gate_command, write_file
+from verifier.tools import (
+    GATE_COMMAND_ENV, edit_file, git_read, read_file, request_timeout, run_command, run_gate_command, write_file,
+)
 from verifier.verdict import GateDecision
 
 if TYPE_CHECKING:
@@ -74,6 +76,12 @@ TOOLS = [git_read, run_gate_command]
 # loop instead. Distinct errors, or any successful tool result between
 # them, reset the count, so a model that corrects its call keeps going.
 REPEATED_TOOL_ERROR_LIMIT = 3
+
+# Forcing the structured output is a request (tool_choice) that a server may
+# ignore, and a reply cut off at the token limit loses its tool call. A role
+# with a structured output is asked again this many times before its last
+# text fails closed.
+MAX_OUTPUT_REMINDERS = 2
 _REPEATED_TOOL_ERROR_TEXT_CHARS = 300
 
 
@@ -116,22 +124,51 @@ class RepeatedToolError(Exception):
 
 class _RepeatedToolErrorGuard(AgentMiddleware):
     """Ends the loop before the next model request once the most recent
-    REPEATED_TOOL_ERROR_LIMIT tool results are one tool's identical error."""
+    REPEATED_TOOL_ERROR_LIMIT replies got nothing but one tool's identical error.
 
-    def before_model(self, state: Any, runtime: Any) -> None:  # noqa: ARG002
-        results: list[ToolMessage] = []
+    A structured output the framework rejects comes back without an error
+    status. An accepted one ends the loop, so any result under its name that
+    precedes another model request is a rejection.
+
+    A reply without a tool call also ends the loop. Only a role without tools
+    gets here with one: the framework would ask it again, unchanged, until the
+    recursion limit."""
+
+    def __init__(self, structured_tool: str = "") -> None:
+        super().__init__()
+        self.structured_tool = structured_tool
+
+    @hook_config(can_jump_to=["end"])
+    def before_model(self, state: Any, runtime: Any) -> dict[str, Any] | None:  # noqa: ARG002
+        if isinstance(state["messages"][-1], AIMessage):
+            return {"jump_to": "end"}
+        replies, results = 0, []
         for message in reversed(state["messages"]):
             if isinstance(message, ToolMessage):
                 results.append(message)
-                if len(results) == REPEATED_TOOL_ERROR_LIMIT:
+            elif isinstance(message, AIMessage):
+                replies += 1
+                if replies == REPEATED_TOOL_ERROR_LIMIT:
                     break
-            elif not isinstance(message, AIMessage):
+            else:
                 break
-        if len(results) < REPEATED_TOOL_ERROR_LIMIT or any(m.status != "error" for m in results):
+        if replies < REPEATED_TOOL_ERROR_LIMIT or any(
+            m.status != "error" and m.name != self.structured_tool for m in results
+        ):
             return None
         if len({(m.name, str(m.content)) for m in results}) == 1:
-            raise RepeatedToolError(results[0].name or "", str(results[0].content), len(results))
+            raise RepeatedToolError(results[0].name or "", str(results[0].content), replies)
         return None
+
+
+class _RequestDeadline(AgentMiddleware):
+    """Limits a request that has a timeout to the time its Job has left."""
+
+    def wrap_model_call(self, request: Any, handler: Any) -> Any:
+        timeout = getattr(request.model, "request_timeout", None) or getattr(request.model, "default_request_timeout", None)
+        if isinstance(timeout, (int, float)):
+            request = request.override(model_settings={**request.model_settings, "timeout": request_timeout(timeout)})
+        return handler(request)
 
 
 class EmissionExhaustedError(Exception):
@@ -237,6 +274,34 @@ ROLE_REGISTRY: dict[str, tuple[list, Any]] = {
 }
 
 
+def _registered_format(role: str, level: str) -> Any:
+    """The structured output of a registered role, or None for prose."""
+    if role == "verifier" and level == "stage":
+        from verifier.stage_outcome_check import StageOutcomeDecision
+        return ToolStrategy(StageOutcomeDecision)
+    return ROLE_REGISTRY[role][1]
+
+
+def _is_document(schema: type[pydantic.BaseModel], message: Any) -> bool:
+    """Whether a reply without the tool call still holds the whole result."""
+    try:
+        schema.model_validate_json(message.text)
+    except pydantic.ValidationError:
+        return False
+    return True
+
+
+def _with_output_reminder(messages: list, tool: str) -> list:
+    """The transcript with its last reply reduced to text, since a server
+    rejects a broken tool call sent back to it, and a request for the call."""
+    last = messages[-1]
+    said = AIMessage(content=last.text or "(no text)", usage_metadata=last.usage_metadata)
+    return [*messages[:-1], said, HumanMessage(
+        f"That reply contained no complete {tool} call, so nothing was recorded. "
+        f"Return your result now by calling {tool}. Keep it short enough to finish in one reply."
+    )]
+
+
 def build_agent_for_role(
     model: BaseChatModel, role: str | None, *, system_prompt: str | None = None, mcp_tools=None, level: str = "",
     response_format: Any = None,
@@ -256,16 +321,14 @@ def build_agent_for_role(
         raise UnknownRoleError(role)
     if role == "planner" and level != "stage":
         raise UnsupportedPlannerLevelError(level)
-    tools, registered_format = ROLE_REGISTRY[role]
-    if role == "verifier" and level == "stage":
-        from verifier.stage_outcome_check import StageOutcomeDecision
-        registered_format = ToolStrategy(StageOutcomeDecision)
+    tools, registered_format = ROLE_REGISTRY[role][0], _registered_format(role, level)
     if response_format is None:
         response_format = registered_format
-    elif not (role == "verifier" and level == "stage" and isinstance(response_format, ToolStrategy)
-              and isinstance(response_format.schema, type) and issubclass(response_format.schema, StageOutcomeDecision)):
-        # Only a Stage outcome check narrows its schema, to its exact criteria.
-        raise ValueError("response format override is limited to the Stage outcome decision")
+    elif not (level == "stage" and role in ("planner", "verifier") and isinstance(response_format, ToolStrategy)
+              and isinstance(response_format.schema, type) and issubclass(response_format.schema, registered_format.schema)):
+        # A dispatch may only narrow its own schema: a Stage outcome check to
+        # its exact criteria, a planner to the evidence it really has.
+        raise ValueError("response format override must narrow the Stage role's own schema")
     # An executor Job carries TIDE_GATE_COMMAND only when a gate is declared;
     # without one run_gate_command can only refuse, so it is not offered.
     if role == "executor" and not os.environ.get(GATE_COMMAND_ENV, ""):
@@ -278,7 +341,7 @@ def build_agent_for_role(
         model,
         tools=tools,
         system_prompt=system_prompt,
-        middleware=[_RepeatedToolErrorGuard()],
+        middleware=[_RepeatedToolErrorGuard(response_format.schema.__name__ if response_format else ""), _RequestDeadline()],
         response_format=response_format,
     )
 
@@ -414,8 +477,8 @@ def run_agent(
     by_alias=True — byte-compatible with what each consumer parses. A run
     that ends without calling the synthesized structured-output tool leaves
     structured_response unset (verified at the pinned langchain==1.3.14: no
-    retry, no raise); the
-    prose fallback is what a fail-closed caller (verdict.classify_verdict
+    retry, no raise). Unless its text is that document, it is asked again
+    MAX_OUTPUT_REMINDERS times; after that the prose fallback is what a fail-closed caller (verdict.classify_verdict
     today; stage_emission.parse_emission for the planner) then classifies as unsuccessful
     — never a silent success. The executor role's response_format is None
     (D-13, prose-only — see ROLE_REGISTRY), so it always takes the prose
@@ -490,14 +553,25 @@ def run_agent(
         if response_format is not None:
             kwargs["response_format"] = response_format
         compiled = build_agent_for_role(model, role, system_prompt=resolved_system_prompt, **kwargs)
+        response_format = response_format or _registered_format(role, level)
+        messages: list = [{"role": "user", "content": prompt}]
+        reminders = MAX_OUTPUT_REMINDERS if response_format else 0
         result: dict[str, Any] | None = None
         with get_usage_metadata_callback() as usage_callback:
             try:
                 try:
-                    result = compiled.invoke(
-                        {"messages": [{"role": "user", "content": prompt}]},
-                        config={"recursion_limit": RECURSION_LIMIT, "callbacks": [_ModelProgress(role)]},
-                    )
+                    while True:
+                        result = compiled.invoke(
+                            {"messages": messages},
+                            config={"recursion_limit": RECURSION_LIMIT, "callbacks": [_ModelProgress(role)]},
+                        )
+                        if (not reminders or "structured_response" in result
+                                or _is_document(response_format.schema, result["messages"][-1])):
+                            break
+                        reminders -= 1
+                        messages = _with_output_reminder(result["messages"], response_format.schema.__name__)
+                        # A failure from here on has no complete transcript.
+                        result = None
                 except GraphRecursionError as exc:
                     if role == "planner":
                         # HARDENING (c): a schema-blind/non-converging planner
@@ -512,12 +586,9 @@ def run_agent(
             finally:
                 if usage_sink is not None:
                     usage_sink.update(_aggregate_usage(usage_callback.usage_metadata, result))
-    if response_format is None:
-        _, response_format = ROLE_REGISTRY[role]
     if response_format is not None:
         expected_type = response_format.schema
         structured = result.get("structured_response")
         if isinstance(structured, expected_type):
             return structured.model_dump_json(by_alias=True, exclude_none=(role == "planner"))
-    content = result["messages"][-1].content
-    return content if isinstance(content, str) else str(content)
+    return str(result["messages"][-1].text)

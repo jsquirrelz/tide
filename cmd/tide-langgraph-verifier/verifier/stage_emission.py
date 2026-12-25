@@ -3,18 +3,22 @@
 from __future__ import annotations
 
 import json
+from graphlib import CycleError, TopologicalSorter
 from pathlib import PurePosixPath
 
-from pydantic import model_validator
+import pydantic
+from pydantic import field_validator, model_validator
 
+from verifier.models.stage_planner_emission import Manifest, Manifest1
 from verifier.models.stage_planner_emission import (
     StagePlannerEmission as GeneratedEmission,
 )
-from verifier.stage_task_check import _duplicates, _shown
+from verifier.stage_task_check import CheckError, _artifacts, _duplicates, _shown
 
 MAX_EMISSION_BYTES = 1024 * 1024
 MAX_MANIFEST_BYTES = 262144
 MAX_TEXT_BYTES = 65536
+MAX_CHILDREN = 16
 
 
 def _relative_path(path: str) -> bool:
@@ -28,7 +32,56 @@ def _relative_path(path: str) -> bool:
     )
 
 
+def _check_tidepools(children: list[dict], limit: int = MAX_CHILDREN) -> None:
+    """Mirrors validateTaskProposalTidepool and taskMemberKeys in internal/stage."""
+    members = len(children)
+    for child in children:
+        pool = child["spec"].get("tidepool")
+        if pool is None:
+            continue
+        n, where = pool["n"], f"Task {_shown([child['childKey']])}"
+        overrides = pool.get("siblingOverrides")
+        if overrides and len(overrides) != n:
+            raise ValueError(f"{where}: siblingOverrides has {len(overrides)} entries for n={n}")
+        if pool.get("reduce") is None:
+            raise ValueError(f"{where}: tidepool requires reduce")
+        if pool["reduce"]["minSuccess"] > n:
+            raise ValueError(f"{where}: minSuccess {pool['reduce']['minSuccess']} exceeds n={n}")
+        members += n
+    if members > limit:
+        raise ValueError(f"{members} children after tidepool expansion; at most {limit}")
+
+
+def _check_siblings(children: list[dict]) -> None:
+    keys = {child["childKey"] for child in children}
+    for field in ("planningPrerequisites", "executionDependencies"):
+        graph = {
+            child["childKey"]: [d["childKey"] for d in child["spec"].get(field, []) if d.get("childKey")]
+            for child in children
+        }
+        if unknown := sorted({name for names in graph.values() for name in names} - keys):
+            raise ValueError(f"{field} names no sibling {_shown(unknown)}")
+        try:
+            TopologicalSorter(graph).prepare()
+        except CycleError as exc:
+            raise ValueError(f"{field} has a dependency cycle {_shown(exc.args[1])}") from exc
+
+
 class StagePlannerEmission(GeneratedEmission):
+    @field_validator("manifest", mode="before")
+    @classmethod
+    def validate_declared_mode(cls, manifest):
+        """Report only the declared mode's errors. The union checks both
+        shapes, so a rejected task manifest was told to use 'stages'."""
+        mode = manifest.get("childMode") if isinstance(manifest, dict) else None
+        if mode not in ("stages", "tasks"):
+            return manifest
+        try:
+            return (Manifest if mode == "stages" else Manifest1).model_validate(manifest)
+        except pydantic.ValidationError as exc:
+            shown = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()[:MAX_CHILDREN]]
+            raise ValueError(f"manifest with childMode {mode}: {'; '.join(shown)}") from None
+
     @model_validator(mode="after")
     def validate_transport(self):
         body = self.model_dump(mode="json", exclude_none=True)
@@ -97,7 +150,79 @@ class StagePlannerEmission(GeneratedEmission):
                     seen.add(key)
                     if dependency.get("target") and not dependency.get("revision"):
                         raise ValueError("bound dependency requires a revision")
+        _check_tidepools(children)
+        _check_siblings(children)
         return self
+
+
+def _references(value):
+    """Every artifact reference in a JSON value, at any depth."""
+    if isinstance(value, dict):
+        if {"path", "commit", "sha256", "sourceUID"} <= value.keys():
+            yield value
+            return
+        value = list(value.values())
+    if isinstance(value, list):
+        for item in value:
+            yield from _references(item)
+
+
+def _check_repair(prior: list[dict], acceptance: list[dict]) -> None:
+    """The controller compares the two lists exactly, so a repair cannot move its own goal."""
+    if acceptance == prior:
+        return
+    before, after = ({item["id"]: item for item in items} for items in (prior, acceptance))
+    changed = [key for key in {**before, **after} if before.get(key) != after.get(key)]
+    raise ValueError(
+        "a repair keeps scope.priorPlan.acceptance unchanged: "
+        + (f"copy {_shown(changed)} from it exactly" if changed else "restore its order")
+    )
+
+
+def bind_emission(prompt: str, worktree: str) -> type[StagePlannerEmission]:
+    """The emission schema bound to the evidence, limits and prior plan of this dispatch.
+
+    The controller accepts a reference to a Stage's published plan, or to a file
+    at the Project's base commit. A planner can only know the first from its
+    scope: a repair names an evaluator's report, and proposals under round are
+    model-authored. Without a readable input every reference is refused.
+    """
+    try:
+        planning = json.loads(prompt.partition("\n")[2])
+        base, owner = planning["baseCommit"], planning["scope"]["projectRef"]["uid"]
+        supplied = [ref for ref in _references(planning["scope"]) if ref["sourceUID"] != owner]
+        limit = (planning.get("limits") or {}).get("maxChildren") or MAX_CHILDREN
+        criteria = planning["scope"]["priorPlan"]["acceptance"] if planning.get("repair") else None
+    except (ValueError, KeyError, TypeError, AttributeError):
+        base, owner, supplied, limit, criteria = None, None, [], MAX_CHILDREN, None
+
+    def known(ref: dict) -> bool:
+        if ref in supplied:
+            return True
+        if base is None or ref["commit"] != base or ref["sourceUID"] != owner or "executionID" in ref:
+            return False
+        try:
+            artifact = _artifacts(worktree, base, [ref["path"]], limit=MAX_MANIFEST_BYTES)[0]
+        except CheckError:
+            return False
+        return artifact["sha256"] == ref["sha256"]
+
+    def within_dispatch(emission):
+        body = emission.model_dump(mode="json", exclude_none=True)
+        _check_tidepools(body["manifest"]["children"], limit)
+        if unknown := list(dict.fromkeys(ref["path"] for ref in _references(body) if not known(ref))):
+            raise ValueError(
+                f"unknown evidence reference {_shown(unknown)}: remove every checkRef and contextRef that cites it. "
+                "A reference may only be copied unchanged from the scope of the planning input"
+            )
+        if criteria is not None:
+            _check_repair(criteria, body["acceptance"])
+        return emission
+
+    return pydantic.create_model(
+        "StagePlannerEmission", __base__=StagePlannerEmission, __doc__=StagePlannerEmission.__doc__,
+        __validators__={"within_dispatch": model_validator(mode="after")(within_dispatch)},
+    )
 
 
 def _unique_object(pairs):
@@ -109,7 +234,7 @@ def _unique_object(pairs):
     return result
 
 
-def parse_emission(raw: str) -> StagePlannerEmission:
+def parse_emission(raw: str, schema: type[StagePlannerEmission] = StagePlannerEmission) -> StagePlannerEmission:
     if not isinstance(raw, str):
         raise ValueError("Stage proposal must be JSON text")
     if len(raw.encode("utf-8")) > MAX_EMISSION_BYTES:
@@ -118,7 +243,7 @@ def parse_emission(raw: str) -> StagePlannerEmission:
         value = json.loads(raw, object_pairs_hook=_unique_object)
     except RecursionError as exc:
         raise ValueError("Stage proposal nesting exceeds parser limit") from exc
-    return StagePlannerEmission.model_validate(value)
+    return schema.model_validate(value)
 
 
 SYSTEM_PROMPT = """You author one TIDE Stage, at any nesting depth.
@@ -133,14 +258,23 @@ children. Prefer direct Tasks when the outcome needs no further decomposition.
 Choose nested Stages only when independently planned sub-outcomes are useful.
 Use only authored spec fields exposed by the emission schema. Server identities,
 parent membership, revision digests and admission seals belong to the controller.
+Optional fields inherit the Project's settings. Omit caps, verification, gate,
+tidepool, dispatchOverride, sharedContext and dev from every Task unless the
+goal asks for what they change. Omit checkRefs unless the user input supplies
+the exact reference; never compose a commit, digest or UID.
+When the user input has repair, plan only what its findings need and copy
+scope.priorPlan.acceptance unchanged.
 
 For Tasks, include complete instructions in taskPrompts, keyed by each Task's
-promptPath. Each path must be unique and relative without dot components. Declare
+promptPath. taskPrompts is a top-level field beside manifest, never inside it. Set each promptPath to prompts/<childKey>.md and use that exact text
+as its taskPrompts key. Each path must be unique and relative without dot components. Declare
 filesTouched and declaredOutputPaths accurately. Dependencies name a sibling by
 childKey without a revision, or a bound Stage/Task target plus revision. Project
 completion is not a dependency target; plan evidence targets Stages. Execution requires accepted
 evidence. Declare dependencies, never a schedule or waves. Independent work may
-run concurrently, so serialize Tasks that would conflict on files.
+run concurrently, so serialize Tasks that would conflict on files. Every Task
+must change its declared files; a Task with no change fails. Never add a Task
+that only runs tests or verifies: TIDE verifies each Task and the Stage itself.
 
 An empty manifest requires explicit noWork with committed evidence references;
 it is a proposal for independent acceptance, never automatic success. Nonempty
