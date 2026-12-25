@@ -39,6 +39,14 @@ import (
 
 const stagePlannerLevel = "stage"
 
+func (r *StageReconciler) stagePlannerCaps(provider pkgdispatch.ProviderSpec) *tidev1.Caps {
+	caps := podjob.DefaultCaps(nil, podjob.JobKindPlanner)
+	if seconds := r.Deps.StagePlannerWallSeconds[provider.EndpointRef]; provider.Endpoint != nil && seconds > 0 {
+		caps.WallClockSeconds = seconds
+	}
+	return caps
+}
+
 var errStagePlanningHeld = errors.New("stage planning preparation held")
 
 var errStageCapabilityUnavailable = errors.New("stage capability unavailable")
@@ -217,7 +225,7 @@ func (r *StageReconciler) stagePlannerInputAt(ctx context.Context, repo *gogit.R
 	if !vendorOverrideModelSatisfied(ancestry.Project, stagePlannerLevel, provider.Vendor, r.Deps.HelmProviderDefaults) {
 		return nil, nil, fmt.Errorf("%w: Stage vendor override requires an explicit model", errStagePlanningHeld)
 	}
-	caps := podjob.DefaultCaps(nil, podjob.JobKindPlanner)
+	caps := r.stagePlannerCaps(provider)
 	revision := int64(1)
 	if scope.Status.PlannerExecution != nil {
 		revision = scope.Status.PlannerExecution.TargetRevision

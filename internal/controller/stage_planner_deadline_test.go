@@ -1,0 +1,125 @@
+/*
+Copyright 2026 TIDE Authors.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package controller
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/budget"
+	"github.com/jsquirrelz/tide/internal/credproxy"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
+
+func TestNamedEndpointStagePlannerDeadline(t *testing.T) {
+	ctx := t.Context()
+	api, repo, project, scope, _, _ := stageOutcomePreparationFixture(t)
+	old, err := stageadmission.ReadPlannerExecutionInput(ctx, repo, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile("../../pkg/dispatch/testdata/inference_endpoint_golden.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture pkgdispatch.ProviderSpec
+	if err := json.Unmarshal(data, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	profiles := map[string]pkgdispatch.InferenceEndpoint{}
+	for _, alias := range []string{"planning", "execution"} {
+		endpoint := *fixture.Endpoint
+		endpoint.Name = alias
+		endpoint.Namespaces = []string{project.Namespace}
+		profiles[alias] = endpoint.WithDigest()
+	}
+	sub := &project.Spec.Subagent
+	sub.Levels.Stage = &tidev1.LevelConfig{Endpoint: "planning"}
+	sub.Levels.Task = &tidev1.LevelConfig{Endpoint: "execution"}
+	sub.VerifierEndpoint = "execution"
+	defaults := ProviderDefaults{Endpoints: profiles, Image: old.Image}
+	r := StageReconciler{Scheme: api.Scheme(), Deps: PlannerReconcilerDeps{
+		HelmProviderDefaults: defaults, VerifierImage: old.Image, CredproxyImage: "proxy:fixture",
+		TidePushImage: "checkout:fixture", SigningKey: []byte(strings.Repeat("a", 32)),
+	}}
+	p := ResolveProvider(project, stagePlannerLevel, defaults)
+	if p.EndpointRef != "planning" || r.stagePlannerCaps(p).WallClockSeconds != 1800 {
+		t.Fatal("planner must keep its original default without the operator setting")
+	}
+	r.Deps.StagePlannerWallSeconds = map[string]int32{"planning": 2700}
+	if r.stagePlannerCaps(ResolveProvider(project, "task", defaults)).WallClockSeconds != 1800 {
+		t.Fatal("unrelated planner default changed")
+	}
+	caps := old.Caps
+	caps.WallClockSeconds = int(r.stagePlannerCaps(p).WallClockSeconds)
+	project.Finalizers = append(project.Finalizers, budget.ProjectAccountingFinalizer)
+	scope.Finalizers = append(scope.Finalizers, budget.StageAccountingFinalizer)
+	scope.Spec.Plan = nil
+	if err := api.Update(ctx, scope); err != nil {
+		t.Fatal(err)
+	}
+	scope.Status = tidev1.StageStatus{}
+	if err := api.Status().Update(ctx, scope); err != nil {
+		t.Fatal(err)
+	}
+	input, err := stageadmission.NewPlannerInput(scope, project, old.Policy, p, old.Image, old.BaseCommit, 1, caps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	author, email := resolveAgentIdentity(project, defaults)
+	writer := stageadmission.PlannerIntentWriter{Reader: api, Status: api.Status(), Repository: repo,
+		AuthorName: author, AuthorEmail: email,
+		Check: func(context.Context, *tidev1.Stage, *stageadmission.PlannerInput) error { return nil }}
+	scope, err = writer.Ensure(ctx, scope, input, 1, metav1.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := scope.Status.PlannerExecution
+	e.Reservation = &tidev1.StagePlannerReservation{Cents: 250, ReservedAt: e.RequestedAt}
+	job, err := r.buildStagePlannerJob(scope, project, input, "fixture-uid", "pvc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	env, err := stageJobEnvelope(job)
+	if err != nil || job.Spec.ActiveDeadlineSeconds == nil || env.Provider.EndpointRef != "planning" || env.Caps.WallClockSeconds != 2700 ||
+		*job.Spec.ActiveDeadlineSeconds != 2760 || credproxy.VerifyFor(r.Deps.SigningKey, env.SignedToken, string(scope.UID), 3050*time.Second) != nil {
+		t.Fatalf("planner deadline or token mismatch: %v", err)
+	}
+	changed := *input
+	changed.Caps.WallClockSeconds = 1800
+	if stageadmission.CheckPlannerInputCurrent(&changed, input) == nil || r.checkStagePlannerJobToken(scope, &changed, job) == nil {
+		t.Fatal("retained execution accepted a different deadline")
+	}
+	task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Namespace: project.Namespace}}
+	exec, _, execCaps, err := resolveStageTaskRuntime(project, task, defaults)
+	if err != nil || exec.EndpointRef != "execution" || execCaps.WallClockSeconds != 1200 {
+		t.Fatalf("Task runtime changed: %v", err)
+	}
+	for _, level := range []string{"stage", "task"} {
+		check, _, checkCaps, err := resolveStageVerifierRuntime(project, project.Namespace, level, old.Image, VerifyDefaults{}, defaults)
+		if err != nil || check.EndpointRef != exec.EndpointRef || checkCaps.WallClockSeconds != 900 {
+			t.Fatalf("%s check changed: %v", level, err)
+		}
+	}
+}

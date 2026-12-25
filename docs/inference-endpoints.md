@@ -50,6 +50,31 @@ Use a separately evaluated verifier profile when appropriate; role independence 
 
 For OpenRouter, use `protocol: "openai-chat"`, `baseURL: "https://openrouter.ai/api/v1"`, the exact catalog model ID, an explicit `openRouterProvider` slug and its namespace-local key. The proxy overwrites routing with that pin (`order`, `only`, `allow_fallbacks: false`, `require_parameters: true`), and refuses alternate model lists. Prefer the complete provider endpoint slug when comparing a specific backend; a base provider slug can include its variants. No provider/model slug is preselected or claimed conformant. [Provider routing](https://openrouter.ai/docs/guides/routing/provider-selection).
 
+## Stage planner deadlines by endpoint
+
+The manager accepts an optional JSON object in
+`TIDE_STAGE_PLANNER_WALL_SECONDS_BY_ENDPOINT`. Each key must be an alias in
+the operator's endpoint registry. Each value specifies a whole number of
+seconds from 1 through 86400. Invalid entries, duplicate keys and unknown
+aliases prevent startup.
+
+For example, set `{"planning":2700}` and select `planning` in
+`spec.subagent.levels.stage.endpoint` to allow 45 minutes per Stage planner
+attempt. Unlisted endpoints and unnamed providers retain the 1800-second
+default. Root and nested Stage planners share the selection. Repair planners
+also respect the time left in the verification loop. Task workers and
+verifiers retain their own budgets, even when using the same endpoint.
+
+The manager records the wall clock in the immutable planner input. The
+Job adds 60 seconds of grace and its credential adds another five minutes
+for activation. Admission leases cover the dispatch transaction. Endpoint
+digests and HTTP timeouts remain unchanged. Check the client and upstream
+timeouts separately if a single request can take longer than the read limit.
+
+Drain affected attempts before changing a budget and restarting the manager.
+A retained attempt requires its original inputs. Remove the alias from the
+map to restore its default for future attempts.
+
 ## Two models behind one server
 
 [shared-server-endpoints.json](../examples/inference/shared-server-endpoints.json) is
