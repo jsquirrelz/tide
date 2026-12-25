@@ -41,6 +41,8 @@ def wrap(argv: list[str], cwd: str, *, writable: bool = True) -> list[str]:
         "HOME": "/tmp", "TMPDIR": "/tmp", "LANG": "C.UTF-8",
         "GOTOOLCHAIN": "local", "GOROOT": "/usr/local/go", "GOTELEMETRY": "off",
         "CGO_ENABLED": "0", "GIT_OPTIONAL_LOCKS": "0",
+        # Bytecode beside the source is an undeclared change to the worktree.
+        "PYTHONDONTWRITEBYTECODE": "1",
     }
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "SSL_CERT_FILE"):
         if name in os.environ:

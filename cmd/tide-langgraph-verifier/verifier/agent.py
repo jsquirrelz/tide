@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any
 
 import pydantic
@@ -76,8 +77,14 @@ def begin_model_rounds(iterations: object) -> None:
     _model_rounds = iterations if type(iterations) is int and iterations > 0 else MAX_MODEL_ROUNDS
 
 
-def recursion_limit() -> int:
-    return _model_rounds * _GRAPH_STEPS_PER_ROUND
+def recursion_limit(messages: Sequence = ()) -> int:
+    """The graph steps left to a loop that resumes from this transcript, so a
+    reply that is sent back never buys more rounds than the bound."""
+    return (_model_rounds - _rounds_used(messages)) * _GRAPH_STEPS_PER_ROUND
+
+
+def _rounds_used(messages: Sequence) -> int:
+    return sum(isinstance(message, AIMessage) for message in messages)
 
 
 TOOLS = [git_read, run_gate_command]
@@ -92,7 +99,8 @@ REPEATED_TOOL_ERROR_LIMIT = 3
 # Forcing the structured output is a request (tool_choice) that a server may
 # ignore, and a reply cut off at the token limit loses its tool call. A role
 # with a structured output is asked again this many times before its last
-# text fails closed.
+# text fails closed. An executor whose finished work would be rejected is told
+# so as many times.
 MAX_OUTPUT_REMINDERS = 2
 _REPEATED_TOOL_ERROR_TEXT_CHARS = 300
 
@@ -303,15 +311,22 @@ def _is_document(schema: type[pydantic.BaseModel], message: Any) -> bool:
     return True
 
 
-def _with_output_reminder(messages: list, tool: str) -> list:
+def _with_reminder(messages: list, reminder: str) -> list:
     """The transcript with its last reply reduced to text, since a server
-    rejects a broken tool call sent back to it, and a request for the call."""
+    rejects a broken tool call sent back to it, and the reminder."""
     last = messages[-1]
     said = AIMessage(content=last.text or "(no text)", usage_metadata=last.usage_metadata)
-    return [*messages[:-1], said, HumanMessage(
-        f"That reply contained no complete {tool} call, so nothing was recorded. "
-        f"Return your result now by calling {tool}. Keep it short enough to finish in one reply."
-    )]
+    return [*messages[:-1], said, HumanMessage(reminder)]
+
+
+def _missing_output(schema: type[pydantic.BaseModel], result: dict[str, Any]) -> str:
+    """The reminder for a run that ended without its structured output."""
+    if "structured_response" in result or _is_document(schema, result["messages"][-1]):
+        return ""
+    return (
+        f"That reply contained no complete {schema.__name__} call, so nothing was recorded. "
+        f"Return your result now by calling {schema.__name__}. Keep it short enough to finish in one reply."
+    )
 
 
 def build_agent_for_role(
@@ -479,6 +494,7 @@ def run_agent(
     mcp_grant: dict[str, Any] | None = None,
     mcp_receipts: list | None = None,
     response_format: Any = None,
+    finish_problem: Callable[[], str] | None = None,
 ) -> str:
     """Invoke the agent for `role` and return its structured output as JSON,
     falling back to the final message's text.
@@ -497,8 +513,13 @@ def run_agent(
     fallback path; __main__.py's executor branch never reads
     structured_response.
 
-    Passes `config={"recursion_limit": recursion_limit()}` EXPLICITLY at
-    invoke time — never rely on create_agent's framework default.
+    finish_problem says what is wrong with the work of a role that has no
+    structured output, once that role replies that it is done. The reply goes
+    back with the problem, so the model can still fix it, MAX_OUTPUT_REMINDERS
+    times at most.
+
+    Passes `recursion_limit` in the config EXPLICITLY at invoke time — never
+    rely on create_agent's framework default.
 
     The planner role splits the HOW from the WHAT (plan 57-20 ROOT fix):
     its system_prompt is the compiled-in Stage emission contract
@@ -567,7 +588,7 @@ def run_agent(
         compiled = build_agent_for_role(model, role, system_prompt=resolved_system_prompt, **kwargs)
         response_format = response_format or _registered_format(role, level)
         messages: list = [{"role": "user", "content": prompt}]
-        reminders = MAX_OUTPUT_REMINDERS if response_format else 0
+        reminders = MAX_OUTPUT_REMINDERS
         result: dict[str, Any] | None = None
         with get_usage_metadata_callback() as usage_callback:
             try:
@@ -575,13 +596,19 @@ def run_agent(
                     while True:
                         result = compiled.invoke(
                             {"messages": messages},
-                            config={"recursion_limit": recursion_limit(), "callbacks": [_ModelProgress(role)]},
+                            config={"recursion_limit": recursion_limit(messages), "callbacks": [_ModelProgress(role)]},
                         )
-                        if (not reminders or "structured_response" in result
-                                or _is_document(response_format.schema, result["messages"][-1])):
+                        if not reminders or _rounds_used(result["messages"]) >= _model_rounds:
+                            break
+                        reminder = ""
+                        if response_format:
+                            reminder = _missing_output(response_format.schema, result)
+                        elif finish_problem:
+                            reminder = finish_problem()
+                        if not reminder:
                             break
                         reminders -= 1
-                        messages = _with_output_reminder(result["messages"], response_format.schema.__name__)
+                        messages = _with_reminder(result["messages"], reminder)
                         # A failure from here on has no complete transcript.
                         result = None
                 except GraphRecursionError as exc:
