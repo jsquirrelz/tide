@@ -122,8 +122,8 @@ _REPEATED_TOOL_ERROR_TEXT_CHARS = 300
 # wrong guess costs MAX_OUTPUT_REMINDERS more requests and one repair attempt.
 _UNREAD_CALL = re.compile(r"(pars|invalid).*tool call|tool call.*(pars|invalid)", re.IGNORECASE | re.DOTALL)
 _UNREAD_REPLY = (
-    "Your last reply was not read. It reached the output limit, or its tool call was not valid JSON. "
-    "Send a shorter reply with one call. Write a long file in parts."
+    "Your last reply was not read, and nothing in it was done. It was too long, or its tool call was not valid JSON. "
+    "The same reply will fail again. Send a shorter one with one call. Write a long file in parts."
 )
 
 
