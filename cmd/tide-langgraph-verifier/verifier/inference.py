@@ -14,9 +14,11 @@ CREDPROXY_ADDR_ENV = "TIDE_CREDPROXY_ADDR"
 # Matches the legacy startup gate's budget (30 probes, one second apart).
 CREDPROXY_READY_TIMEOUT_SECONDS = 30.0
 
-MAX_OUTPUT_TOKENS = 4096
-# Long enough for a full reply from a server that generates 15 tokens a second.
-REQUEST_TIMEOUT_SECONDS = 300
+# One reply can hold a whole plan or a whole source file, and a reply cut off
+# at the limit loses its tool call. The timeout fits a full reply from a server
+# that generates 30 tokens a second.
+MAX_OUTPUT_TOKENS = 16384
+REQUEST_TIMEOUT_SECONDS = 600
 
 # Canonical Go struct order, pinned by the Go-emitted wire fixture.
 _FIELDS = ("name", "namespaces", "protocol", "baseURL", "model", "revision", "secretName",
