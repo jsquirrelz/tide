@@ -225,6 +225,52 @@ def test_bound_emission_applies_the_project_child_limit(tmp_path):
         parse_emission(json.dumps(body), schema)
 
 
+@pytest.mark.parametrize("mode,members,limits,depth,refused", [
+    ("tasks", 3, {"maxActiveTasks": 1, "maxActiveStages": 1, "maxDepth": 1, "maxChildren": 3}, 1,
+     "3 Tasks; the Project's maxActiveTasks allows 1"),
+    ("tasks", 3, {"maxActiveTasks": 3, "maxActiveStages": 1, "maxDepth": 1, "maxChildren": 3}, 1, None),
+    ("tidepool", 3, {"maxActiveTasks": 2}, 1, "3 Tasks; the Project's maxActiveTasks allows 2"),
+    ("stages", 2, {"maxDepth": 1}, 1, "maxDepth is 1 and this Stage is at level 1"),
+    ("stages", 2, {"maxDepth": 3}, 2, None),
+    ("stages", 2, {}, 4, "maxDepth is 4 and this Stage is at level 4"),
+    ("stages", 2, {"maxActiveStages": 3}, 2, "2 Stages; the Project's maxActiveStages leaves 1"),
+    ("stages", 2, {"maxActiveStages": 3}, 1, None),
+    ("no work", 0, {"maxDepth": 1, "maxActiveStages": 1}, 1, None),
+])
+def test_bound_emission_fits_the_project_capacity(tmp_path, mode, members, limits, depth, refused):
+    """Incident (local install, 2026-12-25): a plan of three Tasks met
+    maxActiveTasks 1. The controller counts every Task of the plan, so the
+    Stage parked at ProjectCapacityExceeded after the planner had exited."""
+    from verifier.stage_emission import bind_emission, parse_emission
+
+    planning = {"baseCommit": "a" * 40, "scope": {"projectRef": {"uid": "project-uid"}},
+                "limits": limits, "ancestry": [{} for _ in range(depth)]}
+    body = proposal()
+    children = body["manifest"]["children"]
+    if mode == "tidepool":
+        children[0]["spec"]["tidepool"] = {"n": members - 1, "reduce": {"strategy": "quorum", "minSuccess": 1}}
+    elif mode == "tasks":
+        for i in range(1, members):
+            path = f"prompts/{i}.md"
+            children.append({"childKey": f"work-{i}", "spec": {**children[0]["spec"], "promptPath": path}})
+            body["taskPrompts"][path] = "Produce the file"
+    else:
+        body.pop("taskPrompts")
+        body["manifest"] = {"manifestVersion": 1, "childMode": "stages", "children": [
+            {"childKey": f"sub-{i}", "spec": {"title": "Sub", "goal": "Deliver"}} for i in range(members)]}
+    if mode == "no work":
+        ref = {"path": "a", "commit": "a" * 40, "sha256": "b" * 64, "sourceUID": "stage-uid"}
+        planning["scope"]["contextRefs"] = [ref]
+        body["noWork"] = {"reason": "Already satisfied", "evidenceRefs": [ref]}
+    schema = bind_emission("Author the Stage proposal:\n" + json.dumps(planning), str(tmp_path))
+    if refused is None:
+        parse_emission(json.dumps(body), schema)
+        return
+    with pytest.raises(ValueError) as rejected:
+        parse_emission(json.dumps(body), schema)
+    assert refused in str(rejected.value)
+
+
 @pytest.mark.parametrize("change,differs", [
     ("none", None), ("reworded", '["done"]'), ("dropped", '["safe"]'), ("added", '["extra"]'), ("reordered", "order"),
 ])

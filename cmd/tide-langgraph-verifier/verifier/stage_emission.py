@@ -19,6 +19,8 @@ MAX_EMISSION_BYTES = 1024 * 1024
 MAX_MANIFEST_BYTES = 262144
 MAX_TEXT_BYTES = 65536
 MAX_CHILDREN = 16
+MAX_DEPTH = 4
+MAX_ACTIVE_STAGES = 64
 
 
 def _relative_path(path: str) -> bool:
@@ -32,8 +34,9 @@ def _relative_path(path: str) -> bool:
     )
 
 
-def _check_tidepools(children: list[dict], limit: int = MAX_CHILDREN) -> None:
-    """Mirrors validateTaskProposalTidepool and taskMemberKeys in internal/stage."""
+def _check_tidepools(children: list[dict], limit: int = MAX_CHILDREN) -> int:
+    """Mirrors validateTaskProposalTidepool and taskMemberKeys in internal/stage.
+    Returns the children after expansion."""
     members = len(children)
     for child in children:
         pool = child["spec"].get("tidepool")
@@ -50,6 +53,23 @@ def _check_tidepools(children: list[dict], limit: int = MAX_CHILDREN) -> None:
         members += n
     if members > limit:
         raise ValueError(f"{members} children after tidepool expansion; at most {limit}")
+    return members
+
+
+def _check_capacity(mode: str, members: int, limits: dict, level: int) -> None:
+    """Mirrors validateActiveCapacity and the depth bound in internal/stage. Both
+    count every current Stage and Task of the Project, running or not. This plan
+    and the Stages above it are the part of that count a planner can know."""
+    if mode == "tasks":
+        if members > (room := limits.get("maxActiveTasks") or members):
+            raise ValueError(
+                f"{members} Tasks; the Project's maxActiveTasks allows {room}, running or not: plan fewer, larger Tasks")
+        return
+    if members and level >= (depth := limits.get("maxDepth") or MAX_DEPTH):
+        raise ValueError(f"the Project's maxDepth is {depth} and this Stage is at level {level}: plan Tasks, not Stages")
+    if members > (room := (limits.get("maxActiveStages") or MAX_ACTIVE_STAGES) - level):
+        raise ValueError(
+            f"{members} Stages; the Project's maxActiveStages leaves {room} below this Stage: plan fewer Stages, or Tasks")
 
 
 def _check_siblings(children: list[dict]) -> None:
@@ -191,10 +211,11 @@ def bind_emission(prompt: str, worktree: str) -> type[StagePlannerEmission]:
         planning = json.loads(prompt.partition("\n")[2])
         base, owner = planning["baseCommit"], planning["scope"]["projectRef"]["uid"]
         supplied = [ref for ref in _references(planning["scope"]) if ref["sourceUID"] != owner]
-        limit = (planning.get("limits") or {}).get("maxChildren") or MAX_CHILDREN
+        limits = planning.get("limits") or {}
+        level = len(planning.get("ancestry") or []) or 1
         criteria = planning["scope"]["priorPlan"]["acceptance"] if planning.get("repair") else None
     except (ValueError, KeyError, TypeError, AttributeError):
-        base, owner, supplied, limit, criteria = None, None, [], MAX_CHILDREN, None
+        base, owner, supplied, limits, level, criteria = None, None, [], {}, 1, None
 
     def known(ref: dict) -> bool:
         if ref in supplied:
@@ -209,7 +230,9 @@ def bind_emission(prompt: str, worktree: str) -> type[StagePlannerEmission]:
 
     def within_dispatch(emission):
         body = emission.model_dump(mode="json", exclude_none=True)
-        _check_tidepools(body["manifest"]["children"], limit)
+        manifest = body["manifest"]
+        members = _check_tidepools(manifest["children"], limits.get("maxChildren") or MAX_CHILDREN)
+        _check_capacity(manifest["childMode"], members, limits, level)
         if unknown := list(dict.fromkeys(ref["path"] for ref in _references(body) if not known(ref))):
             raise ValueError(
                 f"unknown evidence reference {_shown(unknown)}: remove every checkRef and contextRef that cites it. "
@@ -254,7 +277,8 @@ StagePlannerEmission; do not apply Kubernetes objects or change the repository.
 Include version=1, a complete planningMarkdown document, and 1–32 acceptance
 criteria with unique IDs and verifiable descriptions. Supply one manifest with
 manifestVersion=1, childMode=tasks or stages, and at most 16 uniquely keyed
-children. Prefer direct Tasks when the outcome needs no further decomposition.
+children. The limits in the user input can lower that: maxActiveTasks and
+maxActiveStages bound all Tasks and Stages of the Project, running or not. Prefer direct Tasks when the outcome needs no further decomposition.
 Choose nested Stages only when independently planned sub-outcomes are useful.
 Use only authored spec fields exposed by the emission schema. Server identities,
 parent membership, revision digests and admission seals belong to the controller.
