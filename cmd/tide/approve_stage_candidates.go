@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/operator"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -95,8 +96,9 @@ func isStageApprovalCandidate(stage *tidev1.Stage, project *tidev1.Project) bool
 		stage.ResourceVersion == "" || !stage.DeletionTimestamp.IsZero() || stage.Spec.Plan == nil {
 		return false
 	}
-	options := stageApprovalOptions{Revision: stage.Spec.Plan.Revision, Digest: stage.Spec.Plan.Digest}
-	if options.Revision < 1 || !approvalDigest(options.Digest) || validateStageApprovalBinding(stage, options) != nil {
+	options := operator.StageApprovalOptions{Revision: stage.Spec.Plan.Revision, Digest: stage.Spec.Plan.Digest}
+	if options.Revision < 1 || !operator.ApprovalDigest(options.Digest) ||
+		operator.ValidateStageApprovalBinding(stage, options) != nil {
 		return false
 	}
 	return !stageadmission.ApprovalMatches(stage, stage.Status.PendingRevision.EffectivePolicyDigest)

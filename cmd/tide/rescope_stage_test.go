@@ -27,6 +27,7 @@ import (
 	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/operator"
 	"github.com/jsquirrelz/tide/internal/stage"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -327,7 +328,7 @@ func TestStageOperatorWritesRefuseApprovedFactChanges(t *testing.T) {
 			return nil
 		}},
 		{name: "spec write races the spec patch", want: "spec changed since inspection", during: "spec", times: 1, change: keep},
-		{name: "status never settles", want: "modified", during: "patch", times: 2 * stageWriteAttempts, change: keep},
+		{name: "status never settles", want: "modified", during: "patch", times: 2 * operator.StageWriteAttempts, change: keep},
 		{name: "spec generation moved while Project status churns", want: "spec changed since inspection", during: "project", times: 3,
 			change: func(a *admittedStageAPI, o *stageRevisionOptions) error {
 				o.Generation--

@@ -25,6 +25,7 @@ import (
 	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/internal/operator"
 	"github.com/jsquirrelz/tide/internal/stage"
 	"github.com/spf13/cobra"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -136,7 +137,7 @@ func (o stageRescopeOptions) retainReplacement(ctx context.Context, c client.Cli
 func (o stageRescopeOptions) run(cmd *cobra.Command, target string) error {
 	name := strings.TrimPrefix(target, "stage/")
 	if len(validation.IsDNS1123Subdomain(name)) != 0 || o.UID == "" || o.ProjectUID == "" ||
-		o.Generation < 1 || o.Revision < 1 || !approvalDigest(o.Digest) || !o.Force && !o.DryRun {
+		o.Generation < 1 || o.Revision < 1 || !operator.ApprovalDigest(o.Digest) || !o.Force && !o.DryRun {
 		return fmt.Errorf("tide: Stage rescope requires stage/name, --expected-uid, --project-uid, " +
 			"--generation, --revision, --digest and either --dry-run or --force")
 	}

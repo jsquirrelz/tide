@@ -14,13 +14,16 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package main
+// Package operator holds what an operator can do to a Project or Stage, for the
+// CLI and for the dashboard: Stage approval, Project rejection and the fenced
+// Stage write. The caller supplies the client; the package reads no flags and
+// prints nothing.
+package operator
 
 import (
 	"context"
 	"encoding/hex"
 	"fmt"
-	"io"
 	"strings"
 	"unicode/utf8"
 
@@ -31,18 +34,20 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-type stageApprovalOptions struct {
+// StageApprovalOptions names the exact Stage revision an operator reviewed.
+type StageApprovalOptions struct {
 	Revision, Generation           int64
 	Digest, Actor, UID, ProjectUID string
 }
 
-func validateStageApproval(target string, options stageApprovalOptions) (string, error) {
+// ValidateStageApproval checks the request alone and returns the Stage's name.
+func ValidateStageApproval(target string, options StageApprovalOptions) (string, error) {
 	name, ok := strings.CutPrefix(target, "stage/")
 	if !ok || len(validation.IsDNS1123Subdomain(name)) != 0 {
 		return "", fmt.Errorf("tide: Stage approval requires stage/name")
 	}
 	if options.Revision < 1 ||
-		!approvalDigest(options.Digest) ||
+		!ApprovalDigest(options.Digest) ||
 		options.UID == "" ||
 		options.ProjectUID == "" ||
 		options.Generation < 1 ||
@@ -55,7 +60,8 @@ func validateStageApproval(target string, options stageApprovalOptions) (string,
 	return name, nil
 }
 
-func approvalDigest(value string) bool {
+// ApprovalDigest reports whether value is a lowercase SHA-256 in hex.
+func ApprovalDigest(value string) bool {
 	if len(value) != 64 || value != strings.ToLower(value) {
 		return false
 	}
@@ -63,7 +69,7 @@ func approvalDigest(value string) bool {
 	return err == nil
 }
 
-// approveStage records review of one inspected revision. The controller must
+// ApproveStage records review of one inspected revision. The controller must
 // independently verify content, policy, admission, holds and dispatch eligibility.
 // Actor is operator-supplied provenance; Kubernetes RBAC authorizes the status write.
 //
@@ -73,10 +79,10 @@ func approvalDigest(value string) bool {
 // seconds, so the resourceVersion is deliberately not part of it: the status
 // patch carries an optimistic lock on a fresh read, and a status write racing
 // it rereads and retries while the fence holds.
-func approveStage(
-	ctx context.Context, c client.Client, ns, target string, options stageApprovalOptions, out io.Writer,
+func ApproveStage(
+	ctx context.Context, c client.Client, ns, target string, options StageApprovalOptions,
 ) error {
-	name, err := validateStageApproval(target, options)
+	name, err := ValidateStageApproval(target, options)
 	if err != nil {
 		return err
 	}
@@ -96,7 +102,7 @@ func approveStage(
 			return fmt.Errorf("tide: Stage snapshot or Project identity changed; inspect again "+
 				"(generation %d, inspected %d)", stage.Generation, options.Generation)
 		}
-		if err := validateStageApprovalBinding(stage, options); err != nil {
+		if err := ValidateStageApprovalBinding(stage, options); err != nil {
 			return err
 		}
 		if policy == "" {
@@ -107,7 +113,7 @@ func approveStage(
 		return nil
 	}
 	key := client.ObjectKey{Namespace: ns, Name: name}
-	err = writeFenced(ctx, c, key, fence, func(stage *tidev1.Stage) error {
+	err = WriteFenced(ctx, c, key, fence, func(stage *tidev1.Stage) error {
 		if _, err := stageadmission.ReadAncestry(ctx, c, stage); err != nil {
 			return fmt.Errorf("tide: Stage ancestry could not be verified: %w", err)
 		}
@@ -130,14 +136,12 @@ func approveStage(
 	if err != nil {
 		return err
 	}
-	if out != nil {
-		_, _ = fmt.Fprintf(out, "Recorded approval for %s/%s revision %d (%s); "+
-			"admission and dispatch checks remain pending.\n", ns, target, options.Revision, options.Digest)
-	}
 	return nil
 }
 
-func validateStageApprovalBinding(stage *tidev1.Stage, options stageApprovalOptions) error {
+// ValidateStageApprovalBinding checks that options name the Stage's pending,
+// unsealed revision and its reviewed artifact.
+func ValidateStageApprovalBinding(stage *tidev1.Stage, options StageApprovalOptions) error {
 	key := tidev1.StageRevisionKey{Revision: options.Revision, PlanDigest: options.Digest}
 	plan, pending := stage.Spec.Plan, stage.Status.PendingRevision
 	if plan == nil ||
@@ -149,9 +153,9 @@ func validateStageApprovalBinding(stage *tidev1.Stage, options stageApprovalOpti
 		pending.Manifest != plan.ChildrenManifest ||
 		pending.ManifestDigest != plan.ChildrenManifest.SHA256 ||
 		pending.ChildMode != plan.ChildMode ||
-		!approvalDigest(plan.Artifact.SHA256) ||
-		!approvalDigest(pending.ManifestDigest) ||
-		!approvalDigest(pending.EffectivePolicyDigest) ||
+		!ApprovalDigest(plan.Artifact.SHA256) ||
+		!ApprovalDigest(pending.ManifestDigest) ||
+		!ApprovalDigest(pending.EffectivePolicyDigest) ||
 		pending.Seal != "" ||
 		pending.AdmittedAt != nil {
 		return fmt.Errorf("tide: Stage has no matching pending revision and reviewed artifact; inspect again")
