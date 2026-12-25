@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -79,7 +80,7 @@ func newApplyCmd() *cobra.Command {
 			if file == "" {
 				return fmt.Errorf("--file/-f is required")
 			}
-			return runApply(cmd.Context(), file, promptFile, cmd.OutOrStdout())
+			return runApply(cmd.Context(), file, promptFile, cmd.OutOrStdout(), cmd.ErrOrStderr())
 		},
 	}
 	c.Flags().StringVarP(&file, "file", "f", "", "Path to YAML manifest (required)")
@@ -164,9 +165,50 @@ func prepareApplyObject(raw []byte, path, promptFile string) (*unstructured.Unst
 	return prj, nil
 }
 
+// pinnedDigestRE matches an image reference the controller dispatches.
+var pinnedDigestRE = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
+
+// unpinnedImageWarnings names each worker image of a Project that the
+// controller would refuse to dispatch, once per field that sets it. It sees only
+// images the manifest names, not the chart's default.
+func unpinnedImageWarnings(obj *unstructured.Unstructured) []string {
+	if obj.GetKind() != "Project" {
+		return nil
+	}
+	planningField, planningImage := resolveWorkerImage(obj, "stage")
+	taskField, taskImage := resolveWorkerImage(obj, "task")
+
+	var warnings []string
+	warn := func(field, image, consequence string) {
+		if image != "" && !pinnedDigestRE.MatchString(image) {
+			warnings = append(warnings, fmt.Sprintf(
+				"warning: %s is %q, not name@sha256:<64 lowercase hex digits>; %s will not start",
+				field, image, consequence))
+		}
+	}
+	if planningField == taskField {
+		warn(planningField, planningImage, "planning and Tasks")
+	} else {
+		warn(planningField, planningImage, "planning")
+		warn(taskField, taskImage, "Tasks")
+	}
+	return warnings
+}
+
+// resolveWorkerImage returns the image the manifest sets for a level and the
+// field that sets it, in the controller's order: the level, then the default.
+func resolveWorkerImage(obj *unstructured.Unstructured, level string) (field, image string) {
+	for _, path := range [][]string{{"spec", "subagent", "levels", level, "image"}, {"spec", "subagent", "image"}} {
+		if image, _, _ := unstructured.NestedString(obj.Object, path...); image != "" {
+			return strings.Join(path, "."), image
+		}
+	}
+	return "", ""
+}
+
 // runApply is the testable seam — reads the YAML, builds an unstructured
 // object via prepareApplyObject, and patches it server-side.
-func runApply(ctx context.Context, path, promptFile string, out io.Writer) error {
+func runApply(ctx context.Context, path, promptFile string, out, errOut io.Writer) error {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
@@ -175,6 +217,10 @@ func runApply(ctx context.Context, path, promptFile string, out io.Writer) error
 	obj, err := prepareApplyObject(raw, path, promptFile)
 	if err != nil {
 		return err
+	}
+
+	for _, warning := range unpinnedImageWarnings(obj) {
+		fmt.Fprintln(errOut, warning)
 	}
 
 	c, err := K8sClient()
