@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { selectDispatch, type DispatchKey, type WorkbenchSelection, type ResourceKind } from "./identity";
 
-type DomainEvent = { dispatch?: Omit<DispatchKey, "owner">; uid: string; scope: { kind: ResourceKind; name: string; uid: string }; reason: string; message: string; source: string; type: string; time: string; count: number };
+type DomainEvent = { dispatch?: Omit<DispatchKey, "owner">; uid: string; scope: { kind: ResourceKind; name: string; title?: string; uid: string }; reason: string; message: string; source: string; type: string; time: string; count: number };
 type Inventory = { projectUid: string; namespace: string; coverage: string; events: DomainEvent[] };
 export default function ActivityPane({ selection, onSelect }: { selection: WorkbenchSelection; onSelect: (value: WorkbenchSelection) => void }) {
   const project = selection.resource.project;
@@ -34,7 +34,7 @@ export default function ActivityPane({ selection, onSelect }: { selection: Workb
   }, [identity, paused]);
   const current = snapshot?.identity === identity ? snapshot : undefined;
   const state = `${paused ? "Paused snapshot" : current?.error ? "Unavailable" : current?.data ? "Following" : "Loading domain events"}${current?.error ? ` · ${paused ? "Unavailable · " : ""}${current.error.slice(0, 400)}` : ""}`;
-  const events = (current?.data?.events ?? []).filter(e => (!scopeOnly || e.scope.uid === selection.resource.uid) && `${e.reason} ${e.message} ${e.scope.name} ${e.dispatch?.jobName ?? ""} ${e.dispatch?.podName ?? ""} ${e.dispatch?.container ?? ""}`.toLowerCase().includes(search.toLowerCase()));
+  const events = (current?.data?.events ?? []).filter(e => (!scopeOnly || e.scope.uid === selection.resource.uid) && `${e.reason} ${e.message} ${e.scope.name} ${e.scope.title ?? ""} ${e.dispatch?.jobName ?? ""} ${e.dispatch?.podName ?? ""} ${e.dispatch?.container ?? ""}`.toLowerCase().includes(search.toLowerCase()));
   return <>
     <div className="tide-toolbar" role="group" aria-label="Activity controls">
       <button onClick={() => setPaused(value => !value)}>{paused ? "Follow activity" : "Pause activity"}</button>
@@ -51,13 +51,13 @@ export default function ActivityPane({ selection, onSelect }: { selection: Workb
       {!events.length && <p>No retained events match this view.</p>}
       <ol className="tide-workflow-list" aria-label="Domain activity">
         {events.map(e => {
-          const resource = { project, ...e.scope };
+          const resource = { project, kind: e.scope.kind, name: e.scope.name, uid: e.scope.uid };
           const source = e.dispatch;
           return <li key={e.uid}>
             <time dateTime={e.time}>{new Date(e.time).toLocaleTimeString()}</time>
             <strong> {e.type} · {e.reason}</strong>
             <p>{e.message}</p>
-            <button onClick={() => onSelect({ resource })}>{e.scope.kind}/{e.scope.name}</button>
+            <button onClick={() => onSelect({ resource })}>{e.scope.kind}/{e.scope.title || e.scope.name}</button>
             {source && <>
               <small>Job/{source.jobName}{source.podName && ` · Pod/${source.podName}`}</small>
               {source.jobUid && source.podName && source.podUid && source.container &&

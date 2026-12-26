@@ -31,7 +31,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-const stageOutcomeUnknownReason = "StageOutcomeUnknown"
+const stageOutcomeUnknownReason = stageadmission.StageOutcomeUnknownReason
 
 // Called only after exact native settlement, cleared Project accounting and
 // stopped original work are verified. Observations confer no Stage acceptance.
@@ -52,7 +52,7 @@ func (r *StageReconciler) observeSettledStageOutcome(ctx context.Context, expect
 		dispatchStatus = metav1.ConditionTrue
 		dispatchReason, readyReason = "OutcomeAttemptCompleted", stageAcceptancePendingReason
 	case stageExecutionFailed:
-		dispatchReason, readyReason = "OutcomeAttemptFailed", "StageOutcomeFailed"
+		dispatchReason, readyReason = "OutcomeAttemptFailed", stageadmission.StageOutcomeFailedReason
 	case stageExecutionUnknown:
 		dispatchReason, readyReason = "OutcomeAttemptUnknown", stageOutcomeUnknownReason
 		// An Unknown outcome has no verdict and never redispatches, so this

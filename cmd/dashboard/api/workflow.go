@@ -33,6 +33,7 @@ type workflowEdge struct {
 }
 type workflowTask struct {
 	dispatchOwner
+	scopeRun
 	State   string `json:"state"`
 	Attempt int    `json:"attempt"`
 }

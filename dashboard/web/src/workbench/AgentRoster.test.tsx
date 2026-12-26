@@ -72,6 +72,12 @@ it("selects exact Job and Pod identities without widening the owner scope", asyn
  expect(rows()).toHaveLength(2);
  expect(rows()[0]).toHaveAttribute("aria-selected", "true");
 });
+it("names a Job's owner by its title in the plan", async () => {
+ const titled = { ...task, title: "market" };
+ render(roster(titled, vi.fn(), [root, left, inner, titled]));
+ await screen.findByRole("table");
+ expect(screen.getAllByText("Task/market")).toHaveLength(2);
+});
 it("rejects inventory from another run", async () => {
  vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ ...inventory, projectUid: "other" }) } as Response);
  render(roster(root));

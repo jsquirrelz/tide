@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import WorkflowPane, { declaredDependencies } from "./WorkflowPane";
+import { resourceID } from "./identity";
 import type { WorkbenchScope } from "./readModel";
 
 const project = { namespace: "ns", name: "project", uid: "project-uid" };
@@ -29,6 +30,22 @@ it("selects exact dependency targets and exposes unresolved declarations", () =>
   expect(screen.getByText("Unresolved: missing")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /shared Task/ }));
   expect(onSelect).toHaveBeenCalledWith({ resource: scopes[2].key });
+});
+
+it("leaves replaced work out of the diagram and lists, and says so", () => {
+  const stage = { ...scopes[1], run: "Running" as const };
+  const parentID = resourceID(stage.key);
+  const current = { ...scope("Task", "task-new", "new"), title: "market", parentID, run: "Running" as const };
+  const old = { ...scope("Task", "task-old", "old", [], [on("Task", "gone", "gone")]), title: "quotes", parentID, run: "Superseded" as const };
+  const view = render(<WorkflowPane scopes={[stage, current, old]} onSelect={vi.fn()} />);
+  expect(screen.getByRole("list", { name: "Containment relationships" })).toHaveTextContent("market");
+  expect(screen.getByRole("list", { name: "Containment relationships" })).not.toHaveTextContent("quotes");
+  expect(screen.getByText("1 replaced scope is not shown. The Explorer can list it.")).toBeInTheDocument();
+  view.rerender(<WorkflowPane scopes={[stage, current, old]} selectedUid="old" onSelect={vi.fn()} />);
+  expect(screen.getByRole("list", { name: "Containment relationships" })).toHaveTextContent("quotes");
+  view.rerender(<WorkflowPane scopes={[stage, current, old]} onSelect={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Execution" }));
+  expect(screen.queryByText("Unresolved: gone")).not.toBeInTheDocument();
 });
 
 it("resolves Stage prerequisite UIDs and retains their revision and evidence kind", () => {

@@ -21,16 +21,20 @@ limitations under the License.
 package api
 
 import (
+	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-logr/logr"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -69,7 +73,12 @@ type projectCondition struct {
 //
 // TopologyMode is listed for every Project so the workbench can label a
 // legacy-topology Project as unsupported instead of hiding it.
+//
+// The run state and last activity are absent when they could not be read. Phase
+// is empty for a Stage Project except while a budget cap holds it.
 type projectSummary struct {
+	scopeRun
+	LastActivityAt     *metav1.Time                     `json:"lastActivityAt,omitempty"`
 	TopologyMode       tidev1alpha3.ProjectTopologyMode `json:"topologyMode"`
 	UID                string                           `json:"uid"`
 	Name               string                           `json:"name"`
@@ -110,6 +119,8 @@ type errorBody struct {
 
 // List implements GET /api/v1/projects[?namespace=foo]. Returns a JSON
 // array of projectSummary; empty array (NOT 404) when no projects exist.
+// Stopped runs come first, then running, waiting and accepted ones, each group
+// by latest activity. The order is stable: informer-cache reads are not.
 // Optional `namespace` query param filters; absent = all namespaces.
 func (h *ProjectsHandler) List(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -131,11 +142,63 @@ func (h *ProjectsHandler) List(w http.ResponseWriter, r *http.Request) {
 	// `null` — D-UI-SPEC empty-state contract relies on the empty-array
 	// distinction client-side.
 	summaries := make([]projectSummary, 0, len(projects.Items))
-	for i := range projects.Items {
-		summaries = append(summaries, summarize(&projects.Items[i]))
+	stages, tasks, err := h.stageScopes(ctx, opts)
+	if err != nil {
+		h.Log.Error(err, "list Stage scopes failed; run states are omitted")
 	}
+	for i := range projects.Items {
+		p := &projects.Items[i]
+		summary := summarize(p)
+		if err == nil && p.Spec.TopologyMode.Effective() == tidev1alpha3.TopologyModeStages {
+			members, objects := projectMembers(p, stages[p.UID], tasks[p.UID])
+			summary.scopeRun, summary.LastActivityAt = runStates(p, members, objects)[string(p.UID)], lastActivity(p, objects)
+		}
+		summaries = append(summaries, summary)
+	}
+	slices.SortFunc(summaries, compareRuns)
 
 	writeJSON(w, http.StatusOK, summaries)
+}
+
+// stageScopes reads every Stage and Task once, grouped by the Project UID each
+// one declares. projectMembers still decides membership.
+func (h *ProjectsHandler) stageScopes(ctx context.Context, opts []client.ListOption) (map[types.UID][]tidev1alpha3.Stage, map[types.UID][]tidev1alpha3.Task, error) {
+	var stageList tidev1alpha3.StageList
+	var taskList tidev1alpha3.TaskList
+	if err := h.Client.List(ctx, &stageList, opts...); err != nil {
+		return nil, nil, err
+	}
+	if err := h.Client.List(ctx, &taskList, opts...); err != nil {
+		return nil, nil, err
+	}
+	stages, tasks := make(map[types.UID][]tidev1alpha3.Stage), make(map[types.UID][]tidev1alpha3.Task)
+	for _, scope := range stageList.Items {
+		uid := types.UID(scope.Spec.ProjectRef.UID)
+		stages[uid] = append(stages[uid], scope)
+	}
+	for _, task := range taskList.Items {
+		if task.Spec.ProjectRef != nil {
+			uid := types.UID(task.Spec.ProjectRef.UID)
+			tasks[uid] = append(tasks[uid], task)
+		}
+	}
+	return stages, tasks, nil
+}
+
+func compareRuns(a, b projectSummary) int {
+	urgency := func(p projectSummary) int {
+		if rank, ok := runUrgency[p.RunState]; ok {
+			return rank
+		}
+		return len(runUrgency)
+	}
+	active := func(p projectSummary) time.Time {
+		if p.LastActivityAt == nil {
+			return time.Time{}
+		}
+		return p.LastActivityAt.Time
+	}
+	return cmp.Or(cmp.Compare(urgency(a), urgency(b)), active(b).Compare(active(a)), cmp.Compare(a.Namespace, b.Namespace), cmp.Compare(a.Name, b.Name))
 }
 
 // Get implements GET /api/v1/projects/{name}[?namespace=foo]. Returns a

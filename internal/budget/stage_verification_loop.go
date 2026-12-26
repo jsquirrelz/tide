@@ -370,10 +370,10 @@ func (a StageVerificationLoopAccounting) CheckAdmission(ctx context.Context, exp
 	}
 	seconds := view.workerSeconds[candidateID]
 	if seconds > math.MaxInt64/int64(time.Second)-*a.WorkerGraceSeconds || time.Duration(seconds+*a.WorkerGraceSeconds)*time.Second > view.Remaining {
-		return stage.Park("VerificationLoopExhausted", errors.New("verification loop remaining duration cannot contain original worker and Job grace"))
+		return stage.Park(stage.VerificationLoopExhaustedReason, errors.New("verification loop remaining duration cannot contain original worker and Job grace"))
 	}
 	if view.Remaining <= 0 {
-		return stage.Park("VerificationLoopExhausted", errors.New("verification loop original duration is exhausted"))
+		return stage.Park(stage.VerificationLoopExhaustedReason, errors.New("verification loop original duration is exhausted"))
 	}
 	additional := int64(0)
 	if !view.durable[candidateID] {
@@ -387,7 +387,7 @@ func (a StageVerificationLoopAccounting) CheckAdmission(ctx context.Context, exp
 		err := errors.New("verification loop original budget is exhausted")
 		// Settled charges only grow; live reservations can still be released.
 		if view.SettledCents+additional > *view.BudgetCents {
-			return stage.Park("VerificationLoopExhausted", err)
+			return stage.Park(stage.VerificationLoopExhaustedReason, err)
 		}
 		return stage.Wait("VerificationLoopReserved", 30*time.Second, err)
 	}

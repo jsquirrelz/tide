@@ -32,6 +32,19 @@ export type DashboardConfig = {
   phoenixBaseURL?: string;
 };
 
+/** Mirrors cmd/dashboard/api/run_state.go::runState. */
+export type RunState = "Failed" | "NeedsYou" | "Running" | "Waiting" | "Accepted" | "Superseded";
+
+/** The scope that stopped a run and what its controller reported about it. */
+export type RunCause = {
+  kind: "Project" | "Stage" | "Task";
+  name: string;
+  uid: string;
+  title?: string;
+  reason: string;
+  message: string;
+};
+
 /**
  * Mirrors cmd/dashboard/api/projects.go::projectSummary.
  *
@@ -56,6 +69,10 @@ export type ProjectSummary = {
   /** True blocking conditions on the Project CR (BudgetBlocked, BillingHalt).
    *  Backend always sends [] not null; optional here for legacy-payload safety. */
   blockingConditions?: ProjectBlockingCondition[];
+  /** List entries only; absent when the server could not read the run's scopes. */
+  runState?: RunState;
+  cause?: RunCause;
+  lastActivityAt?: string;
 };
 
 /**

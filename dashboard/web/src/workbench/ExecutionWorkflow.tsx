@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import ExecutionCanvas from "./ExecutionCanvas";
 import type { ProjectScope, ResourceKind, WorkbenchSelection } from "./identity";
+import type { RunState } from "../lib/api";
+import RunStateLabel from "./RunState";
 
-type Task = { kind: ResourceKind; name: string; uid: string; state: string; attempt: number };
+type Task = { kind: ResourceKind; name: string; title?: string; uid: string; state: string; runState?: RunState; attempt: number };
 export type ExecutionGraph = { projectUid: string; namespace: string; topologyMode?: string; fetchedAt: string; tasks: Task[]; edges: { fromUid: string; toUid: string }[]; waves: string[][]; cycle: string[]; emptyReferences: string[] | null; collidingNames: string[] | null };
 export default function ExecutionWorkflow({project,onSelect,selectedUid}:{project:ProjectScope;selectedUid?:string;onSelect:(selection:WorkbenchSelection)=>void}){
  const identity=JSON.stringify([project.namespace,project.name,project.uid]);
@@ -23,7 +25,7 @@ export default function ExecutionWorkflow({project,onSelect,selectedUid}:{projec
  },[identity]);
  const current=snapshot?.identity===identity?snapshot:undefined,data=current?.data;
  const tasks=new Map(data?.tasks.map(t=>[t.uid,t]));
- function choose(uid:string){const task=tasks.get(uid);return task?<button onClick={()=>onSelect({resource:{project,kind:task.kind,name:task.name,uid:task.uid}})}>{task.name}<small>{task.state||"Unknown"} · attempt {task.attempt}</small></button>:<span>Unavailable Task identity</span>;}
+ function choose(uid:string){const task=tasks.get(uid);return task?<button onClick={()=>onSelect({resource:{project,kind:task.kind,name:task.name,uid:task.uid}})}>{task.title||task.name}<small><RunStateLabel run={task.runState} state={task.state}/> · attempt {task.attempt}</small></button>:<span>Unavailable Task identity</span>;}
  return <section aria-label="Expanded execution graph">
   {current?.error&&<p role="status">{current.error}</p>}{!current&&<p>Loading expanded execution graph…</p>}
   {data&&<><p className="tide-muted">Derived from current Stage and Task accepted execution prerequisites · refreshed {new Date(data.fetchedAt).toLocaleTimeString()}. Waves show dependency layers; holds and limits still govern dispatch.</p>

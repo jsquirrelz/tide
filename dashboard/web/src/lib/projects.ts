@@ -2,24 +2,21 @@
  * projects.ts (plan 04-17)
  *
  *   `useProjects(namespace?)` — wraps the existing `fetchProjects()` helper
- *   in lib/api.ts with React state + a `refetch` callback. The project
- *   list is stable during a session; we deliberately do NOT compose
- *   useSSEStream against it. Operators add/remove projects via
- *   `tide apply` on a longer cadence than the dashboard's per-second
- *   render budget — a manual refetch button suffices.
+ *   in lib/api.ts with React state + a `refetch` callback. The list carries
+ *   each run's state, so it is polled: a run that stops must show up without
+ *   a manual refresh. A failed poll keeps the last list beside its error.
  *
  *   Re-renders on:
  *     - mount (initial fetch)
  *     - `namespace` change (re-fetch with the new filter)
  *     - `refetch()` call (bumps an internal tick that re-runs the effect)
- *
- *   Plan 04-15's ProjectPicker mounts in the header and consumes the
- *   `projects` field of this hook's result, mapped to its ProjectEntry
- *   shape (subset of ProjectSummary) in App.tsx.
+ *     - each poll; `loading` covers only the first read after one of the above
  */
 import { useCallback, useEffect, useState } from "react";
 
 import { fetchProjects, type ProjectSummary } from "./api";
+
+const pollInterval = 10_000;
 
 export type ProjectsResult = {
   projects: ProjectSummary[];
@@ -38,21 +35,26 @@ export function useProjects(namespace?: string): ProjectsResult {
 
   useEffect(() => {
     let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
     setLoading(true);
     setError(null);
-    fetchProjects(namespace)
-      .then((data) => {
+    async function read() {
+      try {
+        const data = await fetchProjects(namespace);
         if (cancelled) return;
         setProjects(data);
-        setLoading(false);
-      })
-      .catch((err: unknown) => {
+        setError(null);
+      } catch (err) {
         if (cancelled) return;
         setError(err instanceof Error ? err : new Error(String(err)));
-        setLoading(false);
-      });
+      }
+      setLoading(false);
+      timer = setTimeout(read, pollInterval);
+    }
+    void read();
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [namespace, tick]);
 

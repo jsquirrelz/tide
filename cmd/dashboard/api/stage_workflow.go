@@ -89,7 +89,8 @@ func readStageWorkflow(w http.ResponseWriter, ctx context.Context, reader client
 		if _, exists := current.ResourceVersions[string(task.UID)]; !exists {
 			continue
 		}
-		row := workflowTask{dispatchOwner: dispatchOwnerFromObject("Task", task, task.Spec.StageRef.UID), State: stageTaskScopeState(task)}
+		member := dispatchOwnerFromObject("Task", task, task.Spec.StageRef.UID)
+		row := workflowTask{dispatchOwner: member, scopeRun: taskRun(member, task), State: stageTaskScopeState(task)}
 		if task.Status.StageExecution != nil {
 			row.Attempt = int(task.Status.StageExecution.Attempt)
 		}

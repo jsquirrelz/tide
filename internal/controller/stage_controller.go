@@ -227,7 +227,7 @@ func (r *StageReconciler) pendingStageReadiness(scope *tidev1.Stage, containing 
 	return ready
 }
 
-const stagePlannerUnknownReason = "StagePlannerUnknown"
+const stagePlannerUnknownReason = stageadmission.StagePlannerUnknownReason
 
 // A planner attempt that settled Unknown has no result, and it never
 // redispatches, so the Stage can never publish a revision from it. Name the
@@ -254,7 +254,7 @@ func stagePlannerReplacement(scope *tidev1.Stage) string {
 }
 
 const (
-	stagePlannerFailedReason = "StagePlannerFailed"
+	stagePlannerFailedReason = stageadmission.StagePlannerFailedReason
 	// A planner's reason can quote what its model wrote.
 	maxPlannerFailureChars = 1024
 )

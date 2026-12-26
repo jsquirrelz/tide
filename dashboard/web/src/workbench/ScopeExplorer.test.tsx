@@ -17,8 +17,25 @@ it("supports roving focus, parent navigation, collapse and a flat active view", 
  fireEvent.keyDown(items[1],{key:"ArrowLeft"});expect(screen.getAllByRole("treeitem")).toHaveLength(2);
  fireEvent.keyDown(items[1],{key:"ArrowLeft"});expect(items[0]).toHaveFocus();
  fireEvent.click(screen.getByRole("checkbox"));
- expect(screen.getAllByRole("treeitem")).toHaveLength(1);
- expect(screen.getByRole("treeitem")).toHaveAttribute("aria-level","1");
+ expect(screen.getAllByRole("treeitem").map(item=>[item.textContent,item.getAttribute("aria-level")])).toEqual([["stageStage · Running · 1 descendants","1"],["taskTask · Running","1"]]);
+});
+it("keeps stopped work in the unfinished view and drops accepted work", () => {
+ const failed={...task,run:"Failed" as const,state:"TaskExecutorFailed"},done={...task,key:{...task.key,name:"done",uid:"done-uid"},title:"done",run:"Accepted" as const,state:"Accepted"};
+ render(<ScopeExplorer scopes={[root,{...child,run:"Failed",state:"StageAcceptancePending"},failed,done]} selection={{resource:root.key}} search="" onSelect={vi.fn()} />);
+ fireEvent.click(screen.getByRole("checkbox"));
+ expect(screen.getAllByRole("treeitem").map(item=>item.textContent)).toEqual([expect.stringMatching(/stageStage.*Failed/),expect.stringMatching(/taskTask.*Failed/)]);
+});
+it("folds replaced work away until it is asked for or selected", () => {
+ const old={...task,key:{...task.key,name:"old",uid:"old-uid"},title:"old",run:"Superseded" as const};
+ const scopes=[root,child,task,old];
+ const view=render(<ScopeExplorer scopes={scopes} selection={{resource:root.key}} search="" onSelect={vi.fn()} />);
+ expect(screen.queryByRole("treeitem",{name:/old/})).not.toBeInTheDocument();
+ expect(screen.getAllByRole("treeitem")[0]).toHaveTextContent("2 descendants");
+ fireEvent.click(screen.getByRole("checkbox",{name:"Show 1 replaced"}));
+ expect(screen.getByRole("treeitem",{name:/old/})).toHaveTextContent("Replaced");
+ fireEvent.click(screen.getByRole("checkbox",{name:"Show 1 replaced"}));
+ view.rerender(<ScopeExplorer scopes={scopes} selection={{resource:old.key}} search="" onSelect={vi.fn()} />);
+ expect(screen.getByRole("treeitem",{name:/old/})).toHaveAttribute("aria-selected","true");
 });
 it("preserves keyboard collapse and parent focus through equivalent snapshot refreshes", () => {
  const view=render(<ScopeExplorer scopes={[root,child,task]} selection={{resource:task.key}} search="" onSelect={vi.fn()} />);

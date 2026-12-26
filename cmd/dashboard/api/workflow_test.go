@@ -83,10 +83,10 @@ func TestWorkflowNativeTaskStateAndExecutionWaves(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, task := range graph.Tasks {
-		if task.UID == string(first.UID) && (task.State != "Accepted" || task.Attempt != 2) {
+		if task.UID == string(first.UID) && (task.State != "Accepted" || task.RunState != runAccepted || task.Title != "first" || task.Attempt != 2) {
 			t.Fatalf("accepted native Task projected as %+v", task)
 		}
-		if task.UID == string(second.UID) && (task.State != "ExecutionRunning" || task.Attempt != 1) {
+		if task.UID == string(second.UID) && (task.State != "ExecutionRunning" || task.RunState != runRunning || task.Title != "second" || task.Attempt != 1) {
 			t.Fatalf("running native Task projected as %+v", task)
 		}
 	}

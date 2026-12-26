@@ -46,9 +46,9 @@ func (r *StageReconciler) reconcileStageRepair(ctx context.Context, repo *gogit.
 	e := scope.Status.VerificationExecution
 	maximum := input.Subject.Policy.VerificationAttempts()
 	if e.Attempt >= maximum {
-		reason := "StageRepairExhausted"
+		reason := stageadmission.StageRepairExhaustedReason
 		if p := input.Subject.Policy.Policy.Verification; p != nil && p.OnExhaustion != nil && *p.OnExhaustion == "requireApproval" {
-			reason = "StageRepairApprovalRequired"
+			reason = stageadmission.StageRepairApprovalRequiredReason
 		}
 		return wait, r.recordStageRepair(ctx, scope, reason, fmt.Sprintf("Evaluation %d of %d requires repair. Review the findings for %s", e.Attempt, maximum, e.ID))
 	}
@@ -165,7 +165,7 @@ func stageRepairWindowWorker(deadline, at time.Time, defaultSeconds int64, role 
 	activation := min(int64(stageJobActivationWindow/time.Second), max(int64(0), seconds/4))
 	worker := seconds - podjob.DefaultWallClockGraceSeconds - activation
 	if worker < 1 {
-		return 0, stageadmission.Park("VerificationLoopExhausted", fmt.Errorf("repair %s cannot fit the remaining original verification window", role))
+		return 0, stageadmission.Park(stageadmission.VerificationLoopExhaustedReason, fmt.Errorf("repair %s cannot fit the remaining original verification window", role))
 	}
 	return min(defaultSeconds, worker), nil
 }
@@ -440,7 +440,7 @@ func (r *StageReconciler) ensureStageRepairSlot(ctx context.Context, repo *gogit
 				return stageadmission.Wait("VerificationLoopReserved", 30*time.Second, errors.New("repair awaits release of original loop reservations"))
 			}
 			if view.BudgetCents != nil && *view.BudgetCents-view.SettledCents < estimate || view.Remaining < time.Duration(expected.Caps.WallClockSeconds+podjob.DefaultWallClockGraceSeconds)*time.Second {
-				return stageadmission.Park("VerificationLoopExhausted", errors.New("repair exceeds remaining original budget or duration"))
+				return stageadmission.Park(stageadmission.VerificationLoopExhaustedReason, errors.New("repair exceeds remaining original budget or duration"))
 			}
 		}
 		return lease.CheckProject(ctx, p)

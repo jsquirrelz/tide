@@ -106,4 +106,34 @@ describe("useProjects (plan 04-17)", () => {
     });
     expect(result.current.loading).toBe(false);
   });
+
+  it("polls in the background and keeps the last list through a failed poll", async () => {
+    vi.useFakeTimers();
+    try {
+      const run = (runState: string) => ({ name: "p1", namespace: "default", phase: "", runState });
+      const reply = (body: unknown, ok = true) => ({ ok, status: ok ? 200 : 503, json: async () => body });
+      const fetches = vi.fn()
+        .mockResolvedValueOnce(reply([run("Running")]))
+        .mockResolvedValueOnce(reply({ error: "cache restarting" }, false))
+        .mockResolvedValue(reply([run("Failed")]));
+      vi.stubGlobal("fetch", fetches);
+      const loading: boolean[] = [];
+      const { result, unmount } = renderHook(() => { const value = useProjects(); loading.push(value.loading); return value; });
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(result.current.projects[0].runState).toBe("Running");
+      const settled = loading.length;
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      expect(result.current.projects[0].runState).toBe("Running");
+      expect(result.current.error?.message).toMatch(/cache restarting/);
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      expect(result.current.projects[0].runState).toBe("Failed");
+      expect(result.current.error).toBeNull();
+      expect(loading.slice(settled)).not.toContain(true);
+      unmount();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(fetches).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

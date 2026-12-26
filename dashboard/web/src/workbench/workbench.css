@@ -11,3 +11,11 @@
 
 .tide-workflow-list button{max-width:100%;overflow-wrap:anywhere}
 .tide-panel__body h3,.tide-panel__body h4{overflow-wrap:anywhere}
+
+.tide-run{color:var(--color-text-primary,#e4ece8);white-space:nowrap}.tide-run__mark{color:var(--color-status-pending,#8b949e);font-weight:700}
+.tide-run[data-run=Failed],.tide-run[data-run=NeedsYou]{font-weight:700}
+[data-run=Failed]>.tide-run__mark{color:var(--color-status-error,#f85149)}[data-run=NeedsYou]>.tide-run__mark{color:var(--color-status-warning,#d29922)}[data-run=Running]>.tide-run__mark{color:var(--color-status-running,#06b6d4)}[data-run=Accepted]>.tide-run__mark{color:var(--color-status-success,#3fb950)}
+.tide-cause{display:flex;align-items:flex-start;gap:12px;padding:8px 12px;border-left:3px solid var(--color-status-warning,#d29922);border-bottom:1px solid var(--color-border-subtle,#35473f);background:var(--color-surface-raised,#17211f)}.tide-cause[data-run=Failed]{border-left-color:var(--color-status-error,#f85149)}.tide-cause>.tide-wrap{flex:1;min-width:0;max-width:110ch}.tide-cause strong{margin-right:8px}.tide-cause button{flex-shrink:0}
+.tide-panel__body .tide-cause{flex-wrap:wrap;margin-bottom:12px}.tide-panel__body .tide-cause>.tide-wrap{flex-basis:200px}
+.tide-execution-canvas .react-flow__node.tide-node--Failed{border-left:3px solid var(--color-status-error,#f85149)}.tide-execution-canvas .react-flow__node.tide-node--NeedsYou{border-left:3px solid var(--color-status-warning,#d29922)}.tide-execution-canvas .react-flow__node.tide-node--Running{border-left:3px solid var(--color-status-running,#06b6d4)}.tide-execution-canvas .react-flow__node.tide-node--Accepted{border-left:3px solid var(--color-status-success,#3fb950)}
+.tide-explorer-filters{display:flex;flex-wrap:wrap;gap:4px 14px;margin-bottom:8px}.tide-explorer-filters label{display:inline-flex;align-items:center;gap:5px}
