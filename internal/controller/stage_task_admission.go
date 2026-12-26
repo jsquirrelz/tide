@@ -172,6 +172,9 @@ func (r *TaskReconciler) stageTaskExecutorStopped(ctx context.Context, task *tid
 			if repo, err := openStageRepository(r.StageWorkspaceRoot, task.Spec.ProjectRef.UID); err == nil {
 				if out, err := stageadmission.ReadTaskOutput(ctx, repo, task, *e.Output); err == nil {
 					outcome = "with " + string(out.TerminalReason)
+					if cause := failureText(out.Reason); cause != "" {
+						outcome += ": " + cause
+					}
 				}
 			}
 		}

@@ -76,6 +76,17 @@ func CurrentTaskCheck(task *tidev1.Task) *tidev1.StageTaskCheckExecution {
 	return check
 }
 
+// AwaitsTaskCheck reports a Task whose current attempt completed and whose check
+// of that attempt has no Job yet.
+func AwaitsTaskCheck(task *tidev1.Task) bool {
+	e := task.Status.StageExecution
+	if e == nil || e.State != plannerCompleted || e.FinishedAt == nil {
+		return false
+	}
+	check := CurrentTaskCheck(task)
+	return check == nil || check.State == plannerRequested && check.JobUID == ""
+}
+
 // ReadTaskRepair rebuilds a repair from the archived receipts of the attempt it
 // replaces, never from current status. It grants no dispatch authority.
 func ReadTaskRepair(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, source TaskRepairSource) (*TaskRepair, error) {

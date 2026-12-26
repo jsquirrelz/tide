@@ -28,7 +28,7 @@ import (
 // parent proposal revision using authoritative reads. Pending parent proposals
 // are allowed so a reporter can complete a batch before sealing it. Callers must
 // separately validate manifest membership, the seal, policy and dispatch holds.
-// A Task whose revision a rescope sealed and replaced parks with
+// A Task whose revision was sealed and replaced parks with
 // ErrTaskRevisionSuperseded; any other moved revision fails closed.
 // This is not an atomic snapshot; admission must fence the returned versions.
 func ReadTaskAncestry(ctx context.Context, reader client.Reader, proposed *tidev1alpha3.Task) (*Ancestry, error) {
@@ -65,9 +65,14 @@ func ReadTaskAncestry(ctx context.Context, reader client.Reader, proposed *tidev
 	return ReadAncestry(ctx, reader, &parent)
 }
 
-// supersededRevision reports that a rescope sealed and replaced key. Settlement
-// of the outgoing attempts precedes that record, so nothing remains to run.
+// supersededRevision reports that key was sealed and replaced, so nothing in it
+// remains to run. A rescope settles the outgoing attempts before it records
+// them. A Stage repair records nothing, but only accepted Tasks reach the
+// evaluation that asks for one, so a newer sealed revision proves the same.
 func supersededRevision(scope *tidev1alpha3.Stage, key tidev1alpha3.StageRevisionKey) bool {
+	if admitted := scope.Status.AdmittedRevision; admitted != nil && admitted.Seal != "" && admitted.Key.Revision > key.Revision {
+		return true
+	}
 	for _, prior := range scope.Status.Superseded {
 		if prior.Admission.Key == key && prior.Request.From == key && prior.Admission.Seal != "" {
 			return true

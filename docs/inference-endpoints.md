@@ -187,6 +187,13 @@ protects a transition while the old identity remains observable. A stale
 profile cannot authorize a new dispatch or activate a retained Job. Restore
 its exact profile or reconcile that attempt before proceeding.
 
+Finished work goes first. While a Task waits for its check on an endpoint, a free
+slot is not given to a new executor or planner there, in any Project, nor to the
+check of a Task that finished later. The later Job holds with
+`EndpointCapacityExhausted` and names the Task. This is a preference: if the check
+does not start within a minute, for example because an operator holds it, new work
+goes ahead and that Task holds nothing again. A Stage check is never held.
+
 Busy capacity returns the existing retryable `EndpointCapacityExhausted`
 hold before creation intent. A fresh reconciliation reads durable occupancy.
 Incomplete inventories fail closed. Grouped scans require uncached list

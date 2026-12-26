@@ -667,6 +667,8 @@ def test_drain_command_trace_bounds_to_ten_entries(fixture_worktree: Path) -> No
     trace = tools.drain_command_trace()
 
     assert len(trace) == tools.MAX_RUN_EVIDENCE_COMMANDS
+    # The last commands say how an attempt ended.
+    assert "entry-14" in trace[-1] and "entry-5" in trace[0]
 
 
 def test_drain_command_trace_bounds_each_entry_to_256_bytes(fixture_worktree: Path) -> None:

@@ -1,4 +1,5 @@
 import json
+import subprocess
 from datetime import datetime, timezone
 
 import pytest
@@ -485,6 +486,77 @@ def test_a_child_is_checked_against_its_dispatch_at_once(tmp_path, child, diagno
             answer(draft, "submit_task", **task(key))
     refused = answer(draft, child[0], **child[1])
     assert refused.status == "error" and diagnostic in refused.content
+
+
+CHECKS = ["cargo test --workspace", "sh tools/format.sh"]
+
+
+def planned(keys="ab", prompts=(), **specs):
+    """A plan whose Tasks each own src/<key>.rs, with the parts under test replaced."""
+    body = proposal()
+    body["manifest"]["children"] = [{"childKey": key, "spec": {
+        "promptPath": f"prompts/{key}.md", "filesTouched": [f"src/{key}.rs"], "declaredOutputPaths": [f"src/{key}.rs"], **specs.get(key, {})}} for key in keys]
+    body["taskPrompts"] = {f"prompts/{key}.md": dict(prompts).get(key, "Do it") for key in keys}
+    return body
+
+
+WAITS = {"executionDependencies": [{"childKey": "a", "evidence": "accepted"}]}
+UNASKED = {
+    "nothing to ask": planned(),
+    "names files that exist": planned(prompts={"a": "Read README.md and docs/spec.md, then spec.md again."}),
+    "names what a Task writes": planned(prompts={"a": "Create a.rs, that is crates/core/src/a.rs. The module is a::Order."}),
+    "names no file of this repository": planned(prompts={"a": "Read https://host.example/x/y.html, ../src/z.rs and Cargo.toml/Cargo.lock."}),
+    "waits for the code it uses": planned(prompts={"b": "Use crate::a::Order from src/a.rs"}, b=WAITS),
+    "waits through another Task": planned("abc", {"c": "Use a::Order"}, b=WAITS, c={"executionDependencies": [{"childKey": "b", "evidence": "accepted"}]}),
+    "is used by a later Task": planned(prompts={"a": "Task b adds src/b.rs on top."}, b=WAITS),
+    "one Task runs the last check": planned(a={"verification": {"commands": CHECKS[:1]}}, b={"verification": {"gateCommand": CHECKS[1], "commands": CHECKS[:1]}}),
+    "one Task keeps every check": planned(a={"verification": {"commands": CHECKS[:1]}}),
+    "the goal chose the checks": planned("a", a={"verification": {"commands": CHECKS[:1]}}),
+    "repairs work that exists": planned(prompts={"b": "Fix the last line of src/a.rs"}),
+}
+
+
+@pytest.mark.parametrize("case", list(UNASKED))
+def test_a_sound_plan_raises_no_question(fixture_worktree, case):
+    goal = f"Set the Task's checks to {CHECKS[0]}" if case.startswith("the goal") else "Deliver"
+    assert questions(fixture_worktree, UNASKED[case], goal, repair=case.startswith("repairs")) == []
+
+
+ASKED = {
+    "prompt names a file that nobody writes": (planned(prompts={"a": "Cover it in crates/core/tests/session.rs."}), ['["crates/core/tests/session.rs"], which is not in the repository']),
+    "goal names a file that nobody writes": (planned(), ['["tests/session.rs"], which is not in the repository']),
+    "uses a module of a sibling": (planned(prompts={"b": "Place a `crate::a::Order`."}), ['Task ["b"] uses the work of ["a"] and does not wait for it']),
+    "uses a file of a sibling": (planned(prompts={"b": "Extend the types in src/a.rs."}), ['Task ["b"] uses the work of ["a"]']),
+    "imports a sibling": (planned(prompts={"b": "from .a import Order"}), ['Task ["b"] uses the work of ["a"]']),
+    "nobody runs a check": (planned(a={"verification": {"commands": CHECKS[:1]}}, b={"verification": {"gateCommand": CHECKS[0]}}), ['no Task runs the Project\'s check ["sh tools/format.sh"]']),
+}
+
+
+@pytest.mark.parametrize("case", list(ASKED))
+def test_a_doubtful_plan_is_asked_about(fixture_worktree, case):
+    """Incidents (local install, 2026-12-26): each of these reached a person, or cost
+    a run. A module was used before its Task had written it. Every Task replaced the
+    Project's checks and none ran the last one, so the whole Stage was repaired."""
+    body, expected = ASKED[case]
+    goal = "Add src/a.rs and tests/session.rs" if case.startswith("goal") else "Deliver"
+    asked = questions(fixture_worktree, body, goal)
+    assert len(asked) == len(expected) and all(part in text for part, text in zip(expected, asked)), asked
+
+
+def questions(worktree, body, goal="Deliver", repair=False):
+    from verifier.stage_emission import bind_emission
+
+    (worktree / "docs").mkdir(exist_ok=True)
+    (worktree / "docs" / "spec.md").write_text("spec\n")
+    git = ["git", "-C", str(worktree)]
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-qm", "spec"], check=True)
+    base = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    planning = {"baseCommit": base, "scope": {"projectRef": {"uid": "project-uid"}, "goal": goal},
+                "policy": {"policy": {"verification": {"commands": CHECKS}}}}
+    if repair:
+        planning["repair"], planning["scope"]["priorPlan"] = {"findings": []}, {"acceptance": body["acceptance"]}
+    return bind_emission("Author the Stage proposal:\n" + json.dumps(planning), str(worktree)).questions(body)
 
 
 @pytest.mark.parametrize("name,kind", [("submit_task", "tasks"), ("submit_stage", "stages")])

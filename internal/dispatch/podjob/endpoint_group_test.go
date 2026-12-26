@@ -21,8 +21,10 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
@@ -74,6 +76,20 @@ func newGroupFixture(t *testing.T) *groupFixture {
 		}
 	}
 	return &groupFixture{Client: builder.Build(), profiles: profiles}
+}
+
+// withObjects copies the fixture's objects into a client that also holds these.
+// Create cannot store a deletion or a Job status.
+func (f *groupFixture) withObjects(t *testing.T, objects ...client.Object) client.Client {
+	t.Helper()
+	builder := fake.NewClientBuilder().WithScheme(f.Scheme()).WithStatusSubresource(&batchv1.Job{}, &corev1.Pod{})
+	for _, list := range []client.ObjectList{&corev1.SecretList{}, &tidev1.ProjectList{}, &tidev1.TaskList{}} {
+		if err := f.List(t.Context(), list); err != nil {
+			t.Fatal(err)
+		}
+		builder.WithLists(list)
+	}
+	return builder.WithObjects(objects...).Build()
 }
 
 func (f *groupFixture) admission() *EndpointAdmission {
@@ -292,4 +308,134 @@ func TestCapacityGroupSurvivesProfileChangesAndOrphanPods(t *testing.T) {
 	if err := a.Create(ctx, f, next); err != nil {
 		t.Fatalf("stopped Pod leaked a reservation: %v", err)
 	}
+}
+
+// Incident (local install, 2026-12-26): one slot served a whole Project. A new
+// executor, and once a newer check, took it while a finished Task waited for its
+// check. The run branch moved meanwhile, so the waiting Task was checked twice.
+func TestNewWorkYieldsToFinishedWork(t *testing.T) {
+	const own, apart = "coding-model", "separate"
+	early, late := metav1.Unix(1000, 0), metav1.Unix(2000, 0)
+	for _, test := range []struct {
+		name string
+		role JobKind
+		// finished shapes the other Task, which completed early and awaits its check.
+		finished func(task *tidev1.Task, project *tidev1.Project)
+		stage    bool
+		held     bool
+	}{
+		{name: "executor", role: JobKindExecutor, held: true},
+		{name: "planner", role: JobKindPlanner, stage: true, held: true},
+		{name: "check of a Task that finished later", role: JobKindVerifier, held: true},
+		{name: "check of the Task that finished first", role: JobKindVerifier, finished: func(task *tidev1.Task, _ *tidev1.Project) {
+			task.Status.StageExecution.FinishedAt = new(metav1.Unix(3000, 0))
+		}},
+		{name: "Stage check", role: JobKindVerifier, stage: true},
+		{name: "check already requested", role: JobKindExecutor, held: true, finished: func(task *tidev1.Task, _ *tidev1.Project) {
+			task.Status.StageCheckExecution = &tidev1.StageTaskCheckExecution{ExecutorID: "executor-1", State: "Requested"}
+		}},
+		{name: "check of an earlier attempt", role: JobKindExecutor, held: true, finished: func(task *tidev1.Task, _ *tidev1.Project) {
+			task.Status.StageCheckExecution = &tidev1.StageTaskCheckExecution{ExecutorID: "executor-0", State: "Completed", JobUID: "old"}
+		}},
+		{name: "check settled", role: JobKindExecutor, finished: func(task *tidev1.Task, _ *tidev1.Project) {
+			task.Status.StageCheckExecution = &tidev1.StageTaskCheckExecution{ExecutorID: "executor-1", State: "Completed", JobUID: "job"}
+		}},
+		{name: "executor failed", role: JobKindExecutor, finished: func(task *tidev1.Task, _ *tidev1.Project) {
+			task.Status.StageExecution.State = "Failed"
+		}},
+		{name: "completion not recorded yet", role: JobKindExecutor, held: true, finished: func(task *tidev1.Task, _ *tidev1.Project) {
+			task.Status.StageExecution.State, task.Status.StageExecution.FinishedAt = "Running", nil
+		}},
+		{name: "checks run on another endpoint", role: JobKindExecutor, finished: func(_ *tidev1.Task, project *tidev1.Project) {
+			project.Spec.Subagent.VerifierEndpoint = apart
+		}},
+		{name: "Tasks have an endpoint of their own", role: JobKindExecutor, finished: func(_ *tidev1.Task, project *tidev1.Project) {
+			project.Spec.Subagent.Levels.Task = &tidev1.LevelConfig{Endpoint: apart}
+		}},
+		{name: "deleted Task", role: JobKindExecutor, finished: func(task *tidev1.Task, _ *tidev1.Project) {
+			task.Finalizers, task.DeletionTimestamp = []string{"test/keep"}, &late
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newGroupFixture(t)
+			job, provider := f.job(t, "agents", "new", own, JobKindExecutor)
+			job.Labels["tideproject.k8s/role"], job.Labels["tideproject.k8s/level"] = string(test.role), "task"
+			if test.stage {
+				job.Labels["tideproject.k8s/level"] = "stage"
+			}
+			var asking tidev1.Task
+			if err := f.Get(t.Context(), client.ObjectKey{Namespace: "agents", Name: "task-new"}, &asking); err != nil {
+				t.Fatal(err)
+			}
+			if test.role == JobKindVerifier {
+				asking.Status.StageExecution = &tidev1.StageTaskExecution{ID: "asking", State: "Completed", FinishedAt: &late}
+				if err := f.Update(t.Context(), &asking); err != nil {
+					t.Fatal(err)
+				}
+			}
+			project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "busy", UID: "busy"}, Spec: tidev1.ProjectSpec{Subagent: tidev1.SubagentConfig{Endpoint: "planning-model"}}}
+			task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "finished", UID: "finished"},
+				Spec:   tidev1.TaskSpec{ProjectRef: &tidev1.ScopeRef{Kind: "Project", Name: "busy", UID: "busy"}},
+				Status: tidev1.TaskStatus{StageExecution: &tidev1.StageTaskExecution{ID: "executor-1", JobName: "executor-1", JobUID: "executor-1", State: "Completed", FinishedAt: &early}}}
+			if test.finished != nil {
+				test.finished(task, project)
+			}
+			done := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "executor-1", UID: "executor-1"}, Status: batchv1.JobStatus{CompletionTime: &early, Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}}}
+			fakeClient := f.withObjects(t, project, task, done)
+			now := time.Unix(5000, 0)
+			a := f.admission()
+			a.Reader, a.now = endpointPreflightReader{Reader: fakeClient}, func() time.Time { return now }
+
+			err := a.checkFinishedFirst(t.Context(), job, *provider.Endpoint)
+			if !test.held {
+				if err != nil {
+					t.Fatalf("nothing finished waits for this endpoint, got %v", err)
+				}
+				return
+			}
+			hold, ok := stageadmission.OutcomeOf(err)
+			if !errors.Is(err, ErrEndpointCapacityExhausted) || !ok || hold.After <= 0 || !strings.Contains(err.Error(), "finished") {
+				t.Fatalf("new work took the slot of finished work: %v", err)
+			}
+			// A check that never comes, such as one an operator holds, must not
+			// keep the endpoint idle, and costs that wait once.
+			now = now.Add(finishedWorkGrace)
+			for _, step := range []string{"blocked the endpoint", "held new work twice"} {
+				if err := a.checkFinishedFirst(t.Context(), job, *provider.Endpoint); err != nil {
+					t.Fatalf("a finished Task without a check %s: %v", step, err)
+				}
+			}
+		})
+	}
+}
+
+// Only idle time counts against the wait: while the slot is taken, nobody idles.
+func TestYieldingRestartsAfterABusyEndpoint(t *testing.T) {
+	f := newGroupFixture(t)
+	job, _ := f.job(t, "agents", "new", "coding-model", JobKindExecutor)
+	busy, _ := f.job(t, "agents", "busy", "coding-model", JobKindExecutor)
+	project := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "other", UID: "other"}, Spec: tidev1.ProjectSpec{Subagent: tidev1.SubagentConfig{Endpoint: "coding-model"}}}
+	task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Namespace: "agents", Name: "finished", UID: "finished"},
+		Spec:   tidev1.TaskSpec{ProjectRef: &tidev1.ScopeRef{Kind: "Project", Name: "other", UID: "other"}},
+		Status: tidev1.TaskStatus{StageExecution: &tidev1.StageTaskExecution{ID: "executor-1", State: "Completed", FinishedAt: new(metav1.Unix(1000, 0))}}}
+	c := f.withObjects(t, project, task)
+	now := time.Unix(5000, 0)
+	a := f.admission()
+	a.Reader, a.now = endpointPreflightReader{Reader: c}, func() time.Time { return now }
+	held := func(step string) {
+		t.Helper()
+		if err := a.CreateWithIntent(t.Context(), c, job, nil); !errors.Is(err, ErrEndpointCapacityExhausted) {
+			t.Fatalf("%s: new work took the slot: %v", step, err)
+		}
+	}
+	held("a finished Task waits")
+	if err := c.Create(t.Context(), busy); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(10 * finishedWorkGrace)
+	held("the slot is taken")
+	if err := c.Delete(t.Context(), busy); err != nil {
+		t.Fatal(err)
+	}
+	held("the slot is free again, and the Task still waits")
 }

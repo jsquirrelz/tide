@@ -320,6 +320,46 @@ def test_executor_hears_what_its_finish_step_would_reject(
     assert ("__pycache__/ledger.pyc" if scenario == "stray file" else "You have changed nothing") in asked
 
 
+@pytest.mark.parametrize("scenario", ["round limit", "repeats itself", "changed nothing", "undeclared file", "no Stage Task"])
+def test_work_left_by_a_stopped_loop_goes_to_the_check(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict, scenario: str
+) -> None:
+    """Incident 2026-12-26: an executor used its 100 rounds with a complete file in
+    the worktree, whose 13 tests passed. The Task failed, and its repair wrote the
+    file again from nothing. The independent check can judge what is there."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    base = _committed_tree(fixture_worktree)
+    path = {"changed nothing": "", "undeclared file": "stray.txt"}.get(scenario, "EXECUTOR_WROTE_THIS.txt")
+    looking = (_tool("run_command", command="exit 2" if scenario == "repeats itself" else f"echo look {n}") for n in range(60))
+    replies = [*([_tool("write_file", path=path, content="done\n")] if path else []), *looking]
+    for reply in replies:
+        reply.usage_metadata = {"input_tokens": 10, "output_tokens": 1, "total_tokens": 11}
+    body = _executor_envelope(envelope_in_dict, caps={"iterations": 40 if scenario == "repeats itself" else 4},
+                              attemptID="tide-stage-task-" + "a" * 40 if scenario != "no Stage Task" else "legacy-attempt")
+    body["loopRunID"] = body["taskUID"]
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(body))
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(tmp_path / "termination-log"),
+        build_model=lambda env: FakeToolCallingModel(messages=iter(replies)),
+    )
+    out = json.loads((tmp_path / "out.json").read_text())
+
+    stopped = "learned nothing new" if scenario == "repeats itself" else "used all 4 model rounds"
+    assert not out["usage"].get("costUnknown")
+    assert "echo look" in out["runEvidence"]["commands"][-1] or "exit 2" in out["runEvidence"]["commands"][-1]
+    if scenario in ("round limit", "repeats itself"):
+        assert exit_code == 0 and out["terminalReason"] == "completed", out
+        assert out["result"].startswith("Stopped before it finished: ") and stopped in out["result"]
+        assert out["artifacts"] == [path] and path in _committed_tree(fixture_worktree)
+        return
+    assert exit_code == 1 and out["terminalReason"] == "tool_failure" or scenario == "no Stage Task"
+    assert stopped in out["reason"] and "git" not in out
+    assert _committed_tree(fixture_worktree) == base
+    assert out["runEvidence"].get("changedFiles", []) == ([{"path": path, "status": "A"}] if path else [])
+
+
 REPAIR_FINDINGS = [
     {"severity": "BLOCKER", "confidence": "HIGH", "summary": "sub returns the sum"},
     {"severity": "", "confidence": "", "summary": "Failed check (exit 1): go test ./..."},

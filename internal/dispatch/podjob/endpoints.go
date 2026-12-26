@@ -29,6 +29,7 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -133,6 +134,11 @@ type EndpointAdmission struct {
 	// ReadyForDispatch gates creation before any credential/grant preparation.
 	ReadyForDispatch func() bool
 	mu               sync.Mutex
+	// Under mu, for [EndpointAdmission.checkFinishedFirst]: since when a free
+	// capacity has idled for finished work, and the Tasks it no longer idles for.
+	idleSince  map[string]time.Time
+	passedOver map[types.UID]bool
+	now        func() time.Time
 }
 
 func (a *EndpointAdmission) Create(ctx context.Context, c client.Client, job *batchv1.Job) error {
@@ -198,7 +204,7 @@ func (a *EndpointAdmission) createEndpointJob(ctx context.Context, c client.Clie
 		return err
 	}
 	if named {
-		if err := a.checkEndpointJob(ctx, job, false); err != nil {
+		if err := a.checkEndpointTurn(ctx, job); err != nil {
 			return err
 		}
 	}
@@ -212,6 +218,22 @@ func (a *EndpointAdmission) createEndpointJob(ctx context.Context, c client.Clie
 		return createCommitted(ctx, c, job)
 	}
 	return c.Create(ctx, job)
+}
+
+// checkEndpointTurn admits a new Job when its endpoint has a slot and no
+// finished work is ahead of it. While the slot is taken nothing idles.
+func (a *EndpointAdmission) checkEndpointTurn(ctx context.Context, job *batchv1.Job) error {
+	target, err := a.jobProfile(job)
+	if err != nil {
+		return err
+	}
+	if err := a.checkEndpointJob(ctx, job, false); err != nil {
+		if errors.Is(err, ErrEndpointCapacityExhausted) {
+			delete(a.idleSince, capacityKey(target))
+		}
+		return err
+	}
+	return a.checkFinishedFirst(ctx, job, target)
 }
 
 // createCommitted completes a recorded creation intent. The intent is the

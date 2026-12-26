@@ -371,7 +371,7 @@ func assertStageTaskExecutorFailedAPI(ctx context.Context, tr *TaskReconciler, s
 	GinkgoHelper()
 	attempt := work.Status.StageExecution.DeepCopy()
 	finished := metav1.NewTime(time.Now().UTC().Truncate(time.Second))
-	writeStageTaskCheckFixture(tr.StageWorkspaceRoot, work, dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(work.UID), AttemptID: attempt.ID, ExitCode: 1, TerminalReason: dispatch.TerminalReasonToolFailure, CompletedAt: finished.Time, Usage: dispatch.Usage{EstimatedCostCents: 41, InputTokens: 100, OutputTokens: 20}})
+	writeStageTaskCheckFixture(tr.StageWorkspaceRoot, work, dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(work.UID), AttemptID: attempt.ID, ExitCode: 1, TerminalReason: dispatch.TerminalReasonToolFailure, Reason: "used all 100\nmodel rounds", CompletedAt: finished.Time, Usage: dispatch.Usage{EstimatedCostCents: 41, InputTokens: 100, OutputTokens: 20}})
 	failStageTaskJobFixture(job, attempt.DispatchStartedAt, finished)
 	for range 2 {
 		Expect(reconcile(work)).To(Succeed())
@@ -391,7 +391,7 @@ func assertStageTaskExecutorFailedAPI(ctx context.Context, tr *TaskReconciler, s
 		ready := meta.FindStatusCondition(work.Status.Conditions, "StageReady")
 		Expect(ready.Status).To(Equal(metav1.ConditionFalse))
 		Expect(ready.Reason).To(Equal("TaskExecutorFailed"), ready.Message)
-		for _, want := range []string{attempt.ID, string(dispatch.TerminalReasonToolFailure), "tide rescope stage/" + scope.Name} {
+		for _, want := range []string{attempt.ID, string(dispatch.TerminalReasonToolFailure) + ": used all 100 model rounds", "tide rescope stage/" + scope.Name} {
 			Expect(ready.Message).To(ContainSubstring(want))
 		}
 		Expect(work.Status.StageExecution).To(Equal(failed))

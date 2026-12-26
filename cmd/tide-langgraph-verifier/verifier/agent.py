@@ -85,11 +85,23 @@ def begin_model_rounds(iterations: object) -> None:
 def recursion_limit(messages: Sequence = ()) -> int:
     """The graph steps left to a loop that resumes from this transcript, so a
     reply that is sent back never buys more rounds than the bound."""
-    return max(1, (_model_rounds - _rounds_used(messages)) * _GRAPH_STEPS_PER_ROUND)
+    # One more step lets the guard end the loop itself, with its transcript.
+    return max(1, (_model_rounds - _rounds_used(messages)) * _GRAPH_STEPS_PER_ROUND + 1)
 
 
 def _rounds_used(messages: Sequence) -> int:
     return sum(isinstance(message, AIMessage) for message in messages)
+
+
+# A complete plan goes back with questions only while its planner can still
+# answer them. A plan that nobody asked about beats one that is lost.
+ROUNDS_TO_ANSWER = 5
+SECONDS_TO_ANSWER = 300
+
+
+def _can_answer(messages: Sequence) -> bool:
+    return (_model_rounds - _rounds_used(messages) > ROUNDS_TO_ANSWER
+            and request_timeout(SECONDS_TO_ANSWER) == SECONDS_TO_ANSWER)
 
 
 TOOLS = [git_read, run_gate_command]
@@ -175,6 +187,11 @@ class RepeatedCallError(Exception):
         )
 
 
+# What the guard raises to end a loop between two rounds. Nothing was cut off: the
+# error carries the whole transcript, and the worktree holds finished edits.
+LOOP_ENDED = (GraphRecursionError, RepeatedToolError, RepeatedCallError)
+
+
 class UnreadReplyError(Exception):
     """Raised out of the agent loop when no reply of the model could be read,
     one after another. The model's own failure: the server error it may come
@@ -226,12 +243,19 @@ class _RepetitionGuard(AgentMiddleware):
 
     @hook_config(can_jump_to=["end"])
     def before_model(self, state: Any, runtime: Any) -> dict[str, Any] | None:  # noqa: ARG002
-        if isinstance(state["messages"][-1], AIMessage):
+        try:
+            return self._before(state["messages"])
+        except LOOP_ENDED as exc:
+            exc.transcript = state["messages"]
+            raise
+
+    def _before(self, messages: Sequence) -> dict[str, Any] | None:
+        if isinstance(messages[-1], AIMessage):
             return {"jump_to": "end"}
-        if _rounds_used(state["messages"]) >= _model_rounds:
+        if _rounds_used(messages) >= _model_rounds:
             raise GraphRecursionError(f"all {_model_rounds} model rounds are used")
         replies, results = 0, []
-        for message in reversed(state["messages"]):
+        for message in reversed(messages):
             if isinstance(message, ToolMessage):
                 results.append(message)
             elif isinstance(message, AIMessage):
@@ -246,7 +270,7 @@ class _RepetitionGuard(AgentMiddleware):
             and len({(m.name, str(m.content)) for m in results}) == 1
         ):
             raise RepeatedToolError(results[0].name or "", str(results[0].content), replies)
-        return self._stale_reminder(state["messages"])
+        return self._stale_reminder(messages)
 
     @staticmethod
     def _stale_reminder(messages: Sequence) -> dict[str, Any] | None:
@@ -365,7 +389,7 @@ class _PlanCalls(AgentMiddleware):
             try:
                 if unread:
                     raise ValueError("another call of the same reply was not read")
-                completed = self.draft.complete(response.structured_response)
+                completed = self.draft.complete(response.structured_response, ask=_can_answer(request.messages))
             except ValueError as exc:
                 reason = self.draft.reason(exc)
         if completed is None:
@@ -506,9 +530,9 @@ def _with_reminder(messages: list, reminder: str) -> list:
     return [*messages[:-1], said, HumanMessage(reminder)]
 
 
-def _missing_output(schema: type[pydantic.BaseModel], result: dict[str, Any], draft: PlanDraft | None) -> str:
+def _missing_output(schema: type[pydantic.BaseModel], result: dict[str, Any] | None, draft: PlanDraft | None) -> str:
     """The reminder for a run that ended without its structured output."""
-    if "structured_response" in result or _is_document(schema, result["messages"][-1]):
+    if result and ("structured_response" in result or _is_document(schema, result["messages"][-1])):
         return ""
     if draft is not None:
         return draft.reminder()
@@ -796,6 +820,14 @@ def run_agent(
             draft = kwargs["draft"] = PlanDraft((response_format or _registered_format(role, level)).schema)
         compiled = build_agent_for_role(model, role, system_prompt=resolved_system_prompt, **kwargs)
         response_format = response_format or _registered_format(role, level)
+        config: dict[str, Any] = {}
+        if role == "executor":
+            # The framework runs the calls of one reply at the same time. Two
+            # edits of a file would each read it before the other has written
+            # it, and one would be lost although both report success. With one
+            # worker the calls run in their order, so a command sees the edits
+            # that were sent before it.
+            config["max_concurrency"] = 1
         messages: list = [{"role": "user", "content": prompt}]
         reminders = MAX_OUTPUT_REMINDERS
         result: dict[str, Any] | None = None
@@ -806,7 +838,7 @@ def run_agent(
                     while True:
                         result = compiled.invoke(
                             {"messages": messages},
-                            config={"recursion_limit": recursion_limit(messages), "callbacks": [progress]},
+                            config={**config, "recursion_limit": recursion_limit(messages), "callbacks": [progress]},
                         )
                         if "structured_response" not in result:
                             last = result["messages"][-1]
@@ -815,7 +847,8 @@ def run_agent(
                                 # once the other tools of that reply have run.
                                 messages, result = result["messages"], None
                                 continue
-                            if draft is not None and (completed := draft.complete_text(last.text)):
+                            ask = bool(reminders) and _can_answer(result["messages"])
+                            if draft is not None and (completed := draft.complete_text(last.text, ask=ask)):
                                 result["structured_response"] = completed
                         if not reminders or _rounds_used(result["messages"]) >= _model_rounds:
                             break
@@ -830,7 +863,11 @@ def run_agent(
                         messages = _with_reminder(result["messages"], reminder)
                         # A failure from here on has no complete transcript.
                         result = None
-                except GraphRecursionError as exc:
+                except LOOP_ENDED as exc:
+                    if transcript := getattr(exc, "transcript", None):
+                        result = {"messages": transcript}
+                    if not isinstance(exc, GraphRecursionError):
+                        raise
                     exhausted = f"used all {_model_rounds} model rounds (caps.iterations) without finishing"
                     if role == "planner":
                         # HARDENING (c): a schema-blind/non-converging planner
@@ -841,9 +878,15 @@ def run_agent(
                         # emission contract to miss) and keeps its type.
                         raise EmissionExhaustedError(exhausted) from exc
                     raise GraphRecursionError(exhausted) from exc
+            except Exception:
+                if draft is None or draft.asked is None:
+                    raise
             finally:
                 if usage_sink is not None:
                     usage_sink.update(_aggregate_usage(usage_callback.usage_metadata, result, progress.replies))
+    if draft is not None and draft.asked is not None and _missing_output(response_format.schema, result, draft):
+        # The plan was complete and valid before its planner was asked about it.
+        result = {"structured_response": draft.asked}
     if response_format is not None:
         expected_type = response_format.schema
         structured = result.get("structured_response")

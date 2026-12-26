@@ -498,8 +498,7 @@ def _path_in_declared_scope(path: str, declared_output_paths: list[str]) -> bool
 
 
 def _empty_diff_blocked(
-    in_path: str, stub_path: str, *, usage: dict[str, Any] | None = None,
-    stage_env: EnvelopeIn | None = None,
+    in_path: str, stub_path: str, env: EnvelopeIn, *, usage: dict[str, Any] | None = None,
 ) -> int:
     """Fail-closed helper for an executor dispatch whose worktree carries no
     changes to commit — mirrors cmd/claude-subagent/main.go:177-181's exact
@@ -524,7 +523,8 @@ def _empty_diff_blocked(
             reason=reason,
             terminal_reason="blocked",
             usage=usage,
-            **_stage_output_identity(stage_env),
+            run_evidence=_attempt_evidence(env),
+            **_stage_output_identity(env),
         )
     except OSError:
         pass  # mirrors _fail: in.json's own directory may not exist at all
@@ -611,6 +611,33 @@ def _executor_finish_problem(env: EnvelopeIn, start_sha: str) -> str:
     return ""
 
 
+def _leaves_work_to_check(env: EnvelopeIn, exc: Exception, start_sha: str) -> bool:
+    """Whether a loop that ended itself left work that its Task's check can judge.
+
+    A failed attempt leaves no commit, so its repair starts from nothing and
+    hears only why the loop ended. A commit goes to the independent check like
+    any other: that check alone accepts work, and what it rejects is repaired
+    from there with its findings. Only a Stage Task always has one."""
+    return isinstance(exc, agent.LOOP_ENDED) and bool(_stage_output_identity(env)) and not _executor_finish_problem(env, start_sha)
+
+
+def _attempt_evidence(env: EnvelopeIn) -> dict[str, Any] | None:
+    """What an attempt did that delivers no commit: its last commands and the
+    files it left changed. Never raises, so that it cannot hide why it failed."""
+    evidence: dict[str, Any] = {}
+    if commands := tools.drain_command_trace():
+        evidence["commands"] = commands
+    try:
+        worktree_dir = tools._worktree_dir()
+        files, total = commit.worktree_manifest(worktree_dir, commit.worktree_base_sha(worktree_dir, env.raw.get("branch", "")))
+    except commit.CommitError:
+        files, total = [], 0
+    if files:
+        evidence["changedFiles"] = [{"path": path, "status": status} for status, path in files]
+        evidence["changedFileTotal"] = total
+    return evidence or None
+
+
 def _handle_executor_result(
     in_path: str,
     stub_path: str,
@@ -665,7 +692,7 @@ def _handle_executor_result(
         )
 
     if not diff_paths:
-        return _empty_diff_blocked(in_path, stub_path, usage=usage, stage_env=env)
+        return _empty_diff_blocked(in_path, stub_path, env, usage=usage)
 
     violations = _undeclared(env, diff_paths)
     if violations:
@@ -683,7 +710,8 @@ def _handle_executor_result(
                 smuggled = []
             if smuggled:
                 detail += f"; agent-created commit(s): {', '.join(smuggled)}"
-        return _fail(in_path, stub_path, detail, terminal_reason="blocked", usage=usage, stage_env=env)
+        return _fail(in_path, stub_path, detail, terminal_reason="blocked", usage=usage, stage_env=env,
+                     run_evidence=_attempt_evidence(env))
 
     # WR-04 (60-REVIEW.md): collapse any agent-created commits back to the
     # checkout base BEFORE the deterministic commit, so the branch carries
@@ -718,7 +746,7 @@ def _handle_executor_result(
         # dispatch (there is no legitimate way for a deterministic,
         # single-writer post-loop step to see this). Treat identically to
         # the true empty-diff case rather than silently succeeding.
-        return _empty_diff_blocked(in_path, stub_path, usage=usage, stage_env=env)
+        return _empty_diff_blocked(in_path, stub_path, env, usage=usage)
 
     changed_files, changed_file_total = commit.changed_file_manifest(worktree_dir)
     artifacts = [path for _status, path in changed_files]
@@ -1328,10 +1356,12 @@ def main(
             result_text = run_agent_fn(model, _executor_prompt(env, prompt), role=role, level=env.level, usage_sink=raw_usage,
                                        finish_problem=lambda: _executor_finish_problem(env, start_sha))
         except Exception as exc:  # noqa: BLE001 — fail-closed: any executor agent-loop failure is a structured, nonzero exit
-            return _fail(
-                resolved_in_path, stub_path, _agent_error_reason(exc), usage=_assemble_usage(env, raw_usage),
-                terminal_reason=_loop_terminal_reason(exc), stage_env=env,
-            )
+            if not _leaves_work_to_check(env, exc, start_sha):
+                return _fail(
+                    resolved_in_path, stub_path, _agent_error_reason(exc), usage=_assemble_usage(env, raw_usage),
+                    terminal_reason=_loop_terminal_reason(exc), stage_env=env, run_evidence=_attempt_evidence(env),
+                )
+            result_text = f"Stopped before it finished: {exc}. The independent check decides about the work it left."
         return _handle_executor_result(
             resolved_in_path, stub_path, env, result_text, start_sha=start_sha, usage=_assemble_usage(env, raw_usage)
         )
@@ -1615,6 +1645,7 @@ def _fail(
     usage: dict[str, Any] | None = None,
     stage_env: EnvelopeIn | None = None,
     check_failure: dict[str, Any] | None = None,
+    run_evidence: dict[str, Any] | None = None,
 ) -> int:
     """Write a structured failure TerminationStub and (best-effort)
     EnvelopeOut, then return exit code 1 — fail-closed, never a silent
@@ -1652,6 +1683,7 @@ def _fail(
             terminal_reason=terminal_reason,
             usage=usage,
             stage_task_check=check_failure,
+            run_evidence=run_evidence,
             **identity,
         )
     except OSError:
