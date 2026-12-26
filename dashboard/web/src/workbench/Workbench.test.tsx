@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import Workbench from "./Workbench";
 import { projectSelection, selectionURL, type ProjectScope, type WorkbenchSelection } from "./identity";
 import { adaptProject } from "./readModel";
-import type { ProjectSummary } from "../lib/api";
+import type { ProjectSummary, RunCause, RunState } from "../lib/api";
 import { layoutKey } from "./layout";
 
 const controlled = vi.hoisted(() => ({
@@ -217,6 +217,43 @@ describe("workbench inventory entry and navigation", () => {
     });
     expect(screen.getByText("Workflow project-a")).toBeInTheDocument();
     expect(new URL(window.location.href).searchParams.get("projectUid")).toBe(a.uid);
+  });
+
+  it("groups runs by state in the server's order and counts the ones to look at", () => {
+    const run = (name: string, runState?: RunState, topologyMode: "stages" | "legacy" = "stages"): ProjectSummary => ({ ...summary({ name, namespace: "ns", uid: name + "-uid" }), topologyMode, runState });
+    controlled.inventory = { ...controlled.inventory, loading: false, projects: [run("quotes", "Failed"), run("planner", "Failed"), run("held", "NeedsYou"), run("ledger", "Running"), run("done", "Accepted"), run("old", undefined, "legacy")] };
+    render(<Workbench />);
+    const picker = screen.getByRole("combobox", { name: "Project and namespace" });
+    expect([...picker.querySelectorAll("optgroup")].map(group => [group.label, group.children.length])).toEqual([["Failed (2)", 2], ["Needs you (1)", 1], ["Running (1)", 1], ["Accepted (1)", 1], ["State unavailable (1)", 1]]);
+    expect(screen.getByLabelText("Runs by state")).toHaveTextContent("2 failed · 1 needs you · 1 running");
+  });
+
+  it("opens the most recently active run whatever order the inventory has", () => {
+    const at = (p: ProjectScope, lastActivityAt: string): ProjectSummary => ({ ...summary(p), runState: "Failed", lastActivityAt });
+    const active = { ...summary({ name: "live", namespace: "ns", uid: "live-uid" }), runState: "Running" as const, lastActivityAt: "2026-12-26T14:30:00Z" };
+    controlled.inventory = { ...controlled.inventory, loading: false, projects: [at(a, "2026-12-25T18:00:00Z"), at(b, "2026-12-26T05:35:00Z"), active] };
+    render(<Workbench />);
+    expect(screen.getByText("Explorer live-uid")).toBeInTheDocument();
+  });
+
+  it("leads with the run's state and cause, and leaves replaced Tasks out of its totals", () => {
+    inventory();
+    const cause: RunCause = { kind: "Task", name: "task-hash", uid: "engine-uid", title: "engine", reason: "TaskExecutorFailed", message: "Attempt 2 failed" };
+    controlled.snapshot.mockImplementation((scope: ProjectScope | null) => {
+      if (!scope) return null;
+      const model = adaptProject(summary(scope));
+      const task = (uid: string, title: string, run: RunState) => ({ ...model.root, key: { project: scope, kind: "Task" as const, name: `task-${uid}`, uid }, nativeKind: "Task" as const, title, state: "raw", run });
+      const root = { ...model.root, state: "RootStagesPending", run: "Failed" as const, cause };
+      return { scope, state: "current", data: { ...model, root, scopes: [root, task("engine-uid", "engine", "Failed"), task("m", "market", "Accepted"), task("old", "market", "Superseded")] } };
+    });
+    window.history.replaceState({}, "", selectionURL(projectSelection(a), window.location.href));
+    render(<Workbench />);
+    expect(screen.getByLabelText("Task state totals")).toHaveTextContent("2 Tasks · 1 accepted · 1 failed · 1 replaced");
+    expect(screen.getByRole("status", { name: "Why this run stopped" })).toHaveTextContent("engineAttempt 2 failed");
+    fireEvent.click(screen.getByRole("button", { name: "Show Task" }));
+    expect(screen.getByText("Explorer engine-uid")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Scope selection" })).toHaveTextContent("Task/engine · Failed");
+    expect(screen.getByRole("button", { name: "Pin explorer scope" })).toHaveTextContent("engine");
   });
 
   it("auto-selects only genuinely unscoped entry after successful inventory loading", () => {

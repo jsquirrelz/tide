@@ -12,6 +12,15 @@ it("renders derived waves and selects exact Task identities",async()=>{
  expect(onSelect).toHaveBeenCalledWith({resource:{project,kind:"Task",name:"b",uid:"b-uid"}});
  expect(screen.getByText(/Scopes with no observed current Task members/)).toBeInTheDocument();
 });
+it("names Tasks by their plan title and shows their run state",async()=>{
+ const tasks=[{...graph.tasks[0],title:"market",state:"TaskExecutorFailed",runState:"Failed"},{...graph.tasks[1],title:"quotes"}];
+ vi.stubGlobal("fetch",vi.fn().mockResolvedValue({ok:true,json:async()=>({...graph,tasks})}));const onSelect=vi.fn();
+ render(<ExecutionWorkflow project={project} onSelect={onSelect}/>);
+ await screen.findByText("Wave 1 · 1 Task");
+ fireEvent.click(screen.getAllByRole("button",{name:"market Failed · attempt 1"})[0]);
+ expect(onSelect).toHaveBeenCalledWith({resource:{project,kind:"Task",name:"a",uid:"a-uid"}});
+ expect(screen.getAllByRole("button",{name:/^quotes Pending · attempt 2/}).length).toBeGreaterThan(0);
+});
 it("shows cycles without a wave schedule and hides an obsolete Project graph",async()=>{
  vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce({ok:true,json:async()=>({...graph,waves:[],cycle:["a-uid","b-uid"]})}).mockReturnValueOnce(new Promise(()=>{})));
  const view=render(<ExecutionWorkflow project={project} onSelect={vi.fn()}/>);

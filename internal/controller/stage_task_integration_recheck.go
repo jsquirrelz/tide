@@ -157,9 +157,9 @@ func (r *TaskReconciler) reconcileStageTaskCheckFailure(ctx context.Context, tas
 			if err != nil {
 				return result, err
 			}
-			return result, r.recordStageCheckFailure(ctx, task, "TaskIntegrationIncomplete", fmt.Sprintf("Check %s stopped before it integrated candidate %s with base %s. %s", e.ID, input.CandidateCommit, input.BaseCommit, stageTaskReplacement(e.Parent)))
+			return result, r.recordStageCheckFailure(ctx, task, stageadmission.TaskIntegrationIncompleteReason, fmt.Sprintf("Check %s stopped before it integrated candidate %s with base %s. %s", e.ID, input.CandidateCommit, input.BaseCommit, stageTaskReplacement(e.Parent)))
 		}
-		return result, r.recordStageCheckFailure(ctx, task, "TaskCheckFailed", "Independent check failed without a retryable transport receipt. "+stageTaskReplacement(e.Parent))
+		return result, r.recordStageCheckFailure(ctx, task, stageadmission.TaskCheckFailedReason, "Independent check failed without a retryable transport receipt. "+stageTaskReplacement(e.Parent))
 	}
 	if out.Usage.CostUnknown && project.Status.Budget.UnknownCostDispatches < 1 {
 		return result, fmt.Errorf("task check retry lacks Project acknowledgement of unknown usage")
@@ -169,7 +169,7 @@ func (r *TaskReconciler) reconcileStageTaskCheckFailure(ctx context.Context, tas
 		return result, err
 	}
 	if window.attempts >= window.maximum {
-		return result, r.recordStageCheckFailure(ctx, task, "TaskInfrastructureExhausted", fmt.Sprintf("Inference transport failed. All %d infrastructure attempts used", window.maximum))
+		return result, r.recordStageCheckFailure(ctx, task, stageadmission.TaskInfrastructureExhaustedReason, fmt.Sprintf("Inference transport failed. All %d infrastructure attempts used", window.maximum))
 	}
 	if !r.StageTaskDispatchEnabled {
 		return result, r.recordStageCheckFailure(ctx, task, "StageDispatchDisabled", "Inference transport failed. Retry dispatch is disabled")

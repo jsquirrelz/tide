@@ -23,6 +23,7 @@ import (
 	"reflect"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -45,7 +46,7 @@ func (r *TaskReconciler) recordStageTaskCheckCondition(ctx context.Context, expe
 	if workErr != nil {
 		condition.Message = workErr.Error()
 		if errors.Is(workErr, errStageTaskCheckWindowExhausted) {
-			condition.Reason = "TaskIntegrationRecheckExhausted"
+			condition.Reason = stageadmission.TaskIntegrationRecheckExhaustedReason
 		}
 	} else {
 		condition.Status, condition.Reason = metav1.ConditionTrue, "StageCheckObserved"

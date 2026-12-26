@@ -41,7 +41,7 @@ func (r *StageReconciler) reconcileSuppliedStagePlan(ctx context.Context, scope 
 	case errors.Is(err, stageadmission.ErrAdmissionLeaseBusy):
 		return ctrl.Result{RequeueAfter: time.Second}, nil
 	case errors.Is(err, stageadmission.ErrApprovalRequired):
-		reason, message = "ApprovalRequired", "The supplied revision requires approval before child admission"
+		reason, message = stageadmission.ApprovalRequiredReason, "The supplied revision requires approval before child admission"
 	case errors.Is(err, stageadmission.ErrPrerequisiteRevisionChanged):
 		reason, message = stageadmission.ErrPrerequisiteRevisionChanged.Error(), err.Error()
 	case errors.Is(err, stageadmission.ErrBlockedByCulledScope):

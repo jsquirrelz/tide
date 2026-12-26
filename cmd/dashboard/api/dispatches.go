@@ -47,8 +47,10 @@ type DispatchesHandler struct {
 	StageWorkspaceRoot string
 }
 type dispatchOwner struct {
-	Kind      string `json:"kind"`
-	Name      string `json:"name"`
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+	// Title is a Stage's title or a Task's key in its plan. Names are hashes.
+	Title     string `json:"title,omitempty"`
 	UID       string `json:"uid"`
 	ParentUID string `json:"parentUid,omitempty"`
 	Activity  string `json:"activity,omitempty"`
@@ -248,8 +250,14 @@ type dispatchMemberObject struct {
 
 func dispatchOwnerFromObject(kind string, obj client.Object, parentUID string) dispatchOwner {
 	member := dispatchOwner{Kind: kind, Name: obj.GetName(), UID: string(obj.GetUID()), ParentUID: parentUID, Activity: obj.GetLabels()[owner.LabelTidepoolRole]}
-	if task, ok := obj.(*tidev1alpha3.Task); ok {
-		member.Rung = task.Spec.Rung
+	switch scope := obj.(type) {
+	case *tidev1alpha3.Stage:
+		member.Title = scope.Spec.Title
+	case *tidev1alpha3.Task:
+		member.Rung = scope.Spec.Rung
+		if scope.Spec.StageRef != nil {
+			member.Title = scope.Spec.StageRef.ChildKey
+		}
 	}
 	return member
 }

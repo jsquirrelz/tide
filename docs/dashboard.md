@@ -50,6 +50,28 @@ metadata:
 Equivalent settings exist for HAProxy, Traefik, and Envoy — see Phase 5
 docs for the full matrix.
 
+## Run states
+
+The Project picker groups every run by one derived state and lists stopped runs
+first, each group by latest activity. A URL without a Project opens the most
+recently active run. The Explorer, Workflow and run header use the same states.
+
+| State | Meaning |
+| ----- | ------- |
+| Failed | Work ended without acceptance and nothing will retry it. The header names the scope, the reason and the command that replaces it. |
+| Needs you | Intact work waits for a decision or a changed limit: an approval, a budget or verification hold, an exhausted Project limit, or an accepted run that could not be delivered. |
+| Running | A planner, executor or check has been dispatched. |
+| Waiting | Nothing runs yet and no one has to act: a prerequisite, a queue or a settlement. |
+| Accepted | Independent acceptance is recorded. |
+| Replaced | The scope belongs to an older Stage revision. It keeps its evidence, stays out of totals and is folded away in the Explorer. |
+
+A Stage or Project shows the most urgent state among its current members, because
+its own conditions only say that acceptance is pending. Work the Stage runs
+itself, such as a repair planner, takes precedence over the Tasks it may replace.
+The state is a display aid. It never authorizes work or records acceptance, and
+the raw condition reason stays in Evidence. `internal/stage/stop_reasons.go`
+holds the reasons that count as stopped.
+
 ## Auth
 
 The dashboard is **read-only end-to-end**. Mutating actions (approve,

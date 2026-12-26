@@ -88,7 +88,7 @@ export default function AgentRoster({ project, selection, scopes, onSelect }: { 
         <tbody>{dispatches.map(row => (
           <tr key={row.uid} aria-selected={selection.dispatch?.jobUid === row.uid}>
             <td>
-              <button onClick={() => choose(row)}>{row.activity}<small>{row.owner.kind}/{row.owner.name}</small></button>
+              <button onClick={() => choose(row)}>{row.activity}<small>{row.owner.kind}/{members.get(resourceID({ project, ...row.owner }))?.title ?? row.owner.name}</small></button>
               <small>Role: {row.role}</small>
             </td>
             <td>

@@ -3,6 +3,7 @@ import { MarkerType, Position, type Edge, type Node } from "@xyflow/react";
 import GraphCanvas from "./GraphCanvas";
 import type { WorkbenchScope } from "./readModel";
 import type { WorkbenchSelection } from "./identity";
+import RunStateLabel, { runLabel } from "./RunState";
 
 export type ScopeEdge = { from: string; to: string };
 
@@ -43,8 +44,8 @@ export default function ScopeGraph({ scopes, links, relationship, selectedUid, o
     const eligible = links.filter(e => ids.has(e.from) && ids.has(e.to));
     const layout = scopeGraphLayout(shown, eligible.slice(0, 1024));
     const nodes: Node[] = shown.map(scope => ({ id: scope.key.uid, position: layout.positions.get(scope.key.uid)!,
-      selected: scope.key.uid === selectedUid, data: { label: <><strong>{scope.title}</strong><small>{scope.nativeKind} · {scope.state || "Unknown"}</small></> },
-      ariaLabel: `${scope.title}: ${scope.nativeKind}, ${scope.state || "Unknown"}`,
+      selected: scope.key.uid === selectedUid, className: scope.run && `tide-node--${scope.run}`, data: { label: <><strong>{scope.title}</strong><small>{scope.nativeKind} · <RunStateLabel run={scope.run} state={scope.state} /></small></> },
+      ariaLabel: `${scope.title}: ${scope.nativeKind}, ${runLabel(scope.run, scope.state)}`,
       sourcePosition: Position.Right, targetPosition: Position.Left, style: { width: 200, minHeight: 65 }, draggable: false, connectable: false }));
     const edges: Edge[] = layout.edges.map(e => ({ id: `${e.from}/${e.to}`, source: e.from, target: e.to, type: "smoothstep",
       markerEnd: { type: MarkerType.ArrowClosed }, ariaLabel: `${relationship}: ${e.from} → ${e.to}` }));

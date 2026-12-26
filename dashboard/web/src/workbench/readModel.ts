@@ -1,11 +1,14 @@
-import type { ProjectDetail } from "../lib/api";
+import type { ProjectDetail, RunCause, RunState } from "../lib/api";
 import { resourceID, type ResourceKey, type ResourceKind } from "./identity";
 
 export type WorkbenchScope = {
   key: ResourceKey;
   parentID?: string;
   title: string;
+  /** The raw readiness reason; `run` is what it means for the person watching. */
   state: string;
+  run?: RunState;
+  cause?: RunCause;
   nativeKind: ResourceKind;
   source: ProjectDetail | NativeScope;
 };
@@ -30,7 +33,7 @@ export type NativeScope = {
   title?: string;
   planningPrerequisites?: StagePrerequisite[];
   executionDependencies?: StagePrerequisite[];
-  state: string; activity?: string; rung?: string;
+  state: string; runState?: RunState; cause?: RunCause; activity?: string; rung?: string;
   conditions: { type: string; status: string; reason: string; message: string; lastTransitionTime: string }[];
 };
 export type StagePrerequisite = {
@@ -46,7 +49,7 @@ export function mergeScopeInventory(model: WorkbenchReadModel, inventory: ScopeI
   if (inventory.projectUid !== project.uid || inventory.namespace !== project.namespace) throw new Error("Scope inventory belongs to a different run");
   const root = inventory.scopes.find(s => s.kind === "Project" && s.uid === project.uid && s.name === project.name);
   if (!root) throw new Error("Scope inventory has no matching Project root");
-  const observedRoot = { ...model.root, state: root.state };
+  const observedRoot = { ...model.root, state: root.state, run: root.runState, cause: root.cause };
   const byUID = new Map([[project.uid, observedRoot]]);
   const pending = inventory.scopes.filter(s => s !== root);
   while (pending.length) {
@@ -54,7 +57,7 @@ export function mergeScopeInventory(model: WorkbenchReadModel, inventory: ScopeI
     for (let i = pending.length - 1; i >= 0; i--) {
       const native = pending[i], parent = native.parentUid ? byUID.get(native.parentUid) : undefined;
       if (!parent || !native.uid || byUID.has(native.uid)) continue;
-      byUID.set(native.uid, { key: { project, kind: native.kind, name: native.name, uid: native.uid }, parentID: resourceID(parent.key), title: native.title || native.name, state: native.state, nativeKind: native.kind, source: native });
+      byUID.set(native.uid, { key: { project, kind: native.kind, name: native.name, uid: native.uid }, parentID: resourceID(parent.key), title: native.title || native.name, state: native.state, run: native.runState, cause: native.cause, nativeKind: native.kind, source: native });
       pending.splice(i, 1); added = true;
     }
     if (!added) break;

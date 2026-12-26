@@ -31,7 +31,7 @@ import (
 
 type scopeRow struct {
 	dispatchOwner
-	Title                 string                           `json:"title,omitempty"`
+	scopeRun
 	PlanningPrerequisites []tidev1alpha3.StagePrerequisite `json:"planningPrerequisites,omitempty"`
 	ExecutionDependencies []tidev1alpha3.StagePrerequisite `json:"executionDependencies,omitempty"`
 	State                 string                           `json:"state"`
@@ -69,16 +69,17 @@ func (h *DispatchesHandler) GetScopes(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 503, "scope inventory unavailable")
 		return
 	}
-	rows := []scopeRow{{dispatchOwner: members[uid], State: stageProjectScopeState(&project), Conditions: project.Status.Conditions}}
+	runs := runStates(&project, members, objects)
+	rows := []scopeRow{{dispatchOwner: members[uid], scopeRun: runs[uid], State: stageProjectScopeState(&project), Conditions: project.Status.Conditions}}
 	for _, entry := range objects {
 		member, ok := members[string(entry.object.GetUID())]
 		if !ok {
 			continue
 		}
-		row := scopeRow{dispatchOwner: member}
+		row := scopeRow{dispatchOwner: member, scopeRun: runs[member.UID]}
 		switch obj := entry.object.(type) {
 		case *tidev1alpha3.Stage:
-			row.Title, row.State, row.Conditions = obj.Spec.Title, stageScopeState(obj), obj.Status.Conditions
+			row.State, row.Conditions = stageScopeState(obj), obj.Status.Conditions
 			row.PlanningPrerequisites, row.ExecutionDependencies = obj.Spec.PlanningPrerequisites, obj.Spec.ExecutionDependencies
 		case *tidev1alpha3.Task:
 			row.State, row.Conditions, row.ExecutionDependencies = stageTaskScopeState(obj), obj.Status.Conditions, obj.Spec.ExecutionDependencies

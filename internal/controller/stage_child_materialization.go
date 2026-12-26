@@ -37,7 +37,7 @@ func (r *StageReconciler) materializeStageChildren(ctx context.Context, repo *go
 	if errors.Is(err, stageadmission.ErrApprovalRequired) {
 		before := parent.DeepCopy()
 		if !meta.SetStatusCondition(&parent.Status.Conditions, metav1.Condition{
-			Type: "Ready", Status: metav1.ConditionFalse, Reason: "ApprovalRequired",
+			Type: "Ready", Status: metav1.ConditionFalse, Reason: stageadmission.ApprovalRequiredReason,
 			Message: "The current revision requires approval before child admission", ObservedGeneration: parent.Generation,
 		}) {
 			return nil

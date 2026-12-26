@@ -3,6 +3,7 @@ import ScopeGraph from "./ScopeGraph";
 import ExecutionWorkflow from "./ExecutionWorkflow";
 import { resourceID, type WorkbenchSelection } from "./identity";
 import type { WorkbenchScope } from "./readModel";
+import RunStateLabel from "./RunState";
 
 type Declaration = { dependent: WorkbenchScope; name: string; type: "planning" | "execution"; targets: WorkbenchScope[]; revision?: number; evidence?: "plan" | "accepted" };
 
@@ -19,18 +20,22 @@ export function declaredDependencies(scopes: WorkbenchScope[]) {
   });
 }
 
-export default function WorkflowPane({ scopes, onSelect, selectedUid }: { scopes: WorkbenchScope[]; selectedUid?: string; onSelect: (selection: WorkbenchSelection) => void }) {
+export default function WorkflowPane({ scopes: inventory, onSelect, selectedUid }: { scopes: WorkbenchScope[]; selectedUid?: string; onSelect: (selection: WorkbenchSelection) => void }) {
   const [view, setView] = useState<"containment" | "planning" | "execution">("containment");
-  const dependencies = declaredDependencies(scopes).filter(d => d.type === view);
+  const scopes = inventory.filter(s => s.run !== "Superseded" || s.key.uid === selectedUid);
+  const replaced = inventory.length - scopes.length;
+  // Targets resolve against the whole inventory; only current work declares.
+  const dependencies = declaredDependencies(inventory).filter(d => d.type === view && scopes.includes(d.dependent));
   const byID = new Map(scopes.map(s => [resourceID(s.key), s]));
   const containment = scopes.flatMap(s => { const parent = s.parentID ? byID.get(s.parentID) : undefined; return parent ? [{ from: parent.key.uid, to: s.key.uid }] : []; });
   const planningLinks = dependencies.filter(d => d.targets.length === 1).map(d => ({ from: d.targets[0].key.uid, to: d.dependent.key.uid }));
   const planningUIDs = new Set(planningLinks.flatMap(e => [e.from, e.to]));
   const planningScopes = scopes.filter(s => s.nativeKind === "Stage" || planningUIDs.has(s.key.uid));
   const graphKey = scopes[0] ? JSON.stringify(scopes[0].key.project) : "empty";
-  const choose = (scope: WorkbenchScope, showState = true) => <button onClick={() => onSelect({ resource: scope.key })}>{scope.title}<small>{scope.nativeKind}{showState && ` · ${scope.state || "Unknown"}`}</small></button>;
+  const choose = (scope: WorkbenchScope, showState = true) => <button onClick={() => onSelect({ resource: scope.key })}>{scope.title}<small>{scope.nativeKind}{showState && <> · <RunStateLabel run={scope.run} state={scope.state} /></>}</small></button>;
   return <>
     <div role="group" aria-label="Workflow relationship"><button aria-pressed={view === "containment"} onClick={() => setView("containment")}>Containment</button><button aria-pressed={view === "planning"} onClick={() => setView("planning")}>Planning</button><button aria-pressed={view === "execution"} onClick={() => setView("execution")}>Execution</button></div>
+    {replaced > 0 && <p className="tide-muted">{`${replaced} replaced ${replaced === 1 ? "scope is" : "scopes are"} not shown. The Explorer can list ${replaced === 1 ? "it" : "them"}.`}</p>}
     {view === "containment" ? <><p className="tide-muted">Native ownership · does not imply dispatch order</p><ScopeGraph key={graphKey + "containment"} relationship="Containment" scopes={scopes} links={containment} selectedUid={selectedUid} onSelect={onSelect} /><ol className="tide-workflow-list" aria-label="Containment relationships">{scopes.filter(s => s.parentID).map(s => <li key={resourceID(s.key)}><span>{scopes.find(parent => resourceID(parent.key) === s.parentID)?.title} → </span>{choose(s)}</li>)}</ol></> : <>
       {view === "planning" && <ScopeGraph key={graphKey + "planning"} relationship="Planning" scopes={planningScopes} links={planningLinks} selectedUid={selectedUid} onSelect={onSelect} />}
       {view === "planning" && dependencies.some(d => d.targets.length !== 1) && <p role="status">Unresolved or ambiguous prerequisites are listed below and omitted from the diagram.</p>}

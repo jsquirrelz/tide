@@ -89,13 +89,13 @@ func (r *StageReconciler) publishRecoveredStagePlan(ctx context.Context, expecte
 	})
 }
 
-const planRefusedReason = "PlanRefused"
+const planRefusedReason = stageadmission.PlanRefusedReason
 
 // holdStagePublication names in Ready the holds that only an operator clears. A
 // refused plan stays refused, so it parks. Other results come back unchanged.
 func (r *StageReconciler) holdStagePublication(ctx context.Context, current *tidev1.Stage, err error) error {
 	if errors.Is(err, stageadmission.ErrNoApprovedProposal) {
-		return r.recordStagePublicationHold(ctx, current, "NoApprovedProposal", "No proposal cleared independent review. Inspect the planning receipts before rescoping.")
+		return r.recordStagePublicationHold(ctx, current, stageadmission.NoApprovedProposalReason, "No proposal cleared independent review. Inspect the planning receipts before rescoping.")
 	}
 	if stageadmission.ProposalRefused(err) {
 		err = stageadmission.Park(planRefusedReason, err)

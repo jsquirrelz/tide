@@ -30,6 +30,13 @@ import (
 const stageKind = "Stage"
 const scopeStateAwaitingAcceptance = "AwaitingAcceptance"
 
+// Execution states the controller records on Stage and Task attempts.
+const (
+	executionRequested = "Requested"
+	executionRunning   = "Running"
+	executionCompleted = "Completed"
+)
+
 // legacyTopologyMessage is the fail-closed answer for a Project that does not
 // declare spec.topologyMode: stages. The controller refuses such a Project, so
 // the dashboard never presents any of its objects as a readable run.
@@ -71,9 +78,15 @@ func (h *DispatchesHandler) scopeMembers(ctx context.Context, project *tidev1.Pr
 	if len(stages.Items)+len(tasks.Items) > dispatchInventoryLimit {
 		return nil, nil, fmt.Errorf("scope inventory exceeds limit")
 	}
+	members, objects := projectMembers(project, stages.Items, tasks.Items)
+	return members, objects, nil
+}
+
+// projectMembers selects one Project's members from a namespace inventory.
+func projectMembers(project *tidev1.Project, stages []tidev1.Stage, tasks []tidev1.Task) (map[string]dispatchOwner, []dispatchMemberObject) {
 	uid := string(project.UID)
 	members := map[string]dispatchOwner{uid: {Kind: "Project", Name: project.Name, UID: uid}}
-	objects := make([]dispatchMemberObject, 0, len(stages.Items)+len(tasks.Items))
+	objects := make([]dispatchMemberObject, 0)
 	type child struct {
 		dispatchMemberObject
 		parent tidev1.ScopeRef
@@ -91,14 +104,14 @@ func (h *DispatchesHandler) scopeMembers(ctx context.Context, project *tidev1.Pr
 		objects = append(objects, entry)
 		children[parent.UID] = append(children[parent.UID], child{entry, parent})
 	}
-	for i := range stages.Items {
-		scope := &stages.Items[i]
+	for i := range stages {
+		scope := &stages[i]
 		if scope.Spec.ParentRef.Kind == "Project" || scope.Spec.ParentRef.Kind == stageKind {
 			add(scope, stageKind, scope.Spec.ProjectRef, scope.Spec.ParentRef)
 		}
 	}
-	for i := range tasks.Items {
-		task := &tasks.Items[i]
+	for i := range tasks {
+		task := &tasks[i]
 		if task.Spec.StageRef != nil && task.Spec.ProjectRef != nil {
 			add(task, "Task", *task.Spec.ProjectRef, tidev1.ScopeRef{Kind: stageKind, Name: task.Spec.StageRef.Name, UID: task.Spec.StageRef.UID})
 		}
@@ -115,7 +128,7 @@ func (h *DispatchesHandler) scopeMembers(ctx context.Context, project *tidev1.Pr
 			queue = append(queue, key)
 		}
 	}
-	return members, objects, nil
+	return members, objects
 }
 
 // These are observed display states, not acceptance or admission decisions.
@@ -178,7 +191,7 @@ func stageTaskScopeState(task *tidev1.Task) string {
 		return "Checking" + check.State
 	}
 	if execution != nil {
-		if execution.State == "Completed" {
+		if execution.State == executionCompleted {
 			return scopeStateAwaitingAcceptance
 		}
 		return "Execution" + execution.State

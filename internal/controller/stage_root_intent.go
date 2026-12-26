@@ -40,7 +40,7 @@ var errStageRootHeld = stageadmission.Wait("RootAdmissionHeld", 30*time.Second, 
 
 // stageRootRefusedReason names a root whose pinned manifest content can never
 // admit. Only a new Project generation re-opens it.
-const stageRootRefusedReason = "RootManifestRefused"
+const stageRootRefusedReason = stageadmission.RootManifestRefusedReason
 
 // reconcileStageRootIntent persists the generated default proposal only. Child
 // materialization/sealing and Stage execution remain separate admission steps.

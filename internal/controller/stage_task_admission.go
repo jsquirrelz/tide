@@ -136,8 +136,8 @@ func (r *TaskReconciler) observeStageTaskAdmission(ctx context.Context, current 
 }
 
 const (
-	taskCheckRepairable = "TaskCheckRepairable"
-	taskCheckUnknown    = "TaskCheckUnknown"
+	taskCheckRepairable = stageadmission.TaskCheckRepairableReason
+	taskCheckUnknown    = stageadmission.TaskCheckUnknownReason
 )
 
 // stoppedTaskCheck returns the published explanation of a check that ended
@@ -175,9 +175,9 @@ func (r *TaskReconciler) stageTaskExecutorStopped(ctx context.Context, task *tid
 				}
 			}
 		}
-		return "TaskExecutorFailed", fmt.Sprintf("Executor %s attempt %d failed %s, and no further attempt started. %s", e.ID, e.Attempt, outcome, recovery)
+		return stageadmission.TaskExecutorFailedReason, fmt.Sprintf("Executor %s attempt %d failed %s, and no further attempt started. %s", e.ID, e.Attempt, outcome, recovery)
 	case stageExecutionUnknown:
-		return "TaskExecutorUnknown", fmt.Sprintf("Executor %s stopped without a result and keeps its reserved charge. %s", e.ID, recovery)
+		return stageadmission.TaskExecutorUnknownReason, fmt.Sprintf("Executor %s stopped without a result and keeps its reserved charge. %s", e.ID, recovery)
 	}
 	return "", ""
 }
