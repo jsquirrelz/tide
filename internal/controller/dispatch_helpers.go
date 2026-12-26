@@ -200,6 +200,10 @@ type VerifyDefaults struct {
 // "forgotten Dispatcher field" bug class (cascade-8) this carrier exists to
 // prevent.
 type PlannerReconcilerDeps struct {
+	// StagePlannerWallSeconds is the manager's opt-in wall budget by named
+	// endpoint. It applies only to Stage planning, before repair window caps.
+	StagePlannerWallSeconds map[string]int32
+
 	// CompletionReader authoritatively binds missing-receipt estimates to Jobs.
 	// Also used by verifier admission: production uses the API reader so newly
 	// created Jobs count immediately; isolated fixtures may use the client.

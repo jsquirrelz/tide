@@ -31,23 +31,24 @@ import (
 // InferenceEndpoint is an operator-owned, immutable dispatch profile. API
 // compatibility is independent of service identity and pricing.
 type InferenceEndpoint struct {
-	Name                  string        `json:"name"`
-	Namespaces            []string      `json:"namespaces"`
-	Protocol              string        `json:"protocol"`
-	BaseURL               string        `json:"baseURL"`
-	Model                 string        `json:"model"`
-	Revision              string        `json:"revision"`
-	SecretName            string        `json:"secretName"`
-	SecretKey             string        `json:"secretKey"`
-	CASecretName          string        `json:"caSecretName,omitempty"`
-	MaxConcurrent         int           `json:"maxConcurrent"`
-	ReserveCents          int64         `json:"reserveCents"`
-	UsageMode             string        `json:"usageMode"`
-	InputCentsPerMillion  *int64        `json:"inputCentsPerMillion,omitempty"`
-	OutputCentsPerMillion *int64        `json:"outputCentsPerMillion,omitempty"`
-	OpenRouterProvider    string        `json:"openRouterProvider,omitempty"`
-	CapacityGroup         CapacityGroup `json:"capacityGroup,omitempty"`
-	Digest                string        `json:"digest,omitempty"`
+	Name                  string         `json:"name"`
+	Namespaces            []string       `json:"namespaces"`
+	Protocol              string         `json:"protocol"`
+	BaseURL               string         `json:"baseURL"`
+	Model                 string         `json:"model"`
+	Revision              string         `json:"revision"`
+	SecretName            string         `json:"secretName"`
+	SecretKey             string         `json:"secretKey"`
+	CASecretName          string         `json:"caSecretName,omitempty"`
+	MaxConcurrent         int            `json:"maxConcurrent"`
+	ReserveCents          int64          `json:"reserveCents"`
+	UsageMode             string         `json:"usageMode"`
+	InputCentsPerMillion  *int64         `json:"inputCentsPerMillion,omitempty"`
+	OutputCentsPerMillion *int64         `json:"outputCentsPerMillion,omitempty"`
+	OpenRouterProvider    string         `json:"openRouterProvider,omitempty"`
+	CapacityGroup         CapacityGroup  `json:"capacityGroup,omitempty"`
+	RequestTimeoutSeconds RequestTimeout `json:"requestTimeoutSeconds,omitempty"`
+	Digest                string         `json:"digest,omitempty"`
 }
 
 // CapacityGroup names an installation-wide, exclusive model Job slot. Only
@@ -60,6 +61,22 @@ func (g *CapacityGroup) UnmarshalJSON(data []byte) error {
 		return errors.New("invalid inference endpoint capacity group")
 	}
 	*g = CapacityGroup(name)
+	return nil
+}
+
+// RequestTimeout is how many seconds the worker waits for a server that sends
+// nothing. Only omission keeps the worker's default. An explicit zero or null
+// must not remove the limit.
+type RequestTimeout int32
+
+const maxRequestTimeout RequestTimeout = 86400
+
+func (t *RequestTimeout) UnmarshalJSON(data []byte) error {
+	var seconds int32
+	if err := json.Unmarshal(data, &seconds); err != nil || seconds < 1 {
+		return errors.New("invalid inference request timeout")
+	}
+	*t = RequestTimeout(seconds)
 	return nil
 }
 
@@ -78,7 +95,9 @@ func (e InferenceEndpoint) Vendor() string {
 const ProtocolOpenAIChat = "openai-chat"
 
 func (e InferenceEndpoint) Validate() error {
-	for _, validate := range []func() error{e.validateIdentity, e.validateDestination, e.validateUsage} {
+	for _, validate := range []func() error{
+		e.validateIdentity, e.validateDestination, e.validateUsage, e.validateTimeout,
+	} {
 		if err := validate(); err != nil {
 			return err
 		}
@@ -156,6 +175,13 @@ func (e InferenceEndpoint) validateUsage() error {
 		}
 	} else if e.InputCentsPerMillion != nil || e.OutputCentsPerMillion != nil {
 		return bad
+	}
+	return nil
+}
+
+func (e InferenceEndpoint) validateTimeout() error {
+	if e.RequestTimeoutSeconds < 0 || e.RequestTimeoutSeconds > maxRequestTimeout {
+		return errors.New("invalid inference request timeout")
 	}
 	return nil
 }

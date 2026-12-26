@@ -1,0 +1,24 @@
+{
+  "endpointRef": "fixture",
+  "endpoint": {
+    "name": "fixture",
+    "namespaces": [
+      "test"
+    ],
+    "protocol": "openai-chat",
+    "baseURL": "https://inference.example.invalid/api/v1",
+    "model": "fixture-coder",
+    "revision": "weights-r1",
+    "secretName": "inference-key",
+    "secretKey": "api-key",
+    "maxConcurrent": 2,
+    "reserveCents": 10,
+    "usageMode": "fixed",
+    "inputCentsPerMillion": 20,
+    "outputCentsPerMillion": 40,
+    "requestTimeoutSeconds": 2400,
+    "digest": "9601021d9e19074f3cac5bf7abc868c4464f5a088fe748d814f9712e1cfd2125"
+  },
+  "vendor": "openai",
+  "model": "fixture-coder"
+}

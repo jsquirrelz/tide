@@ -17,11 +17,59 @@ limitations under the License.
 package main
 
 import (
+	"encoding/json"
+	"os"
 	"testing"
 	"time"
 
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 	pkggit "github.com/jsquirrelz/tide/pkg/git"
 )
+
+func TestStagePlannerDeadlines(t *testing.T) {
+	profiles := map[string]dispatch.InferenceEndpoint{"planning": {}, "execution": {}}
+	none, err := stagePlannerDeadlines("", profiles)
+	if err != nil || len(none) != 0 {
+		t.Fatal("absent settings must keep defaults")
+	}
+	got, err := stagePlannerDeadlines(`{"planning":2700}`, profiles)
+	if err != nil || got["planning"] != 2700 || len(got) != 1 {
+		t.Fatal("expected a 45-minute override for one endpoint")
+	}
+	for _, bad := range []string{`null`, `[]`, `{"missing":2700}`, `{"execution":0}`, `{"execution":null}`,
+		`{"execution":86401}`, `{"execution":3.5}`, `{"execution":"2700"}`, `{"execution":5,"execution":6}`, `{} {}`} {
+		if _, err := stagePlannerDeadlines(bad, profiles); err == nil {
+			t.Errorf("accepted invalid planner deadline %s", bad)
+		}
+	}
+}
+
+// Two unrelated installations: other services, protocols, models and budgets.
+func TestUnrelatedConfigurationsStart(t *testing.T) {
+	raw, err := os.ReadFile("../../pkg/dispatch/testdata/inference_configurations.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var configurations map[string]struct {
+		Endpoints      json.RawMessage
+		PlannerSeconds json.RawMessage
+	}
+	if err := json.Unmarshal(raw, &configurations); err != nil || len(configurations) != 2 {
+		t.Fatal("expected two configurations", err)
+	}
+	for name, own := range configurations {
+		profiles, err := dispatch.ParseInferenceEndpoints(string(own.Endpoints))
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		for other, c := range configurations {
+			limits, err := stagePlannerDeadlines(string(c.PlannerSeconds), profiles)
+			if (err == nil) != (other == name) || err == nil && len(limits) != 1 {
+				t.Errorf("deadlines of %s with the endpoints of %s: %v", other, name, err)
+			}
+		}
+	}
+}
 
 // TestEnvOrDefault_StringEnvSet verifies the env-set path returns the env value verbatim.
 // Phase 3 plan 03-09 D-C4 — TIDE_PUSH_IMAGE / CLAUDE_SUBAGENT_IMAGE / TIDE_DEFAULT_MODEL_*

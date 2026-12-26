@@ -16,14 +16,16 @@ CREDPROXY_READY_TIMEOUT_SECONDS = 30.0
 
 # One reply can hold a whole plan or a whole source file, and a reply cut off
 # at the limit loses its tool call. The timeout fits a full reply from a server
-# that generates 30 tokens a second.
+# that generates 30 tokens a second; a profile for a slower one sets its own.
 MAX_OUTPUT_TOKENS = 16384
 REQUEST_TIMEOUT_SECONDS = 600
+MAX_REQUEST_TIMEOUT_SECONDS = 86400
 
 # Canonical Go struct order, pinned by the Go-emitted wire fixture.
 _FIELDS = ("name", "namespaces", "protocol", "baseURL", "model", "revision", "secretName",
            "secretKey", "caSecretName", "maxConcurrent", "reserveCents", "usageMode",
-           "inputCentsPerMillion", "outputCentsPerMillion", "openRouterProvider", "capacityGroup")
+           "inputCentsPerMillion", "outputCentsPerMillion", "openRouterProvider", "capacityGroup",
+           "requestTimeoutSeconds")
 
 
 def profile(env):
@@ -53,6 +55,9 @@ def profile(env):
         raise ValueError("invalid inference usage mode")
     if not isinstance(endpoint.get("reserveCents"), int) or endpoint["reserveCents"] < 1:
         raise ValueError("invalid inference reservation")
+    seconds = endpoint.get("requestTimeoutSeconds", REQUEST_TIMEOUT_SECONDS)
+    if type(seconds) is not int or not 1 <= seconds <= MAX_REQUEST_TIMEOUT_SECONDS:
+        raise ValueError("invalid inference request timeout")
     return endpoint
 
 
@@ -64,7 +69,8 @@ def model_kwargs(env):
         raise ValueError("named endpoint requires a dispatch token")
     wall_clock = (env.raw.get("caps") or {}).get("wallClockSeconds")
     known = type(wall_clock) is int and wall_clock > 0
-    timeout = min(REQUEST_TIMEOUT_SECONDS, wall_clock) if known else REQUEST_TIMEOUT_SECONDS
+    timeout = endpoint.get("requestTimeoutSeconds", REQUEST_TIMEOUT_SECONDS)
+    timeout = min(timeout, wall_clock) if known else timeout
     # Fixed loopback listener: never accept an upstream URL in SDK env vars.
     # The sidecar holds upstream credentials and enforces the resolved profile.
     kwargs = {"base_url": "https://127.0.0.1:8443/" + env.provider_vendor,

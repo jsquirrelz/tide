@@ -23,13 +23,35 @@ limitations under the License.
 package main
 
 import (
+	"encoding/json"
+	"errors"
 	"os"
 	"strconv"
 	"time"
 
 	"github.com/jsquirrelz/tide/internal/controller"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 	pkggit "github.com/jsquirrelz/tide/pkg/git"
 )
+
+// Keep runtime budgets separate from wire profiles so a deadline change
+// invalidates the planner input without changing executor or verifier pins.
+func stagePlannerDeadlines(raw string, endpoints map[string]dispatch.InferenceEndpoint) (map[string]int32, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	var limits map[string]int32
+	if len(raw) > 65536 || dispatch.RejectDuplicateJSONKeys([]byte(raw)) != nil ||
+		json.Unmarshal([]byte(raw), &limits) != nil || limits == nil {
+		return nil, errors.New("expected a JSON object of planner seconds by endpoint")
+	}
+	for name, seconds := range limits {
+		if _, ok := endpoints[name]; !ok || seconds < 1 || seconds > 86400 {
+			return nil, errors.New("expected registered endpoints and planner seconds in 1..86400")
+		}
+	}
+	return limits, nil
+}
 
 // envOrDefault returns the value of the env var named key, or fallback when
 // the env var is unset or empty. Empty-string is treated as unset so a Helm

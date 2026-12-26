@@ -12,7 +12,8 @@
     "maxConcurrent": 1,
     "reserveCents": 1,
     "usageMode": "unknown",
-    "capacityGroup": "shared-server"
+    "capacityGroup": "shared-server",
+    "requestTimeoutSeconds": 1500
   },
   {
     "name": "coding-model",

@@ -307,6 +307,12 @@ func main() {
 		os.Exit(1)
 	}
 	helmProviderDefaults.Endpoints = endpointProfiles
+	plannerDeadlines, deadlineErr := stagePlannerDeadlines(
+		os.Getenv("TIDE_STAGE_PLANNER_WALL_SECONDS_BY_ENDPOINT"), endpointProfiles)
+	if deadlineErr != nil {
+		fmt.Fprintln(os.Stderr, "invalid Stage planner deadline configuration:", deadlineErr)
+		os.Exit(1)
+	}
 	// Phase 56 FAN-02: chart-supplied fan-out/reduce (tidepool) cost/OOM
 	// rails, constructed ONCE and assigned onto BOTH plannerDeps and
 	// TaskReconcilerDeps below — mirrors the VerifyDefaults dual-wiring
@@ -652,6 +658,8 @@ func main() {
 	// cascade-8 class (never-assigned Dispatcher field; see
 	// .planning/debug/credproxy-backoff-suppression.md) this closes.
 	plannerDeps := controller.PlannerReconcilerDeps{
+		StagePlannerWallSeconds: plannerDeadlines,
+
 		CompletionReader:     mgr.GetAPIReader(),
 		EndpointAdmission:    endpointAdmission,
 		Dispatcher:           dispatcher,
