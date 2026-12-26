@@ -17,6 +17,8 @@ limitations under the License.
 package main
 
 import (
+	"encoding/json"
+	"os"
 	"testing"
 	"time"
 
@@ -38,6 +40,33 @@ func TestStagePlannerDeadlines(t *testing.T) {
 		`{"execution":86401}`, `{"execution":3.5}`, `{"execution":"2700"}`, `{"execution":5,"execution":6}`, `{} {}`} {
 		if _, err := stagePlannerDeadlines(bad, profiles); err == nil {
 			t.Errorf("accepted invalid planner deadline %s", bad)
+		}
+	}
+}
+
+// Two unrelated installations: other services, protocols, models and budgets.
+func TestUnrelatedConfigurationsStart(t *testing.T) {
+	raw, err := os.ReadFile("../../pkg/dispatch/testdata/inference_configurations.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var configurations map[string]struct {
+		Endpoints      json.RawMessage
+		PlannerSeconds json.RawMessage
+	}
+	if err := json.Unmarshal(raw, &configurations); err != nil || len(configurations) != 2 {
+		t.Fatal("expected two configurations", err)
+	}
+	for name, own := range configurations {
+		profiles, err := dispatch.ParseInferenceEndpoints(string(own.Endpoints))
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		for other, c := range configurations {
+			limits, err := stagePlannerDeadlines(string(c.PlannerSeconds), profiles)
+			if (err == nil) != (other == name) || err == nil && len(limits) != 1 {
+				t.Errorf("deadlines of %s with the endpoints of %s: %v", other, name, err)
+			}
 		}
 	}
 }

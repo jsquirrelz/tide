@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -32,42 +33,58 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
+// Two unrelated installations: other services, protocols, models and budgets.
 func TestNamedEndpointStagePlannerDeadline(t *testing.T) {
+	data, err := os.ReadFile("../../pkg/dispatch/testdata/inference_configurations.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var configurations map[string]plannerConfiguration
+	if err := json.Unmarshal(data, &configurations); err != nil || len(configurations) != 2 {
+		t.Fatal("expected two configurations", err)
+	}
+	for name, own := range configurations {
+		t.Run(name, func(t *testing.T) { checkStagePlannerDeadline(t, own) })
+	}
+}
+
+type plannerConfiguration struct {
+	Planner, Worker string
+	PlannerSeconds  map[string]int32
+	Endpoints       json.RawMessage
+}
+
+func checkStagePlannerDeadline(t *testing.T, own plannerConfiguration) {
+	t.Helper()
 	ctx := t.Context()
 	api, repo, project, scope, _, _ := stageOutcomePreparationFixture(t)
 	old, err := stageadmission.ReadPlannerExecutionInput(ctx, repo, scope)
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile("../../pkg/dispatch/testdata/inference_endpoint_golden.json")
+	profiles, err := pkgdispatch.ParseInferenceEndpoints(string(own.Endpoints))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var fixture pkgdispatch.ProviderSpec
-	if err := json.Unmarshal(data, &fixture); err != nil {
-		t.Fatal(err)
-	}
-	profiles := map[string]pkgdispatch.InferenceEndpoint{}
-	for _, alias := range []string{"planning", "execution"} {
-		endpoint := *fixture.Endpoint
-		endpoint.Name = alias
+	for alias, endpoint := range profiles {
 		endpoint.Namespaces = []string{project.Namespace}
 		profiles[alias] = endpoint.WithDigest()
 	}
+	planner, wall := profiles[own.Planner], int64(own.PlannerSeconds[own.Planner])
 	sub := &project.Spec.Subagent
-	sub.Levels.Stage = &tidev1.LevelConfig{Endpoint: "planning"}
-	sub.Levels.Task = &tidev1.LevelConfig{Endpoint: "execution"}
-	sub.VerifierEndpoint = "execution"
+	sub.Levels.Stage = &tidev1.LevelConfig{Endpoint: own.Planner}
+	sub.Levels.Task = &tidev1.LevelConfig{Endpoint: own.Worker}
+	sub.VerifierEndpoint = own.Worker
 	defaults := ProviderDefaults{Endpoints: profiles, Image: old.Image}
 	r := StageReconciler{Scheme: api.Scheme(), Deps: PlannerReconcilerDeps{
 		HelmProviderDefaults: defaults, VerifierImage: old.Image, CredproxyImage: "proxy:fixture",
 		TidePushImage: "checkout:fixture", SigningKey: []byte(strings.Repeat("a", 32)),
 	}}
 	p := ResolveProvider(project, stagePlannerLevel, defaults)
-	if p.EndpointRef != "planning" || r.stagePlannerCaps(p).WallClockSeconds != 1800 {
+	if p.EndpointRef != own.Planner || r.stagePlannerCaps(p).WallClockSeconds != 1800 {
 		t.Fatal("planner must keep its original default without the operator setting")
 	}
-	r.Deps.StagePlannerWallSeconds = map[string]int32{"planning": 2700}
+	r.Deps.StagePlannerWallSeconds = own.PlannerSeconds
 	if r.stagePlannerCaps(ResolveProvider(project, "task", defaults)).WallClockSeconds != 1800 {
 		t.Fatal("unrelated planner default changed")
 	}
@@ -102,9 +119,12 @@ func TestNamedEndpointStagePlannerDeadline(t *testing.T) {
 		t.Fatal(err)
 	}
 	env, err := stageJobEnvelope(job)
-	if err != nil || job.Spec.ActiveDeadlineSeconds == nil || env.Provider.EndpointRef != "planning" || env.Caps.WallClockSeconds != 2700 ||
-		*job.Spec.ActiveDeadlineSeconds != 2760 || credproxy.VerifyFor(r.Deps.SigningKey, env.SignedToken, string(scope.UID), 3050*time.Second) != nil {
+	if err != nil || job.Spec.ActiveDeadlineSeconds == nil || int64(env.Caps.WallClockSeconds) != wall ||
+		*job.Spec.ActiveDeadlineSeconds != wall+60 || credproxy.VerifyFor(r.Deps.SigningKey, env.SignedToken, string(scope.UID), time.Duration(wall+350)*time.Second) != nil {
 		t.Fatalf("planner deadline or token mismatch: %v", err)
+	}
+	if env.Provider.Endpoint == nil || !reflect.DeepEqual(*env.Provider.Endpoint, planner) || env.Provider.Model != planner.Model || env.Provider.Vendor != planner.Vendor() {
+		t.Fatal("the planner Job does not carry its configured service, model and request timeout")
 	}
 	changed := *input
 	changed.Caps.WallClockSeconds = 1800
@@ -113,7 +133,7 @@ func TestNamedEndpointStagePlannerDeadline(t *testing.T) {
 	}
 	task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Namespace: project.Namespace}}
 	exec, _, execCaps, err := resolveStageTaskRuntime(project, task, defaults)
-	if err != nil || exec.EndpointRef != "execution" || execCaps.WallClockSeconds != 1200 {
+	if err != nil || exec.EndpointRef != own.Worker || exec.Model != profiles[own.Worker].Model || execCaps.WallClockSeconds != 1200 {
 		t.Fatalf("Task runtime changed: %v", err)
 	}
 	for _, level := range []string{"stage", "task"} {

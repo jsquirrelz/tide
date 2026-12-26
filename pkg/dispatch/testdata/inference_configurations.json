@@ -1,0 +1,83 @@
+{
+  "harbor": {
+    "planner": "harbor-planner",
+    "worker": "harbor-coder",
+    "plannerSeconds": {
+      "harbor-planner": 5400
+    },
+    "endpoints": [
+      {
+        "name": "harbor-planner",
+        "namespaces": ["agents"],
+        "protocol": "openai-chat",
+        "baseURL": "https://models.harbor.example/v1",
+        "model": "harbor-large-4",
+        "revision": "harbor-large-4-r7",
+        "secretName": "harbor-token",
+        "secretKey": "token",
+        "maxConcurrent": 1,
+        "reserveCents": 5,
+        "usageMode": "unknown",
+        "capacityGroup": "harbor-server",
+        "requestTimeoutSeconds": 2400
+      },
+      {
+        "name": "harbor-coder",
+        "namespaces": ["agents"],
+        "protocol": "openai-chat",
+        "baseURL": "https://models.harbor.example/v1",
+        "model": "harbor-code-2",
+        "revision": "harbor-code-2-r1",
+        "secretName": "harbor-token",
+        "secretKey": "token",
+        "maxConcurrent": 1,
+        "reserveCents": 5,
+        "usageMode": "unknown",
+        "capacityGroup": "harbor-server"
+      }
+    ]
+  },
+  "meadow": {
+    "planner": "meadow-reasoner",
+    "worker": "meadow-builder",
+    "plannerSeconds": {
+      "meadow-reasoner": 900
+    },
+    "endpoints": [
+      {
+        "name": "meadow-reasoner",
+        "namespaces": ["agents"],
+        "protocol": "anthropic",
+        "baseURL": "https://inference.meadow.example:9443/tenant-a",
+        "model": "meadow/reasoner:12b",
+        "revision": "2026-11",
+        "secretName": "meadow-credentials",
+        "secretKey": "API_KEY",
+        "caSecretName": "meadow-ca",
+        "maxConcurrent": 4,
+        "reserveCents": 40,
+        "usageMode": "fixed",
+        "inputCentsPerMillion": 150,
+        "outputCentsPerMillion": 600,
+        "requestTimeoutSeconds": 120
+      },
+      {
+        "name": "meadow-builder",
+        "namespaces": ["agents"],
+        "protocol": "anthropic",
+        "baseURL": "https://inference.meadow.example:9443/tenant-b",
+        "model": "meadow/builder:3b",
+        "revision": "2026-10",
+        "secretName": "meadow-credentials",
+        "secretKey": "API_KEY",
+        "caSecretName": "meadow-ca",
+        "maxConcurrent": 8,
+        "reserveCents": 10,
+        "usageMode": "fixed",
+        "inputCentsPerMillion": 20,
+        "outputCentsPerMillion": 80,
+        "requestTimeoutSeconds": 45
+      }
+    ]
+  }
+}

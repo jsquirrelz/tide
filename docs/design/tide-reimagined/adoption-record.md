@@ -214,6 +214,10 @@ Both cases froze the duplicate-node regression, ran Project
 model `local-coding-model` through its OpenAI-compatible endpoint at
 a zero fixed rate. Neither candidate touched the development checkout.
 
+Model and server names in the `stage-coding-*` evidence were replaced with
+neutral ones on 2026-12-26, and the provider-log checksums there were
+recomputed to match. No result or figure changed.
+
 - **`3ea65744`, failed closed.** The executor and independent Task check
   completed and the [Task was accepted](evidence/stage-coding-3ea65744/run.txt).
   The Stage outcome check rejected the model's decision with "Stage

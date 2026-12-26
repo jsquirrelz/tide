@@ -18,6 +18,7 @@ package dispatch
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,12 +55,59 @@ func TestSharedServerRegistry(t *testing.T) {
 	}
 }
 
+func TestRequestTimeoutIsConfiguredByProfile(t *testing.T) {
+	read := func(seconds string) (InferenceEndpoint, error) {
+		data, err := json.Marshal(endpointFixture())
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw := "[" + strings.TrimSuffix(string(data), "}") + seconds + "}]"
+		profiles, err := ParseInferenceEndpoints(raw)
+		return profiles["fixture"], err
+	}
+	unset, err := read("")
+	if err != nil || unset.Digest != endpointFixture().WithDigest().Digest || unset.RequestTimeoutSeconds != 0 {
+		t.Fatal("a profile without a timeout must keep its digest", err)
+	}
+	for _, seconds := range []int{1, 2400, 86400} {
+		e, err := read(fmt.Sprintf(`,"requestTimeoutSeconds":%d`, seconds))
+		if err != nil || int(e.RequestTimeoutSeconds) != seconds || e.Digest == unset.Digest {
+			t.Errorf("timeout of %d seconds was lost or not pinned: %v", seconds, err)
+		}
+	}
+	for _, bad := range []string{"0", "-1", "86401", "null", "1.5", `"60"`} {
+		if _, err := read(`,"requestTimeoutSeconds":` + bad); err == nil {
+			t.Errorf("accepted request timeout %s", bad)
+		}
+	}
+	for _, seconds := range []RequestTimeout{-1, 86401} {
+		e := endpointFixture()
+		e.RequestTimeoutSeconds = seconds
+		if e.Validate() == nil {
+			t.Errorf("a profile built in code accepted %d seconds", seconds)
+		}
+	}
+}
+
+// Squid ends a silent tunnel after 15 minutes unless told otherwise.
+func TestEgressProxyAllowsTheLongestRequest(t *testing.T) {
+	conf, err := os.ReadFile("../../images/tide-egress-proxy/squid.conf.tmpl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(conf), fmt.Sprintf("\nread_timeout %d seconds\n", maxRequestTimeout)) {
+		t.Fatal("the egress proxy can end a request before its profile's timeout")
+	}
+}
+
 func TestInferenceEndpointWire(t *testing.T) {
-	grouped := endpointFixture()
+	grouped, timed := endpointFixture(), endpointFixture()
 	grouped.CapacityGroup = "shared"
+	timed.RequestTimeoutSeconds = 2400
 	for file, e := range map[string]InferenceEndpoint{
 		"inference_endpoint_golden.json":         endpointFixture(),
 		"inference_endpoint_grouped_golden.json": grouped,
+		"inference_endpoint_timed_golden.json":   timed,
 	} {
 		t.Run(file, func(t *testing.T) { checkEndpointWire(t, file, e.WithDigest()) })
 	}

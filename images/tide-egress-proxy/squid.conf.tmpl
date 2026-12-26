@@ -32,6 +32,11 @@ access_log stdio:/dev/stdout squid
 cache_log /dev/stdout
 cache_store_log none
 
+# A model server that does not stream is silent until its reply is complete.
+# The worker ends the request at its endpoint's requestTimeoutSeconds. This is
+# the largest value that a profile accepts; Squid's default is 15 minutes.
+read_timeout 86400 seconds
+
 # TIDE_EGRESS_ALLOWED_HOSTS_ACL
 
 # Terminal deny — every request not matched by an allow rule above this

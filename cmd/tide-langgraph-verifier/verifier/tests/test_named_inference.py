@@ -63,7 +63,8 @@ def test_go_endpoint_digest_and_no_public_sdk_fallback(tmp_path, envelope_in_dic
         inference.profile(env)
 
 
-@pytest.mark.parametrize("golden", ["inference_endpoint_golden.json", "inference_endpoint_grouped_golden.json"])
+@pytest.mark.parametrize("golden", ["inference_endpoint_golden.json", "inference_endpoint_grouped_golden.json",
+                                    "inference_endpoint_timed_golden.json"])
 def test_worker_accepts_the_digest_go_computed(tmp_path, envelope_in_dict, golden):
     provider = json.loads((_repo_root() / "pkg/dispatch/testdata" / golden).read_text())
     _, env = load_env(tmp_path, envelope_in_dict, provider=provider)
@@ -80,6 +81,53 @@ def test_named_request_limits_fit_a_full_reply_from_a_slow_server(tmp_path, enve
     assert kwargs["timeout"] >= kwargs["max_tokens"] / 30
     env.raw["caps"] = {"wallClockSeconds": 120}
     assert inference.model_kwargs(env)["timeout"] == 120
+
+
+@pytest.mark.parametrize("seconds,wall_clock,used", [(None, 5400, 600), (2400, 5400, 2400), (2400, 900, 900), (45, 900, 45)])
+def test_a_profile_sets_its_own_request_timeout(tmp_path, envelope_in_dict, seconds, wall_clock, used):
+    provider = provider_fixture() if seconds is None else repin(provider_fixture(), requestTimeoutSeconds=seconds)
+    _, env = load_env(tmp_path, envelope_in_dict, provider=provider)
+    env.raw["caps"] = {"wallClockSeconds": wall_clock}
+    assert inference.model_kwargs(env)["timeout"] == used
+
+
+@pytest.mark.parametrize("bad", [0, -1, 86401, None, 1.5, "60", True])
+def test_an_invalid_request_timeout_is_refused(tmp_path, envelope_in_dict, bad):
+    with pytest.raises(envelope.EnvelopeError) as refused:
+        load_env(tmp_path, envelope_in_dict, provider=repin(provider_fixture(), requestTimeoutSeconds=bad))
+    assert "request timeout" in str(refused.value.__cause__)
+
+
+# Two unrelated installations that Go parses too: other services, protocols,
+# models, credentials and limits. Nothing of one may reach the other.
+CONFIGURATIONS = json.loads((_repo_root() / "pkg/dispatch/testdata/inference_configurations.json").read_text())
+
+
+@pytest.mark.parametrize("name,alias", [(name, e["name"]) for name, c in CONFIGURATIONS.items() for e in c["endpoints"]])
+def test_unrelated_configurations_reach_the_sdk(tmp_path, envelope_in_dict, monkeypatch, name, alias):
+    configuration = CONFIGURATIONS[name]
+    endpoint = copy.deepcopy(next(e for e in configuration["endpoints"] if e["name"] == alias))
+    vendor = {"openai-chat": "openai", "anthropic": "anthropic"}[endpoint["protocol"]]
+    _, env = load_env(tmp_path, envelope_in_dict, provider=repin(
+        {"vendor": vendor, "model": endpoint["model"], "endpointRef": alias, "endpoint": endpoint}))
+    env.raw["caps"] = {"wallClockSeconds": configuration["plannerSeconds"].get(alias, 1200)}
+    seen = []
+
+    def handle(request):
+        seen.append((str(request.url), json.loads(request.content)["model"], request.extensions["timeout"]["read"]))
+        return httpx.Response(200, json={
+            "openai": {"id": "r", "object": "chat.completion", "created": 1, "model": endpoint["model"],
+                       "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "done"}}]},
+            "anthropic": {"id": "r", "type": "message", "role": "assistant", "model": endpoint["model"],
+                          "stop_reason": "end_turn", "stop_sequence": None, "content": [{"type": "text", "text": "done"}],
+                          "usage": {"input_tokens": 1, "output_tokens": 1}}}[vendor])
+
+    model = entrypoint._build_default_model(env)
+    with httpx.Client(transport=httpx.MockTransport(handle), base_url="https://127.0.0.1:8443/" + vendor) as client:
+        monkeypatch.setattr(model.root_client if vendor == "openai" else model._client, "_client", client)
+        assert model.invoke("work").text == "done"
+    route = {"openai": "/openai/v1/chat/completions", "anthropic": "/anthropic/v1/messages"}[vendor]
+    assert seen == [("https://127.0.0.1:8443" + route, endpoint["model"], endpoint.get("requestTimeoutSeconds", 600))]
 
 
 @pytest.mark.parametrize("elapsed,allowed", [(0, 600), (700, 200), (2000, 1)])

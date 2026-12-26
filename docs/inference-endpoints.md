@@ -68,12 +68,30 @@ verifiers retain their own budgets, even when using the same endpoint.
 The manager records the wall clock in the immutable planner input. The
 Job adds 60 seconds of grace and its credential adds another five minutes
 for activation. Admission leases cover the dispatch transaction. Endpoint
-digests and HTTP timeouts remain unchanged. Check the client and upstream
-timeouts separately if a single request can take longer than the read limit.
+digests remain unchanged. One request has its own limit, described below.
 
 Drain affected attempts before changing a budget and restarting the manager.
 A retained attempt requires its original inputs. Remove the alias from the
 map to restore its default for future attempts.
+
+## Request timeout by endpoint
+
+`requestTimeoutSeconds` is an optional field of an endpoint profile: a whole
+number of seconds from 1 through 86400. The worker ends a request when the
+server sends nothing for that long. A server that does not stream sends nothing
+until its reply is complete, so set the field above the longest reply that you
+expect. Without it the limit is 600 seconds. A request never outlives its Job,
+so raise the Stage planner deadline with it.
+
+The field is part of the profile digest. A profile without it keeps its digest.
+TIDE's egress proxy allows the longest value. Any other proxy in front of the
+server has an idle limit of its own, such as `proxy_read_timeout` in nginx.
+Raise that too. Prepare the worker, credential-proxy and egress-proxy images
+before you set the field. Older workers and credential proxies refuse the
+profile, and an older egress proxy ends a request after 15 silent minutes.
+
+Rejected: a gateway that sends whitespace while a model works. It hides a dead
+server from the limit, and it is one more service to configure and to trust.
 
 ## Two models behind one server
 
@@ -87,8 +105,8 @@ per-alias admission and the original digest format. Empty and null values
 fail startup. URLs, model names and credentials never imply shared capacity.
 
 For an existing Stage Project in the granted namespace, this example uses
-one model to plan and verify and the other to implement changes.
-These choices illustrate routing only. They encode no benchmark preference.
+one model to plan and verify and the other to implement changes. TIDE prefers
+no model: names, addresses and limits are the operator's configuration.
 
 ```yaml
 spec:
@@ -117,7 +135,7 @@ their normal defaults.
    through the normal recovery process. Keep the previous registry, role
    settings and image pins for rollback.
 2. Replace the example destination, Secret references, model IDs, revisions,
-   namespace grants and budget estimates. A served alias can name a
+   namespace grants, timeouts and budget estimates. A served alias can name a
    modified variant. Confirm the exact artifact behind it before using results
    from that model. Pin weights, quantization,
    template and serving build in each revision. Use scoped keys and enforce
@@ -136,16 +154,15 @@ their normal defaults.
    resuming. Older versions do not understand grouped digests. Keep a single
    alias or an external serving quota if reverting to per-alias limits.
 
-A further model can use its own profile with the same
-`capacityGroup` after separate qualification of the gateway, structured
-planner tool calls, actual prompt and output context, latency, timeouts,
-memory and sequential swaps. Selecting it at `levels.stage` affects every
+A further model can use its own profile with the same `capacityGroup` after
+separate qualification of structured planner tool calls, actual prompt and
+output context, latency, timeouts, memory and sequential swaps. Selecting it at `levels.stage` affects every
 Stage planner. Root-only selection and benchmark-based Task routing are
 outside this configuration.
 
 ## Credential and network boundary
 
-The worker SDK uses only the authenticated loopback TLS sidecar, regardless of ambient public SDK base-URL variables. The sidecar receives only the selected key and signing key. It permits one exact POST inference route and model; other protocols, query/path aliases, alternate model lists and redirected upstream responses fail closed. Bodies are capped at 2 MiB. SDK retries are disabled for named endpoints, with a 16,384-token output ceiling and a 600-second request timeout, or the rest of the Job's wall clock when that is shorter: enough for a full reply at 30 tokens a second. A server that counts the ceiling against its context, or a model with a lower output limit, may refuse the request. A reply that reaches the ceiling inside a tool call loses that call. Servers report this differently: as a broken call, as a reply without one, or, like Ollama, as HTTP 500. The worker tells the model and asks again, twice in a row at most. After that the dispatch fails as the model's own failure, which a Task may repair. Any other server error is a provider failure and ends the dispatch at once. The timeout is not a strict wall-clock or currency ceiling for an entire Job.
+The worker SDK uses only the authenticated loopback TLS sidecar, regardless of ambient public SDK base-URL variables. The sidecar receives only the selected key and signing key. It permits one exact POST inference route and model; other protocols, query/path aliases, alternate model lists and redirected upstream responses fail closed. Bodies are capped at 2 MiB. SDK retries are disabled for named endpoints, with a 16,384-token output ceiling and the profile's request timeout, or the rest of the Job's wall clock when that is shorter. The default of 600 seconds is enough for a full reply at 30 tokens a second. A server that counts the ceiling against its context, or a model with a lower output limit, may refuse the request. A reply that reaches the ceiling inside a tool call loses that call. Servers report this differently: as a broken call, as a reply without one, or, like Ollama, as HTTP 500. The worker tells the model and asks again, twice in a row at most. After that the dispatch fails as the model's own failure, which a Task may repair. Any other server error is a provider failure and ends the dispatch at once. The timeout is not a strict wall-clock or currency ceiling for an entire Job.
 
 The optional endpoint CA is mounted only into the sidecar. Upstream traffic retains the existing forward-proxy environment and TLS verification. Endpoint selection does **not** grant network access: configure the destination in the existing egress proxy allowlist and enforced NetworkPolicy separately. There is no broad `.svc` bypass. Prior isolated Cilium/Kind evidence established sidecar → Squid → fake TLS upstream allow/deny and direct-access denial; the new three-role fixture uses ordinary Kind networking and does not replace that network acceptance gate.
 
