@@ -57,7 +57,7 @@ func (r *StageReconciler) reconcileStagePlanChanges(ctx context.Context, scope *
 		fmt.Sprintf("%s sent revision %d back. A planner writes revision %d, which needs its own approval", request.Actor, request.Target.Revision, request.Target.Revision+1)); err != nil {
 		return true, ctrl.Result{}, err
 	}
-	if _, err := r.prepareStagePlannerIntent(ctx, scope); err != nil {
+	if err := r.prepareStagePlannerIntent(ctx, scope); err != nil {
 		result, err := stagePlannerIntentResult(err)
 		return true, result, err
 	}

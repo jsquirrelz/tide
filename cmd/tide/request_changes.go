@@ -69,7 +69,8 @@ func newRequestChangesCmd() *cobra.Command {
 				return err
 			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Sent %s/%s revision %d back for changes. "+
-				"The planner writes revision %d, which needs its own approval.\n", ns, args[0], options.Revision, options.Revision+1)
+				"The planner writes revision %d, which needs its own approval.\n",
+				ns, args[0], options.Revision, options.Revision+1)
 			return nil
 		},
 	}

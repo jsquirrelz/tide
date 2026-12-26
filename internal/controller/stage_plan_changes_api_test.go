@@ -258,4 +258,8 @@ func assertStagePlanSentBackAPI(ctx context.Context, r *StageReconciler, scope *
 		Expect(task.Spec.StageRef.Revision).To(Equal(int64(2)))
 	}
 	Expect(sendBack("too late")).To(MatchError(ContainSubstring("tide rescope")))
+
+	// The new revision's Tasks run and are accepted like those of a first plan.
+	r.Client = k8sClient
+	assertStageTaskNormalDispatch(ctx, r, scope, project, true)
 }

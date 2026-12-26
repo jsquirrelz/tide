@@ -58,7 +58,7 @@ func (r *StageReconciler) reconcileStagePlannerIntent(ctx context.Context, scope
 		condition.Reason = "PlanAlreadySupplied"
 		condition.Message = "This Stage already has a plan; authoring preparation is not required"
 	} else {
-		_, workErr = r.prepareStagePlannerIntent(ctx, scope)
+		workErr = r.prepareStagePlannerIntent(ctx, scope)
 		if workErr == nil {
 			condition.Status = metav1.ConditionTrue
 			condition.Reason = "PlannerIntentRecorded"
@@ -115,17 +115,16 @@ func stagePlannerIntentResult(workErr error) (ctrl.Result, error) {
 	return ctrl.Result{RequeueAfter: 30 * time.Second}, workErr
 }
 
-func (r *StageReconciler) prepareStagePlannerIntent(ctx context.Context, scope *tidev1.Stage) (*tidev1.Stage, error) {
+func (r *StageReconciler) prepareStagePlannerIntent(ctx context.Context, scope *tidev1.Stage) error {
 	ancestry, err := stageadmission.ReadAncestry(ctx, r.APIReader, scope)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	lease, err := acquireStageWork(ctx, "planner-preparation", r.APIReader, r.Client, ancestry.Project)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	var result *tidev1.Stage
-	err = lease.Run(ctx, func(workCtx context.Context) error {
+	return lease.Run(ctx, func(workCtx context.Context) error {
 		repo, err := r.stageRepository(scope)
 		if err != nil {
 			return err
@@ -152,10 +151,9 @@ func (r *StageReconciler) prepareStagePlannerIntent(ctx context.Context, scope *
 			return err
 		}
 		writer := r.stageIntentWriter(repo, project, lease, requested.Time)
-		result, err = writer.Ensure(workCtx, scope, input, attempt, requested)
+		_, err = writer.Ensure(workCtx, scope, input, attempt, requested)
 		return err
 	})
-	return result, err
 }
 
 // The requested time is the one the writer records; a repair slot pins its cap to it.
