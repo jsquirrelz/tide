@@ -25,6 +25,7 @@ import (
 
 	tideprojectv1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/stage"
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -80,6 +81,9 @@ func (v *StageCustomValidator) ValidateCreate(ctx context.Context, obj *tideproj
 	}
 	if obj.Spec.Cull != nil {
 		return nil, fmt.Errorf("stage cull requires a previously admitted revision")
+	}
+	if obj.Spec.PlanChanges != nil {
+		return nil, fmt.Errorf("plan changes require a plan that waits for approval")
 	}
 	// Kubernetes assigns the UID before CREATE admission, but the child is
 	// not stored yet. Validate proposed containment and authoritative parents;
@@ -187,6 +191,9 @@ func (v *StageCustomValidator) validateSpecUpdate(ctx context.Context, oldObj, n
 	if oldSpec.Cull != nil || newSpec.Cull != nil {
 		return v.validateStageCull(ctx, oldObj, oldSpec, newSpec)
 	}
+	if !apiequality.Semantic.DeepEqual(oldSpec.PlanChanges, newSpec.PlanChanges) {
+		return v.validatePlanChanges(ctx, oldObj, oldSpec, newSpec)
+	}
 	ancestry, err := stage.ReadAncestry(ctx, v.Reader, newObj)
 	if err != nil {
 		return err
@@ -205,7 +212,12 @@ func (v *StageCustomValidator) validateSpecUpdate(ctx context.Context, oldObj, n
 			if err != nil {
 				return err
 			}
-			if err := stage.ValidateRepairPlanUpdate(ctx, repo, oldObj, newSpec.Plan); err != nil {
+			if stage.PlanChangesPending(oldObj) {
+				err = stage.ValidatePlanChangesPublication(ctx, repo, oldObj, newSpec.Plan, stage.ResolvePolicy(ancestry.PolicyLayers()...))
+			} else {
+				err = stage.ValidateRepairPlanUpdate(ctx, repo, oldObj, newSpec.Plan)
+			}
+			if err != nil {
 				return err
 			}
 			newSpec.Plan = oldSpec.Plan
@@ -309,6 +321,27 @@ func (v *StageCustomValidator) validateStageCull(ctx context.Context, old *tidep
 	}
 	_, err := stage.CullTargets(ctx, v.Reader, old, request)
 	return err
+}
+
+// A request stands alone: it never changes the proposal it asks to revise, and
+// a recorded one is neither withdrawn nor rewritten while its planner works.
+func (v *StageCustomValidator) validatePlanChanges(ctx context.Context, old *tideprojectv1alpha3.Stage, before, after *tideprojectv1alpha3.StageSpec) error {
+	request := after.PlanChanges
+	before.PlanChanges, after.PlanChanges = nil, nil
+	if request == nil {
+		return fmt.Errorf("requested plan changes cannot be withdrawn")
+	}
+	if !apiequality.Semantic.DeepEqual(before, after) {
+		return fmt.Errorf("a request for plan changes cannot change the proposal")
+	}
+	if err := stage.ValidatePlanChangesRequest(ctx, v.Reader, old, request); err != nil {
+		return err
+	}
+	repo, err := stage.OpenStageRepository(v.WorkspaceRoot, old.Spec.ProjectRef.UID)
+	if err != nil {
+		return fmt.Errorf("read the retained plan: %w", err)
+	}
+	return stage.CheckPlanChangesFit(ctx, repo, old, request)
 }
 
 func (v *StageCustomValidator) validateFirstStagePlan(ctx context.Context, oldObj *tideprojectv1alpha3.Stage, plan *tideprojectv1alpha3.StagePlanBinding, policy stage.ResolvedPolicy) error {

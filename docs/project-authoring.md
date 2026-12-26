@@ -405,7 +405,7 @@ fails by design.
 Once your Project is authored and applied:
 
 - **Drive your project:** [`docs/cli.md`](cli.md) — operator-facing CLI verbs
-  (`tide apply`, `tide watch`, `tide approve`, `tide reject`, `tide resume`,
+  (`tide apply`, `tide watch`, `tide approve`, `tide request-changes`, `tide reject`, `tide resume`,
   `tide cancel`). Install from the GitHub Release tarball or
   `go install github.com/jsquirrelz/tide/cmd/tide@latest` (krew-index
   submission pending — see docs/cli.md §1).

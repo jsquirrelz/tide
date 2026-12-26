@@ -142,7 +142,10 @@ func TestStageApprovalCandidatesFilterAndBound(t *testing.T) {
 			approved.Status.Approval = &tidev1.StageApprovalRecord{ProjectUID: options.ProjectUID, StageUID: options.UID,
 				Key: approved.Status.PendingRevision.Key, ArtifactHash: approved.Spec.Plan.Artifact.SHA256,
 				EffectivePolicyDigest: approved.Status.PendingRevision.EffectivePolicyDigest, ApprovedAt: metav1.Now(), Actor: options.Actor}
-			objects := []client.Object{project, selected, foreign, stale, approved}
+			sentBack := selected.DeepCopy()
+			sentBack.Name = "sent-back"
+			sentBack.Spec.PlanChanges = &tidev1.StagePlanChanges{Target: sentBack.Status.PendingRevision.Key, Feedback: "declare the dependency", Actor: options.Actor, RequestedAt: metav1.Now()}
+			objects := []client.Object{project, selected, foreign, stale, approved, sentBack}
 			if many {
 				for n := range 17 {
 					extra := selected.DeepCopy()
@@ -157,7 +160,7 @@ func TestStageApprovalCandidatesFilterAndBound(t *testing.T) {
 				t.Fatal("discovery approved a candidate")
 			}
 			message := err.Error()
-			for _, excluded := range []string{"stage/foreign", "stage/stale", "stage/approved"} {
+			for _, excluded := range []string{"stage/foreign", "stage/stale", "stage/approved", "stage/sent-back"} {
 				if strings.Contains(message, excluded) {
 					t.Fatalf("invalid candidate displayed: %s", message)
 				}

@@ -148,13 +148,15 @@ func TestStageInspectionApprovalRefusesStaleAndAdmittedBindings(t *testing.T) {
 	project.UID = "project-uid"
 	digest := strings.Repeat("a", 64)
 	original := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Name: "stage", Namespace: "ns", UID: "stage-uid", Generation: 7, ResourceVersion: "42"}, Spec: tidev1.StageSpec{ProjectRef: tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}, Plan: &tidev1.StagePlanBinding{Revision: 1, Digest: digest, ChildMode: "tasks", Artifact: tidev1.StageArtifactRef{SHA256: digest}, ChildrenManifest: tidev1.StageArtifactRef{SHA256: digest}}}, Status: tidev1.StageStatus{PendingRevision: &tidev1.StageAdmissionRecord{Key: tidev1.StageRevisionKey{Revision: 1, PlanDigest: digest}, Artifact: tidev1.StageArtifactRef{SHA256: digest}, Manifest: tidev1.StageArtifactRef{SHA256: digest}, ManifestDigest: digest, EffectivePolicyDigest: digest, ChildMode: "tasks"}}}
-	for _, scenario := range []string{"eligible", "matching approval", "revision changed", "policy changed", "manifest changed", "admitted", "retained admitted", "invalid digest", "missing identity", "terminating"} {
+	for _, scenario := range []string{"eligible", "matching approval", "revision changed", "policy changed", "manifest changed", "admitted", "retained admitted", "invalid digest", "missing identity", "terminating", "sent back"} {
 		t.Run(scenario, func(t *testing.T) {
 			scope := original.DeepCopy()
 			matches := false
 			switch scenario {
 			case "matching approval":
 				matches = true
+			case "sent back":
+				scope.Spec.PlanChanges = &tidev1.StagePlanChanges{Target: scope.Status.PendingRevision.Key}
 			case "revision changed":
 				scope.Spec.Plan.Revision++
 			case "policy changed":

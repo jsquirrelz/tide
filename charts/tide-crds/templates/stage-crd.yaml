@@ -489,6 +489,44 @@ spec:
                 - digest
                 - revision
                 type: object
+              planChanges:
+                description: PlanChanges is the latest request to revise a plan before
+                  its approval.
+                properties:
+                  actor:
+                    description: Actor is provenance. RBAC, not this string, authorizes
+                      the write.
+                    maxLength: 253
+                    minLength: 1
+                    type: string
+                  feedback:
+                    maxLength: 16384
+                    minLength: 1
+                    type: string
+                  requestedAt:
+                    format: date-time
+                    type: string
+                  target:
+                    description: StageRevisionKey pins material content independently
+                      of display names.
+                    properties:
+                      planDigest:
+                        pattern: ^[a-f0-9]{64}$
+                        type: string
+                      revision:
+                        format: int64
+                        minimum: 1
+                        type: integer
+                    required:
+                    - planDigest
+                    - revision
+                    type: object
+                required:
+                - actor
+                - feedback
+                - requestedAt
+                - target
+                type: object
               planningPrerequisites:
                 items:
                   description: StagePrerequisite pins the required evidence of a particular

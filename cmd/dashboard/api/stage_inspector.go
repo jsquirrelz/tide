@@ -154,6 +154,8 @@ func stageApprovalHandoff(project *tidev1.Project, scope *tidev1.Stage, digest s
 		reason = "The Project or Stage is terminating."
 	case stageadmission.AdmissionMatches(scope, digest):
 		reason = "This revision is already admitted; approval does not retry or accept work."
+	case stageadmission.PlanChangesPending(scope):
+		reason = "This revision was sent back for changes. Its planner is writing the next one, which needs its own approval."
 	case matches:
 		reason = "A matching revision approval is already recorded; admission and dispatch remain independent."
 	case scope.UID == "" || scope.Generation < 1:

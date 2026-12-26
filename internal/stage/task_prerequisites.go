@@ -186,23 +186,32 @@ func prerequisiteError(p tidev1.StagePrerequisite, err error) error {
 // retained input names it, and the plan it wrote edits that work. A supplied
 // plan has no planner, and a first revision repairs nothing.
 func stageRepairBase(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage) (string, error) {
-	plan := scope.Spec.Plan
-	if plan == nil || plan.Revision < 2 || plan.Artifact.ExecutionID == "" {
-		return "", nil
-	}
-	stage := tidev1.ScopeRef{Kind: kindStage, Name: scope.Name, UID: string(scope.UID)}
-	_, producer, err := ReadPlannerSettlement(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, stage, plan.Artifact.ExecutionID)
-	if err != nil {
+	input, err := PlanRepairInput(ctx, repo, scope)
+	if err != nil || input == nil {
 		return "", err
-	}
-	input, err := ReadPlannerInputArtifact(ctx, repo, stage, producer.Execution.Input)
-	if err != nil {
-		return "", err
-	}
-	if input.Repair == nil {
-		return "", nil
 	}
 	return input.BaseCommit, nil
+}
+
+// PlanRepairInput returns the input of the repair planner that wrote the
+// Stage's current plan, or nil when no repair planned it. The author comes from
+// the plan's own settlement. The Stage's current planner can be another one: a
+// review panel ends with a vote, and a later revision has a planner of its own.
+func PlanRepairInput(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage) (*PlannerInput, error) {
+	plan := scope.Spec.Plan
+	if plan == nil || plan.Revision < 2 || plan.Artifact.ExecutionID == "" {
+		return nil, nil
+	}
+	stage := tidev1.ScopeRef{Kind: kindStage, Name: scope.Name, UID: string(scope.UID)}
+	_, author, err := ReadPlannerSettlement(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, stage, plan.Artifact.ExecutionID)
+	if err != nil {
+		return nil, err
+	}
+	input, err := ReadPlannerInputArtifact(ctx, repo, stage, author.Execution.Input)
+	if err != nil || input.Repair == nil {
+		return nil, err
+	}
+	return input, nil
 }
 
 // laterBase returns the one of two accepted commits that contains the other.

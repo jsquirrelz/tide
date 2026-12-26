@@ -62,6 +62,23 @@ The controller rechecks the record against the current revision, content,
 policy, admission and holds before it admits children. A stale or mismatched
 record is treated as absent.
 
+## Sending a plan back
+
+When the plan needs work, say what has to change instead of approving it:
+
+```bash
+tide request-changes stage/my-stage --namespace team \
+  --revision 1 --digest '<plan-digest>' --actor '<operator-label>' \
+  --expected-uid '<stage-uid>' --project-uid '<project-uid>' \
+  --generation '<observed-metadata-generation>' --feedback-file review.md
+```
+
+The planner revises that plan and publishes the next revision, which waits for
+its own approval. No Task starts meanwhile, and the refused revision can no
+longer be approved. The Stage reports `PlanChangesRequested` until the new plan
+arrives. See [the reference](cli.md#send-a-plan-back-instead-request-changes) for
+what can be sent back.
+
 ## Other human holds
 
 These are not approval gates, but each stops work until a human acts:

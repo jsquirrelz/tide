@@ -70,6 +70,35 @@ the retained evaluator input and a stale approval cannot authorize the
 new revision. At exhaustion, `requireApproval` and `escalate` produce
 distinct holds. Neither launches another attempt.
 
+An operator can send a planner's first plan back while required approval holds
+it. `Stage.spec.planChanges` is `{target: RevisionKey, feedback:
+string[1..16384], actor: string[1..253], requestedAt: Time}`. The request names
+the exact pending revision and voids any approval of it: `ApprovalMatches` is
+false while the target is the current plan. The next planner attempt targets the
+next revision. Its input binds the request and the refused proposal, read from the
+settlement of the planner that wrote it, and keeps the Project base, because no
+work of the refused plan started. The new revision needs its own approval. The
+webhook admits a request that changes nothing else, refuses one after approval or
+admission, and refuses to withdraw or rewrite one while its planner works. A
+planner that ends without a revision permits another request for the same target.
+The planner inputs are the history; no list is kept on the Stage.
+
+Limits: a plan under automatic approval, a supplied plan and a plan that repairs
+judged work are refused. The last one shares a verification window and a sealed
+membership chain with the failed evaluation, which a planner outside that chain
+would break. There is no separate bound on requests: each is a human decision
+that costs one planner run within the Project budget.
+
+Alternatives considered and rejected:
+
+- **Extend `rescope` to pending revisions.** It needs the operator to author the
+  complete replacement. The planner already holds the plan, and a correction is
+  often one sentence.
+- **Replan the same revision.** A revision with two contents breaks the rule that
+  a revision names one plan, on which approvals and retained artifacts rely.
+- **Reuse `tide reject`.** Its Project form halts nothing in Stage mode, and a
+  rejection does not say what should happen next.
+
 The original evaluation starts `loopStartedAt`. The retained membership
 chain connects its paid replacement planner, direct repair Task executors
 and checks, and subsequent independent evaluation. The chain supplies the

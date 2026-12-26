@@ -151,7 +151,7 @@ func (r *StageReconciler) publishPendingStagePlan(ctx context.Context, repo *gog
 	if retainedInput == nil {
 		return fmt.Errorf("publication did not verify retained input")
 	}
-	store := stageadmission.RevisionIntentStore{Repository: repo, Repair: retainedInput.Repair != nil, Reader: r.APIReader, Status: r.Status(), Validate: func(ctx context.Context, scope *tidev1.Stage, _ *tidev1.StageAdmissionRecord) error {
+	store := stageadmission.RevisionIntentStore{Repository: repo, Repair: retainedInput.Repair != nil, Changes: retainedInput.Changes != nil, Reader: r.APIReader, Status: r.Status(), Validate: func(ctx context.Context, scope *tidev1.Stage, _ *tidev1.StageAdmissionRecord) error {
 		return publisher.Check(ctx, scope, ancestry.Project, retainedInput)
 	}}
 	pending, err := store.Record(ctx, published, retainedInput.Policy)
@@ -226,6 +226,16 @@ func (r *StageReconciler) checkStagePlanPublication(ctx context.Context, repo *g
 		actual.BaseCommit = input.BaseCommit
 	} else if isStageRepairPlanner(scope) {
 		return fmt.Errorf("repair planner lacks its original evaluation")
+	} else if input.Changes != nil {
+		if !stageadmission.AnswersPlanChanges(scope, input) {
+			return fmt.Errorf("the plan was written for another request to change it")
+		}
+		if err := r.checkStagePlannerSettlementStopped(ctx, scope); err != nil {
+			return err
+		}
+		actual.Changes = input.Changes
+	} else if stageadmission.PlanChangesPending(scope) {
+		return fmt.Errorf("a plan sent back for changes cannot be published")
 	}
 	if err := r.checkPublicationRound(project, input, actual); err != nil {
 		return err

@@ -392,6 +392,12 @@ func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scop
 		}
 		return
 	}
+	if scenario == stagePlanSentBackScenario {
+		r.Deps.SigningKey = key
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+		assertStagePlanSentBackAPI(ctx, r, observed, project)
+		return
+	}
 	if scenario == "missing Task acceptance contract" {
 		assertStageTaskContractPublicationHeld(ctx, r, observed, project, fault)
 		return
@@ -888,6 +894,9 @@ func assertPlanningRoundAPI(ctx context.Context, r *StageReconciler, scope *tide
 	if repairRoundScenario(scenario) {
 		assertStageRepairAPI(ctx, r, scope, project, scenario)
 	}
+	if scenario == filterPlanSentBackScenario {
+		assertPlanningRoundSentBackAPI(ctx, r, scope, project)
+	}
 }
 
 func runPlanningSlots(ctx context.Context, r *StageReconciler, scope *tidev1.Stage, project *tidev1.Project, noWork bool) {
@@ -910,6 +919,8 @@ func runPlanningSlots(ctx context.Context, r *StageReconciler, scope *tidev1.Sta
 		first += int32(len(roles))
 	}
 	prior := scope.Spec.Plan.DeepCopy()
+	sentBack := stageadmission.PlanChangesPending(scope)
+	repairing := prior != nil && !sentBack
 	initial := project.Status.Budget.CostSpentCents
 	ids := make([]string, 0, len(roles))
 	for i, role := range roles {
@@ -920,8 +931,13 @@ func runPlanningSlots(ctx context.Context, r *StageReconciler, scope *tidev1.Sta
 		if prior != nil {
 			in, err := stageadmission.ReadPlannerExecutionInput(ctx, repo, scope)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(in.Repair).NotTo(BeNil())
-			Expect(in.Repair.Outcome).To(Equal(*scope.Status.VerificationExecution.Output))
+			if sentBack {
+				Expect(stageadmission.AnswersPlanChanges(scope, in)).To(BeTrue())
+				Expect(in.Changes.Refused.Output.ExecutionID).To(Equal(prior.Artifact.ExecutionID))
+			} else {
+				Expect(in.Repair).NotTo(BeNil())
+				Expect(in.Repair.Outcome).To(Equal(*scope.Status.VerificationExecution.Output))
+			}
 			Expect(in.Round.Prior).To(HaveLen(i))
 			for j, id := range in.Round.Prior {
 				Expect(id).To(Equal(ids[j]))
@@ -962,7 +978,7 @@ func runPlanningSlots(ctx context.Context, r *StageReconciler, scope *tidev1.Sta
 			Expect(env.Prompt).NotTo(ContainSubstring("First proposal"))
 		}
 		finishPlanningRoundJob(ctx, r, scope, project, &job, i, seats, noWork)
-		if prior != nil {
+		if repairing {
 			// A repair first settles the Job against the failed evaluation.
 			// Only the following reconcile can advance or publish its slot.
 			_, err = r.Reconcile(ctx, req)
@@ -999,12 +1015,16 @@ func runPlanningSlots(ctx context.Context, r *StageReconciler, scope *tidev1.Sta
 		producer = ids[len(ids)-1]
 	}
 	Expect(scope.Spec.Plan.Artifact.ExecutionID).To(Equal(producer))
-	Expect(scope.Status.AdmittedRevision).NotTo(BeNil())
-	Expect(scope.Status.AdmittedRevision.Seal).NotTo(BeEmpty())
+	if approval := project.Spec.StageDefaults.Approval; approval != nil && *approval.Mode == "required" {
+		Expect(scope.Status.AdmittedRevision).To(BeNil())
+	} else {
+		Expect(scope.Status.AdmittedRevision).NotTo(BeNil())
+		Expect(scope.Status.AdmittedRevision.Seal).NotTo(BeEmpty())
+	}
 	history, err := stageadmission.ReadSettledPlannerRound(ctx, repo, scope)
 	Expect(err).NotTo(HaveOccurred())
 	Expect(history).To(HaveLen(len(roles)))
-	if prior != nil {
+	if repairing {
 		terminal := history[len(history)-1].Input
 		loop, err := stageadmission.ReadVerificationLoop(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, terminal.Stage, terminal.Repair.LoopID)
 		Expect(err).NotTo(HaveOccurred())

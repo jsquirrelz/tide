@@ -137,11 +137,11 @@ func (r *TaskReconciler) stageTaskRevisionRepairs(ctx context.Context, repo *gog
 	if plan.Revision < 2 || plan.Artifact.ExecutionID == "" {
 		return true, nil
 	}
-	if planner == nil || planner.ID != plan.Artifact.ExecutionID {
+	if planner == nil || planner.TargetRevision != plan.Revision {
 		return false, nil // The Stage is planning the revision that replaces this one.
 	}
-	input, err := stageadmission.ReadPlannerExecutionInput(ctx, repo, &parent)
-	return err == nil && input.Repair == nil, err
+	repair, err := stageadmission.PlanRepairInput(ctx, repo, &parent)
+	return err == nil && repair == nil, err
 }
 
 func (r *TaskReconciler) prepareStageTaskRepair(ctx context.Context, repo *gogit.Repository, task *tidev1.Task, lease *stageadmission.AdmissionLease, source stageadmission.TaskRepairSource, limit int32) error {

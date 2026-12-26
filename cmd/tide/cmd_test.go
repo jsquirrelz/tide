@@ -70,6 +70,7 @@ func TestHelpListsAllVerbs(t *testing.T) {
 		"watch",
 		"tail",
 		"approve",
+		"request-changes",
 		"reject",
 		"cancel",
 		"resume",
@@ -443,7 +444,7 @@ func TestApplyWithoutPromptFileKeepsFirstDocBehavior(t *testing.T) {
 // Instead, each rejects an invocation without the required <project> / <task>
 // arg via cobra's Args: ExactArgs(1) guard.
 func TestStubVerbsRequireArgs(t *testing.T) {
-	for _, verb := range []string{"tail", "approve", "reject", "cancel", "resume"} {
+	for _, verb := range []string{"tail", "approve", "request-changes", "reject", "cancel", "resume"} {
 		root := newTestRoot(t)
 		var out bytes.Buffer
 		root.SetOut(&out)

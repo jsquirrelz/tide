@@ -20,10 +20,10 @@ import tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 
 // ApprovalMatches checks the operator record against the current proposal and
 // resolved policy digest. Stale records remain inspectable; this function never
-// clears them. Callers must independently validate ancestry, canonical proposal
+// clears them. A plan sent back for changes can no longer be approved. Callers must independently validate ancestry, canonical proposal
 // content, admission, holds and acceptance. Matching alone authorizes no Job.
 func ApprovalMatches(stage *tidev1alpha3.Stage, effectivePolicyDigest string) bool {
-	if !bindingInputsValid(stage, effectivePolicyDigest) {
+	if !bindingInputsValid(stage, effectivePolicyDigest) || PlanChangesPending(stage) {
 		return false
 	}
 	approval := stage.Status.Approval

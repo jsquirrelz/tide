@@ -34,6 +34,7 @@ type RevisionIntentStore struct {
 	Reader     client.Reader
 	Status     client.SubResourceWriter
 	Repair     bool // Validate also proves the retained failed evaluation and exact paid replacement.
+	Changes    bool // The plan answers an operator's request to change the pending one.
 	Validate   func(context.Context, *tidev1.Stage, *tidev1.StageAdmissionRecord) error
 }
 
@@ -69,6 +70,10 @@ func (s RevisionIntentStore) Record(ctx context.Context, expected *tidev1.Stage,
 	}
 	if s.Repair {
 		if err := s.validateRepairRevision(ctx, current, plan, digest, policy); err != nil {
+			return nil, err
+		}
+	} else if s.Changes {
+		if err := s.validateChangedRevision(ctx, current, plan, policy); err != nil {
 			return nil, err
 		}
 	} else if current.Status.PendingRevision != nil || current.Status.AdmittedRevision != nil {
