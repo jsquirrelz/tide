@@ -58,7 +58,7 @@ func (r *StageReconciler) reconcileStagePlannerIntent(ctx context.Context, scope
 		condition.Reason = "PlanAlreadySupplied"
 		condition.Message = "This Stage already has a plan; authoring preparation is not required"
 	} else {
-		_, workErr = r.prepareStagePlannerIntent(ctx, scope)
+		workErr = r.prepareStagePlannerIntent(ctx, scope)
 		if workErr == nil {
 			condition.Status = metav1.ConditionTrue
 			condition.Reason = "PlannerIntentRecorded"
@@ -115,46 +115,45 @@ func stagePlannerIntentResult(workErr error) (ctrl.Result, error) {
 	return ctrl.Result{RequeueAfter: 30 * time.Second}, workErr
 }
 
-func (r *StageReconciler) prepareStagePlannerIntent(ctx context.Context, scope *tidev1.Stage) (*tidev1.Stage, error) {
+func (r *StageReconciler) prepareStagePlannerIntent(ctx context.Context, scope *tidev1.Stage) error {
 	ancestry, err := stageadmission.ReadAncestry(ctx, r.APIReader, scope)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	lease, err := acquireStageWork(ctx, "planner-preparation", r.APIReader, r.Client, ancestry.Project)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	var result *tidev1.Stage
-	err = lease.Run(ctx, func(workCtx context.Context) error {
+	return lease.Run(ctx, func(workCtx context.Context) error {
 		repo, err := r.stageRepository(scope)
 		if err != nil {
 			return err
 		}
 		// A manager restart with dispatch disabled can observe a later
 		// requested slot. Rebuild that slot and revalidate its original inputs.
+		// Requested plan changes start a new slot after the settled one.
 		var position *stageadmission.PlannerRoundStep
 		requested := metav1.NewTime(time.Now().UTC().Truncate(time.Second))
-		if scope.Status.PlannerExecution != nil {
+		attempt := int32(1)
+		if e := scope.Status.PlannerExecution; e != nil {
 			retained, err := stageadmission.ReadPlannerExecutionInput(workCtx, repo, scope)
 			if err != nil {
 				return err
 			}
-			position = retained.Round
-			requested = scope.Status.PlannerExecution.RequestedAt
+			if stageadmission.PlanChangesPending(scope) && !stageadmission.AnswersPlanChanges(scope, retained) {
+				attempt = e.Attempt + 1
+			} else {
+				position, requested, attempt = retained.Round, e.RequestedAt, e.Attempt
+			}
 		}
 		input, project, err := r.stagePlannerInputAt(workCtx, repo, scope, position, requested.Time)
 		if err != nil {
 			return err
 		}
 		writer := r.stageIntentWriter(repo, project, lease, requested.Time)
-		attempt := int32(1)
-		if scope.Status.PlannerExecution != nil {
-			attempt = scope.Status.PlannerExecution.Attempt
-		}
-		result, err = writer.Ensure(workCtx, scope, input, attempt, requested)
+		_, err = writer.Ensure(workCtx, scope, input, attempt, requested)
 		return err
 	})
-	return result, err
 }
 
 // The requested time is the one the writer records; a repair slot pins its cap to it.
@@ -232,7 +231,15 @@ func (r *StageReconciler) stagePlannerInputAt(ctx context.Context, repo *gogit.R
 	}
 	base := ancestry.Project.Status.Git.BaseSHA
 	var repair *stageadmission.PlannerRepair
-	if scope.Spec.Plan != nil {
+	var changes *stageadmission.PlannerChanges
+	if stageadmission.PlanChangesPending(scope) {
+		// None of the refused plan's work started, so the base stays the Project's.
+		changes, err = stageadmission.NewPlannerChanges(ctx, repo, scope)
+		if err != nil {
+			return nil, nil, err
+		}
+		revision = scope.Spec.Plan.Revision + 1
+	} else if scope.Spec.Plan != nil {
 		repair, base, err = r.stageRepairContext(ctx, repo, scope, ancestry)
 		if err != nil {
 			return nil, nil, err
@@ -246,7 +253,7 @@ func (r *StageReconciler) stagePlannerInputAt(ctx context.Context, repo *gogit.R
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %v", errStagePlanningHeld, err)
 	}
-	input.Repair = repair
+	input.Repair, input.Changes = repair, changes
 	if round != nil {
 		if err := r.bindPlanningSlot(ctx, repo, scope, ancestry.Project, input, round, position); err != nil {
 			return nil, nil, err

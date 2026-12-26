@@ -97,7 +97,7 @@ func isStageApprovalCandidate(stage *tidev1.Stage, project *tidev1.Project) bool
 		return false
 	}
 	options := operator.StageApprovalOptions{Revision: stage.Spec.Plan.Revision, Digest: stage.Spec.Plan.Digest}
-	if options.Revision < 1 || !operator.ApprovalDigest(options.Digest) ||
+	if options.Revision < 1 || !operator.ApprovalDigest(options.Digest) || stageadmission.PlanChangesPending(stage) ||
 		operator.ValidateStageApprovalBinding(stage, options) != nil {
 		return false
 	}

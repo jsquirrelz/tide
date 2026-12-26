@@ -218,15 +218,15 @@ func (r *TaskReconciler) stageRepairTaskWindowCaps(ctx context.Context, repo *go
 	if plan.Artifact.SourceUID != ref.UID {
 		return dispatch.Caps{}, fmt.Errorf("repair Task has no matching parent")
 	}
-	if parent.Status.PlannerExecution == nil || parent.Status.PlannerExecution.ID != plan.Artifact.ExecutionID {
-		return dispatch.Caps{}, fmt.Errorf("repair Task parent changed")
-	}
-	planner, err := stageadmission.ReadPlannerExecutionInput(ctx, repo, &parent)
+	planner, err := stageadmission.PlanRepairInput(ctx, repo, &parent)
 	if err != nil {
 		return dispatch.Caps{}, err
 	}
-	if planner.Repair == nil {
+	if planner == nil {
 		return caps, nil
+	}
+	if parent.Status.PlannerExecution == nil || parent.Status.PlannerExecution.ID != plan.Artifact.ExecutionID {
+		return dispatch.Caps{}, fmt.Errorf("repair Task parent changed")
 	}
 	worker, err := stageRepairWindowWorkerSeconds(ctx, repo, parent.Namespace, parent.Spec.ProjectRef, planner.Stage, planner.Repair.LoopID, requested, int64(caps.WallClockSeconds), role)
 	if err != nil {
@@ -509,15 +509,18 @@ func (r *TaskReconciler) stageTaskRepairAdmission(ctx context.Context, repo *gog
 	if err := r.Deps.CompletionReader.Get(ctx, client.ObjectKey{Namespace: task.Namespace, Name: ref.Name}, &parent); err != nil {
 		return err
 	}
-	if string(parent.UID) != ref.UID || !reflect.DeepEqual(parent.Spec.Plan, plan) || parent.Status.PlannerExecution == nil || parent.Status.PlannerExecution.ID != plan.Artifact.ExecutionID {
+	if string(parent.UID) != ref.UID || !reflect.DeepEqual(parent.Spec.Plan, plan) {
 		return fmt.Errorf("repair Task parent changed")
 	}
-	planner, err := stageadmission.ReadPlannerExecutionInput(ctx, repo, &parent)
+	planner, err := stageadmission.PlanRepairInput(ctx, repo, &parent)
 	if err != nil {
 		return err
 	}
-	if planner.Repair == nil {
+	if planner == nil {
 		return nil
+	}
+	if parent.Status.PlannerExecution == nil || parent.Status.PlannerExecution.ID != plan.Artifact.ExecutionID {
+		return fmt.Errorf("repair Task parent changed")
 	}
 	event, err := stageadmission.RepairTaskEvent(ctx, repo, &parent, task, check)
 	if err != nil {

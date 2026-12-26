@@ -172,6 +172,7 @@ func assertStageTaskNormalDispatch(ctx context.Context, parent *StageReconciler,
 	Expect(work).NotTo(BeNil())
 	Expect(dependent).NotTo(BeNil())
 	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	planned := project.Status.Budget.CostSpentCents
 	project.Spec.Budget.AbsoluteCapCents = 1
 	if project.Annotations == nil {
 		project.Annotations = map[string]string{}
@@ -315,7 +316,7 @@ func assertStageTaskNormalDispatch(ctx context.Context, parent *StageReconciler,
 	Expect(work.Status.StageExecution.Settled).To(BeTrue())
 	Expect(*work.Status.StageExecution.SettledCostCents).To(Equal(int64(41)))
 	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
-	Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(78)))
+	Expect(project.Status.Budget.CostSpentCents).To(Equal(planned + 41))
 	Expect(project.Status.Budget.PendingUsage).To(BeNil())
 	Expect(store.TotalReservedForProject(project)).To(BeZero())
 	repo, err := openStageRepository(parent.WorkspaceRoot, string(project.UID))
@@ -339,7 +340,7 @@ func assertStageTaskNormalDispatch(ctx context.Context, parent *StageReconciler,
 	Expect(k8sClient.Delete(ctx, &job, client.PropagationPolicy(metav1.DeletePropagationBackground))).To(Succeed())
 	Expect(reconcile(work)).To(Succeed())
 	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
-	Expect(project.Status.Budget.CostSpentCents).To(Equal(int64(78)))
+	Expect(project.Status.Budget.CostSpentCents).To(Equal(planned + 41))
 	Expect(dependent.Status.StageExecution).To(BeNil())
 	assertStageTaskCheckNormalDispatch(ctx, tr, work, project, &ready, accept)
 	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(work), work)).To(Succeed())

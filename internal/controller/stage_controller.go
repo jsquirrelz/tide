@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 
@@ -129,6 +130,9 @@ func (r *StageReconciler) reconcileStage(ctx context.Context, req ctrl.Request) 
 			return ctrl.Result{}, err
 		}
 	}
+	if handled, result, err := r.reconcileStagePlanChanges(ctx, &scope); handled || err != nil {
+		return result, err
+	}
 	if handled, result, err := r.reconcileStagePlannerDispatch(ctx, &scope); handled || err != nil {
 		return result, err
 	}
@@ -140,6 +144,10 @@ func (r *StageReconciler) reconcileStage(ctx context.Context, req ctrl.Request) 
 			return ctrl.Result{}, err
 		}
 		return r.holdStoppedStagePlanner(ctx, &scope)
+	}
+	if stageadmission.PlanChangesPending(&scope) && scope.Status.AdmittedRevision == nil {
+		// The refused plan never reaches admission. Its successor is on the way.
+		return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
 	}
 	return r.reconcileStageAdmission(ctx, &scope)
 }
@@ -234,7 +242,7 @@ const stagePlannerUnknownReason = stageadmission.StagePlannerUnknownReason
 // attempt and the reviewed replacement instead of reporting planning as pending.
 func stagePlannerStopped(scope *tidev1.Stage) string {
 	e := scope.Status.PlannerExecution
-	if scope.Spec.Plan != nil || scope.Status.AdmittedRevision != nil || e == nil || !e.Settled || e.State != stageExecutionUnknown {
+	if scope.Spec.Plan != nil && !stageadmission.PlanChangesPending(scope) || scope.Status.AdmittedRevision != nil || e == nil || !e.Settled || e.State != stageExecutionUnknown {
 		return ""
 	}
 	return fmt.Sprintf("Planner %s attempt %d stopped without a result and keeps its reserved charge. %s", e.ID, e.Attempt, stagePlannerReplacement(scope))
@@ -242,10 +250,14 @@ func stagePlannerStopped(scope *tidev1.Stage) string {
 
 // stagePlannerReplacement names what an operator can replace once a planner
 // ended without a plan: the Stage's own admitted revision when the planner was
-// repairing it, else the revision of the Stage that contains it.
+// repairing it, the plan that was sent back when it was revising one, else the
+// revision of the Stage that contains it.
 func stagePlannerReplacement(scope *tidev1.Stage) string {
 	if admitted := scope.Status.AdmittedRevision; admitted != nil {
 		return stageTaskReplacement(tidev1.TaskStageRef{Name: scope.Name, UID: string(scope.UID), Revision: admitted.Key.Revision})
+	}
+	if stageadmission.PlanChangesPending(scope) {
+		return "Review the retained evidence, then send revision " + strconv.FormatInt(scope.Spec.Plan.Revision, 10) + " back again with tide request-changes stage/" + scope.Name
 	}
 	if parent := scope.Spec.ParentRef; parent.Kind == stageKind {
 		return stageTaskReplacement(tidev1.TaskStageRef{Name: parent.Name, UID: parent.UID, Revision: scope.Spec.ParentAdmission.Revision})

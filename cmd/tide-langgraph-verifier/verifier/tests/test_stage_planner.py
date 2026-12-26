@@ -323,6 +323,21 @@ def test_bound_emission_fits_the_project_capacity(tmp_path, mode, members, limit
     assert refused in str(rejected.value)
 
 
+def test_bound_emission_lets_a_plan_sent_back_change_its_criteria(tmp_path):
+    """An operator's feedback can correct a criterion. Only a repair, which an
+    independent check judged by the criteria, has to keep them."""
+    from verifier.stage_emission import bind_emission, parse_emission
+
+    refused = proposal()
+    planning = {"baseCommit": "a" * 40, "targetRevision": 2,
+                "scope": {"projectRef": {"uid": "project-uid"}, "priorPlan": {"revision": 1, "acceptance": refused["acceptance"]}},
+                "changes": {"request": {"target": {"revision": 1}, "feedback": "Name the file in the criterion"},
+                            "refused": {"proposal": json.dumps(refused)}}}
+    schema = bind_emission("Revise the Stage proposal in changes.refused:\n" + json.dumps(planning), str(tmp_path))
+    body = {**proposal(), "acceptance": [{"id": "done", "description": "out.txt passes its check"}]}
+    parse_emission(json.dumps(body), schema)
+
+
 @pytest.mark.parametrize("change,differs", [
     ("none", None), ("reworded", '["done"]'), ("dropped", '["safe"]'), ("added", '["extra"]'), ("reordered", "order"),
 ])

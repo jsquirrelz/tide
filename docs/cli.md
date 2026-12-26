@@ -281,6 +281,38 @@ it could record approval of a revision that replaced the reviewed one.
 it is ignored with a warning. The workbench inspector's copyable command
 carries `--generation`.
 
+#### Send a plan back instead: `request-changes`
+
+A plan that is not right yet goes back to its planner with your feedback:
+
+```bash
+tide request-changes stage/my-stage --namespace my-namespace \
+  --revision 1 --digest '<plan-digest>' --actor '<operator-label>' \
+  --expected-uid '<stage-uid>' --project-uid '<project-uid>' \
+  --generation '<observed-metadata-generation>' \
+  --feedback-file review.md
+```
+
+The flags are those of `approve`, plus `--feedback <text>` or
+`--feedback-file <path>` (`-` reads standard input; at most 16384 characters).
+A new planner run starts from the plan you refused and your feedback, in the same
+Project and from the same base commit, and writes the next revision. That
+revision needs its own approval. The plan you sent back can no longer be
+approved, and none of its Tasks start.
+
+- It works on a planner's first plan while `approval.mode: required` holds it.
+  Replace an approved revision with [`rescope`](#310-rescope--replace-a-stage-revision).
+  A plan that repairs checked work cannot be sent back yet: approve it, then
+  rescope it. A supplied plan has no planner to go back to.
+- One request runs at a time. If the new planner run fails or its plan is
+  refused, send the revision back again. Repeating a recorded command does nothing.
+- Each request costs one planning run, within the Project's budget.
+- The planner reads the refused plan and your feedback in one input of at most
+  256 KiB. A larger request is refused, and the plan can still be approved.
+- The request writes `spec.planChanges`, so the caller needs patch access to
+  `stages`. The planner's retained input keeps the request, your feedback and the
+  refused proposal.
+
 Matching existing approval preserves its timestamp, so replaying the command
 after an uncertain write is idempotent. Approval never discovers its
 target. `tide approve PROJECT` lists

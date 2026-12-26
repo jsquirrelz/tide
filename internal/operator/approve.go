@@ -93,16 +93,7 @@ func ApproveStage(
 	// record binds; a retry never records a policy that changed under it.
 	var policy string
 	fence := func(stage *tidev1.Stage) error {
-		if string(stage.UID) != options.UID ||
-			!stage.DeletionTimestamp.IsZero() ||
-			stage.Spec.ProjectRef.UID != options.ProjectUID {
-			return fmt.Errorf("tide: Stage snapshot or Project identity changed; inspect again")
-		}
-		if stage.Generation != options.Generation {
-			return fmt.Errorf("tide: Stage snapshot or Project identity changed; inspect again "+
-				"(generation %d, inspected %d)", stage.Generation, options.Generation)
-		}
-		if err := ValidateStageApprovalBinding(stage, options); err != nil {
+		if err := checkReviewedPlan(stage, options); err != nil {
 			return err
 		}
 		if policy == "" {
@@ -114,6 +105,10 @@ func ApproveStage(
 	}
 	key := client.ObjectKey{Namespace: ns, Name: name}
 	err = WriteFenced(ctx, c, key, fence, func(stage *tidev1.Stage) error {
+		if stageadmission.PlanChangesPending(stage) {
+			return fmt.Errorf("tide: revision %d was sent back for changes and cannot be approved; "+
+				"wait for the next revision", options.Revision)
+		}
 		if _, err := stageadmission.ReadAncestry(ctx, c, stage); err != nil {
 			return fmt.Errorf("tide: Stage ancestry could not be verified: %w", err)
 		}
@@ -137,6 +132,21 @@ func ApproveStage(
 		return err
 	}
 	return nil
+}
+
+// checkReviewedPlan fences what the operator reviewed: the Stage and Project
+// identities, the spec generation and the pending revision with its artifact.
+func checkReviewedPlan(stage *tidev1.Stage, options StageApprovalOptions) error {
+	if string(stage.UID) != options.UID ||
+		!stage.DeletionTimestamp.IsZero() ||
+		stage.Spec.ProjectRef.UID != options.ProjectUID {
+		return fmt.Errorf("tide: Stage snapshot or Project identity changed; inspect again")
+	}
+	if stage.Generation != options.Generation {
+		return fmt.Errorf("tide: Stage snapshot or Project identity changed; inspect again "+
+			"(generation %d, inspected %d)", stage.Generation, options.Generation)
+	}
+	return ValidateStageApprovalBinding(stage, options)
 }
 
 // ValidateStageApprovalBinding checks that options name the Stage's pending,

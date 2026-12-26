@@ -334,6 +334,21 @@ type StageCull struct {
 	RequestedAt metav1.Time `json:"requestedAt"`
 }
 
+// StagePlanChanges sends the plan that waits for approval back to its planner
+// with an operator's feedback. The target can no longer be approved, and the
+// plan that answers the request is the next revision, with its own approval.
+type StagePlanChanges struct {
+	Target StageRevisionKey `json:"target"`
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=16384
+	Feedback string `json:"feedback"`
+	// Actor is provenance. RBAC, not this string, authorizes the write.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	Actor       string      `json:"actor"`
+	RequestedAt metav1.Time `json:"requestedAt"`
+}
+
 // StageRescope binds a reviewed replacement to one sealed revision.
 // +kubebuilder:validation:XValidation:rule="self.toRevision > self.from.revision",message="rescope must advance the revision"
 type StageRescope struct {
@@ -380,6 +395,9 @@ type StageSpec struct {
 	Rescope *StageRescope `json:"rescope,omitempty"`
 	// +optional
 	Cull *StageCull `json:"cull,omitempty"`
+	// PlanChanges is the latest request to revise a plan before its approval.
+	// +optional
+	PlanChanges *StagePlanChanges `json:"planChanges,omitempty"`
 	// +optional
 	Plan *StagePlanBinding `json:"plan,omitempty"`
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="projectRef is immutable"
