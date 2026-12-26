@@ -267,9 +267,18 @@ func stagePlannerReplacement(scope *tidev1.Stage) string {
 
 const (
 	stagePlannerFailedReason = stageadmission.StagePlannerFailedReason
-	// A planner's reason can quote what its model wrote.
-	maxPlannerFailureChars = 1024
+	// A dispatch's reason can quote what its model wrote.
+	maxFailureChars = 1024
 )
+
+// failureText is a dispatch's own reason as one bounded line.
+func failureText(reason string) string {
+	cause := []rune(strings.Join(strings.Fields(reason), " "))
+	if len(cause) > maxFailureChars {
+		cause = append(cause[:maxFailureChars], '…')
+	}
+	return string(cause)
+}
 
 // stagePlannerFailed reports a planner that settled as Failed and whose target
 // revision nobody has supplied since.
@@ -290,12 +299,8 @@ func (r *StageReconciler) holdFailedStagePlanner(ctx context.Context, current *t
 	if err != nil {
 		return err
 	}
-	cause := []rune(strings.Join(strings.Fields(out.Reason), " "))
-	if len(cause) > maxPlannerFailureChars {
-		cause = append(cause[:maxPlannerFailureChars], '…')
-	}
 	e := current.Status.PlannerExecution
-	message := fmt.Sprintf("Planner %s attempt %d failed: %s. %s", e.ID, e.Attempt, string(cause), stagePlannerReplacement(current))
+	message := fmt.Sprintf("Planner %s attempt %d failed: %s. %s", e.ID, e.Attempt, failureText(out.Reason), stagePlannerReplacement(current))
 	return errors.Join(r.recordStagePublicationHold(ctx, current, stagePlannerFailedReason, message), stageadmission.Park(stagePlannerFailedReason, errors.New(message)))
 }
 

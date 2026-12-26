@@ -159,12 +159,14 @@ func TestReadTaskAncestryPropagatesReadFailure(t *testing.T) {
 }
 
 // A completed rescope moves the parent past the Task's revision and keeps the
-// sealed predecessor in history. The Task is retained history: its reads park
+// sealed predecessor in history. A Stage repair keeps no such record, but it
+// replaces a revision only once every Task in it is accepted, so a newer sealed
+// revision proves the same. The Task is retained history: its reads park
 // instead of failing, so error backoff never silences the reconciler. A moved
 // revision without that sealed record still fails closed.
 func TestReadTaskAncestryParksSupersededRevision(t *testing.T) {
 	t.Parallel()
-	for _, record := range []string{"superseded", "unsealed", "other digest", "absent"} {
+	for _, record := range []string{"superseded", "repaired", "unsealed", "other digest", "absent", "repair not sealed", "admitted revision unchanged"} {
 		t.Run(record, func(t *testing.T) {
 			t.Parallel()
 			c, task := taskAncestryFixture(t)
@@ -184,10 +186,21 @@ func TestReadTaskAncestryParksSupersededRevision(t *testing.T) {
 				prior.Admission.Key.PlanDigest = strings.Repeat("d", 64)
 				prior.Request.From = prior.Admission.Key
 			}
-			if record != "absent" {
+			if record == "superseded" || record == "unsealed" || record == "other digest" {
 				parent.Status.Superseded = []tidev1alpha3.SupersededStageRevision{prior}
 			}
 			parent.Spec.Plan.Revision, parent.Spec.Plan.Digest = from.Revision+1, strings.Repeat("b", 64)
+			admitted := &tidev1alpha3.StageAdmissionRecord{Key: tidev1alpha3.StageRevisionKey{Revision: from.Revision + 1, PlanDigest: parent.Spec.Plan.Digest}, Seal: strings.Repeat("e", 64), AdmittedAt: new(metav1.Now())}
+			switch record {
+			case "repaired":
+				parent.Status.AdmittedRevision = admitted
+			case "repair not sealed":
+				admitted.Seal = ""
+				parent.Status.AdmittedRevision = admitted
+			case "admitted revision unchanged":
+				admitted.Key = from
+				parent.Status.AdmittedRevision = admitted
+			}
 			if err := c.Update(context.Background(), &parent); err != nil {
 				t.Fatal(err)
 			}
@@ -196,7 +209,7 @@ func TestReadTaskAncestryParksSupersededRevision(t *testing.T) {
 				t.Fatalf("superseded Task read current ancestry: %+v", got)
 			}
 			o, parked := OutcomeOf(err)
-			if record != "superseded" {
+			if record != "superseded" && record != "repaired" {
 				if parked || errors.Is(err, ErrTaskRevisionSuperseded) {
 					t.Fatalf("unproven supersession became a hold: %v", err)
 				}

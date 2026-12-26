@@ -506,6 +506,14 @@ carries it in `EnvelopeOut.stageProposal`:
 - The final call completes the plan. The worker writes `version`, `manifest` and
   `taskPrompts`, with children in the order first submitted, and validates the
   whole document. A refusal keeps the children.
+- A complete and valid plan of Tasks goes back once when the worker doubts it: the
+  goal or a prompt names a file that is not in the repository and that no Task
+  writes; a Task uses a sibling's file or module without waiting for it; or every
+  Task sets its own checks, which the goal does not spell out, and none runs one of
+  the Project's. The planner corrects the plan or says in `planningMarkdown` why it
+  is right. These rules read prose, so the second answer always stands, and so does
+  the plan if no answer comes. The worker does not ask when few rounds or little time
+  are left.
 - The draft lives as long as one dispatch and is never persisted.
 
 Rejected: the whole plan in one call, because one wrong character lost every
@@ -617,6 +625,18 @@ input tokens and 131,072 output tokens; runtime qualification remains required.
 An iteration is one model round. The worker stops a dispatch that has used its
 last one: 50 for a planner or a check, 100 for a Task that sets no
 `caps.iterations`. The token caps are recorded and not enforced.
+
+An executor that is stopped this way, or for repeating itself, still hands in its
+work when it changed only declared paths. The commit goes to the Task's independent
+check like any other. The check alone accepts it, and what it sends back is
+repaired from that commit. Without such a change the attempt fails, and its
+`runEvidence` holds the last commands and the files it left changed. A repair of a
+failed attempt starts where that attempt did. The calls of one executor reply run in
+their order, so a later edit or command sees the earlier ones.
+
+Rejected: a repair that starts from an uncommitted worktree, because nobody has
+judged it and its bytes are not evidence; and running only the Task's commands at
+the limit, because passing commands do not show that the Task is done.
 
 Project context currently binds regular files at the initialized Project base.
 Stage context binds current published plan/document or manifest references.

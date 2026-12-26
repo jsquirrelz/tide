@@ -882,14 +882,7 @@ func endpointRef(project *tideprojectv1alpha3.Project, level string, verifier bo
 	if project == nil {
 		return ""
 	}
-	if verifier && project.Spec.Subagent.VerifierEndpoint != "" {
-		return project.Spec.Subagent.VerifierEndpoint
-	}
-	cfg := levelConfigForDispatch(project, level)
-	if cfg != nil && cfg.Endpoint != "" {
-		return cfg.Endpoint
-	}
-	return project.Spec.Subagent.Endpoint
+	return podjob.EndpointRef(&project.Spec.Subagent, levelConfigForDispatch(project, level), verifier)
 }
 
 func resolveEndpointProfile(ref string, defaults ProviderDefaults) pkgdispatch.ProviderSpec {

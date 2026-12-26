@@ -812,7 +812,8 @@ def test_the_envelope_bounds_the_model_rounds(tmp_path: Path, monkeypatch, fixtu
             caps={"wallClockSeconds": 900, "iterations": iterations, "inputTokens": 1, "outputTokens": 1},
             verify={"gateCommand": "true", "commands": ["true"]},
         )
-    assert limits[1] == 2 * limits[0]
+    # One step beyond the rounds lets the loop end itself.
+    assert limits[1] - 1 == 2 * (limits[0] - 1)
 
 
 @pytest.mark.parametrize("caps", [None, {}, {"wallClockSeconds": 0}, {"wallClockSeconds": "900"}, {"wallClockSeconds": True}])

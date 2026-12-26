@@ -57,6 +57,9 @@ def test_stage_executor_terminal_identity_and_usage(
 
     def infer(model, prompt, **kwargs):
         kwargs["usage_sink"].update(input_tokens=7, output_tokens=3, iterations=1)
+        if outcome in ("agent-error", *PROVIDER_FAILURES):
+            # Work that was cut off is not handed in: only a loop that ended itself stopped between two edits.
+            (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").write_text("half a resu")
         if outcome == "agent-error":
             raise RuntimeError("fixture inference failure")
         if outcome == "billing-exhaustion":

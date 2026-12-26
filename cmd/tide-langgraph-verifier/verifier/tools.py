@@ -606,14 +606,14 @@ def reset_command_trace() -> None:
 
 
 def drain_command_trace() -> list[str]:
-    """Return the accumulated command trace, bounded to
-    pkg/dispatch.RunEvidence.Bounded parity: at most
-    MAX_RUN_EVIDENCE_COMMANDS entries, each truncated to
+    """Return the accumulated command trace, within the bounds of
+    pkg/dispatch.RunEvidence: the last
+    MAX_RUN_EVIDENCE_COMMANDS entries, which say how the attempt ended, each truncated to
     MAX_RUN_EVIDENCE_COMMAND_BYTES. Mirrors commit.py's
     changed_file_manifest bounding shape. Non-destructive — does not clear
     the trace; [reset_command_trace] owns that, called once per dispatch.
     """
-    bounded = _command_trace[:MAX_RUN_EVIDENCE_COMMANDS]
+    bounded = _command_trace[-MAX_RUN_EVIDENCE_COMMANDS:]
     return [entry[:MAX_RUN_EVIDENCE_COMMAND_BYTES] for entry in bounded]
 
 

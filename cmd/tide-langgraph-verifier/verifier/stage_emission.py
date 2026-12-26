@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from graphlib import CycleError, TopologicalSorter
 from pathlib import PurePosixPath
@@ -18,7 +19,7 @@ from verifier.models.stage_planner_emission import Child, Child1, Manifest, Mani
 from verifier.models.stage_planner_emission import (
     StagePlannerEmission as GeneratedEmission,
 )
-from verifier.stage_task_check import CheckError, _artifacts, _duplicates, _shown
+from verifier.stage_task_check import CheckError, _artifacts, _duplicates, _git, _shown
 
 MAX_EMISSION_BYTES = 1024 * 1024
 MAX_MANIFEST_BYTES = 262144
@@ -26,6 +27,11 @@ MAX_TEXT_BYTES = 65536
 MAX_CHILDREN = 16
 MAX_DEPTH = 4
 MAX_ACTIVE_STAGES = 64
+MAX_FILE_LIST_BYTES = 16 * 1024 * 1024
+
+# A file named in prose: at least one directory, and a name with an extension.
+# A directory with a dot is a host name, a pair of files or a relative path.
+_NAMED_FILE = re.compile(r"(?<![\w./@:-])(?:\.?[\w-]+/)+[\w-]+(?:\.[\w-]+)*\.[A-Za-z]\w*(?![\w/])")
 
 
 def _relative_path(path: str) -> bool:
@@ -130,6 +136,8 @@ class StagePlannerEmission(GeneratedEmission):
     # complete. bind_emission sets both.
     check_fanout: ClassVar[Callable[[str, list[dict]], None]] = staticmethod(lambda mode, children: None)
     check_references: ClassVar[Callable[[Any], None]] = staticmethod(lambda value: None)
+    # What to ask the planner about a plan that is complete and valid.
+    questions: ClassVar[Callable[[dict], list[str]]] = staticmethod(lambda body: [])
 
     @field_validator("manifest", mode="before")
     @classmethod
@@ -231,8 +239,11 @@ def bind_emission(prompt: str, worktree: str) -> type[StagePlannerEmission]:
         limits = planning.get("limits") or {}
         level = len(planning.get("ancestry") or []) or 1
         criteria = planning["scope"]["priorPlan"]["acceptance"] if planning.get("repair") else None
+        goal = planning["scope"].get("goal") or ""
+        verification = ((planning.get("policy") or {}).get("policy") or {}).get("verification") or {}
+        checks = [check for check in (verification.get("gateCommand"), *(verification.get("commands") or [])) if check]
     except (ValueError, KeyError, TypeError, AttributeError):
-        base, owner, supplied, limits, level, criteria = None, None, [], {}, 1, None
+        base, owner, supplied, limits, level, criteria, goal, checks = None, None, [], {}, 1, None, "", []
 
     def known(ref: dict) -> bool:
         if ref in supplied:
@@ -256,6 +267,14 @@ def bind_emission(prompt: str, worktree: str) -> type[StagePlannerEmission]:
                 "A reference may only be copied unchanged from the scope of the planning input"
             )
 
+    def questions(body: dict) -> list[str]:
+        try:
+            files = _git(worktree, "ls-tree", "-r", "-z", "--name-only", "--full-tree", base or "", limit=MAX_FILE_LIST_BYTES)
+            names = files.decode("utf-8", "replace").split("\0")[:-1]
+        except CheckError:
+            names = None
+        return _doubts(body, goal, names, checks, criteria is not None)
+
     def within_dispatch(emission):
         body = emission.model_dump(mode="json", exclude_none=True)
         check_fanout(body["manifest"]["childMode"], body["manifest"]["children"])
@@ -269,7 +288,58 @@ def bind_emission(prompt: str, worktree: str) -> type[StagePlannerEmission]:
         __validators__={"within_dispatch": model_validator(mode="after")(within_dispatch)},
     )
     bound.check_fanout, bound.check_references = staticmethod(check_fanout), staticmethod(check_references)
+    bound.questions = staticmethod(questions)
     return bound
+
+
+def _same_file(path: str, other: str) -> bool:
+    """Prose may leave out leading directories."""
+    return path == other or path.endswith("/" + other) or other.endswith("/" + path)
+
+
+def _uses(prompt: str, path: str) -> bool:
+    """Whether a prompt names this file, or the module it holds."""
+    stem = re.escape(PurePosixPath(path).stem)
+    module = rf"\b{stem}::|\bfrom \.*{stem} import\b|\bimport \.*{stem}\b(?!\s+\w)|\bfrom [\"'][./]+{stem}[\"'.]"
+    return any(_same_file(named, path) for named in _NAMED_FILE.findall(prompt)) or re.search(module, prompt) is not None
+
+
+def _doubts(body: dict, goal: str, files: list[str] | None, checks: list[str], repair: bool) -> list[str]:
+    """What looks wrong in a valid plan of Tasks. Prose is read by rule here, and
+    a plan can have its reasons, so each one is a question to its planner."""
+    manifest, prompts = body["manifest"], body.get("taskPrompts") or {}
+    if manifest["childMode"] != "tasks" or not manifest["children"]:
+        return []
+    specs = {child["childKey"]: child["spec"] for child in manifest["children"]}
+    writes = {key: list(dict.fromkeys(spec["filesTouched"] + spec["declaredOutputPaths"])) for key, spec in specs.items()}
+    said = {key: prompts[spec["promptPath"]] for key, spec in specs.items()}
+    doubts = []
+
+    if files is not None:
+        there = [*files, *(path for paths in writes.values() for path in paths)]
+        named = dict.fromkeys(path for text in (goal, *said.values()) for path in _NAMED_FILE.findall(text))
+        if missing := [path for path in named if not any(_same_file(path, held) or path.startswith(held + "/") for held in there)]:
+            doubts.append(f"the goal or a prompt names {_shown(missing)}, which is not in the repository and which no Task writes")
+
+    waits = {key: {d["childKey"] for d in spec.get("executionDependencies", []) if d.get("childKey")} for key, spec in specs.items()}
+    for _ in waits:
+        waits = {key: before.union(*(waits[other] for other in before)) for key, before in waits.items()}
+    for key in specs if not repair else ():  # a repair starts from work that all of its Tasks can use
+        own = {PurePosixPath(path).stem for path in writes[key]}
+        if needed := [other for other in specs if other != key and other not in waits[key] and key not in waits[other] and any(
+                path not in writes[key] and PurePosixPath(path).stem not in own and _uses(said[key], path) for path in writes[other])]:
+            doubts.append(f"Task {_shown([key])} uses the work of {_shown(needed)} and does not wait for it: "
+                          "that takes an executionDependencies entry with accepted evidence")
+
+    # A Task's own checks replace the Project's, and a Task without any keeps
+    # them all. A goal that spells the checks out has chosen them.
+    kept = [[c for c in (check.get("gateCommand"), *(check.get("commands") or [])) if c]
+            for check in (spec.get("verification") or {} for spec in specs.values())]
+    chosen = all(check in goal for own in kept for check in own)
+    if all(kept) and not chosen and (dropped := [check for check in checks if not any(check in own for own in kept)]):
+        doubts.append(f"no Task runs the Project's check {_shown(dropped)}. The Stage's own check is then the first to run it, and a failure "
+                      "there repairs the whole Stage. Add it to the verification of the last Task, if that Task can pass it")
+    return doubts
 
 
 def _unique_object(pairs):
@@ -341,6 +411,10 @@ class PlanDraft:
         # Children whose last submission was refused. A plan completed without
         # them would lose work the planner meant to be in it.
         self.refused: set[str] = set()
+        # A valid plan that went back with questions. It stands if no other follows.
+        self.asked: StagePlannerEmission | None = None
+        # Why the plan was not complete when its final call came as text.
+        self.untold = ""
         self.tools = {
             name: StructuredTool.from_function(
                 apply, name=name, description=arguments.__doc__, args_schema=arguments,
@@ -402,8 +476,9 @@ class PlanDraft:
             )
         return message
 
-    def complete(self, final: pydantic.BaseModel) -> StagePlannerEmission:
-        """The document the final call completes, checked like one sent whole."""
+    def complete(self, final: pydantic.BaseModel, *, ask: bool = False) -> StagePlannerEmission:
+        """The document the final call completes, checked like one sent whole. A
+        valid plan with a doubt goes back once, when `ask` allows it."""
         if self.refused:
             raise ValueError(
                 f"the last submission of {_shown(sorted(self.refused))} was refused and is not in the plan: "
@@ -416,13 +491,25 @@ class PlanDraft:
         }
         if self.children and self.mode == "tasks":
             document["taskPrompts"] = {child["spec"]["promptPath"]: self.prompts[key] for key, child in self.children.items()}
-        return parse_emission(json.dumps(document, ensure_ascii=False), self.schema)
+        plan = parse_emission(json.dumps(document, ensure_ascii=False), self.schema)
+        if ask and self.asked is None and (doubts := self.schema.questions(document)):
+            self.asked = plan
+            raise ValueError(
+                "look at this again before a person reads the plan: " + "; ".join(doubts)
+                + ". Correct what is wrong. Where the plan is right as it is, say why in planningMarkdown. You are asked this once"
+            )
+        return plan
 
-    def complete_text(self, text: str) -> StagePlannerEmission | None:
+    def complete_text(self, text: str, *, ask: bool = False) -> StagePlannerEmission | None:
         """The document, when a reply without a tool call holds the final call as text."""
         try:
-            return self.complete(FinalCall.model_validate_json(text))
+            final = FinalCall.model_validate_json(text)
         except ValueError:
+            return None
+        try:
+            return self.complete(final, ask=ask)
+        except ValueError as exc:
+            self.untold = self.reason(exc)
             return None
 
     @staticmethod
@@ -442,6 +529,9 @@ class PlanDraft:
 
     def reminder(self) -> str:
         """The answer to a reply that holds no complete tool call."""
+        if self.untold:
+            reason, self.untold = self.untold, ""
+            return self.refusal(reason)
         return (
             f"That reply contained no complete tool call, so nothing in it was recorded. {self._held()} "
             f"Send the next child with submit_task or submit_stage. When the plan holds every child, call {FinalCall.__name__}. "
@@ -489,6 +579,8 @@ evidence. Declare dependencies, never a schedule or waves. Independent work may
 run concurrently, so serialize Tasks that would conflict on files. Every Task
 must change its declared files; a Task with no change fails. Never add a Task
 that only runs tests or verifies: TIDE verifies each Task and the Stage itself.
+Every check runs on a clean checkout of the committed work, so no criterion may
+depend on what git status shows.
 
 A plan without children requires noWork in the StagePlannerEmission call, with
 committed evidence references; it is a proposal for independent acceptance,

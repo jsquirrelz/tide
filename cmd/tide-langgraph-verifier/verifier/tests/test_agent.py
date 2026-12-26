@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -316,6 +317,52 @@ def test_the_whole_plan_is_checked_against_its_dispatch_before_the_run_ends(fixt
     assert any('unknown evidence reference ["invented.md"]' in message.text for message in model.seen[1])
 
 
+@pytest.mark.parametrize("scenario", ["corrected", "kept", "as text", "last rounds", "little time"])
+def test_a_plan_with_an_open_question_goes_back_once(monkeypatch, fixture_worktree: Path, scenario) -> None:
+    """Incident (local install, 2026-12-26): a plan left out a file that the Project
+    named. The Task's check asked for it, the repair wrote it, and the undeclared
+    path ended the run. The planner is asked while it can still answer."""
+    base = subprocess.run(["git", "-C", str(fixture_worktree), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    planning = {"baseCommit": base, "scope": {"projectRef": {"uid": "project-uid"}, "goal": "Write first.txt, second.txt and tests/third.txt."}}
+    schema = agent.ToolStrategy(bind_emission("Author the Stage proposal:\n" + json.dumps(planning), str(fixture_worktree)))
+    first, second, (name, final) = plan_calls(TWO_TASKS)
+    paths = ["second.txt", "tests/third.txt"]
+    corrected = ("submit_task", {**second[1], "spec": {**second[1]["spec"], "filesTouched": paths, "declaredOutputPaths": paths}})
+    if scenario == "last rounds":
+        agent.begin_model_rounds(agent.ROUNDS_TO_ANSWER + 1)
+    if scenario == "little time":
+        monkeypatch.setattr(agent, "request_timeout", lambda limit: limit - 1)
+    whole = AIMessage(content=json.dumps(final)) if scenario == "as text" else _reply((name, final))
+    model = _StrictModel(_reply(first, second), whole, _reply(*([corrected] if scenario == "corrected" else []), (name, final)))
+
+    plan = json.loads(agent.run_agent(model, "plan it", role="planner", level="stage", response_format=schema))
+
+    if scenario in ("last rounds", "little time"):
+        assert plan == TWO_TASKS and len(model.seen) == 2
+        return
+    asked = model.seen[2][-1].text
+    assert '["tests/third.txt"], which is not in the repository and which no Task writes' in asked
+    assert "say why in planningMarkdown" in asked and 'The plan holds ["first", "second"].' in asked
+    assert plan["manifest"]["children"][1]["spec"]["filesTouched"] == (paths if scenario == "corrected" else ["second.txt"])
+
+
+@pytest.mark.parametrize("ending", ["prose", "out of rounds", "repeats a refused call", "provider failure"])
+def test_a_plan_survives_the_question_about_it(monkeypatch, fixture_worktree: Path, ending) -> None:
+    """The plan was complete and valid before its planner was asked."""
+    planning = {"baseCommit": "HEAD", "scope": {"projectRef": {"uid": "project-uid"}, "goal": "Write tests/third.txt."}}
+    schema = agent.ToolStrategy(bind_emission("Author the Stage proposal:\n" + json.dumps(planning), str(fixture_worktree)))
+    if ending == "out of rounds":
+        agent.begin_model_rounds(agent.ROUNDS_TO_ANSWER + 3)
+    refused = ("submit_task", {"childKey": "first", "spec": {}, "prompt": "Do"})
+    after = {"prose": _only_prose("The plan is right."), "repeats a refused call": [_reply(refused) for _ in range(5)],
+             "out of rounds": [_reply(("read_file", {"path": f"{n}.md"})) for n in range(20)],
+             "provider failure": [_server_error(503, "overloaded")]}[ending]
+    usage: dict[str, Any] = {}
+    model = _StrictModel(_reply(*plan_calls(TWO_TASKS)), *after)
+    assert json.loads(agent.run_agent(model, "plan it", role="planner", level="stage", response_format=schema, usage_sink=usage)) == TWO_TASKS
+    assert usage["usage_complete"] == (ending != "provider failure" and ending != "prose")
+
+
 def test_a_planner_may_send_the_final_call_as_text(fixture_worktree: Path) -> None:
     *children, (_, final) = plan_calls(TWO_TASKS)
     model = _StrictModel(_reply(*children), AIMessage(content=json.dumps(final)))
@@ -506,6 +553,36 @@ def test_run_agent_bounds_model_rounds_not_graph_steps(fixture_worktree: Path, c
 
     assert capsys.readouterr().err.count("started executor model request") == rounds
     assert usage["iterations"] == rounds
+
+
+def test_a_loop_that_ends_itself_knows_what_it_cost(fixture_worktree: Path) -> None:
+    """Every reply arrived, so its charge is not a guess."""
+    agent.begin_model_rounds(4)
+    usage: dict[str, Any] = {}
+    with pytest.raises(GraphRecursionError, match="used all 4 model rounds"):
+        agent.run_agent(_StrictModel(*[_reply(("read_file", {"path": f"{n}.md"})) for n in range(9)]), "fix it", role="executor", usage_sink=usage)
+    assert (usage["iterations"], usage["input_tokens"], usage["output_tokens"], usage["usage_complete"]) == (4, 400, 40, True)
+
+
+def test_the_calls_of_one_reply_run_in_their_order(monkeypatch, fixture_worktree: Path) -> None:
+    """Incident (executor, local model server, 2026-12-26): several edits of one file
+    in one reply ran at the same time. Each read the file before the others had
+    written it, all but the last were lost, and every call reported success. Two
+    attempts of a Task were rejected for text that the model had written."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    words = ["one", "two", "three", "four", "five", "six"]
+    model = _StrictModel(
+        _reply(("write_file", {"path": "out.txt", "content": "".join(f"{word}\n" for word in words)}),
+               *[("edit_file", {"path": "out.txt", "old": f"{word}\n", "new": f"{word} done\n"}) for word in words],
+               ("run_command", {"command": "grep -c done out.txt"})),
+        _reply(content="done"))
+
+    assert agent.run_agent(model, "fix it", role="executor") == "done"
+
+    assert (fixture_worktree / "out.txt").read_text() == "".join(f"{word} done\n" for word in words)
+    answers = [message.text for message in model.seen[1] if isinstance(message, ToolMessage)]
+    assert answers[1:-1] == ["edit_file: applied 1 replacement in out.txt"] * len(words)
+    assert f"stdout:\n{len(words)}\n" in answers[-1]
 
 
 def test_run_agent_bounds_the_rounds_of_a_planner(fixture_worktree: Path) -> None:

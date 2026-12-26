@@ -181,6 +181,18 @@ def worktree_diff_paths(worktree_dir: str) -> list[str]:
     return [entry[3:] for entry in status.stdout.split("\0") if entry]
 
 
+def worktree_manifest(worktree_dir: str, base_sha: str) -> tuple[list[tuple[str, str]], int]:
+    """[changed_file_manifest] for work that has no commit: every file that
+    differs from base_sha, whether it was committed since or not."""
+    fields = _run(
+        ["git", "-C", worktree_dir, "diff", "--name-status", "-z", "--no-renames", base_sha]
+    ).stdout.split("\0")
+    files = list(zip(fields[::2], fields[1::2]))
+    untracked = _run(["git", "-C", worktree_dir, "ls-files", "--others", "--exclude-standard", "-z"])
+    files += [("A", path) for path in untracked.stdout.split("\0") if path]
+    return [(status, path[:MAX_CHANGED_FILE_PATH_BYTES]) for status, path in files[:MAX_CHANGED_FILES]], len(files)
+
+
 def worktree_head_sha(worktree_dir: str) -> str:
     """Return worktree_dir's current HEAD SHA — read BEFORE [commit_worktree]
     so the executor chokepoint can tell whether the agent created commits
@@ -253,10 +265,11 @@ def reset_to_base(worktree_dir: str, base_sha: str) -> None:
 # docstring) to bound run_evidence themselves before passing it in; this is
 # that bounding, applied at the source.
 MAX_CHANGED_FILE_PATH_BYTES = 256
+MAX_CHANGED_FILES = 100
 
 
 def changed_file_manifest(
-    worktree_dir: str, max_files: int = 100
+    worktree_dir: str, max_files: int = MAX_CHANGED_FILES
 ) -> tuple[list[tuple[str, str]], int]:
     """Return the bounded git `--name-status` manifest for worktree_dir's
     HEAD commit (the commit [commit_worktree] just created) as a list of
