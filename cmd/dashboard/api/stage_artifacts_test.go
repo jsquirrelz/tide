@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -376,6 +377,45 @@ func TestStageArtifactsReadOriginalNativeEvidenceWithoutRemoteOrSecrets(t *testi
 				t.Fatalf("lost exact accepted bytes: %+v", out)
 			}
 		})
+	}
+}
+
+// The files of a supplied plan belong to the Project. They are the Stage's evidence
+// only while the reviewed proposal names them.
+func TestStageArtifactsShowASuppliedPlan(t *testing.T) {
+	h, project, stage, _ := stageArtifactFixture(t)
+	supplyReplacement(t, &PlanHandler{StageWorkspaceRoot: h.StageWorkspaceRoot, Client: h.Client}, project, stage)
+	read := func() nodeArtifacts {
+		t.Helper()
+		w := stageArtifactRequest(h, project, "stage", stage, nil)
+		var out nodeArtifacts
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || w.Code != http.StatusOK {
+			t.Fatalf("%d %v %s", w.Code, err, w.Body.String())
+		}
+		return out
+	}
+	out := read()
+	owners := map[string]string{}
+	for _, file := range out.Files {
+		owners[file.Evidence] = file.Reference.SourceUID
+	}
+	want := map[string]string{"Plan proposal": string(project.UID), "Children manifest": string(project.UID), "Planner output": string(stage.UID)}
+	if out.State != "available" || !maps.Equal(owners, want) {
+		t.Fatalf("%s %s: %v, want %v", out.State, out.Error, owners, want)
+	}
+	reviewed := stage.Spec.Plan.DeepCopy()
+	for name, change := range map[string]func(*tidev1.StagePlanBinding){
+		"file of another Project":   func(p *tidev1.StagePlanBinding) { p.Artifact.SourceUID = "another-project" },
+		"plan that nobody reviewed": func(p *tidev1.StagePlanBinding) { p.Acceptance[0].Description = "Anything goes" },
+	} {
+		stage.Spec.Plan = reviewed.DeepCopy()
+		change(stage.Spec.Plan)
+		if err := h.Client.Update(t.Context(), stage); err != nil {
+			t.Fatal(err)
+		}
+		if out := read(); out.State != "error" || len(out.Files) != 0 {
+			t.Errorf("%s was shown: %s %+v", name, out.State, out.Files)
+		}
 	}
 }
 

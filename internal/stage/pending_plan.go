@@ -131,6 +131,18 @@ func VerifySuppliedPlanLineage(ctx context.Context, repo *gogit.Repository, proj
 }
 
 func verifySuppliedLineage(ctx context.Context, repo *gogit.Repository, projectUID, base, manifest string, plan *tidev1.StagePlanBinding) error {
+	if err := checkSuppliedFiles(projectUID, plan); err != nil {
+		return err
+	}
+	if manifest != base {
+		if err := requireCommitContains(ctx, repo, base, manifest); err != nil {
+			return err
+		}
+	}
+	return requireCommitContains(ctx, repo, manifest, plan.Artifact.Commit)
+}
+
+func checkSuppliedFiles(projectUID string, plan *tidev1.StagePlanBinding) error {
 	if projectUID == "" || plan == nil || plan.Artifact.Commit != plan.ChildrenManifest.Commit {
 		return fmt.Errorf("supplied plan requires a Project and a single plan commit")
 	}
@@ -139,12 +151,52 @@ func verifySuppliedLineage(ctx context.Context, repo *gogit.Repository, projectU
 			return fmt.Errorf("supplied plan requires Project-authored files")
 		}
 	}
-	if manifest != base {
-		if err := requireCommitContains(ctx, repo, base, manifest); err != nil {
-			return err
+	return nil
+}
+
+// VerifyPlanOwner authenticates who wrote a plan of the chain's last Stage. A
+// planner's files belong to that Stage and name one run. A supplied plan's files
+// belong to the Project and name no run, and the reviewed proposal or manifest
+// that supplied them has to carry this exact plan. The caller checks content and
+// policy separately. This grants no approval or admission.
+func VerifyPlanOwner(ctx context.Context, repo *gogit.Repository, chain *Ancestry, plan *tidev1.StagePlanBinding) error {
+	if repo == nil || chain == nil || chain.Project == nil || len(chain.Stages) == 0 || plan == nil {
+		return fmt.Errorf("plan ownership requires a Stage, its Project and a plan")
+	}
+	if plan.Artifact.ExecutionID == "" {
+		return verifySuppliedPlan(ctx, repo, chain, plan)
+	}
+	owner := string(chain.Stages[len(chain.Stages)-1].UID)
+	for _, ref := range []tidev1.StageArtifactRef{plan.Artifact, plan.ChildrenManifest} {
+		if owner == "" || ref.SourceUID != owner || ref.ExecutionID != plan.Artifact.ExecutionID || ref.Commit != plan.Artifact.Commit {
+			return fmt.Errorf("planner's plan requires files of its own Stage from one planner run")
 		}
 	}
-	return requireCommitContains(ctx, repo, manifest, plan.Artifact.Commit)
+	return nil
+}
+
+// verifySuppliedPlan reads the reviewed source of a supplied plan: the rescope
+// that introduced its revision, or else the containing manifest.
+func verifySuppliedPlan(ctx context.Context, repo *gogit.Repository, chain *Ancestry, plan *tidev1.StagePlanBinding) error {
+	if err := checkSuppliedFiles(string(chain.Project.UID), plan); err != nil {
+		return err
+	}
+	history := chain.Stages[len(chain.Stages)-1].Status.Superseded
+	for n := range history {
+		request := &history[n].Request
+		if request.ToRevision != plan.Revision {
+			continue
+		}
+		reviewed, err := readReviewedReplacement(ctx, repo, chain.Project, request)
+		if err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(reviewed.Plan, plan) {
+			return fmt.Errorf("supplied plan differs from the reviewed replacement")
+		}
+		return nil
+	}
+	return verifyInitialPlan(ctx, repo, chain, plan)
 }
 
 // VerifySuppliedEvidence checks the immutable file at both ends. A supplied
@@ -192,44 +244,51 @@ func ReadSuppliedPlan(ctx context.Context, repo *gogit.Repository, chain *Ancest
 	if scope.Spec.Plan == nil || scope.Spec.Plan.Revision != 1 || scope.Status.PlannerExecution != nil {
 		return nil, fmt.Errorf("supplied plan requires an initial authored revision")
 	}
+	if err := verifyInitialPlan(ctx, repo, chain, scope.Spec.Plan); err != nil {
+		return nil, err
+	}
+	proposal, _, err := readPlanContent(ctx, repo, chain.Project, scope, ResolvePolicy(chain.PolicyLayers()...))
+	return proposal, err
+}
+
+// verifyInitialPlan matches a plan to the one that the sealed containing manifest
+// supplied with the Stage.
+func verifyInitialPlan(ctx context.Context, repo *gogit.Repository, chain *Ancestry, plan *tidev1.StagePlanBinding) error {
+	scope := chain.Stages[len(chain.Stages)-1]
 	containing := chain.Project.Status.StageRootAdmission
 	if len(chain.Stages) > 1 {
 		containing = chain.Stages[len(chain.Stages)-2].Status.AdmittedRevision
 	}
 	if containing == nil || containing.Seal == "" || containing.Key.Revision != scope.Spec.ParentAdmission.Revision || containing.Key.PlanDigest != scope.Spec.ParentAdmission.PlanDigest {
-		return nil, fmt.Errorf("supplied plan lacks its containing revision")
+		return fmt.Errorf("supplied plan lacks its containing revision")
 	}
 	raw, err := ReadGitManifest(ctx, repo, containing.Manifest, chain.Project.Spec.StageLimits)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	manifest, err := DecodeStageProposalsWithLimits(raw, chain.Project.Spec.StageLimits, func(*StageProposal) error { return nil })
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, child := range manifest.Children {
 		if child.ChildKey != scope.Spec.ParentAdmission.ChildKey {
 			continue
 		}
-		if !reflect.DeepEqual(child.Spec.Plan, scope.Spec.Plan) {
+		if !reflect.DeepEqual(child.Spec.Plan, plan) {
 			break
 		}
-		if containing.Manifest.SourceUID == string(chain.Project.UID) {
-			manifest := containing.Manifest.Commit
-			if len(chain.Stages) == 1 {
-				// Root admission seals a normalized copy one commit above
-				// the initialized base. Only the base was authored.
-				manifest = chain.Project.Status.Git.BaseSHA
-			}
-			if err := VerifySuppliedPlanLineage(ctx, repo, chain.Project, manifest, scope.Spec.Plan); err != nil {
-				return nil, err
-			}
+		if containing.Manifest.SourceUID != string(chain.Project.UID) {
+			return nil
 		}
-		policy := ResolvePolicy(chain.PolicyLayers()...)
-		proposal, _, err := readPlanContent(ctx, repo, chain.Project, scope, policy)
-		return proposal, err
+		commit := containing.Manifest.Commit
+		if len(chain.Stages) == 1 {
+			// Root admission seals a normalized copy one commit above
+			// the initialized base. Only the base was authored.
+			commit = chain.Project.Status.Git.BaseSHA
+		}
+		return VerifySuppliedPlanLineage(ctx, repo, chain.Project, commit, plan)
 	}
-	return nil, fmt.Errorf("supplied plan differs from the sealed parent manifest")
+	return fmt.Errorf("supplied plan differs from the sealed parent manifest")
 }
 
 func checkPendingTaskPrompts(ctx context.Context, repo *gogit.Repository, commit string, manifest *ChildManifest[TaskProposal]) error {

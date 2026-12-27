@@ -77,13 +77,14 @@ func planBindings(ctx context.Context, repo *gogit.Repository, scope *tidev1.Sta
 	return plans, nil
 }
 
-// ReadPlanRevision reads one plan from its pinned artifacts. A caller takes the
-// binding from the Stage or from [PlanBindings], never from a request.
-func ReadPlanRevision(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, plan tidev1.StagePlanBinding) (*PlanRevision, error) {
-	if repo == nil || scope == nil || scope.UID == "" || plan.Artifact.SourceUID != string(scope.UID) || plan.ChildrenManifest.SourceUID != string(scope.UID) {
-		return nil, fmt.Errorf("plan revision requires artifacts of its own Stage")
+// ReadPlanRevision reads one plan of the chain's last Stage from its pinned
+// artifacts, which its planner or its Project wrote. A caller takes the binding
+// from the Stage or from [PlanBindings], never from a request.
+func ReadPlanRevision(ctx context.Context, repo *gogit.Repository, chain *Ancestry, plan tidev1.StagePlanBinding) (*PlanRevision, error) {
+	if err := VerifyPlanOwner(ctx, repo, chain, &plan); err != nil {
+		return nil, err
 	}
-	author, err := readPlanAuthor(ctx, repo, scope, &plan)
+	author, err := readPlanAuthor(ctx, repo, chain.Stages[len(chain.Stages)-1], &plan)
 	if err != nil {
 		return nil, err
 	}

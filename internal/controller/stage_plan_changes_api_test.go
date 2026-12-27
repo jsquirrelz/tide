@@ -409,6 +409,13 @@ func (n *nestedRun) propose(ctx context.Context, scope *tidev1.Stage, repo *gogi
 		}
 	}
 	Expect(scope.Status.PendingRevision.Key.Revision).To(Equal(plan.Revision), "%v", scope.Status.Conditions)
+	// The person who approves it has to be able to read what was recorded.
+	chain, err = stageadmission.ReadAncestry(ctx, k8sClient, scope)
+	Expect(err).NotTo(HaveOccurred())
+	shown, err := stageadmission.ReadPlanRevision(ctx, repo, chain, *scope.Spec.Plan)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(shown.Document).To(Equal(string(document)))
+	Expect(shown.Planner).To(BeNil())
 }
 
 // commitFilesFixture commits files at the root of a tree on top of parent.

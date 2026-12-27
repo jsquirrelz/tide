@@ -17,6 +17,7 @@ limitations under the License.
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -167,6 +168,8 @@ func checkArtifactSnapshots(ctx context.Context, reader client.Reader, before, a
 type stageArtifactRead struct {
 	ref      tidev1.StageArtifactRef
 	evidence string
+	// owner is the verified UID that wrote the file, when not the scope itself.
+	owner string
 }
 
 func readStageScopeArtifacts(ctx context.Context, reader client.Reader, repo *gogit.Repository, scope client.Object) ([]artifactFile, string, error) {
@@ -210,10 +213,11 @@ func readStageScopeArtifactBatch(ctx context.Context, reader client.Reader, repo
 			return nil, state, err
 		}
 		refs = append(refs, acceptedRefs...)
-		if v.Spec.Plan != nil {
-			add(&v.Spec.Plan.Artifact, "Plan proposal")
-			add(&v.Spec.Plan.ChildrenManifest, "Children manifest")
+		planRefs, err := readStagePlanArtifactRefs(ctx, reader, repo, v)
+		if err != nil {
+			return nil, state, err
 		}
+		refs = append(refs, planRefs...)
 		if e := v.Status.PlannerExecution; e != nil && e.Output != nil {
 			if _, err := stageadmission.ReadPlannerOutput(ctx, repo, v, *e.Output); err != nil {
 				return nil, state, err
@@ -264,7 +268,7 @@ func readStageScopeArtifactBatch(ctx context.Context, reader client.Reader, repo
 			continue
 		}
 		seen[ref] = true
-		if ref.SourceUID != string(scope.GetUID()) {
+		if ref.SourceUID != cmp.Or(item.owner, string(scope.GetUID())) {
 			return nil, state, fmt.Errorf("stage artifact belongs to another scope")
 		}
 		raw, err := stageadmission.ReadRetainedArtifact(ctx, repo, ref)
@@ -291,6 +295,27 @@ func readProjectArtifactState(ctx context.Context, reader client.Reader, repo *g
 	}
 	_, err := stageadmission.ObserveAcceptedProject(ctx, reader, repo, project)
 	return state, err
+}
+
+// readStagePlanArtifactRefs lists the files of the Stage's plan. Those of a supplied
+// plan belong to the Project, which holds only while a reviewed source names them.
+func readStagePlanArtifactRefs(ctx context.Context, reader client.Reader, repo *gogit.Repository, scope *tidev1.Stage) ([]stageArtifactRead, error) {
+	plan := scope.Spec.Plan
+	if plan == nil {
+		return nil, nil
+	}
+	owner := string(scope.UID)
+	if plan.Artifact.ExecutionID == "" {
+		ancestry, err := stageadmission.ReadAncestry(ctx, reader, scope)
+		if err != nil {
+			return nil, err
+		}
+		if err := stageadmission.VerifyPlanOwner(ctx, repo, ancestry, plan); err != nil {
+			return nil, err
+		}
+		owner = string(ancestry.Project.UID)
+	}
+	return []stageArtifactRead{{plan.Artifact, "Plan proposal", owner}, {plan.ChildrenManifest, "Children manifest", owner}}, nil
 }
 
 func readAcceptedStageArtifactRefs(ctx context.Context, reader client.Reader, repo *gogit.Repository, scope *tidev1.Stage) ([]stageArtifactRead, error) {

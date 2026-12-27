@@ -344,6 +344,11 @@ the Kubernetes API server. The caller needs `list` on `services` and `get` on
 `tide-system`). That access reaches everything the dashboard shows. Revisions are read
 from the Project's retained work, so a Project whose work was removed has none left.
 
+A plan that a person supplied, such as the replacement in a rescope, shows `supplied`
+as its author and no planner commit. The Project owns its files, and they are shown
+only while they match the reviewed proposal that names them. Its history starts with
+it: the revision that a rescope replaced is not listed, so `diff` cannot compare the two.
+
 Rejected: a helper Pod that reads the workspace, as `artifact-get` uses, because a
 command that only reads should not create anything; and reading Git in the CLI,
 because the retained revisions are not on the pushed branch.
