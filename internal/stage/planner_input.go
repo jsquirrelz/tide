@@ -213,8 +213,8 @@ func validatePlannerInput(input *PlannerInput) error {
 	if _, err := ResolveLimits(input.Limits); err != nil {
 		return err
 	}
-	if input.Caps.WallClockSeconds < 1 || input.Caps.Iterations < 1 || input.Caps.InputTokens < 1 || input.Caps.OutputTokens < 1 {
-		return fmt.Errorf("planner input requires finite positive execution caps")
+	if input.Caps.WallClockSeconds < 1 || input.Caps.Iterations < 1 || input.Caps.InputTokens < 1 || input.Caps.OutputTokens < 1 || input.Caps.CostCents != 0 {
+		return fmt.Errorf("planner input requires finite positive execution caps and no spending limit, which belongs to an attempt")
 	}
 	parts := strings.Split(input.Image, "@sha256:")
 	if len(parts) != 2 || !boundedText(parts[0], 512) || strings.ContainsAny(parts[0], " \t\r\n") || !validDigest(parts[1]) {
@@ -299,7 +299,9 @@ func (input *PlannerInput) Envelope(execution *tidev1.StagePlannerExecution) (di
 	if copied.Repair != nil {
 		findings = copied.Repair.Findings
 	}
-	return dispatch.EnvelopeIn{RepairFindings: findings, APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeIn, TaskUID: input.Stage.UID, Role: role, Level: "stage", Prompt: lead + "\n" + string(raw), Provider: copied.Provider, Caps: copied.Caps, LoopRunID: input.Stage.UID, AttemptID: execution.ID}, nil
+	caps := copied.Caps
+	caps.CostCents = attemptSpendLimit(execution.Reservation)
+	return dispatch.EnvelopeIn{RepairFindings: findings, APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeIn, TaskUID: input.Stage.UID, Role: role, Level: "stage", Prompt: lead + "\n" + string(raw), Provider: copied.Provider, Caps: caps, LoopRunID: input.Stage.UID, AttemptID: execution.ID}, nil
 }
 
 func plannerInputDigest(raw []byte) string {

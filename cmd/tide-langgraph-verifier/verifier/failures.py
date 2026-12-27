@@ -22,6 +22,7 @@ BILLING_HALT_REASON_PREFIX = "billing-halt:"
 PROVIDER_FAILURE_REASON_PREFIX = "provider-failure:"
 DEADLINE_REASON_PREFIX = "wall-clock-exhausted:"
 TERMINATED_REASON_PREFIX = "terminated:"
+LIMIT_REASON_PREFIX = "limit-exhausted:"
 
 # An interrupted model call. Provider SDKs can wrap one of these, so callers
 # search the cause chain and never match model output or exception messages.
@@ -32,6 +33,7 @@ FINISHED, WALL_CLOCK, MODEL_ROUNDS = "finished", "wall-clock", "model-rounds"
 REPEATED_CALLS, NO_PROGRESS = "repeated-calls", "no-progress"
 PROVIDER_TIMEOUT, PROVIDER_UNAVAILABLE, BILLING = "provider-timeout", "provider-unavailable", "billing"
 TERMINATED, ERROR = "terminated", "error"
+BUDGET, TOKEN_LIMIT = "budget", "token-limit"
 
 
 def cause_chain(exc: BaseException) -> Iterator[BaseException]:
@@ -103,6 +105,8 @@ def ended_by(exc: BaseException | None) -> str:
                        ((agent.RepeatedToolError, agent.RepeatedCallError), REPEATED_CALLS), (agent.NoProgressError, NO_PROGRESS)):
         if isinstance(exc, kind):
             return name
+    if isinstance(exc, run_budget.SpendingLimitReached):
+        return BUDGET if exc.money else TOKEN_LIMIT
     if billing_exhausted(exc):
         return BILLING
     if not provider_failed(exc):
@@ -119,6 +123,8 @@ def reason(exc: BaseException) -> str:
         return f"{DEADLINE_REASON_PREFIX} {exc}"
     if ended == TERMINATED:
         return f"{TERMINATED_REASON_PREFIX} {exc}"
+    if ended in (BUDGET, TOKEN_LIMIT):
+        return f"{LIMIT_REASON_PREFIX} {exc}"
     text = f"agent-error: {exc}"
     if ended == BILLING:
         return f"{BILLING_HALT_REASON_PREFIX} {text}"
@@ -129,6 +135,6 @@ def terminal_reason(exc: BaseException) -> str:
     """The pkg/dispatch.TerminalReason of a loop that ended itself. Any other
     agent-loop exception keeps the caller's default."""
     ended = ended_by(exc)
-    if ended in (WALL_CLOCK, MODEL_ROUNDS):
+    if ended in (WALL_CLOCK, MODEL_ROUNDS, BUDGET, TOKEN_LIMIT):
         return "cap_exceeded"
     return "tool_failure" if ended in (REPEATED_CALLS, NO_PROGRESS) else ""

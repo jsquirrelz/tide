@@ -58,6 +58,10 @@ const (
 	RunBilling RunEnd = "billing"
 	// RunTerminated: the worker was asked to stop from outside.
 	RunTerminated RunEnd = "terminated"
+	// RunBudget: another reply would have cost more than the Project's budget had left.
+	RunBudget RunEnd = "budget"
+	// RunTokenLimit: Caps.InputTokens or Caps.OutputTokens was used up.
+	RunTokenLimit RunEnd = "token-limit"
 	// RunError: anything else.
 	RunError RunEnd = "error"
 )
@@ -66,7 +70,7 @@ const (
 func (e RunEnd) Valid() bool {
 	switch e {
 	case RunFinished, RunWallClock, RunModelRounds, RunRepeatedCalls, RunNoProgress,
-		RunProviderTimeout, RunProviderUnavailable, RunBilling, RunTerminated, RunError:
+		RunProviderTimeout, RunProviderUnavailable, RunBilling, RunTerminated, RunBudget, RunTokenLimit, RunError:
 		return true
 	}
 	return false
@@ -83,6 +87,9 @@ type ExecutionReport struct {
 	WallClockSeconds int     `json:"wallClockSeconds,omitempty"`
 	FinishSeconds    int     `json:"finishSeconds,omitempty"`
 	ElapsedSeconds   float64 `json:"elapsedSeconds"`
+
+	// CostLimitCents is what the attempt was allowed to spend, or absent.
+	CostLimitCents int64 `json:"costLimitCents,omitempty"`
 
 	// ModelSeconds went into requests, ToolSeconds into everything between them,
 	// and WaitedSeconds into waiting for a provider that was busy.
@@ -145,7 +152,7 @@ func (r *ExecutionReport) Validate() error {
 			return fmt.Errorf("execution report has a negative duration")
 		}
 	}
-	if min(r.WallClockSeconds, r.FinishSeconds, r.Rounds, r.RoundLimit) < 0 ||
+	if min(r.WallClockSeconds, r.FinishSeconds, r.Rounds, r.RoundLimit) < 0 || r.CostLimitCents < 0 ||
 		len(r.CheckpointProblem) > MaxCheckpointProblemBytes ||
 		r.StartCommit != "" && !reportCommit.MatchString(r.StartCommit) {
 		return fmt.Errorf("execution report is out of bounds")

@@ -12,7 +12,7 @@ import signal
 import statistics
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
 from verifier import command_capture
@@ -47,6 +47,15 @@ class DeadlineReached(Exception):
     no failure of the provider, whatever the last request raised."""
 
 
+class SpendingLimitReached(Exception):
+    """The worker ended its own loop because another reply would cost more than
+    it may spend."""
+
+    def __init__(self, message: str, *, money: bool) -> None:
+        super().__init__(message)
+        self.money = money
+
+
 class Terminated(Exception):
     """Kubernetes asked the worker to stop."""
 
@@ -71,6 +80,14 @@ def finish_seconds(wall_clock: object, configured: object, role: str) -> int:
     return min(max(MIN_FINISH_SECONDS, min(MAX_FINISH_SECONDS, wall_clock // FINISH_SHARE)), wall_clock // 2)
 
 
+# What a run may spend: the key in its caps, and how the model and the operator hear of it.
+_SPENDING = {
+    "costCents": "of the {limit} cents that the Project's budget had left for it",
+    "inputTokens": "of its {limit} input tokens (caps.inputTokens)",
+    "outputTokens": "of its {limit} output tokens (caps.outputTokens)",
+}
+
+
 class RunBudget:
     def __init__(self, seconds: object = 0, finish: int = 0) -> None:
         self.seconds: int = seconds if type(seconds) is int and seconds > 0 else 0
@@ -82,6 +99,43 @@ class RunBudget:
         self._mark: float | None = None
         self._asking = False
         self._said: set[str] = set()
+        self.limits: dict[str, int] = {}
+        self.spent = dict.fromkeys(_SPENDING, 0)
+        self._last_reply = dict.fromkeys(_SPENDING, 0)
+        self.price: Callable[[dict[str, int]], int | None] = lambda tokens: None
+        self.tokens = {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "cache_creation_tokens": 0}
+
+    def limit_spending(self, caps: dict, price: Callable[[dict[str, int]], int | None]) -> None:
+        """price turns the tokens of a run into cents, or nothing when nobody
+        knows what they cost."""
+        self.limits = {name: caps[name] for name in _SPENDING if type(caps.get(name)) is int and caps[name] > 0}
+        self.price = price
+
+    def count_tokens(self) -> None:
+        """self.tokens holds one more reply."""
+        cents = self.price(self.tokens) if "costCents" in self.limits else None
+        spent = {"costCents": cents or 0, "inputTokens": self.tokens["input_tokens"], "outputTokens": self.tokens["output_tokens"]}
+        self._last_reply = {name: spent[name] - self.spent[name] for name in spent}
+        self.spent = spent
+
+    def _affordable(self) -> tuple[float, str]:
+        """How many replies like the last one, or like the average one if that is
+        more, fit into the tightest limit, and which limit that is."""
+        tightest, which = float("inf"), ""
+        for name, limit in self.limits.items():
+            each = max(self._last_reply[name], self.spent[name] / max(1, len(self.replies)))
+            if each > 0 and (limit - self.spent[name]) / each < tightest:
+                tightest, which = (limit - self.spent[name]) / each, name
+        return tightest, which
+
+    def check_spending(self, rounds_left: int) -> int:
+        """The replies that are left, by rounds and by money."""
+        affordable, which = self._affordable()
+        if affordable < 1:
+            raise SpendingLimitReached(
+                f"used {self.spent[which]} {_SPENDING[which].format(limit=self.limits[which])}, and another reply costs about {self._last_reply[which]}",
+                money=which == "costCents")
+        return int(min(rounds_left, affordable))
 
     def elapsed(self) -> float:
         return now() - self.started

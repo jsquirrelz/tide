@@ -1408,6 +1408,14 @@ spec:
                         format: int64
                         minimum: 1
                         type: integer
+                      limitCents:
+                        description: |-
+                          LimitCents is what the Project's budget had left when this was reserved, this
+                          reservation included and those of other running attempts deducted. The worker
+                          stops before it spends more. Absent without a budget, or while it is bypassed.
+                        format: int64
+                        minimum: 1
+                        type: integer
                       reservedAt:
                         format: date-time
                         type: string
@@ -1910,6 +1918,14 @@ spec:
                     description: Reservation is absent for an unreserved prepared intent.
                     properties:
                       cents:
+                        format: int64
+                        minimum: 1
+                        type: integer
+                      limitCents:
+                        description: |-
+                          LimitCents is what the Project's budget had left when this was reserved, this
+                          reservation included and those of other running attempts deducted. The worker
+                          stops before it spends more. Absent without a budget, or while it is bypassed.
                         format: int64
                         minimum: 1
                         type: integer

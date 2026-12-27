@@ -644,6 +644,8 @@ def _execution_report(
     }
     if budget.seconds:
         report |= {"wallClockSeconds": budget.seconds, "finishSeconds": budget.finish}
+    if "costCents" in budget.limits:
+        report["costLimitCents"] = budget.limits["costCents"]
     if budget.waited_seconds:
         report["waitedSeconds"] = round(budget.waited_seconds, 1)
     if last := budget.last_request:
@@ -1169,6 +1171,12 @@ def _assemble_usage(env: EnvelopeIn, raw_usage: dict[str, Any]) -> dict[str, Any
     return pricing.build_usage(env.provider_vendor, env.provider_model, raw_usage, price_table)
 
 
+def _cents(env: EnvelopeIn, tokens: dict[str, int]) -> int | None:
+    """What the tokens of a run cost so far, or nothing for a service without a price."""
+    usage = _assemble_usage(env, {**tokens, "iterations": 1, "usage_complete": True})
+    return None if usage.get("costUnknown") else usage["estimatedCostCents"]
+
+
 def main(
     argv: list[str] | None = None,
     *,
@@ -1214,6 +1222,7 @@ def _dispatch(
     caps = env.raw.get("caps") or {}
     wall_clock = caps.get("wallClockSeconds")
     tools.begin_gate_commands(wall_clock, run_budget.finish_seconds(wall_clock, caps.get("finishSeconds"), env.role))
+    run_budget.current().limit_spending(caps, lambda tokens: _cents(env, tokens))
     agent.begin_model_rounds(caps.get("iterations"))
 
     if "mcp" in env.raw:

@@ -677,9 +677,9 @@ Project budget headroom/recovery state, and Stage ancestor planner-concurrency
 ceilings. Current Requested/Running attempts count within the owning subtree;
 terminal, unrelated and old-revision records do not. These observations reserve
 neither money nor a global worker slot and must be repeated at Job admission.
-Input caps use the existing planner wall-clock floor, 50 iterations, 1,000,000
-input tokens and 131,072 output tokens; runtime qualification remains required.
-An iteration is one model round. The token caps are recorded and not enforced.
+Input caps use the existing planner wall-clock floor, 50 iterations, 50,000,000
+input tokens and 2,000,000 output tokens; runtime qualification remains required.
+An iteration is one model round.
 
 Two limits bound a run, its wall clock and its rounds. For an executor both are
 safety nets, 7200 seconds and 300 rounds, because working runs differ too much in
@@ -700,6 +700,17 @@ still blamed. A request that the provider certainly did not start on (429, 503 o
 connection) is sent again up to three times, after 5, 15 and 45 seconds. A request
 that timed out may have been served and is not repeated. `out.json` records all this
 under `execution`.
+
+The budget bounds a planner or an executor while it runs. Its reservation records
+`limitCents`: what the Project's tightest cap had left at that moment, after the
+reservations of other running attempts. The worker prices every reply and ends the
+run, as `budget`, before a reply that would exceed it. The same goes for the token
+caps, as `token-limit`. The work that is there goes to its check, which waits for
+headroom like every new dispatch. Attempts that run at the same time each see what
+the estimates of the others leave, so together they can exceed the cap by what they
+spend beyond their estimates. A service without a known price reports no cost, so
+only the token caps bound it. Checks are bounded by time and rounds alone, because
+one that stops early has judged nothing. A budget bypass lifts the limit.
 
 An executor that is stopped by a limit, or for repeating itself, still hands in its
 work when it changed only declared paths. The commit goes to the Task's independent
@@ -760,7 +771,7 @@ tests and remains part of the required nested Stage workflow gate.
 
 #### Durable planner reservation receipt (2026-09-14)
 
-A prepared Requested intent is not a financial reservation. Its optional `reservation` receipt binds a positive `cents` estimate and `reservedAt` timestamp to the immutable execution identity. Once present, the receipt cannot change or disappear within that attempt. A separate sticky `dispatchStartedAt` records that Job creation may have been attempted; it requires a reservation and cannot precede it. Reserve before attempting dispatch; an absent Job after dispatch started is uncertain execution, never permission to recreate the same attempt. Receipts survive terminal status and may be replaced only with the existing settled-terminal/next-attempt transition.
+A prepared Requested intent is not a financial reservation. Its optional `reservation` receipt binds a positive `cents` estimate, the `limitCents` that the attempt may spend and a `reservedAt` timestamp to the immutable execution identity. Once present, the receipt cannot change or disappear within that attempt. A separate sticky `dispatchStartedAt` records that Job creation may have been attempted; it requires a reservation and cannot precede it. Reserve before attempting dispatch; an absent Job after dispatch started is uncertain execution, never permission to recreate the same attempt. Receipts survive terminal status and may be replaced only with the existing settled-terminal/next-attempt transition.
 
 Existing records without a receipt remain readable; future Stage Job admission must require both the receipt and deletion protection. Startup reconstruction now reads reservation-bearing Stages independently of retained Jobs, including terminal, deleting and superseded work. Each unsettled receipt requires the `tideproject.k8s/stage-accounting` finalizer and its original Stage/Project UID; duplicate keys, missing protection, read failures or an incomplete scan leave admission closed and the prior store unchanged. Planner reservations count against Project totals, never executor-only envelopes. The startup scan uses 128-record pages and a cluster-wide limit of 4096 retained Stage records/pages; exceeding it fails closed. This operational bound must be revisited for larger installations. No current dispatcher writes reservations or installs/releases this finalizer. Actual Job admission, retained-Job/source deduplication, settlement and finalizer cleanup remain required before Stage runtime enablement.
 

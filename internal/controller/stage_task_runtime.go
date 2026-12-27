@@ -73,10 +73,10 @@ func resolveStageTaskCaps(authored *tidev1.Caps, iterations int) (dispatch.Caps,
 		caps.Iterations = iterations
 	}
 	if caps.InputTokens == 0 {
-		caps.InputTokens = 1000000
+		caps.InputTokens = defaultInputTokens
 	}
 	if caps.OutputTokens == 0 {
-		caps.OutputTokens = 131072
+		caps.OutputTokens = defaultOutputTokens
 	}
 	return caps, nil
 }

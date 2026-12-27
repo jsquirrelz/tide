@@ -62,6 +62,12 @@ const (
 	defaultVerifierIterations = 50
 	defaultExecutorIterations = 300
 
+	// The default token caps are safety nets too: a working executor used 3.4
+	// million input tokens in 79 rounds, because every round sends the whole
+	// conversation again. What a Project may spend is its budget's business.
+	defaultInputTokens  = 50_000_000
+	defaultOutputTokens = 2_000_000
+
 	// rolePlanner is the shared "planner" dispatch-role literal (envelope
 	// Role field, tideproject.k8s/role label value, and the span-emission
 	// AgentInvocation role — POOL-01 vocabulary). Consolidated to one

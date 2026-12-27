@@ -534,6 +534,10 @@ type Caps struct {
 	// asks its model nothing more and saves and reports its work. Zero lets the
 	// worker choose.
 	FinishSeconds int `json:"finishSeconds,omitempty"`
+
+	// CostCents is what this attempt may spend, from its reservation. It belongs
+	// to the attempt and never to a retained input. Zero is no limit.
+	CostCents int64 `json:"costCents,omitempty"`
 }
 
 // Usage carries the token and cost tally reported by the harness in

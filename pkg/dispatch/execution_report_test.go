@@ -48,7 +48,7 @@ func TestExecutionReportGolden(t *testing.T) {
 			t.Fatal("unknown end", end)
 		}
 	}
-	if len(golden.EndedBy) != 10 {
+	if len(golden.EndedBy) != 12 {
 		t.Fatal("the golden must name every end", len(golden.EndedBy))
 	}
 	decoder := json.NewDecoder(strings.NewReader(string(golden.Execution)))

@@ -138,6 +138,9 @@ func (a StageReservationAdmission) admit(ctx context.Context, expected, current 
 		stamp = e.RequestedAt
 	}
 	e.Reservation = &tidev1.StagePlannerReservation{Cents: cents, ReservedAt: stamp}
+	if !IsBypassed(project, time.Now()) {
+		e.Reservation.LimitCents = projected.SpendLimit(project)
+	}
 	if err := a.Client.Status().Update(ctx, current); err != nil {
 		return nil, err
 	}

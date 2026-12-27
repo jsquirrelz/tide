@@ -32,7 +32,7 @@ func TestStageTaskRuntimeResolution(t *testing.T) {
 	task.Namespace = "test"
 	defaults := ProviderDefaults{Image: "example.invalid/executor@sha256:" + strings.Repeat("a", 64), Models: map[string]string{"task": "gpt-5.4-mini"}, PerLevelVendors: map[string]string{"task": "openai"}}
 	provider, image, caps, err := resolveStageTaskRuntime(project, task, defaults)
-	if err != nil || provider.Vendor != "openai" || provider.Model != "gpt-5.4-mini" || image != defaults.Image || caps.WallClockSeconds != 7200 || caps.FinishSeconds != 0 || caps.Iterations != 300 || caps.InputTokens != 1000000 || caps.OutputTokens != 131072 {
+	if err != nil || provider.Vendor != "openai" || provider.Model != "gpt-5.4-mini" || image != defaults.Image || caps.WallClockSeconds != 7200 || caps.FinishSeconds != 0 || caps.Iterations != 300 || caps.InputTokens != defaultInputTokens || caps.OutputTokens != defaultOutputTokens {
 		t.Fatalf("bounded runtime defaults differ: %v", err)
 	}
 	if task.Spec.Caps != nil {
@@ -50,9 +50,9 @@ func TestStageTaskRuntimeResolution(t *testing.T) {
 		authored *tidev1.Caps
 		want     dispatch.Caps
 	}{
-		"Project limits": {nil, dispatch.Caps{WallClockSeconds: 900, Iterations: 40, FinishSeconds: 90, InputTokens: 1000000, OutputTokens: 131072}},
-		"Task time":      {&tidev1.Caps{WallClockSeconds: 300}, dispatch.Caps{WallClockSeconds: 300, Iterations: 40, FinishSeconds: 90, InputTokens: 1000000, OutputTokens: 131072}},
-		"Task rounds":    {&tidev1.Caps{Iterations: 7}, dispatch.Caps{WallClockSeconds: 900, Iterations: 7, FinishSeconds: 90, InputTokens: 1000000, OutputTokens: 131072}},
+		"Project limits": {nil, dispatch.Caps{WallClockSeconds: 900, Iterations: 40, FinishSeconds: 90, InputTokens: defaultInputTokens, OutputTokens: defaultOutputTokens}},
+		"Task time":      {&tidev1.Caps{WallClockSeconds: 300}, dispatch.Caps{WallClockSeconds: 300, Iterations: 40, FinishSeconds: 90, InputTokens: defaultInputTokens, OutputTokens: defaultOutputTokens}},
+		"Task rounds":    {&tidev1.Caps{Iterations: 7}, dispatch.Caps{WallClockSeconds: 900, Iterations: 7, FinishSeconds: 90, InputTokens: defaultInputTokens, OutputTokens: defaultOutputTokens}},
 	} {
 		limited := task.DeepCopy()
 		limited.Spec.Caps = tc.authored
