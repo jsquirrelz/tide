@@ -194,19 +194,15 @@ func (r *TaskReconciler) stageTaskExecutorFailure(ctx context.Context, task *tid
 	if cause := failureText(out.Reason); cause != "" {
 		outcome += ": " + cause
 	}
-	switch {
-	case dispatch.IsBillingExhaustion(out):
-		why = ", because the provider's credit is used up"
-	case dispatch.IsProviderFailure(out):
-		why = ", because a provider's failure is not retried by itself"
-	default:
-		if project, err := r.observedStageTaskProject(ctx, task); err == nil && e.Attempt >= taskAttemptLimit(project) {
-			why = fmt.Sprintf(", because it was the last of %d", e.Attempt)
+	var progress *stageadmission.TaskProgress
+	if input, err := stageadmission.ReadTaskExecutionInput(ctx, repo, task); err == nil {
+		if progress, err = stageadmission.ReadTaskProgress(ctx, repo, input, e); err == nil && progress != nil {
+			kept = fmt.Sprintf("Its unfinished work is kept as commit %s, which changes %d files and which no check has seen. ", progress.Commit, progress.Files)
 		}
 	}
-	if input, err := stageadmission.ReadTaskExecutionInput(ctx, repo, task); err == nil {
-		if progress, err := stageadmission.ReadTaskProgress(ctx, repo, input, e); err == nil && progress != nil {
-			kept = fmt.Sprintf("Its unfinished work is kept as commit %s, which changes %d files and which no check has seen. ", progress.Commit, progress.Files)
+	if project, err := r.observedStageTaskProject(ctx, task); err == nil {
+		if reason := stageadmission.NoFurtherTaskAttempt(out, progress, e.Attempt, stageadmission.TaskAttemptLimit(project)); reason != "" {
+			why = ", because " + reason
 		}
 	}
 	return outcome, why, kept

@@ -32,17 +32,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-const defaultTaskAttempts = 3
-
-// taskAttemptLimit bounds every executor attempt of one Task revision, the
-// first included.
-func taskAttemptLimit(project *tidev1.Project) int32 {
-	if limit := project.Spec.MaxAttemptsPerTask; limit > 0 {
-		return limit
-	}
-	return defaultTaskAttempts
-}
-
 // stageTaskRepairSource names the settled attempt that another one may repair:
 // an executor that failed with a result, or one whose own check settled. Only
 // its archived evidence decides whether a repair is due.
@@ -76,7 +65,7 @@ func (r *TaskReconciler) reconcileStageTaskRepair(ctx context.Context, task *tid
 	if err != nil {
 		return true, ctrl.Result{}, err
 	}
-	limit := taskAttemptLimit(project)
+	limit := stageadmission.TaskAttemptLimit(project)
 	if source.Attempt >= limit {
 		return false, ctrl.Result{}, nil
 	}

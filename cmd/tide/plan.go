@@ -197,7 +197,20 @@ func (r *planReader) read(ctx context.Context, stage string, revision int64) (*p
 	if revision != 0 {
 		query["revision"] = strconv.FormatInt(revision, 10)
 	}
-	path := "/api/v1/projects/" + r.project + "/plan"
+	body, err := r.get(ctx, "plan", query)
+	if err != nil {
+		return nil, err
+	}
+	var view planreview.Plan
+	if err := json.Unmarshal(body, &view); err != nil || view.Digest == "" {
+		return nil, errOldDashboard
+	}
+	return &view, nil
+}
+
+// get reads one resource of the Project.
+func (r *planReader) get(ctx context.Context, resource string, query map[string]string) ([]byte, error) {
+	path := "/api/v1/projects/" + r.project + "/" + resource
 	body, err := r.cs.CoreV1().Services(r.service.Namespace).
 		ProxyGet("http", r.service.Name, "http", path, query).DoRaw(ctx)
 	if err != nil {
@@ -208,19 +221,15 @@ func (r *planReader) read(ctx context.Context, stage string, revision int64) (*p
 		case json.Unmarshal(body, &refusal) == nil && refusal.Error != "":
 			return nil, fmt.Errorf("tide: %s", refusal.Error)
 		case apierrors.IsForbidden(err):
-			return nil, fmt.Errorf("tide: reading a plan needs get on services/proxy in namespace %s: %w",
+			return nil, fmt.Errorf("tide: reading from the dashboard needs get on services/proxy in namespace %s: %w",
 				r.service.Namespace, err)
 		case bytes.HasPrefix(bytes.TrimSpace(body), []byte("404 page not found")):
 			return nil, errOldDashboard
 		}
 		return nil, fmt.Errorf("tide: the dashboard did not answer: %w", err)
 	}
-	var view planreview.Plan
-	if err := json.Unmarshal(body, &view); err != nil || view.Digest == "" {
-		return nil, errOldDashboard
-	}
-	return &view, nil
+	return body, nil
 }
 
-var errOldDashboard = errors.New("tide: the installed dashboard does not serve plans. " +
+var errOldDashboard = errors.New("tide: the installed dashboard does not serve this. " +
 	"Upgrade TIDE to the version of this command")

@@ -124,6 +124,8 @@ type Dependencies struct {
 //	GET /api/v1/projects/{name}/budget        — Stage accounting snapshot
 //	GET /api/v1/projects/{name}/workflow      — Stage Task execution topology
 //	GET /api/v1/projects/{name}/inspector     — Stage scope inspection
+//	GET /api/v1/projects/{name}/plan          — one Stage plan revision for review
+//	GET /api/v1/projects/{name}/attempts      — every Task attempt, from retained receipts
 //	GET /api/v1/projects/{name}/settings      — redacted project settings (plan 37-07, DASH-03)
 //	GET /api/v1/projects/{name}/dispatch-log  — SSE exact-dispatch pod-log
 //	GET /api/v1/tasks/{name}/log              — SSE pod-log (plan 04-11)
@@ -238,6 +240,7 @@ func RegisterRoutes(deps Dependencies) chi.Router {
 		}
 		if planHandler != nil {
 			r.Get("/projects/{name}/plan", planHandler.Get)
+			r.Get("/projects/{name}/attempts", planHandler.GetAttempts)
 		}
 		if ah != nil {
 			r.Get("/nodes/{kind}/{name}/artifacts", ah.Get)

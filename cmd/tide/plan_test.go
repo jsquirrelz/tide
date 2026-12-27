@@ -72,6 +72,11 @@ func (p *planCluster) client(t *testing.T) kubernetes.Interface {
 				_, _ = fmt.Sscan(raw, &revision)
 			}
 			_ = json.NewEncoder(w).Encode(planOfRevision(revision))
+		case services + "/http:tide-dashboard:http/proxy/api/v1/projects/queue/attempts":
+			p.asked = append(p.asked, query.Get("namespace")+"/"+query.Get("task"))
+			if p.answer == nil || !p.answer(w, "") {
+				_, _ = w.Write([]byte(`{"project":"queue","namespace":"team","tasks":[{"name":"task-1","key":"write-docs","stage":"stage-a","revision":1,"attempts":[{"number":1,"state":"Failed","reason":"wall-clock-exhausted: x"}]}]}`))
+			}
 		default:
 			http.NotFound(w, r)
 		}
@@ -193,6 +198,32 @@ func TestPlanCommandsExplainFailures(t *testing.T) {
 	}
 }
 
+func TestAttemptsPrintsWhatTheDashboardKnows(t *testing.T) {
+	for format, want := range map[string]string{"human": "Task write-docs (task-1), Stage stage-a revision 1\n  Attempt 1: Failed\n", "json": `"reason": "wall-clock-exhausted: x"`} {
+		cluster := &planCluster{dashboards: []string{"tide-dashboard"}}
+		var out bytes.Buffer
+		request := options(0, 0)
+		request.format = format
+		if err := attemptsRun(t.Context(), cluster.client(t), request, "write-docs", &out); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), want) || !slices.Equal(cluster.asked, []string{"team/write-docs"}) {
+			t.Errorf("%s: asked %v, printed %q", format, cluster.asked, out.String())
+		}
+	}
+	for want, answer := range map[string]string{"Upgrade TIDE": "404 page not found\n", "retained work": `{"error":"the Project's retained work could not be opened"}`} {
+		cluster := &planCluster{dashboards: []string{"tide-dashboard"}, answer: func(w http.ResponseWriter, _ string) bool {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(answer))
+			return true
+		}}
+		var out bytes.Buffer
+		if err := attemptsRun(t.Context(), cluster.client(t), options(0, 0), "", &out); err == nil || !strings.Contains(err.Error(), want) || out.Len() != 0 {
+			t.Errorf("%v, want %q", err, want)
+		}
+	}
+}
+
 func TestPlanCommandIsRegistered(t *testing.T) {
 	root := buildRootForTest()
 	for _, verb := range []string{"show", "diff"} {
@@ -200,5 +231,8 @@ func TestPlanCommandIsRegistered(t *testing.T) {
 		if err != nil || command.Name() != verb {
 			t.Errorf("tide plan %s: %v", verb, err)
 		}
+	}
+	if command, _, err := root.Find([]string{"attempts"}); err != nil || command.Name() != "attempts" {
+		t.Errorf("tide attempts: %v", err)
 	}
 }
