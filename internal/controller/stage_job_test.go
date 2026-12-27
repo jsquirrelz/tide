@@ -98,7 +98,7 @@ func assertStagePlannerJobContract(r *StageReconciler, scope *tidev1.Stage, proj
 	tokenBytes, tokenErr := base64.RawURLEncoding.DecodeString(envelope.SignedToken)
 	Expect(tokenErr).NotTo(HaveOccurred())
 	Expect(int64(binary.BigEndian.Uint64(tokenBytes[16:24]))).To(BeNumerically(">=", time.Now().Unix()+*job.Spec.ActiveDeadlineSeconds+240), "Stage token must retain a bounded suspension window in addition to the full Job deadline")
-	Expect(envelope.Caps).To(Equal(input.Caps))
+	expectAttemptCaps(envelope.Caps, input.Caps, scope.Status.PlannerExecution.Reservation)
 	assertStagePlannerTokenRecovery(r, scope, input, job)
 	for _, c := range job.Spec.Template.Spec.Containers {
 		if c.Name != podjob.ContainerNameSubagent {
@@ -288,4 +288,14 @@ func stageSpecDifferencePaths(path string, a, b any) []string {
 		}
 	}
 	return []string{path}
+}
+
+// expectAttemptCaps compares a Job's caps with its retained input. Only what the
+// attempt may spend comes from its reservation.
+func expectAttemptCaps(got, retained dispatch.Caps, reservation *tidev1.StagePlannerReservation) {
+	ExpectWithOffset(1, retained.CostCents).To(BeZero(), "a retained input must not carry one attempt's limit")
+	if reservation.LimitCents != nil {
+		retained.CostCents = *reservation.LimitCents
+	}
+	ExpectWithOffset(1, got).To(Equal(retained))
 }
