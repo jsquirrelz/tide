@@ -663,6 +663,36 @@ spec:
                               selector (Phase 54 D-03) — e.g. a Claude Code CLI image vs. a
                               LangGraph image — orthogonal to Vendor (the LLM provider entity).
                             type: string
+                          limits:
+                            description: |-
+                              Limits bounds one run of this level: a planner's for stage, an executor's
+                              for task. A Task's own caps win over them, each value by itself.
+                            properties:
+                              finishSeconds:
+                                description: |-
+                                  FinishSeconds is the last part of the wall clock, in which the worker asks
+                                  its model nothing more and saves and reports the work. The default for an
+                                  executor is a twentieth of the wall clock, from 10 to 60 seconds. More than
+                                  half of the wall clock counts as half.
+                                format: int32
+                                minimum: 1
+                                type: integer
+                              iterations:
+                                description: |-
+                                  Iterations is how many model replies one run may use. The default is 300
+                                  for an executor and 50 for a planner.
+                                format: int32
+                                minimum: 1
+                                type: integer
+                              wallClockSeconds:
+                                description: |-
+                                  WallClockSeconds is how long one run may take. The default is 7200 for an
+                                  executor and 1800 for a planner.
+                                format: int32
+                                maximum: 86400
+                                minimum: 60
+                                type: integer
+                            type: object
                           model:
                             description: Model identifier for this level (e.g., "claude-haiku-4-5").
                             type: string
@@ -708,6 +738,36 @@ spec:
                               selector (Phase 54 D-03) — e.g. a Claude Code CLI image vs. a
                               LangGraph image — orthogonal to Vendor (the LLM provider entity).
                             type: string
+                          limits:
+                            description: |-
+                              Limits bounds one run of this level: a planner's for stage, an executor's
+                              for task. A Task's own caps win over them, each value by itself.
+                            properties:
+                              finishSeconds:
+                                description: |-
+                                  FinishSeconds is the last part of the wall clock, in which the worker asks
+                                  its model nothing more and saves and reports the work. The default for an
+                                  executor is a twentieth of the wall clock, from 10 to 60 seconds. More than
+                                  half of the wall clock counts as half.
+                                format: int32
+                                minimum: 1
+                                type: integer
+                              iterations:
+                                description: |-
+                                  Iterations is how many model replies one run may use. The default is 300
+                                  for an executor and 50 for a planner.
+                                format: int32
+                                minimum: 1
+                                type: integer
+                              wallClockSeconds:
+                                description: |-
+                                  WallClockSeconds is how long one run may take. The default is 7200 for an
+                                  executor and 1800 for a planner.
+                                format: int32
+                                maximum: 86400
+                                minimum: 60
+                                type: integer
+                            type: object
                           model:
                             description: Model identifier for this level (e.g., "claude-haiku-4-5").
                             type: string

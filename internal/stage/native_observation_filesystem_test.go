@@ -24,6 +24,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -34,8 +35,10 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/cache"
 	"github.com/go-git/go-git/v5/plumbing/storer"
+	"github.com/go-git/go-git/v5/storage"
 	"github.com/go-git/go-git/v5/storage/filesystem"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -104,6 +107,55 @@ func TestNativeObservationFilesystemCatalogBoundary(t *testing.T) {
 		})
 		if !errors.Is(err, ErrNativeReferencesChanged) || value != "" {
 			t.Fatal("fresh filesystem catalog must reject changed proof", value, err)
+		}
+	})
+	t.Run("a running worker's checkpoint disturbs no observation", func(t *testing.T) {
+		repo, hash, _, dir := observationFixture(t)
+		progress := plumbing.ReferenceName(dispatch.TaskProgressReference("task-uid", "attempt"))
+		packed := dispatch.TaskProgressReference("task-uid", "packed attempt")
+		steps := []func() error{
+			func() error { return repo.Storer.SetReference(plumbing.NewHashReference(progress, hash)) },
+			func() error {
+				return repo.Storer.SetReference(plumbing.NewHashReference(progress, plumbing.NewHash(strings.Repeat("1", 40))))
+			},
+			func() error {
+				return os.WriteFile(filepath.Join(dir, "packed-refs"), []byte(hash.String()+" "+packed+"\n"), 0o600)
+			},
+			func() error { return repo.Storer.RemoveReference(progress) },
+		}
+		forwarded := &observationForwardingReferences{Storage: repo.Storer.(*filesystem.Storage)}
+		for n, step := range steps {
+			forwarded.calls = 2 // past the failure that this store injects
+			for name, store := range map[string]storage.Storer{"native": forwarded.Storage, "go-git": forwarded} {
+				observed := &gogit.Repository{Storer: store}
+				value, err := ObserveNativeRead(context.Background(), observed, func(view *gogit.Repository) (string, error) {
+					object, err := view.Storer.EncodedObject(plumbing.BlobObject, hash)
+					if err != nil {
+						return "", err
+					}
+					if _, err := readObservedObject(object); err != nil {
+						return "", err
+					}
+					return "validated", step()
+				})
+				if err != nil || value != "validated" {
+					t.Fatal("a checkpoint interrupted an unrelated observation", n, name, value, err)
+				}
+			}
+		}
+		// It can still be read, as it is now and not as it was when the observation began.
+		value, err := ObserveNativeRead(context.Background(), repo, func(view *gogit.Repository) (string, error) {
+			if err := repo.Storer.SetReference(plumbing.NewHashReference(progress, hash)); err != nil {
+				return "", err
+			}
+			ref, err := view.Storer.Reference(progress)
+			if err != nil {
+				return "", err
+			}
+			return ref.Hash().String(), nil
+		})
+		if err != nil || value != hash.String() {
+			t.Fatal("a checkpoint is unreadable within an observation", value, err)
 		}
 	})
 	t.Run("forwarding store retains its own final check", func(t *testing.T) {

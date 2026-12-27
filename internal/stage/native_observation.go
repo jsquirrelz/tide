@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"strings"
 
 	billy "github.com/go-git/go-billy/v5"
 	gogit "github.com/go-git/go-git/v5"
@@ -33,6 +34,7 @@ import (
 	"github.com/go-git/go-git/v5/storage"
 	"github.com/go-git/go-git/v5/storage/filesystem"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
 const nativeObservationReferenceLimit = 8192
@@ -251,6 +253,13 @@ func nativeObservationReferences(ctx context.Context, store storage.Storer) (map
 	return refs, within, err
 }
 
+// movesWhileObserved names the references that running workers move, every half
+// minute and Task. An observation that held them would hardly ever end
+// unchanged. A checkpoint is read directly, and only once its worker is gone.
+func movesWhileObserved(name string) bool {
+	return strings.HasPrefix(name, dispatch.TaskProgressReferencePrefix)
+}
+
 func readNativeReferences(store storage.Storer) (map[plumbing.ReferenceName]*plumbing.Reference, bool, error) {
 	NativeCatalogReadsTotal.Inc()
 	if disk := nativeDiskOf(store); disk != nil {
@@ -271,6 +280,9 @@ func readNativeReferences(store storage.Storer) (map[plumbing.ReferenceName]*plu
 		}
 		if err != nil {
 			return nil, false, err
+		}
+		if movesWhileObserved(string(ref.Name())) {
+			continue
 		}
 		if len(refs) >= nativeObservationReferenceLimit {
 			return nil, false, nil

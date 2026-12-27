@@ -357,6 +357,9 @@ func (w *nativeWalk) entry(rel string, track bool) (ok, within bool) {
 		if !track {
 			return false, false
 		}
+		if movesWhileObserved(rel + "/") {
+			return true, true
+		}
 		return w.directory(rel, stamp)
 	}
 	file, ok := w.file(rel, stamp, nativeReferenceFileBytes)
@@ -412,6 +415,9 @@ func (w *nativeWalk) packed() (ok, within bool) {
 		w.disk.remember(rel, file, w.now)
 	}
 	for _, ref := range file.packed {
+		if movesWhileObserved(string(ref.Name())) {
+			continue
+		}
 		if !w.add(ref, true) {
 			return true, false
 		}

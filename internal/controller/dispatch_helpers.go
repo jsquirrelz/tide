@@ -55,12 +55,12 @@ const (
 	credproxyEndpoint = "https://127.0.0.1:8443"
 
 	// The default Caps.Iterations per Kind: the model rounds the worker runs
-	// before it stops the dispatch. An executor edits and tests in the same
-	// loop: two Tasks on this repository ran out of 50 rounds, one with half of
-	// its wall clock left.
+	// before it stops the dispatch. An executor's is a safety net, as its wall
+	// clock is: a run that stops changing files ends much earlier. Working runs
+	// ran out of 50 rounds, and then out of 100.
 	defaultPlannerIterations  = 50
 	defaultVerifierIterations = 50
-	defaultExecutorIterations = 100
+	defaultExecutorIterations = 300
 
 	// rolePlanner is the shared "planner" dispatch-role literal (envelope
 	// Role field, tideproject.k8s/role label value, and the span-emission
@@ -359,6 +359,14 @@ func levelConfigForDispatch(project *tideprojectv1alpha3.Project, level string) 
 	default:
 		return nil
 	}
+}
+
+// runLimits returns the limits that the Project sets for one run of a level.
+func runLimits(project *tideprojectv1alpha3.Project, level string) tideprojectv1alpha3.RunLimits {
+	if config := levelConfigForDispatch(project, level); config != nil && config.Limits != nil {
+		return *config.Limits
+	}
+	return tideprojectv1alpha3.RunLimits{}
 }
 
 // resolveVendor walks Project.Spec.Subagent precedence chain for the given

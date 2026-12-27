@@ -326,7 +326,7 @@ func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scop
 	Expect(err).NotTo(HaveOccurred())
 	taskProposal, err := json.Marshal(wire)
 	Expect(err).NotTo(HaveOccurred())
-	nested := scenario == "nested stages" || scenario == nestedPlanSentBackScenario || scenario == nestedCorrectionScenario
+	nested := scenario == "nested stages" || nestedReplanScenario(scenario)
 	if nested {
 		nestedManifest := stageadmission.ChildManifest[stageadmission.StageProposal]{ManifestVersion: 1, ChildMode: "stages", Children: []stageadmission.ManifestChild[stageadmission.StageProposal]{
 			{ChildKey: "work", Spec: &stageadmission.StageProposal{Title: "Build", Goal: "Produce the requested output"}},
@@ -415,6 +415,11 @@ func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scop
 	if scenario == nestedCorrectionScenario {
 		r.Deps.SigningKey = key
 		assertNestedCorrectionAPI(ctx, r, observed, project, taskProposal)
+		return
+	}
+	if scenario == nestedRecoveryScenario {
+		r.Deps.SigningKey = key
+		assertNestedRecoveryAPI(ctx, r, observed, project, taskProposal)
 		return
 	}
 	if scenario == "missing Task acceptance contract" {

@@ -17,10 +17,12 @@ limitations under the License.
 package controller
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
+	"github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
 func TestStageTaskRuntimeResolution(t *testing.T) {
@@ -30,7 +32,7 @@ func TestStageTaskRuntimeResolution(t *testing.T) {
 	task.Namespace = "test"
 	defaults := ProviderDefaults{Image: "example.invalid/executor@sha256:" + strings.Repeat("a", 64), Models: map[string]string{"task": "gpt-5.4-mini"}, PerLevelVendors: map[string]string{"task": "openai"}}
 	provider, image, caps, err := resolveStageTaskRuntime(project, task, defaults)
-	if err != nil || provider.Vendor != "openai" || provider.Model != "gpt-5.4-mini" || image != defaults.Image || caps.WallClockSeconds != 1200 || caps.Iterations != 100 || caps.InputTokens != 1000000 || caps.OutputTokens != 131072 {
+	if err != nil || provider.Vendor != "openai" || provider.Model != "gpt-5.4-mini" || image != defaults.Image || caps.WallClockSeconds != 7200 || caps.FinishSeconds != 0 || caps.Iterations != 300 || caps.InputTokens != 1000000 || caps.OutputTokens != 131072 {
 		t.Fatalf("bounded runtime defaults differ: %v", err)
 	}
 	if task.Spec.Caps != nil {
@@ -41,6 +43,27 @@ func TestStageTaskRuntimeResolution(t *testing.T) {
 	if err != nil || caps.WallClockSeconds != 300 || caps.Iterations != 7 || caps.InputTokens != 1000 || caps.OutputTokens != 500 {
 		t.Fatalf("explicit runtime caps not preserved: %v", err)
 	}
+	// A Project bounds the Tasks that name no limit of their own, each limit by itself.
+	project.Spec.Subagent.Levels.Task = &tidev1.LevelConfig{Limits: &tidev1.RunLimits{WallClockSeconds: 900, Iterations: 40, FinishSeconds: 90}}
+	project.Spec.Subagent.Levels.Stage = &tidev1.LevelConfig{Limits: &tidev1.RunLimits{WallClockSeconds: 1, Iterations: 1, FinishSeconds: 1}}
+	for name, tc := range map[string]struct {
+		authored *tidev1.Caps
+		want     dispatch.Caps
+	}{
+		"Project limits": {nil, dispatch.Caps{WallClockSeconds: 900, Iterations: 40, FinishSeconds: 90, InputTokens: 1000000, OutputTokens: 131072}},
+		"Task time":      {&tidev1.Caps{WallClockSeconds: 300}, dispatch.Caps{WallClockSeconds: 300, Iterations: 40, FinishSeconds: 90, InputTokens: 1000000, OutputTokens: 131072}},
+		"Task rounds":    {&tidev1.Caps{Iterations: 7}, dispatch.Caps{WallClockSeconds: 900, Iterations: 7, FinishSeconds: 90, InputTokens: 1000000, OutputTokens: 131072}},
+	} {
+		limited := task.DeepCopy()
+		limited.Spec.Caps = tc.authored
+		if _, _, caps, err := resolveStageTaskRuntime(project, limited, defaults); err != nil || caps != tc.want {
+			t.Fatal(name, caps, err)
+		}
+		if !reflect.DeepEqual(limited.Spec.Caps, tc.authored) {
+			t.Fatal("resolution changed authored caps")
+		}
+	}
+	project.Spec.Subagent.Levels = tidev1.LevelOverrides{}
 	for _, invalid := range []string{"negative caps", "auxiliary", "override", "mutable image", "vendor mismatch"} {
 		t.Run(invalid, func(t *testing.T) {
 			candidate := task.DeepCopy()

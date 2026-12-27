@@ -81,15 +81,21 @@ func checkStagePlannerDeadline(t *testing.T, own plannerConfiguration) {
 		TidePushImage: "checkout:fixture", SigningKey: []byte(strings.Repeat("a", 32)),
 	}}
 	p := ResolveProvider(project, stagePlannerLevel, defaults)
-	if p.EndpointRef != own.Planner || r.stagePlannerCaps(p).WallClockSeconds != 1800 {
+	if initial := r.stagePlannerCaps(project, p); p.EndpointRef != own.Planner || initial.WallClockSeconds != 1800 || initial.Iterations != 50 {
 		t.Fatal("planner must keep its original default without the operator setting")
 	}
 	r.Deps.StagePlannerWallSeconds = own.PlannerSeconds
-	if r.stagePlannerCaps(ResolveProvider(project, "task", defaults)).WallClockSeconds != 1800 {
+	if r.stagePlannerCaps(project, ResolveProvider(project, "task", defaults)).WallClockSeconds != 1800 {
 		t.Fatal("unrelated planner default changed")
 	}
+	limited := project.DeepCopy()
+	limited.Spec.Subagent.Levels.Stage.Limits = &tidev1.RunLimits{WallClockSeconds: 4000, Iterations: 80}
+	limited.Spec.Subagent.Levels.Task.Limits = &tidev1.RunLimits{WallClockSeconds: 100, Iterations: 1}
+	if own := r.stagePlannerCaps(limited, p); own.WallClockSeconds != 4000 || own.Iterations != 80 {
+		t.Fatal("the Project's planner limits do not win", own)
+	}
 	caps := old.Caps
-	caps.WallClockSeconds = int(r.stagePlannerCaps(p).WallClockSeconds)
+	caps.WallClockSeconds = int(r.stagePlannerCaps(project, p).WallClockSeconds)
 	project.Finalizers = append(project.Finalizers, budget.ProjectAccountingFinalizer)
 	scope.Finalizers = append(scope.Finalizers, budget.StageAccountingFinalizer)
 	scope.Spec.Plan = nil
@@ -133,7 +139,7 @@ func checkStagePlannerDeadline(t *testing.T, own plannerConfiguration) {
 	}
 	task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Namespace: project.Namespace}}
 	exec, _, execCaps, err := resolveStageTaskRuntime(project, task, defaults)
-	if err != nil || exec.EndpointRef != own.Worker || exec.Model != profiles[own.Worker].Model || execCaps.WallClockSeconds != 1200 {
+	if err != nil || exec.EndpointRef != own.Worker || exec.Model != profiles[own.Worker].Model || execCaps.WallClockSeconds != 7200 {
 		t.Fatalf("Task runtime changed: %v", err)
 	}
 	for _, level := range []string{"stage", "task"} {

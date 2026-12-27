@@ -30,6 +30,10 @@ import (
 	"github.com/jsquirrelz/tide/internal/budget"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
+
+	gogit "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/object"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	batchv1 "k8s.io/api/batch/v1"
@@ -39,6 +43,222 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+const (
+	taskCheckpointScenario = "Task repair from a checkpoint"
+	taskExhaustedScenario  = "Task repair exhausted"
+)
+
+// taskAttempts drives the executor attempts of one Task and their checks.
+type taskAttempts struct {
+	parent    *StageReconciler
+	tr        *TaskReconciler
+	project   *tidev1.Project
+	work      *tidev1.Task
+	repo      *gogit.Repository
+	reconcile func(*tidev1.Task) error
+}
+
+func (a *taskAttempts) until(what string, done func() bool) {
+	GinkgoHelper()
+	for range 12 {
+		if done() {
+			return
+		}
+		Expect(a.reconcile(a.work)).To(Succeed(), what)
+	}
+	Fail(fmt.Sprintf("%s did not happen: %+v", what, a.work.Status))
+}
+
+func (a *taskAttempts) job(ctx context.Context, name string) *batchv1.Job {
+	GinkgoHelper()
+	var job batchv1.Job
+	Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: a.work.Namespace, Name: name}, &job)).To(Succeed())
+	return &job
+}
+
+func (a *taskAttempts) started(ctx context.Context, attempt int32) *batchv1.Job {
+	GinkgoHelper()
+	a.until("executor attempt", func() bool {
+		e := a.work.Status.StageExecution
+		return e != nil && e.Attempt == attempt && e.JobUID != "" && e.State == stageExecutionRunning
+	})
+	return a.job(ctx, a.work.Status.StageExecution.JobName)
+}
+
+// check gives the current attempt's independent check a verdict.
+func (a *taskAttempts) check(ctx context.Context, attempt int32, base string, verdict dispatch.Verdict) (candidate string) {
+	GinkgoHelper()
+	a.until("independent check", func() bool {
+		e := stageadmission.CurrentTaskCheck(a.work)
+		return e != nil && e.State == stageExecutionRunning
+	})
+	check := a.work.Status.StageCheckExecution
+	Expect(check.Attempt).To(Equal(attempt))
+	input, err := stageadmission.ReadTaskCheckExecutionInput(ctx, a.repo, a.work)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(input.BaseCommit).To(Equal(base), "work that is not accepted must not move the run branch")
+	in, err := input.Envelope(check)
+	Expect(err).NotTo(HaveOccurred())
+	fixtureStageTaskCheckTerminalOutput(a.parent.WorkspaceRoot, a.work, a.job(ctx, check.JobName), *in.StageTaskCheck, input.CandidateCommit, verdict)
+	return input.CandidateCommit
+}
+
+// save writes what the current attempt's worker keeps while it runs.
+func (a *taskAttempts) save(ctx context.Context, path, content string) string {
+	GinkgoHelper()
+	input, err := stageadmission.ReadTaskExecutionInput(ctx, a.repo, a.work)
+	Expect(err).NotTo(HaveOccurred())
+	start, err := a.repo.CommitObject(plumbing.NewHash(input.StartCommit()))
+	Expect(err).NotTo(HaveOccurred())
+	tree, err := start.Tree()
+	Expect(err).NotTo(HaveOccurred())
+	files := map[string][]byte{}
+	Expect(tree.Files().ForEach(func(file *object.File) error {
+		text, err := file.Contents()
+		files[file.Name] = []byte(text)
+		return err
+	})).To(Succeed())
+	files[path] = []byte(content)
+	saved := commitFilesFixture(a.repo, start.Hash, files)
+	name := plumbing.ReferenceName(dispatch.TaskProgressReference(string(a.work.UID), a.work.Status.StageExecution.ID))
+	Expect(a.repo.Storer.SetReference(plumbing.NewHashReference(name, saved))).To(Succeed())
+	return saved.String()
+}
+
+// outOfTime ends the current attempt as a worker does at its deadline.
+func (a *taskAttempts) outOfTime(job *batchv1.Job) {
+	GinkgoHelper()
+	e, finished := a.work.Status.StageExecution, metav1.NewTime(time.Now().UTC().Truncate(time.Second))
+	writeStageTaskCheckFixture(a.parent.WorkspaceRoot, a.work, dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(a.work.UID), AttemptID: e.ID, ExitCode: 1,
+		TerminalReason: dispatch.TerminalReasonCapExceeded, Reason: "wall-clock-exhausted: used 7140 of its 7200 seconds", CompletedAt: finished.Time, Usage: dispatch.Usage{EstimatedCostCents: 41, InputTokens: 100, OutputTokens: 20},
+		Execution: &dispatch.ExecutionReport{EndedBy: dispatch.RunWallClock, WallClockSeconds: 7200, FinishSeconds: 60, ElapsedSeconds: 7140, Rounds: 220, RoundLimit: 300}})
+	failStageTaskJobFixture(job, e.DispatchStartedAt, finished)
+}
+
+// restart forgets everything that the manager holds in memory.
+func (a *taskAttempts) restart() { a.tr.Deps.Reservations = budget.NewReservationStore() }
+
+func (a *taskAttempts) expectContinues(job *batchv1.Job, start string, findings int) {
+	GinkgoHelper()
+	envelope := taskJobEnvelope(job)
+	Expect(taskJobCheckout(job)).To(ContainElement("--branch="+start), "the next attempt starts from the unfinished work")
+	Expect(envelope.StartUnchecked).To(BeTrue(), "nothing has checked that work")
+	Expect(envelope.RepairFindings).To(HaveLen(findings))
+	Expect(envelope.RepairFindings[0].Summary).To(ContainSubstring("cut off and left unchecked changes to 1 declared files"))
+	Expect(meta.FindStatusCondition(a.work.Status.Conditions, "TaskRepair").Message).To(ContainSubstring("starts from commit " + start))
+}
+
+// The first attempt runs out of time and the second is killed without a word.
+// Each leaves a checkpoint, and the third finishes from the last one. Nothing on
+// the way counts as accepted, and only the check of the finished work does.
+func (a *taskAttempts) recoverFromCheckpoints(ctx context.Context, dependent *tidev1.Task, fault *stageTaskDispatchFault) {
+	GinkgoHelper()
+	base := a.project.Status.Git.BaseSHA
+	first := a.started(ctx, 1)
+	original := taskJobEnvelope(first)
+	Expect(original.StartUnchecked).To(BeFalse())
+	half := a.save(ctx, "out.txt", "first half\n")
+	a.outOfTime(first)
+	// The manager stops right after it recorded the next attempt.
+	fault.boundary = "intent"
+	var lost error
+	for n := 0; n < 12 && lost == nil; n++ {
+		lost = a.reconcile(a.work)
+	}
+	Expect(errors.Is(lost, fault.failure)).To(BeTrue(), "%v", lost)
+	Expect(a.work.Status.StageExecution.Attempt).To(Equal(int32(2)))
+	a.restart()
+
+	second := a.started(ctx, 2)
+	a.expectContinues(second, half, 1)
+	Expect(taskJobEnvelope(second).Prompt).To(Equal(original.Prompt), "a repair keeps the approved instructions")
+	Expect(taskJobEnvelope(second).DeclaredOutputPaths).To(Equal(original.DeclaredOutputPaths))
+	Expect(stageadmission.CurrentTaskCheck(a.work)).To(BeNil(), "unfinished work must not reach a check")
+	more := a.save(ctx, "out.txt", "first half\nsecond half\n")
+	reserved := a.work.Status.StageExecution.Reservation.Cents
+	failStageTaskJobFixture(second, a.work.Status.StageExecution.DispatchStartedAt, metav1.NewTime(time.Now().UTC().Truncate(time.Second)))
+	a.restart()
+
+	third := a.started(ctx, 3)
+	a.expectContinues(third, more, 2)
+	Expect(a.reconcile(dependent)).To(Succeed())
+	Expect(dependent.Status.StageExecution).To(BeNil(), "unfinished work must hold its dependent")
+	Expect(currentTaskAcceptedCondition(a.work)).To(BeNil())
+	finishStageExecutorFixture(ctx, a.parent, a.project, a.work, third)
+	accepted := a.check(ctx, 1, base, dispatch.VerdictApproved)
+	Expect(accepted).NotTo(BeElementOf(half, more))
+	a.until("acceptance", func() bool { return meta.IsStatusConditionTrue(a.work.Status.Conditions, "StageReady") })
+	_, record, err := stageadmission.VerifyAcceptedTask(ctx, k8sClient, a.repo, a.work)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(record.Integration.CandidateCommit).To(Equal(accepted))
+	Expect(record.Execution.Attempt).To(Equal(int32(3)))
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(a.project), a.project)).To(Succeed())
+	Expect(a.work.Status.LoopStatus.CostCents).To(Equal(2*41+reserved+13), "every attempt is charged once, the killed one as it was reserved")
+	Expect(fault.creates).To(Equal(4), "three executors and one check")
+	Expect(a.reconcile(dependent)).To(Succeed())
+	Expect(dependent.Status.StageExecution).NotTo(BeNil(), "accepted work must release its dependent: %+v", dependent.Status.Conditions)
+	a.release(ctx, dependent)
+}
+
+// Every attempt runs out of time. Nothing starts a fourth, and the Task says
+// where the unfinished work is.
+func (a *taskAttempts) exhaust(ctx context.Context, dependent *tidev1.Task, fault *stageTaskDispatchFault) {
+	GinkgoHelper()
+	saved := ""
+	for attempt := range int32(3) {
+		job := a.started(ctx, attempt+1)
+		if attempt > 0 {
+			a.expectContinues(job, saved, int(attempt))
+		}
+		saved = a.save(ctx, "out.txt", fmt.Sprintf("part %d\n", attempt))
+		a.outOfTime(job)
+	}
+	stopped := func() *metav1.Condition { return meta.FindStatusCondition(a.work.Status.Conditions, "StageReady") }
+	a.until("stop", func() bool { return stopped() != nil && stopped().Reason == stageadmission.TaskExecutorFailedReason })
+	Expect(stopped().Message).To(And(ContainSubstring("wall-clock-exhausted: used 7140 of its 7200 seconds, and no further attempt started, because it was the last of 3. "),
+		ContainSubstring("Its unfinished work is kept as commit "+saved+", which changes 1 files and which no check has seen. "), ContainSubstring("tide rescope stage/")))
+	for range 3 {
+		Expect(a.reconcile(a.work)).To(Succeed())
+	}
+	Expect(fault.creates).To(Equal(3), "a fourth attempt started")
+	Expect(stageadmission.CurrentTaskCheck(a.work)).To(BeNil())
+	Expect(a.reconcile(dependent)).To(Succeed())
+	Expect(dependent.Status.StageExecution).To(BeNil())
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(a.project), a.project)).To(Succeed())
+	Expect(a.work.Status.LoopStatus.CostCents).To(Equal(int64(3*41)), "every attempt is charged once")
+	a.release(ctx, dependent)
+}
+
+func (a *taskAttempts) release(ctx context.Context, tasks ...*tidev1.Task) {
+	GinkgoHelper()
+	for _, task := range append(tasks, a.work) {
+		task.Finalizers = slices.DeleteFunc(task.Finalizers, func(value string) bool { return value == budget.StageTaskAccountingFinalizer })
+		Expect(k8sClient.Update(ctx, task)).To(Succeed())
+	}
+}
+
+func taskJobEnvelope(job *batchv1.Job) dispatch.EnvelopeIn {
+	GinkgoHelper()
+	var envelope dispatch.EnvelopeIn
+	for _, env := range job.Spec.Template.Spec.Containers[0].Env {
+		if env.Name == "ENVELOPE_IN_B64" {
+			raw, err := base64.StdEncoding.DecodeString(env.Value)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(json.Unmarshal(raw, &envelope)).To(Succeed())
+		}
+	}
+	return envelope
+}
+
+func taskJobCheckout(job *batchv1.Job) []string {
+	for _, c := range job.Spec.Template.Spec.InitContainers {
+		if c.Name == "worktree-checkout" {
+			return c.Args
+		}
+	}
+	return nil
+}
 
 // Deleting a Task in the middle of a repair stops the running attempt, charges
 // its reservation and keeps the charges of the attempts before it.
@@ -70,56 +290,22 @@ func assertStageTaskRepairAPI(ctx context.Context, parent *StageReconciler, tr *
 	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
 	project.Spec.Budget.AbsoluteCapCents = 10000
 	Expect(k8sClient.Update(ctx, project)).To(Succeed())
-	until := func(what string, done func() bool) {
-		GinkgoHelper()
-		for range 12 {
-			if done() {
-				return
-			}
-			Expect(reconcile(work)).To(Succeed(), what)
-		}
-		Fail(fmt.Sprintf("%s did not happen: %+v", what, work.Status))
-	}
-	activeJob := func(name string) *batchv1.Job {
-		GinkgoHelper()
-		var job batchv1.Job
-		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: work.Namespace, Name: name}, &job)).To(Succeed())
-		return &job
-	}
-	started := func(attempt int32) *batchv1.Job {
-		GinkgoHelper()
-		until("executor attempt", func() bool {
-			e := work.Status.StageExecution
-			return e.Attempt == attempt && e.JobUID != "" && e.State == stageExecutionRunning
-		})
-		return activeJob(work.Status.StageExecution.JobName)
-	}
-	envelopeOf := func(job *batchv1.Job) dispatch.EnvelopeIn {
-		GinkgoHelper()
-		var envelope dispatch.EnvelopeIn
-		for _, env := range job.Spec.Template.Spec.Containers[0].Env {
-			if env.Name == "ENVELOPE_IN_B64" {
-				raw, err := base64.StdEncoding.DecodeString(env.Value)
-				Expect(err).NotTo(HaveOccurred())
-				Expect(json.Unmarshal(raw, &envelope)).To(Succeed())
-			}
-		}
-		return envelope
-	}
-	checkout := func(job *batchv1.Job) []string {
-		for _, c := range job.Spec.Template.Spec.InitContainers {
-			if c.Name == "worktree-checkout" {
-				return c.Args
-			}
-		}
-		return nil
-	}
 	repo, err := openStageRepository(parent.WorkspaceRoot, string(project.UID))
 	Expect(err).NotTo(HaveOccurred())
+	run := &taskAttempts{parent: parent, tr: tr, project: project, work: work, repo: repo, reconcile: reconcile}
+	until, started := run.until, func(attempt int32) *batchv1.Job { GinkgoHelper(); return run.started(ctx, attempt) }
+	switch project.Annotations["test.tideproject.k8s/task-repair"] {
+	case taskCheckpointScenario:
+		run.recoverFromCheckpoints(ctx, dependent, fault)
+		return
+	case taskExhaustedScenario:
+		run.exhaust(ctx, dependent, fault)
+		return
+	}
 
 	// Attempt 1 leaves a file outside its declared paths.
 	first := started(1)
-	base := envelopeOf(first)
+	base := taskJobEnvelope(first)
 	Expect(base.RepairFindings).To(BeEmpty())
 	attempt := work.Status.StageExecution.DeepCopy()
 	finished := metav1.NewTime(time.Now().UTC().Truncate(time.Second))
@@ -148,36 +334,24 @@ func assertStageTaskRepairAPI(ctx context.Context, parent *StageReconciler, tr *
 	tr.Deps.Reservations = budget.NewReservationStore()
 
 	second := started(2)
-	repaired := envelopeOf(second)
+	repaired := taskJobEnvelope(second)
 	Expect(repaired.RepairFindings).To(HaveLen(1))
 	Expect(repaired.RepairFindings[0].Summary).To(ContainSubstring("stray.txt"))
 	Expect(repaired.Prompt).To(Equal(base.Prompt), "a repair keeps the approved instructions")
 	Expect(repaired.DeclaredOutputPaths).To(Equal(base.DeclaredOutputPaths))
-	Expect(checkout(second)).To(ContainElement("--branch="+project.Status.Git.BaseSHA), "failed work leaves nothing to start from")
+	Expect(taskJobCheckout(second)).To(ContainElement("--branch="+project.Status.Git.BaseSHA), "failed work leaves nothing to start from")
 	finishStageExecutorFixture(ctx, parent, project, work, second)
 
 	// Its check sends attempt 2 back, so attempt 3 starts from that commit.
-	runCheck := func(attempt int32, verdict dispatch.Verdict) (candidate string) {
+	runCheck := func(attempt int32, verdict dispatch.Verdict) string {
 		GinkgoHelper()
-		until("independent check", func() bool {
-			e := stageadmission.CurrentTaskCheck(work)
-			return e != nil && e.State == stageExecutionRunning
-		})
-		check := work.Status.StageCheckExecution
-		Expect(check.Attempt).To(Equal(attempt))
-		input, err := stageadmission.ReadTaskCheckExecutionInput(ctx, repo, work)
-		Expect(err).NotTo(HaveOccurred())
-		Expect(input.BaseCommit).To(Equal(project.Status.Git.BaseSHA), "a rejected attempt must not move the run branch")
-		in, err := input.Envelope(check)
-		Expect(err).NotTo(HaveOccurred())
-		fixtureStageTaskCheckTerminalOutput(parent.WorkspaceRoot, work, activeJob(check.JobName), *in.StageTaskCheck, input.CandidateCommit, verdict)
-		return input.CandidateCommit
+		return run.check(ctx, attempt, project.Status.Git.BaseSHA, verdict)
 	}
 	rejected := runCheck(1, dispatch.VerdictRepairable)
 	third := started(3)
 	Expect(meta.FindStatusCondition(work.Status.Conditions, "TaskRepair")).To(And(HaveField("Reason", "CheckAskedForChanges"), HaveField("Message", ContainSubstring("Attempt 3 of 3"))))
-	Expect(checkout(third)).To(ContainElement("--branch=" + rejected))
-	Expect(envelopeOf(third).RepairFindings).To(ConsistOf(HaveField("Summary", "Failed check (exit 1): test -f out.txt")))
+	Expect(taskJobCheckout(third)).To(ContainElement("--branch=" + rejected))
+	Expect(taskJobEnvelope(third).RepairFindings).To(ConsistOf(HaveField("Summary", "Failed check (exit 1): test -f out.txt")))
 	Expect(stageadmission.CurrentTaskCheck(work)).To(BeNil(), "the rejected attempt's check speaks for the repair")
 	Expect(reconcile(dependent)).To(Succeed())
 	Expect(dependent.Status.StageExecution).To(BeNil(), "a rejected prerequisite must hold its dependent")
@@ -202,8 +376,5 @@ func assertStageTaskRepairAPI(ctx context.Context, parent *StageReconciler, tr *
 	Expect(reconcile(dependent)).To(Succeed())
 	Expect(dependent.Status.StageExecution).NotTo(BeNil(), "an accepted repair must release its dependent: %+v", dependent.Status.Conditions)
 
-	for _, task := range []*tidev1.Task{work, dependent} {
-		task.Finalizers = slices.DeleteFunc(task.Finalizers, func(value string) bool { return value == budget.StageTaskAccountingFinalizer })
-		Expect(k8sClient.Update(ctx, task)).To(Succeed())
-	}
+	run.release(ctx, dependent)
 }

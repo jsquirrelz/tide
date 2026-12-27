@@ -33,37 +33,22 @@ import (
 type JobKind string
 
 const (
-	JobKindExecutor JobKind = "executor" // Phase 2 task dispatch — 1200s floor
+	JobKindExecutor JobKind = "executor" // Phase 2 task dispatch — 7200s floor
 	JobKindPlanner  JobKind = "planner"  // Phase 3 planner dispatch — 1800s floor
 	JobKindVerifier JobKind = "verifier" // Phase 51 verifier dispatch — 900s floor (TASK-04)
 )
 
-// executorCapsFloorSeconds is the minimum wall-clock budget applied to
-// executor Jobs (task dispatch) when caps is nil or caps.WallClockSeconds <= 0.
-// Sized to outlive image pull + scheduler delay + init container startup on a
-// cold cluster (Phase 2 WR-01; hoisted from internal/controller/task_controller.go
-// by Phase 04.1 P1.3).
+// executorCapsFloorSeconds is the wall-clock limit of an executor Job when caps
+// is nil or caps.WallClockSeconds <= 0. It is a safety net for a run that hangs,
+// not a measure of how long a Task should take: the worker itself ends a run that
+// stops changing its files (verifier/agent.py, IDLE_ROUNDS_PER_REMINDER), one
+// request has its own timeout, and work that the limit cuts off is kept for the
+// next attempt.
 //
-// Raised 300→480 after a live medium run: a caps-unset dependent executor
-// task (write a test against a just-committed function) ran its real-LLM
-// tool loop past the 300s
-// floor and was killed by the Job's activeDeadlineSeconds (=floor+grace=360s)
-// with reason DeadlineExceeded, never writing out.json — surfacing downstream
-// as EnvelopeReadFailed / exitCode=-1. The quick upstream task (~163s) fit
-// under 360s, which is why the failure was intermittent. 480s
-// (+60s grace = 540s deadline) gave a real executor task ~50% headroom over
-// the old cap while staying below plannerCapsFloorSeconds (the drift guard in
-// caps_test.go requires planner > executor). Token-mint validity tracks this
-// same floor via DefaultCaps in task_controller.go, so the two stay aligned.
-//
-// Raised 480→1200 after dogfood run 1 (2026-06-11, verified live): real
-// Sonnet executor tasks ran their tool loops past the 480s floor and were
-// killed by the Job's activeDeadlineSeconds (=floor+grace=540s) — exitCode -1,
-// partial envelope flush, EnvelopeReadFailed → Task CR marked Failed. 10+
-// tasks were lost this way in one run (alongside 8 plans on the planner
-// floor). Token-mint validity tracks the same floor via DefaultCaps
-// (task_controller.go mint), so no other change is needed.
-const executorCapsFloorSeconds int32 = 1200
+// It was 300, 480 and then 1200 seconds. Each value was sized to the slowest run
+// seen so far, and each time a slower model or a larger Task lost working runs to
+// it. Token-mint validity tracks this value through DefaultCaps.
+const executorCapsFloorSeconds int32 = 7200
 
 // plannerCapsFloorSeconds is the minimum wall-clock budget applied to planner
 // Jobs (Stage planner dispatch) when caps is nil or

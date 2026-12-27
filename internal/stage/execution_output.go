@@ -205,6 +205,9 @@ func decodeRetainedOutput(raw []byte, scope *retainedOutputScope) (dispatch.Enve
 	if u.EstimatedCostCents < 0 || u.InputTokens < 0 || u.OutputTokens < 0 || u.OutputTokens > math.MaxInt64-u.InputTokens {
 		return out, fmt.Errorf("execution output has invalid usage")
 	}
+	if err := out.Execution.Validate(); err != nil {
+		return out, err
+	}
 	return out, nil
 }
 
