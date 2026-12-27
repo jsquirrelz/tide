@@ -75,7 +75,8 @@ def clock(monkeypatch) -> Clock:
 
 
 def _dispatch(tmp_path: Path, envelope_in_dict, model, **overrides) -> tuple[int, dict]:
-    body = _executor_envelope(envelope_in_dict, attemptID=ATTEMPT, caps={"wallClockSeconds": WALL_SECONDS, "iterations": 100}, **overrides)
+    overrides.setdefault("caps", {"wallClockSeconds": WALL_SECONDS, "iterations": 100})
+    body = _executor_envelope(envelope_in_dict, attemptID=ATTEMPT, **overrides)
     body["loopRunID"] = body["taskUID"]
     in_path = tmp_path / "in.json"
     in_path.write_text(json.dumps(body))
@@ -359,19 +360,22 @@ def test_an_attempt_continues_unchecked_work(tmp_path, monkeypatch, fixture_work
     assert _git(fixture_worktree, "show", "HEAD:" + FILE).splitlines() == ["first half", "second half"][:1 if scenario == "complete" else 2]
 
 
-def test_a_planner_out_of_time_is_no_provider_failure(tmp_path, monkeypatch, fixture_worktree, envelope_in_dict, clock) -> None:
-    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
-    base = _git(fixture_worktree, "rev-parse", "HEAD")
+def _plan(tmp_path, worktree: Path, envelope_in_dict, provider: Provider, caps: dict) -> tuple[int, dict]:
+    base = _git(worktree, "rev-parse", "HEAD")
     prompt = "Author the Stage proposal:\n" + json.dumps({"baseCommit": base, "scope": {"projectRef": {"uid": "project-uid"}, "goal": "Write it."}})
-    body = envelope_in_dict(role="planner", level="stage", provider={"vendor": "openai", "model": "m"}, prompt=prompt, caps={"wallClockSeconds": 900, "iterations": 50},
-                            attemptID="tide-stage-plan-" + "a" * 40)
+    body = envelope_in_dict(role="planner", level="stage", provider={"vendor": "openai", "model": "m"}, prompt=prompt, caps=caps, attemptID="tide-stage-plan-" + "a" * 40)
     body["loopRunID"] = body["taskUID"]
     in_path = tmp_path / "in.json"
     in_path.write_text(json.dumps(body))
+    code = entrypoint.main(in_path=str(in_path), termination_message_path=str(tmp_path / "termination-log"), build_model=lambda env: provider)
+    return code, json.loads((tmp_path / "out.json").read_text())
+
+
+def test_a_planner_out_of_time_is_no_provider_failure(tmp_path, monkeypatch, fixture_worktree, envelope_in_dict, clock) -> None:
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
     provider = _provider(clock, [_tool("git_read", git_args="log"), DONE], [500, 5000])
-    assert entrypoint.main(in_path=str(in_path), termination_message_path=str(tmp_path / "termination-log"), build_model=lambda env: provider) == 1
-    out = json.loads((tmp_path / "out.json").read_text())
-    assert out["reason"].startswith("wall-clock-exhausted: ") and out["terminalReason"] == "cap_exceeded" and out["execution"]["endedBy"] == "wall-clock"
+    code, out = _plan(tmp_path, fixture_worktree, envelope_in_dict, provider, caps={"wallClockSeconds": 900, "iterations": 50})
+    assert code == 1 and out["reason"].startswith("wall-clock-exhausted: ") and out["terminalReason"] == "cap_exceeded" and out["execution"]["endedBy"] == "wall-clock"
 
 
 @pytest.mark.parametrize("wall,configured,role,kept", [
@@ -380,6 +384,43 @@ def test_a_planner_out_of_time_is_no_provider_failure(tmp_path, monkeypatch, fix
 ])
 def test_the_time_kept_to_finish(wall, configured, role, kept) -> None:
     assert run_budget.finish_seconds(wall, configured, role) == kept
+
+
+# --- money and tokens --------------------------------------------------------
+
+
+@pytest.mark.parametrize("limit,caps,ended,said", [
+    # A reply costs 11 tokens, priced below at 10 cents.
+    ("money", {"costCents": 65}, "budget", "used 60 of the 65 cents"),
+    ("input tokens", {"inputTokens": 65}, "token-limit", "used 60 of its 65 input tokens (caps.inputTokens)"),
+    ("output tokens", {"outputTokens": 6}, "token-limit", "used 6 of its 6 output tokens (caps.outputTokens)"),
+    ("unknown price", {"costCents": 65}, "finished", ""),
+    ("enough", {"costCents": 5000, "inputTokens": 5000, "outputTokens": 5000}, "finished", ""),
+])
+def test_a_run_ends_before_it_spends_more_than_it_may(tmp_path, monkeypatch, fixture_worktree, envelope_in_dict, clock, limit, caps, ended, said) -> None:
+    """The Project's budget was only compared when an attempt was admitted. One that
+    ran could spend any amount, and the token limits were recorded and ignored."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    price = lambda env, raw: {"estimatedCostCents": raw.get("input_tokens", 0), "costUnknown": limit == "unknown price"}  # noqa: E731
+    monkeypatch.setattr(entrypoint, "_assemble_usage", price)
+    replies = [_write(), *[_tool("read_file", path=f"{n}.txt") for n in range(9)], DONE]
+    provider = _provider(clock, replies, [1] * 20)
+    code, out = _dispatch(tmp_path, envelope_in_dict, provider, caps={"wallClockSeconds": WALL_SECONDS, "iterations": 100, **caps})
+
+    assert code == 0 and out["execution"]["endedBy"] == ended and said in out["result"], out
+    assert len(provider.seen) == (11 if ended == "finished" else 6)
+    # The work is kept and judged. More of it waits for more money by itself.
+    assert _git(fixture_worktree, "show", "HEAD:" + FILE) == "done"
+    assert bool(_heard(provider)) == (ended != "finished")
+    assert out["execution"].get("costLimitCents") == caps.get("costCents")
+
+
+def test_a_planner_ends_before_it_spends_more_than_it_may(tmp_path, monkeypatch, fixture_worktree, envelope_in_dict, clock) -> None:
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    provider = _provider(clock, [_tool("git_read", git_args=f"log -{n}") for n in range(1, 9)], [1] * 9)
+    code, out = _plan(tmp_path, fixture_worktree, envelope_in_dict, provider, caps={"wallClockSeconds": 900, "iterations": 50, "inputTokens": 35})
+    assert code == 1 and out["reason"].startswith("limit-exhausted: used 30 of its 35 input tokens") and out["terminalReason"] == "cap_exceeded"
+    assert out["execution"]["endedBy"] == "token-limit" and len(provider.seen) == 3
 
 
 # --- checkpoints -------------------------------------------------------------
@@ -501,7 +542,7 @@ def test_the_report_matches_what_the_manager_reads(tmp_path, monkeypatch, fixtur
 
     monkeypatch.setattr(checkpoint.Progress, "save", save_then_refuse)
     provider = Busy(messages=iter([_write(), _write("stray\n", "stray.txt"), DONE]), clock=clock, seconds=iter([100, 100, 5000]), timeouts=[], seen=[])
-    _, out = _dispatch(tmp_path, envelope_in_dict, provider)
+    _, out = _dispatch(tmp_path, envelope_in_dict, provider, caps={"wallClockSeconds": WALL_SECONDS, "iterations": 100, "costCents": 500})
 
     def shape(value):
         return {key: shape(entry) for key, entry in value.items()} if isinstance(value, dict) else type(value) is str

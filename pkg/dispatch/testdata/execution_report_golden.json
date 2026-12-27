@@ -12,6 +12,8 @@
     "provider-unavailable",
     "billing",
     "terminated",
+    "budget",
+    "token-limit",
     "error"
   ],
   "execution": {
@@ -19,6 +21,7 @@
     "wallClockSeconds": 1200,
     "finishSeconds": 60,
     "elapsedSeconds": 1138.4,
+    "costLimitCents": 2400,
     "modelSeconds": 921.7,
     "toolSeconds": 211.7,
     "waitedSeconds": 5,

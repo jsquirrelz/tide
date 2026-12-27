@@ -121,6 +121,13 @@ func (a StageTaskReservationAdmission) admit(ctx context.Context, expected, curr
 		stamp = e.RequestedAt
 	}
 	e.Reservation = &tidev1.StagePlannerReservation{Cents: cents, ReservedAt: stamp}
+	if !isStageTaskLaneBudgetBypassed(project, current, time.Now(), a.admissionLane()) {
+		projected, err := projectReservations(ctx, a.Reader, a.Store, project)
+		if err != nil {
+			return nil, err
+		}
+		e.Reservation.LimitCents = projected.SpendLimit(project)
+	}
 	if a.admissionLane() == "verifier" {
 		current.Status.StageCheckExecution.Reservation = e.Reservation
 	}

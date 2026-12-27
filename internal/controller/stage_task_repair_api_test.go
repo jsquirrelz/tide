@@ -172,6 +172,10 @@ func (a *taskAttempts) recoverFromCheckpoints(ctx context.Context, dependent *ti
 
 	second := a.started(ctx, 2)
 	a.expectContinues(second, half, 1)
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(a.project), a.project)).To(Succeed())
+	left := a.project.Spec.Budget.AbsoluteCapCents - a.project.Status.Budget.CostSpentCents
+	Expect(taskJobEnvelope(second).Caps.CostCents).To(Equal(left), "an attempt may spend what the budget has left")
+	Expect(a.work.Status.StageExecution.Reservation.LimitCents).To(HaveValue(Equal(left)))
 	Expect(taskJobEnvelope(second).Prompt).To(Equal(original.Prompt), "a repair keeps the approved instructions")
 	Expect(taskJobEnvelope(second).DeclaredOutputPaths).To(Equal(original.DeclaredOutputPaths))
 	Expect(stageadmission.CurrentTaskCheck(a.work)).To(BeNil(), "unfinished work must not reach a check")
@@ -306,6 +310,9 @@ func assertStageTaskRepairAPI(ctx context.Context, parent *StageReconciler, tr *
 	// Attempt 1 leaves a file outside its declared paths.
 	first := started(1)
 	base := taskJobEnvelope(first)
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	Expect(project.Annotations["tideproject.k8s/bypass-budget"]).To(BeEmpty())
+	Expect(base.Caps.CostCents).To(BeZero(), "the first attempt used the budget bypass")
 	Expect(base.RepairFindings).To(BeEmpty())
 	attempt := work.Status.StageExecution.DeepCopy()
 	finished := metav1.NewTime(time.Now().UTC().Truncate(time.Second))

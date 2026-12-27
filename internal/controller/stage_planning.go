@@ -279,7 +279,7 @@ func (r *StageReconciler) stagePlannerInputAt(ctx context.Context, repo *gogit.R
 			return nil, nil, err
 		}
 	}
-	input, err := stageadmission.NewPlannerInput(scope, ancestry.Project, policy, provider, resolveImage(ancestry.Project, stagePlannerLevel, r.Deps.HelmProviderDefaults), base, revision, pkgdispatch.Caps{WallClockSeconds: int(caps.WallClockSeconds), Iterations: int(caps.Iterations), InputTokens: 1000000, OutputTokens: 131072, FinishSeconds: int(runLimits(ancestry.Project, stagePlannerLevel).FinishSeconds)}, stagePlannerInputAncestry(ancestry)...)
+	input, err := stageadmission.NewPlannerInput(scope, ancestry.Project, policy, provider, resolveImage(ancestry.Project, stagePlannerLevel, r.Deps.HelmProviderDefaults), base, revision, pkgdispatch.Caps{WallClockSeconds: int(caps.WallClockSeconds), Iterations: int(caps.Iterations), InputTokens: defaultInputTokens, OutputTokens: defaultOutputTokens, FinishSeconds: int(runLimits(ancestry.Project, stagePlannerLevel).FinishSeconds)}, stagePlannerInputAncestry(ancestry)...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %v", errStagePlanningHeld, err)
 	}

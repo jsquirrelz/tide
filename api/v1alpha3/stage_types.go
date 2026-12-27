@@ -435,6 +435,13 @@ type StagePlannerReservation struct {
 	// +kubebuilder:validation:Minimum=1
 	Cents      int64       `json:"cents"`
 	ReservedAt metav1.Time `json:"reservedAt"`
+
+	// LimitCents is what the Project's budget had left when this was reserved, this
+	// reservation included and those of other running attempts deducted. The worker
+	// stops before it spends more. Absent without a budget, or while it is bypassed.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	LimitCents *int64 `json:"limitCents,omitempty"`
 }
 
 // StagePlannerExecution is one durable authoring attempt, not a material plan.

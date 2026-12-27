@@ -126,23 +126,24 @@ func TestReservationStore_HasHeadroom(t *testing.T) {
 		reserved     int64
 		estimate     int64
 		wantHeadroom bool
+		wantLimit    int64 // 0: none
 		nilProject   bool
 		nilStore     bool
 	}{
 		{
 			name: "under cap",
 			cap:  1000, spent: 400, reserved: 100, estimate: 200,
-			wantHeadroom: true, // 400+100+200=700 < 1000
+			wantHeadroom: true, wantLimit: 500, // 400+100+200=700 < 1000
 		},
 		{
 			name: "at cap (== not allowed by D-05 strict less-than)",
 			cap:  1000, spent: 400, reserved: 300, estimate: 300,
-			wantHeadroom: false, // 400+300+300=1000 == 1000, not < 1000
+			wantHeadroom: false, wantLimit: 300, // 400+300+300=1000 == 1000, not < 1000
 		},
 		{
 			name: "over cap",
 			cap:  1000, spent: 900, reserved: 50, estimate: 100,
-			wantHeadroom: false, // 900+50+100=1050 > 1000
+			wantHeadroom: false, wantLimit: 50, // 900+50+100=1050 > 1000
 		},
 		{
 			name: "zero cap = unlimited",
@@ -157,22 +158,22 @@ func TestReservationStore_HasHeadroom(t *testing.T) {
 		{
 			name: "rolling cap tighter than absolute cap blocks",
 			cap:  100000, rollingCap: 1000, spent: 400, reserved: 300, estimate: 300,
-			wantHeadroom: false, // 400+300+300=1000 >= rolling 1000, despite huge absolute headroom
+			wantHeadroom: false, wantLimit: 300, // 400+300+300=1000 >= rolling 1000, despite huge absolute headroom
 		},
 		{
 			name: "rolling cap only (no absolute cap) blocks",
 			cap:  0, rollingCap: 1000, spent: 900, reserved: 50, estimate: 100,
-			wantHeadroom: false, // 900+50+100=1050 > rolling 1000
+			wantHeadroom: false, wantLimit: 50, // 900+50+100=1050 > rolling 1000
 		},
 		{
 			name: "rolling cap looser than absolute cap — absolute still binds",
 			cap:  1000, rollingCap: 100000, spent: 900, reserved: 50, estimate: 100,
-			wantHeadroom: false, // 900+50+100=1050 > absolute 1000
+			wantHeadroom: false, wantLimit: 50, // 900+50+100=1050 > absolute 1000
 		},
 		{
 			name: "under both caps",
 			cap:  1000, rollingCap: 900, spent: 400, reserved: 100, estimate: 200,
-			wantHeadroom: true, // 400+100+200=700 < min(1000, 900)
+			wantHeadroom: true, wantLimit: 400, // 400+100+200=700 < min(1000, 900)
 		},
 		{
 			name:         "nil project",
@@ -207,6 +208,10 @@ func TestReservationStore_HasHeadroom(t *testing.T) {
 			if got != tc.wantHeadroom {
 				t.Errorf("HasHeadroom(cap=%d, rollingCap=%d, spent=%d, reserved=%d, estimate=%d) = %v; want %v",
 					tc.cap, tc.rollingCap, tc.spent, tc.reserved, tc.estimate, got, tc.wantHeadroom)
+			}
+			limit := store.SpendLimit(project)
+			if (limit == nil) != (tc.wantLimit == 0) || limit != nil && *limit != tc.wantLimit {
+				t.Errorf("SpendLimit = %v; want %d", limit, tc.wantLimit)
 			}
 		})
 	}

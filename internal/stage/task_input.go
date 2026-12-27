@@ -236,8 +236,8 @@ func validTaskInputIdentity(input *TaskInput) bool {
 }
 
 func validateTaskInputRuntime(input *TaskInput) error {
-	if input.Caps.WallClockSeconds < 1 || input.Caps.Iterations < 1 || input.Caps.InputTokens < 1 || input.Caps.OutputTokens < 1 {
-		return fmt.Errorf("task input requires finite positive execution caps")
+	if input.Caps.WallClockSeconds < 1 || input.Caps.Iterations < 1 || input.Caps.InputTokens < 1 || input.Caps.OutputTokens < 1 || input.Caps.CostCents != 0 {
+		return fmt.Errorf("task input requires finite positive execution caps and no spending limit, which belongs to an attempt")
 	}
 	parts := strings.Split(input.Image, "@sha256:")
 	if len(parts) != 2 || !boundedText(parts[0], 512) || strings.ContainsAny(parts[0], " \t\r\n") || !validDigest(parts[1]) {

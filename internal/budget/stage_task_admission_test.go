@@ -47,12 +47,12 @@ func newStageTaskAdmissionFixture(t *testing.T) (client.WithWatch, *tidev1.Proje
 }
 
 func TestStageTaskReservationAdmission(t *testing.T) {
-	for _, scenario := range []string{"admit", "durable sibling", "memory reservation", "unscoped reservation", "hold", "Project protection", "Stage protection", "recovery", "bypass"} {
+	for _, scenario := range []string{"admit", "small sibling", "durable sibling", "memory reservation", "unscoped reservation", "hold", "Project protection", "Stage protection", "recovery", "bypass"} {
 		t.Run(scenario, func(t *testing.T) {
 			ctx := context.Background()
 			c, p, s := newStageTaskAdmissionFixture(t)
 			store := NewReservationStore()
-			wantError := scenario != "admit" && scenario != "bypass"
+			wantError := scenario != "admit" && scenario != "small sibling" && scenario != "bypass"
 			check := func(context.Context, *tidev1.Project, *tidev1.Task) error { return nil }
 			switch scenario {
 			case "durable sibling":
@@ -66,6 +66,8 @@ func TestStageTaskReservationAdmission(t *testing.T) {
 				if err := c.Create(ctx, other); err != nil {
 					t.Fatal(err)
 				}
+			case "small sibling":
+				store.ReserveForProject(p, "other", 150)
 			case "memory reservation":
 				store.ReserveForProject(p, "other", 500)
 			case "unscoped reservation":
@@ -102,6 +104,16 @@ func TestStageTaskReservationAdmission(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// The worker may spend what others leave. A bypass lifts the limit, and a
+			// retry keeps the first one.
+			wantLimit := map[string]int64{"admit": p.Spec.Budget.AbsoluteCapCents, "small sibling": p.Spec.Budget.AbsoluteCapCents - 150}[scenario]
+			expectLimit := func() {
+				t.Helper()
+				if limit := got.Status.StageExecution.Reservation.LimitCents; (limit == nil) != (wantLimit == 0) || limit != nil && *limit != wantLimit {
+					t.Fatal("spending limit", limit, wantLimit)
+				}
+			}
+			expectLimit()
 			if got.Status.StageExecution.Reservation.Cents != 600 || store.ReservedFor("execution-id") != 600 || store.nonExecutor["execution-id"] {
 				t.Fatal("reservation missing or excluded from executor spend")
 			}
@@ -112,6 +124,7 @@ func TestStageTaskReservationAdmission(t *testing.T) {
 			if err != nil || got.Status.StageExecution.Reservation.Cents != 600 || !got.Status.StageExecution.Reservation.ReservedAt.Equal(&stamp) || store.ReservedFor("execution-id") != 600 {
 				t.Fatal("retry replaced or double-counted receipt", err)
 			}
+			expectLimit()
 		})
 	}
 }

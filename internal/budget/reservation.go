@@ -400,6 +400,35 @@ func (s *ReservationStore) TotalReservedForIncludingDerived(taskUIDs []string) i
 	return total
 }
 
+// tightestCap returns the smaller of the Project's configured caps. bounded is
+// false when it has none.
+func (s *ReservationStore) tightestCap(project *tidev1alpha3.Project) (cents int64, bounded bool) {
+	absolute, rolling := EffectiveCaps(project, s.Defaults)
+	switch {
+	case absolute > 0 && rolling > 0:
+		return min(absolute, rolling), true
+	case absolute > 0:
+		return absolute, true
+	}
+	return rolling, rolling > 0
+}
+
+// SpendLimit returns what one attempt may spend that was just found to fit: the
+// whole headroom, so that a good estimate never ends a run early. Attempts that
+// run at the same time each get the headroom that the estimates of the others
+// leave. Nil means no limit.
+func (s *ReservationStore) SpendLimit(project *tidev1alpha3.Project) *int64 {
+	if s == nil || project == nil {
+		return nil
+	}
+	capCents, bounded := s.tightestCap(project)
+	if !bounded {
+		return nil
+	}
+	left := capCents - project.Status.Budget.CostSpentCents - s.TotalReservedForProject(project)
+	return new(max(left, 1))
+}
+
 // HasHeadroom returns true when dispatching a task with estimatedCents of cost
 // would not push (spent + reserved + estimate) past the configured cap.
 //
@@ -429,16 +458,8 @@ func (s *ReservationStore) HasHeadroom(project *tidev1alpha3.Project, estimatedC
 	if project == nil {
 		return true
 	}
-	absCap, rollCap := EffectiveCaps(project, s.Defaults)
-	var capCents int64
-	switch {
-	case absCap > 0 && rollCap > 0:
-		capCents = min(absCap, rollCap)
-	case absCap > 0:
-		capCents = absCap
-	case rollCap > 0:
-		capCents = rollCap
-	default:
+	capCents, bounded := s.tightestCap(project)
+	if !bounded {
 		return true
 	}
 	spent := project.Status.Budget.CostSpentCents

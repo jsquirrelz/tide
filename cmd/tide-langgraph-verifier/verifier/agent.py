@@ -34,7 +34,7 @@ from langgraph.errors import GraphRecursionError
 from verifier import failures, redact, run_budget
 from verifier.executor_prompt import render_executor_system_prompt
 from verifier.inference import REQUEST_TIMEOUT_SECONDS
-from verifier.run_budget import DeadlineReached
+from verifier.run_budget import DeadlineReached, SpendingLimitReached
 from contextlib import nullcontext
 
 from verifier.stage_emission import SYSTEM_PROMPT as STAGE_PLANNER_SYSTEM_PROMPT
@@ -223,7 +223,7 @@ class NoProgressError(Exception):
 
 # What ends a loop between two rounds. No edit was cut off, so the worktree holds
 # finished ones. A request that ran out of the worker's time did not reach it.
-LOOP_ENDED = (GraphRecursionError, RepeatedToolError, RepeatedCallError, NoProgressError, DeadlineReached)
+LOOP_ENDED = (GraphRecursionError, RepeatedToolError, RepeatedCallError, NoProgressError, DeadlineReached, SpendingLimitReached)
 
 
 class UnreadReplyError(Exception):
@@ -342,7 +342,7 @@ class _RepetitionGuard(AgentMiddleware):
         budget = run_budget.current()
         if why := budget.too_late():
             raise DeadlineReached(why)
-        notice = budget.notice(_model_rounds - _rounds_used(messages), _model_rounds)
+        notice = budget.notice(budget.check_spending(_model_rounds - _rounds_used(messages)), _model_rounds)
         return f"{notice} {_WRAP_UP[self.role]}" if notice else ""
 
 
@@ -369,6 +369,9 @@ class _RequestDeadline(AgentMiddleware):
                 failure = exc
             took = budget.answered(reply=failure is None)
             if failure is None:
+                for message in getattr(response, "result", None) or []:
+                    _add_usage_entry(budget.tokens, getattr(message, "usage_metadata", None))
+                budget.count_tokens()
                 return response
             # A provider that never answered in the whole run is not excused by the clock.
             if timeout < limit and took >= 0.9 * timeout and budget.replies and failures.timed_out(failure):
