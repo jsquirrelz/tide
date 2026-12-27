@@ -97,6 +97,7 @@ class RunBudget:
         self.model_seconds = self.tool_seconds = self.waited_seconds = 0.0
         self.last_request: dict[str, float] = {}
         self._mark: float | None = None
+        self._asking = False
         self._said: set[str] = set()
         self.limits: dict[str, int] = {}
         self.spent = dict.fromkeys(_SPENDING, 0)
@@ -187,13 +188,13 @@ class RunBudget:
         started = now()
         if self._mark is not None:
             self.tool_seconds += started - self._mark
-        self._mark = started
+        self._mark, self._asking = started, True
         self.last_request = {"remaining": self.left(), "limit": limit, "timeout": timeout, "seconds": 0.0}
 
     def answered(self, *, reply: bool) -> float:
         ended = now()
         took = ended - (self._mark if self._mark is not None else ended)
-        self._mark = ended
+        self._mark, self._asking = ended, False
         self.model_seconds += took
         self.last_request["seconds"] = took
         if reply:
@@ -201,7 +202,10 @@ class RunBudget:
         return took
 
     def stop(self) -> None:
-        """The loop is over. What passed since the last reply went into its tools."""
+        """The loop is over. What passed since the last reply went into its tools,
+        unless a request was cut off."""
+        if self._asking:
+            self.answered(reply=False)
         if self._mark is not None:
             self.tool_seconds += now() - self._mark
             self._mark = None
