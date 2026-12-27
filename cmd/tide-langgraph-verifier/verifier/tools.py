@@ -38,7 +38,7 @@ import time
 
 from langchain_core.tools import tool
 
-from verifier import redact, sandbox
+from verifier import redact, run_budget, sandbox
 
 # Read-only git subcommand allowlist. Anything not in this set — including
 # "commit", "push", "worktree" (never "worktree add"; RESEARCH Pitfall D),
@@ -122,35 +122,48 @@ _FORBIDDEN_RUN_COMMAND_RE = re.compile(
 MAX_READ_FILE_BYTES = 262144
 
 
-_wall_clock_end: float | None = None
 _recorded_gate_results: dict[str, str] = {}
 
+# Whether a tool that can write ran since [take_touched] was last asked.
+_touched = False
 
-def begin_gate_commands(wall_clock_seconds: object) -> None:
+
+def begin_gate_commands(wall_clock_seconds: object, finish_seconds: int = 0) -> None:
     """Start one dispatch's wall clock and forget the last one's gate results.
 
     `wall_clock_seconds` is the envelope's caps.wallClockSeconds, from which the
     controller also derives the Job deadline."""
-    global _wall_clock_end
+    global _touched
     _recorded_gate_results.clear()
-    known = type(wall_clock_seconds) is int and wall_clock_seconds > 0
-    _wall_clock_end = time.monotonic() + wall_clock_seconds if known else None
+    _touched = False
+    run_budget.begin(wall_clock_seconds, finish_seconds)
+
+
+def take_touched() -> bool:
+    global _touched
+    touched, _touched = _touched, False
+    return touched
+
+
+def _touch() -> None:
+    global _touched
+    _touched = True
 
 
 def gate_command_timeout() -> float:
-    """Seconds the next gate command may run. Commands share the budget in turn."""
-    if _wall_clock_end is None:
+    """Seconds the next gate command may run. Commands share the budget in turn.
+    One that a worker with work to save runs must leave it the time for that."""
+    budget = run_budget.current()
+    if not budget.seconds:
         return GATE_COMMAND_TIMEOUT_SECONDS
-    return max(GATE_COMMAND_TIMEOUT_SECONDS, round(_wall_clock_end - GATE_MODEL_RESERVE_SECONDS - time.monotonic()))
+    allowed = max(GATE_COMMAND_TIMEOUT_SECONDS, round(budget.left() - GATE_MODEL_RESERVE_SECONDS))
+    return budget.within(allowed) if budget.finish else allowed
 
 
 def request_timeout(limit: float) -> float:
     """Seconds the next model request may run: `limit`, or the rest of the wall
-    clock when that is shorter. The Job's grace period after it is left for the
-    worker to report the request that timed out."""
-    if _wall_clock_end is None:
-        return limit
-    return min(limit, max(1, _wall_clock_end - time.monotonic()))
+    clock when that is shorter. What the worker needs to finish is left out."""
+    return run_budget.current().within(limit)
 
 
 def record_gate_result(command: str, output: str) -> None:
@@ -296,6 +309,7 @@ def write_file(path: str, content: str) -> str:
     if resolved is None:
         return f"write_file: path {path!r} escapes the worktree; refused"
 
+    _touch()
     try:
         _write_worktree_file(resolved, content)
     except OSError as exc:
@@ -338,6 +352,7 @@ def edit_file(path: str, old: str, new: str) -> str:
         )
 
     updated = current.replace(old, new, 1)
+    _touch()
     try:
         _write_worktree_file(resolved, updated)
     except OSError as exc:
@@ -704,12 +719,15 @@ def run_command(command: str) -> str:
             "uncommitted"
         )
     started_at = time.monotonic()
+    # A command that outlives the run costs the work that it was to check.
+    timeout = run_budget.current().within(RUN_COMMAND_TIMEOUT_SECONDS)
+    _touch()
     try:
         result = command_capture.run(  # noqa: S603 — model command executes only inside the required sandbox
             sandbox.wrap(["/bin/sh", "-c", command], worktree_dir),
             shell=False,
             cwd=worktree_dir,
-            timeout=RUN_COMMAND_TIMEOUT_SECONDS,
+            timeout=timeout,
         )
     except subprocess.TimeoutExpired:
         # See run_gate_command's identical handler above: TimeoutExpired is
@@ -717,7 +735,8 @@ def run_command(command: str) -> str:
         _record_command_trace(redacted_command, 124, time.monotonic() - started_at)
         return (
             "exit_code=124\nstdout:\nstderr:\n"
-            f"command timed out after {RUN_COMMAND_TIMEOUT_SECONDS}s"
+            f"command timed out after {timeout:.0f}s"
+            + ("" if timeout == RUN_COMMAND_TIMEOUT_SECONDS else ": this run has no more time than that")
         )
     except OSError as exc:
         _record_command_trace(redacted_command, 1, time.monotonic() - started_at)

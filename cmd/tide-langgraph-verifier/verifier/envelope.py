@@ -271,6 +271,7 @@ def write_envelope_out(
     stage_task_check: dict[str, Any] | None = None,
     stage_outcome_check: dict[str, Any] | None = None,
     usage: dict[str, Any] | None = None,
+    execution: dict[str, Any] | None = None,
 ) -> None:
     """Write an EnvelopeOut document to path (D-01 scope, extended by
     Phase 50 D-02/D-03, Phase 51 D-06, Phase 57 D-14/MIG-02).
@@ -321,6 +322,9 @@ def write_envelope_out(
     not None, mirroring Go's pointer+`omitempty` tag. Populated by an
     executor dispatch after a non-empty worktree commit (the caller passes
     `{"headSHA": <sha>}`); a planner or verifier dispatch never sets this.
+
+    execution mirrors EnvelopeOut.Execution *ExecutionReport — what the model
+    loop did with its limits and why it ended.
 
     artifacts mirrors EnvelopeOut.Artifacts []string (Phase 60 MIG-05,
     pkg/dispatch/envelope.go:400-403) — joined as `artifacts` only when not
@@ -404,6 +408,8 @@ def write_envelope_out(
         out["planningArtifact"] = planning_artifact
     if usage is not None:
         out["usage"] = usage
+    if execution is not None:
+        out["execution"] = execution
 
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)

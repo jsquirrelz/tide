@@ -31,8 +31,10 @@ from langchain_core.callbacks import BaseCallbackHandler, get_usage_metadata_cal
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.errors import GraphRecursionError
 
-from verifier import redact
+from verifier import failures, redact, run_budget
 from verifier.executor_prompt import render_executor_system_prompt
+from verifier.inference import REQUEST_TIMEOUT_SECONDS
+from verifier.run_budget import DeadlineReached
 from contextlib import nullcontext
 
 from verifier.stage_emission import SYSTEM_PROMPT as STAGE_PLANNER_SYSTEM_PROMPT
@@ -82,6 +84,10 @@ def begin_model_rounds(iterations: object) -> None:
     _model_rounds = iterations if type(iterations) is int and iterations > 0 else MAX_MODEL_ROUNDS
 
 
+def round_limit() -> int:
+    return _model_rounds
+
+
 def recursion_limit(messages: Sequence = ()) -> int:
     """The graph steps left to a loop that resumes from this transcript, so a
     reply that is sent back never buys more rounds than the bound."""
@@ -120,6 +126,26 @@ REPEATED_TOOL_ERROR_LIMIT = 3
 STALE_ROUNDS_PER_REMINDER = 3
 MAX_STALE_REMINDERS = 2
 _DURATION = re.compile(r"\d+(\.\d+)?\s?m?s\b")
+
+# A run is worth its time while it changes something. After this many rounds in a
+# row that left an executor's files as they were, it is told so; after as many
+# more the loop ends, and the independent check decides about the work.
+IDLE_ROUNDS_PER_REMINDER = 30
+
+# What the provider refuses because it is busy, or does not answer at all, was
+# not started and costs nothing. The same request is sent again after these
+# seconds, or after what the refusal asks for, up to the longest of them.
+REFUSED_REQUEST_WAITS = (5, 15, 45)
+
+# What a role does with its last minutes.
+_WRAP_UP = {
+    "executor": (
+        "Finish the change you are working on and start nothing new. Leave your files in a state that builds, run the check that "
+        "matters most once, then reply without a tool call: say what you changed and what is still missing. "
+        "What is in your declared files then is kept, and an independent check judges it."
+    ),
+    "planner": "Send the children that are still missing now, then make the final call. A plan without that call is lost.",
+}
 
 # Forcing the structured output is a request (tool_choice) that a server may
 # ignore, and a reply cut off at the token limit loses its tool call. A role
@@ -187,9 +213,17 @@ class RepeatedCallError(Exception):
         )
 
 
-# What the guard raises to end a loop between two rounds. Nothing was cut off: the
-# error carries the whole transcript, and the worktree holds finished edits.
-LOOP_ENDED = (GraphRecursionError, RepeatedToolError, RepeatedCallError)
+class NoProgressError(Exception):
+    """Raised out of the agent loop when an executor kept busy without changing
+    its files."""
+
+    def __init__(self, rounds: int) -> None:
+        super().__init__(f"changed none of its declared files in its last {rounds} replies")
+
+
+# What ends a loop between two rounds. No edit was cut off, so the worktree holds
+# finished ones. A request that ran out of the worker's time did not reach it.
+LOOP_ENDED = (GraphRecursionError, RepeatedToolError, RepeatedCallError, NoProgressError, DeadlineReached)
 
 
 class UnreadReplyError(Exception):
@@ -235,11 +269,13 @@ class _RepetitionGuard(AgentMiddleware):
     recursion limit.
 
     It also ends the loop at the dispatch's last model round, which the graph's
-    step limit allows to pass when a round runs no tools step."""
+    step limit allows to pass when a round runs no tools step, and before a
+    request that the time left cannot serve. Shortly before either, and when an
+    executor's files stop changing, it tells the model."""
 
-    def __init__(self, structured_tool: str = "") -> None:
+    def __init__(self, structured_tool: str = "", role: str = "", after_round: Callable[[], int] | None = None) -> None:
         super().__init__()
-        self.structured_tool = structured_tool
+        self.structured_tool, self.role, self.after_round = structured_tool, role, after_round
 
     @hook_config(can_jump_to=["end"])
     def before_model(self, state: Any, runtime: Any) -> dict[str, Any] | None:  # noqa: ARG002
@@ -252,6 +288,8 @@ class _RepetitionGuard(AgentMiddleware):
     def _before(self, messages: Sequence) -> dict[str, Any] | None:
         if isinstance(messages[-1], AIMessage):
             return {"jump_to": "end"}
+        # Before anything can end the loop, so that the round's work is kept.
+        idle = self.after_round() if self.after_round and isinstance(messages[-1], ToolMessage) else 0
         if _rounds_used(messages) >= _model_rounds:
             raise GraphRecursionError(f"all {_model_rounds} model rounds are used")
         replies, results = 0, []
@@ -270,30 +308,80 @@ class _RepetitionGuard(AgentMiddleware):
             and len({(m.name, str(m.content)) for m in results}) == 1
         ):
             raise RepeatedToolError(results[0].name or "", str(results[0].content), replies)
-        return self._stale_reminder(messages)
+        notes = [self._stale_reminder(messages), self._idle_reminder(idle), self._wrap_up(messages)]
+        text = "\n\n".join(note for note in notes if note)
+        return {"messages": [HumanMessage(text)]} if text else None
 
     @staticmethod
-    def _stale_reminder(messages: Sequence) -> dict[str, Any] | None:
+    def _stale_reminder(messages: Sequence) -> str:
         stale = _stale_rounds(messages) if isinstance(messages[-1], ToolMessage) else 0
         if not stale or stale % STALE_ROUNDS_PER_REMINDER:
-            return None
+            return ""
         if stale > STALE_ROUNDS_PER_REMINDER * MAX_STALE_REMINDERS:
             raise RepeatedCallError([m for m in messages if isinstance(m, AIMessage)][-1].tool_calls[-1], stale)
-        return {"messages": [HumanMessage(
+        return (
             f"Your last {stale} replies only made calls you had already made, and got the results you already had. "
             "Making them again will not change that. If a command fails without saying why, run the commands inside it one by one "
             "to see their output. Change something, try a different call, or give your final answer."
-        )]}
+        )
+
+    @staticmethod
+    def _idle_reminder(idle: int) -> str:
+        if idle >= 2 * IDLE_ROUNDS_PER_REMINDER:
+            raise NoProgressError(idle)
+        if idle != IDLE_ROUNDS_PER_REMINDER:
+            return ""
+        return (
+            f"Your last {idle} replies changed none of the files that this Task may change. If your work is done, reply now "
+            "without a tool call, with a short summary. If something is missing, make that change next."
+        )
+
+    def _wrap_up(self, messages: Sequence) -> str:
+        if self.role not in _WRAP_UP:
+            return ""
+        budget = run_budget.current()
+        if why := budget.too_late():
+            raise DeadlineReached(why)
+        notice = budget.notice(_model_rounds - _rounds_used(messages), _model_rounds)
+        return f"{notice} {_WRAP_UP[self.role]}" if notice else ""
 
 
 class _RequestDeadline(AgentMiddleware):
-    """Limits a request that has a timeout to the time its Job has left."""
+    """Limits a request to the time its Job has left, tells the worker's own limit
+    from a failure of the provider, and waits a little for a provider that is busy."""
 
     def wrap_model_call(self, request: Any, handler: Any) -> Any:
-        timeout = getattr(request.model, "request_timeout", None) or getattr(request.model, "default_request_timeout", None)
-        if isinstance(timeout, (int, float)):
-            request = request.override(model_settings={**request.model_settings, "timeout": request_timeout(timeout)})
-        return handler(request)
+        waits = iter(REFUSED_REQUEST_WAITS)
+        while True:
+            budget = run_budget.current()
+            limit = getattr(request.model, "request_timeout", None) or getattr(request.model, "default_request_timeout", None)
+            timed = request
+            if isinstance(limit, (int, float)) or budget.seconds:
+                limit = limit if isinstance(limit, (int, float)) else REQUEST_TIMEOUT_SECONDS
+                timed = request.override(model_settings={**request.model_settings, "timeout": request_timeout(limit)})
+            limit = limit if isinstance(limit, (int, float)) else REQUEST_TIMEOUT_SECONDS
+            timeout = timed.model_settings.get("timeout", limit)
+            budget.asking(limit, timeout)
+            failure = None
+            try:
+                response = handler(timed)
+            except Exception as exc:  # noqa: BLE001 — raised again below, outside this block, where it is no longer the context
+                failure = exc
+            took = budget.answered(reply=failure is None)
+            if failure is None:
+                return response
+            # A provider that never answered in the whole run is not excused by the clock.
+            if timeout < limit and took >= 0.9 * timeout and budget.replies and failures.timed_out(failure):
+                raise DeadlineReached(
+                    f"used {budget.elapsed():.0f} of its {budget.seconds} seconds (caps.wallClockSeconds). Its last request got the "
+                    f"{timeout:.0f} seconds that were left, not the {limit:.0f} it is normally allowed, and had no answer by then")
+            wait = next(waits, 0) if failures.refused_for_now(failure) else 0
+            if wait:
+                wait = min(max(wait, failures.retry_after(failure)), REFUSED_REQUEST_WAITS[-1])
+            if not wait or wait >= budget.working():
+                raise failure
+            print(f"the provider is busy; asking again in {wait:.0f} s", file=sys.stderr, flush=True)
+            budget.wait(wait)
 
 
 def _refused_call(error: Exception) -> bool:
@@ -544,7 +632,7 @@ def _missing_output(schema: type[pydantic.BaseModel], result: dict[str, Any] | N
 
 def build_agent_for_role(
     model: BaseChatModel, role: str | None, *, system_prompt: str | None = None, mcp_tools=None, level: str = "",
-    response_format: Any = None, draft: PlanDraft | None = None,
+    response_format: Any = None, draft: PlanDraft | None = None, after_round: Callable[[], int] | None = None,
 ) -> Any:
     """Build the LangGraph agent for `role`, resolving its tool set and
     response_format from ROLE_REGISTRY exactly once (D-11).
@@ -573,7 +661,7 @@ def build_agent_for_role(
         # A dispatch may only narrow its own schema: a Stage outcome check to
         # its exact criteria, a planner to the evidence it really has.
         raise ValueError("response format override must narrow the Stage role's own schema")
-    middleware = [_RepetitionGuard(response_format.schema.__name__ if response_format else ""),
+    middleware = [_RepetitionGuard(response_format.schema.__name__ if response_format else "", role, after_round),
                   _UnreadReplies(response_format is not None), _RequestDeadline()]
     if role == "planner":
         draft = draft or PlanDraft(response_format.schema)
@@ -722,6 +810,7 @@ def run_agent(
     mcp_receipts: list | None = None,
     response_format: Any = None,
     finish_problem: Callable[[], str] | None = None,
+    after_round: Callable[[], int] | None = None,
 ) -> str:
     """Invoke the agent for `role` and return its structured output as JSON,
     falling back to the final message's text.
@@ -747,6 +836,9 @@ def run_agent(
     structured output, once that role replies that it is done. The reply goes
     back with the problem, so the model can still fix it, MAX_OUTPUT_REMINDERS
     times at most.
+
+    after_round runs after the tools of each round, before the next request. It
+    returns how many rounds in a row left the role's files as they were.
 
     Passes `recursion_limit` in the config EXPLICITLY at invoke time — never
     rely on create_agent's framework default.
@@ -815,6 +907,8 @@ def run_agent(
             kwargs["level"] = level
         if response_format is not None:
             kwargs["response_format"] = response_format
+        if after_round is not None:
+            kwargs["after_round"] = after_round
         draft = None
         if role == "planner":
             draft = kwargs["draft"] = PlanDraft((response_format or _registered_format(role, level)).schema)
@@ -878,7 +972,7 @@ def run_agent(
                         # emission contract to miss) and keeps its type.
                         raise EmissionExhaustedError(exhausted) from exc
                     raise GraphRecursionError(exhausted) from exc
-            except Exception:
+            except (Exception, run_budget.Interrupt):
                 if draft is None or draft.asked is None:
                     raise
             finally:

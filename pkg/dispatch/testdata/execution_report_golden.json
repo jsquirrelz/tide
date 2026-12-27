@@ -1,0 +1,43 @@
+{
+  "taskUID": "uid-golden-0001",
+  "attemptID": "tide-stage-task-0001",
+  "progressReference": "refs/tide/task-progress/c95aa66e8f1758d15c3fcb0dc7b15b6fbdfb7326a7810c6ffd70396ccf3bfc0b/e391191c49c961769231072b06b59696aea6f361a12098f7506e205da25270b2",
+  "endedBy": [
+    "finished",
+    "wall-clock",
+    "model-rounds",
+    "repeated-calls",
+    "no-progress",
+    "provider-timeout",
+    "provider-unavailable",
+    "billing",
+    "terminated",
+    "error"
+  ],
+  "execution": {
+    "endedBy": "wall-clock",
+    "wallClockSeconds": 1200,
+    "finishSeconds": 60,
+    "elapsedSeconds": 1138.4,
+    "modelSeconds": 921.7,
+    "toolSeconds": 211.7,
+    "waitedSeconds": 5,
+    "rounds": 78,
+    "roundLimit": 100,
+    "lastRequest": {
+      "remainingSeconds": 80.2,
+      "limitSeconds": 600,
+      "timeoutSeconds": 20.2,
+      "seconds": 18.6
+    },
+    "startCommit": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+    "checkpoint": {
+      "commit": "b1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+      "savedAtSeconds": 1101.5,
+      "files": 2,
+      "bytes": 18234,
+      "saves": 9
+    },
+    "checkpointProblem": "'src/link' is not a regular file"
+  }
+}

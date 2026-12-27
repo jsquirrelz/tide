@@ -18,7 +18,7 @@ from langgraph.errors import GraphRecursionError
 
 from verifier import __main__ as entrypoint
 from verifier import agent
-from verifier import envelope
+from verifier import envelope, failures
 from verifier.envelope import EnvelopeIn
 from verifier.params import ParamsError
 from verifier.stage_emission import FinalCall, bind_emission
@@ -460,7 +460,7 @@ def test_an_executor_whose_replies_are_never_read_failed_by_itself(fixture_workt
     with pytest.raises(agent.UnreadReplyError, match="3 replies in a row could not be read") as failure:
         agent.run_agent(model, "fix it", role="executor")
     assert len(model.seen) == agent.MAX_OUTPUT_REMINDERS + 1
-    assert entrypoint._agent_error_reason(failure.value).startswith("agent-error: ")
+    assert failures.reason(failure.value).startswith("agent-error: ")
 
 
 def test_unread_replies_count_as_model_rounds(fixture_worktree: Path) -> None:
@@ -472,8 +472,8 @@ def test_unread_replies_count_as_model_rounds(fixture_worktree: Path) -> None:
 
 
 @pytest.mark.parametrize("error", [
-    _server_error(503, "the server is overloaded"), _server_error(500, "invalid model"), _server_error(400, "invalid tool call arguments"),
-], ids=["overloaded", "other server error", "refused request"])
+    _server_error(502, "the server is gone"), _server_error(500, "invalid model"), _server_error(400, "invalid tool call arguments"),
+], ids=["bad gateway", "other server error", "refused request"])
 def test_another_server_error_still_ends_the_run(fixture_worktree: Path, error) -> None:
     model = _StrictModel(error, AIMessage(content="done"))
     with pytest.raises(openai.APIStatusError):
@@ -529,7 +529,7 @@ def test_a_run_whose_first_request_fails_counts_no_round(fixture_worktree: Path)
     work, which it does not repair."""
     usage: dict[str, Any] = {}
     with pytest.raises(openai.APIStatusError):
-        agent.run_agent(_StrictModel(_server_error(503, "overloaded")), "fix it", role="executor", usage_sink=usage)
+        agent.run_agent(_StrictModel(_server_error(500, "broken")), "fix it", role="executor", usage_sink=usage)
     assert (usage["iterations"], usage["input_tokens"], usage["output_tokens"]) == (0, 0, 0)
 
 

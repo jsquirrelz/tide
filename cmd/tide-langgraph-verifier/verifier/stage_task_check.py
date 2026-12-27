@@ -15,19 +15,14 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any
 
-import httpx
-
 from .envelope import EnvelopeIn
+from .failures import TRANSPORT_ERRORS
+from .run_budget import DeadlineReached
 
 COMMIT = re.compile(r"[a-f0-9]{40}\Z")
 DIGEST = re.compile(r"[a-f0-9]{64}\Z")
 CHECK_ID = re.compile(r"tide-stage-check-[a-f0-9]{40}\Z")
 EXECUTOR_ID = re.compile(r"tide-stage-task-[a-f0-9]{40}\Z")
-
-
-# An interrupted model call. Provider SDKs can wrap one of these, so callers
-# search the cause chain and never match model output or exception messages.
-TRANSPORT_ERRORS = (httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocolError)
 
 
 class CheckError(Exception):
@@ -119,9 +114,10 @@ class TaskCheck:
         # Provider SDKs can wrap the network exception. Never classify by
         # matching model output, exception messages or a generic tool failure.
         # The credential relay aborts its connection when its upstream round
-        # trip fails, which reaches the worker as a remote protocol error.
+        # trip fails, which reaches the worker as a remote protocol error. A
+        # request that the check's own time cut off judged nothing either.
         for _ in range(8):
-            if isinstance(error, TRANSPORT_ERRORS):
+            if isinstance(error, (*TRANSPORT_ERRORS, DeadlineReached)):
                 self.validate_checkpoint()
                 return dict(self.context, jobUID=self.job_uid, checkedCommit=self.checkpoint,
                             infrastructureFailure="inference_transport", commands=[], artifacts=[])

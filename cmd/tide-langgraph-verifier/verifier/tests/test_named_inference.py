@@ -130,7 +130,7 @@ def test_unrelated_configurations_reach_the_sdk(tmp_path, envelope_in_dict, monk
     assert seen == [("https://127.0.0.1:8443" + route, endpoint["model"], endpoint.get("requestTimeoutSeconds", 600))]
 
 
-@pytest.mark.parametrize("elapsed,allowed", [(0, 600), (700, 200), (2000, 1)])
+@pytest.mark.parametrize("elapsed,allowed", [(0, 600), (700, 200), (2000, None)])
 @pytest.mark.parametrize("vendor", ["openai", "anthropic"])
 def test_a_request_ends_before_the_job_does(tmp_path, fixture_worktree, monkeypatch, vendor, elapsed, allowed):
     """A request that outlives its Job loses the receipt that lets the
@@ -158,6 +158,11 @@ def test_a_request_ends_before_the_job_does(tmp_path, fixture_worktree, monkeypa
     with httpx.Client(transport=httpx.MockTransport(handle), base_url="https://127.0.0.1:8443") as client:
         sdk = model.root_client if vendor == "openai" else model._client
         monkeypatch.setattr(sdk, "_client", client)
+        if allowed is None:
+            with pytest.raises(agent.DeadlineReached):
+                agent.run_agent(model, "work", role="executor")
+            assert seen == []
+            return
         assert agent.run_agent(model, "work", role="executor") == "done"
     assert seen == [allowed]
 

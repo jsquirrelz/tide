@@ -119,6 +119,9 @@ COPY cmd/tide-langgraph-verifier/verifier/sandbox.py \
      cmd/tide-langgraph-verifier/verifier/redact.py \
      cmd/tide-langgraph-verifier/verifier/tracing.py \
      cmd/tide-langgraph-verifier/verifier/commit.py \
+     cmd/tide-langgraph-verifier/verifier/checkpoint.py \
+     cmd/tide-langgraph-verifier/verifier/failures.py \
+     cmd/tide-langgraph-verifier/verifier/run_budget.py \
      cmd/tide-langgraph-verifier/verifier/executor_evidence.py \
      cmd/tide-langgraph-verifier/verifier/params.py \
      cmd/tide-langgraph-verifier/verifier/reduce_prompt.py \
