@@ -20,13 +20,16 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	gogit "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	tidev1alpha3 "github.com/jsquirrelz/tide/api/v1alpha3"
 )
@@ -144,4 +147,72 @@ func TestReadGitManifestRejectsSymlinkAndCancellation(t *testing.T) {
 	if got, err := ReadGitManifest(ctx, repo, ref, nil); got != nil || err != context.Canceled {
 		t.Fatalf("cancelled read: %q %v", got, err)
 	}
+}
+
+// The controller admits, dispatches and checks from these two readers. Git packs a
+// Project's files at any time, and go-git reads a packed object above 16 KiB by
+// opening its pack again.
+func TestPinnedFilesReadTheSameWhenGitHasPackedThem(t *testing.T) {
+	t.Parallel()
+	workspace := t.TempDir()
+	dir := filepath.Join(workspace, "project-uid", "workspace", "repo.git")
+	origin, err := gogit.PlainInit(dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{}
+	for _, size := range []int{1, 16383, 16384, 16385, 43314, plannerTextMaxBytes} {
+		text := []byte(strings.Repeat(fmt.Sprintf("if a < b && c > %d { return }\n", size), size/20+1)[:size])
+		files[fmt.Sprintf("%d.md", size)] = text
+		// Git stores the shorter of two similar files as a delta of the longer.
+		files[fmt.Sprintf("%d-shorter.md", size)] = text[:max(1, size-7)]
+	}
+	tree, _, err := storePlannerFiles(t.Context(), origin, files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	treeHash, err := storeRootObject(t.Context(), origin, tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	author := object.Signature{Name: "Fixture", Email: "fixture@example.invalid", When: time.Unix(1, 0)}
+	root, err := storeRootObject(t.Context(), origin, &object.Commit{Author: author, Committer: author, TreeHash: treeHash, Message: "files"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit := root.String()
+	setReference(t, origin, plumbing.NewHashReference("refs/heads/main", root))
+	read := func(state string) {
+		t.Helper()
+		repo, err := OpenStageRepository(workspace, "project-uid")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = ObserveNativeRead(t.Context(), repo, func(repo *gogit.Repository) (struct{}, error) {
+			for name, want := range files {
+				ref := tidev1alpha3.StageArtifactRef{Path: name, Commit: commit, SHA256: plannerInputDigest(want), SourceUID: "project-uid"}
+				if got, err := ReadGitManifest(t.Context(), repo, ref, nil); err != nil || string(got) != string(want) {
+					t.Errorf("%s %s as an artifact: %d of %d bytes, %v", state, name, len(got), len(want), err)
+				}
+				if got, err := readPinnedTaskPrompt(t.Context(), repo, commit, name); err != nil || string(got) != string(want) {
+					t.Errorf("%s %s as a prompt: %d of %d bytes, %v", state, name, len(got), len(want), err)
+				}
+			}
+			return struct{}{}, nil
+		})
+		if err != nil {
+			t.Errorf("%s: the read did not hold: %v", state, err)
+		}
+	}
+	read("loose")
+	if out, err := exec.CommandContext(t.Context(), "git", "-C", dir, "repack", "-a", "-d", "-q").CombinedOutput(); err != nil { //nolint:gosec // fixed arguments and a test directory
+		t.Fatalf("repack: %v %s", err, out)
+	}
+	for name, content := range files {
+		hash := plumbing.ComputeHash(plumbing.BlobObject, content).String()
+		if _, err := os.Lstat(filepath.Join(dir, "objects", hash[:2], hash[2:])); !os.IsNotExist(err) {
+			t.Fatal(name, "is still loose:", err)
+		}
+	}
+	read("packed")
 }

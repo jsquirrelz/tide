@@ -117,7 +117,7 @@ func (f *stageArtifactFS) OpenFile(name string, flags int, _ fs.FileMode) (billy
 	if err != nil {
 		return nil, err
 	}
-	return &stageArtifactFile{File: file}, nil
+	return &stageArtifactFile{File: file, name: name}, nil
 }
 func (f *stageArtifactFS) ReadDir(name string) ([]fs.FileInfo, error) {
 	dir, err := f.root.Open(name)
@@ -144,7 +144,15 @@ func (*stageArtifactFS) Remove(string) error                         { return bi
 func (*stageArtifactFS) MkdirAll(string, fs.FileMode) error          { return billy.ErrReadOnly }
 func (*stageArtifactFS) Symlink(string, string) error                { return billy.ErrReadOnly }
 
-type stageArtifactFile struct{ *os.File }
+type stageArtifactFile struct {
+	*os.File
+	name string
+}
+
+// Name is the name the file was opened with, as billy.File requires. go-git opens
+// a pack again by this name to read an object above 16 KiB. The host path that
+// os.File reports lies outside the rooted view.
+func (f *stageArtifactFile) Name() string { return f.name }
 
 func (*stageArtifactFile) Write([]byte) (int, error) { return 0, billy.ErrReadOnly }
 func (*stageArtifactFile) Truncate(int64) error      { return billy.ErrReadOnly }

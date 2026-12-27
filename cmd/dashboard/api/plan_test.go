@@ -251,13 +251,18 @@ func commitFiles(t *testing.T, repo *gogit.Repository, parent string, files map[
 		tree.Entries = append(tree.Entries, object.TreeEntry{Name: name, Mode: filemode.Regular, Hash: hash})
 	}
 	author := object.Signature{Name: "Fixture", Email: "fixture@example.invalid", When: time.Unix(1000, 0).UTC()}
-	return store(&object.Commit{Author: author, Committer: author, TreeHash: store(tree), ParentHashes: []plumbing.Hash{plumbing.NewHash(parent)}, Message: "fixture files"}).String()
+	commit := &object.Commit{Author: author, Committer: author, TreeHash: store(tree), Message: "fixture files"}
+	if parent != "" {
+		commit.ParentHashes = []plumbing.Hash{plumbing.NewHash(parent)}
+	}
+	return store(commit).String()
 }
 
 // supplyReplacement gives the Stage what a rescope leaves when its replacement
 // waits for approval: a reviewed plan whose files the Project wrote, the record of
-// the admitted revision that it replaces, and that revision's approval.
-func supplyReplacement(t *testing.T, h *PlanHandler, project *tidev1.Project, stage *tidev1.Stage) {
+// the admitted revision that it replaces, and that revision's approval. larger
+// replaces the plan's short texts: plan.md, store.md, sender.md and context.
+func supplyReplacement(t *testing.T, h *PlanHandler, project *tidev1.Project, stage *tidev1.Stage, larger map[string][]byte) {
 	t.Helper()
 	ctx := t.Context()
 	repo, err := gogit.PlainOpen(filepath.Join(h.StageWorkspaceRoot, string(project.UID), "workspace", "repo.git"))
@@ -276,10 +281,15 @@ func supplyReplacement(t *testing.T, h *PlanHandler, project *tidev1.Project, st
 		return raw
 	}
 	manifest := &stageadmission.ChildManifest[stageadmission.TaskProposal]{ManifestVersion: 1, ChildMode: "tasks", Children: []stageadmission.ManifestChild[stageadmission.TaskProposal]{
-		{ChildKey: "store", Spec: &stageadmission.TaskProposal{PromptPath: "store.md", FilesTouched: []string{"store.txt"}, DeclaredOutputPaths: []string{"store.txt"}}},
+		{ChildKey: "store", Spec: &stageadmission.TaskProposal{PromptPath: "store.md", SharedContext: string(larger["context"]), FilesTouched: []string{"store.txt"}, DeclaredOutputPaths: []string{"store.txt"}}},
 		{ChildKey: "sender", Spec: &stageadmission.TaskProposal{PromptPath: "sender.md", FilesTouched: []string{"sender.txt"}, DeclaredOutputPaths: []string{"sender.txt"}, ExecutionDependencies: []stageadmission.ProposalPrerequisite{{ChildKey: "store", Evidence: "accepted"}}}},
 	}}
 	files := map[string][]byte{"plan.md": []byte("# Correct the store and the sender"), "children.json": encode(manifest), "store.md": []byte("Correct the store."), "sender.md": []byte("Correct the sender.")}
+	for name, content := range larger {
+		if files[name] != nil {
+			files[name] = content
+		}
+	}
 	planned := commitFiles(t, repo, project.Status.Git.BaseSHA, files)
 	supplied := func(commit, path string, data []byte) tidev1.StageArtifactRef {
 		return tidev1.StageArtifactRef{Path: path, Commit: commit, SHA256: fmt.Sprintf("%x", sha256.Sum256(data)), SourceUID: string(project.UID)}
@@ -320,7 +330,7 @@ func supplyReplacement(t *testing.T, h *PlanHandler, project *tidev1.Project, st
 // wrote it. The reviewer needs all of it, and reading decides nothing.
 func TestPlanServesASuppliedReplacement(t *testing.T) {
 	h, project, stage := planFixture(t)
-	supplyReplacement(t, h, project, stage)
+	supplyReplacement(t, h, project, stage, nil)
 	ctx := t.Context()
 	read := func() *tidev1.Stage {
 		var scope tidev1.Stage
@@ -357,5 +367,101 @@ func TestPlanServesASuppliedReplacement(t *testing.T) {
 	}
 	if after := read(); !reflect.DeepEqual(before, after) {
 		t.Errorf("reading the plan changed the Stage: %+v", after)
+	}
+}
+
+// writePlannerPlan gives the Stage a plan with these texts that its planner wrote.
+func writePlannerPlan(t *testing.T, h *PlanHandler, project *tidev1.Project, stage *tidev1.Stage, larger map[string][]byte) {
+	t.Helper()
+	repo, err := gogit.PlainOpen(filepath.Join(h.StageWorkspaceRoot, string(project.UID), "workspace", "repo.git"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := &stageadmission.ChildManifest[stageadmission.TaskProposal]{ManifestVersion: 1, ChildMode: "tasks", Children: []stageadmission.ManifestChild[stageadmission.TaskProposal]{
+		{ChildKey: "store", Spec: &stageadmission.TaskProposal{PromptPath: "store.md", SharedContext: string(larger["context"]), FilesTouched: []string{"store.txt"}, DeclaredOutputPaths: []string{"store.txt"}}},
+		{ChildKey: "sender", Spec: &stageadmission.TaskProposal{PromptPath: "sender.md", FilesTouched: []string{"sender.txt"}, DeclaredOutputPaths: []string{"sender.txt"}, ExecutionDependencies: []stageadmission.ProposalPrerequisite{{ChildKey: "store", Evidence: "accepted"}}}},
+	}}
+	raw, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{"plan.md": larger["plan.md"], "children.json": raw, "store.md": larger["store.md"], "sender.md": larger["sender.md"]}
+	commit := commitFiles(t, repo, project.Status.Git.BaseSHA, files)
+	if err := repo.Storer.SetReference(plumbing.NewHashReference("refs/tide/stage-proposals/fixture/larger", plumbing.NewHash(commit))); err != nil {
+		t.Fatal(err)
+	}
+	written := func(path string) tidev1.StageArtifactRef {
+		return tidev1.StageArtifactRef{Path: path, Commit: commit, SHA256: fmt.Sprintf("%x", sha256.Sum256(files[path])), SourceUID: string(stage.UID), ExecutionID: stage.Status.PlannerExecution.ID}
+	}
+	plan := stage.Spec.Plan
+	plan.Artifact, plan.ChildrenManifest = written("plan.md"), written("children.json")
+	policy := stageadmission.ResolvePolicy(stageadmission.PolicyLayer{Policy: project.Spec.StageDefaults})
+	if plan.Digest, err = stageadmission.ManifestPlanDigest(stage, manifest, policy); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Client.Update(t.Context(), stage); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Whoever wrote the plan and however Git stores it, its reviewer reads all of it.
+func TestPlanServesLargeTextsFromLooseAndPackedObjects(t *testing.T) {
+	for author, write := range map[string]func(*testing.T, *PlanHandler, *tidev1.Project, *tidev1.Stage, map[string][]byte){"supplied": supplyReplacement, "planner": writePlannerPlan} {
+		for _, size := range []int{16384, 16385, 43314, 65536} {
+			t.Run(fmt.Sprintf("%s/%d", author, size), func(t *testing.T) {
+				h, project, stage := planFixture(t)
+				texts := map[string][]byte{"plan.md": sizedText("plan", size), "store.md": sizedText("store", size), "sender.md": sizedText("sender", size), "context": sizedText("context", 20000)}
+				write(t, h, project, stage, texts)
+				state := func() (tidev1.Project, tidev1.Stage) {
+					t.Helper()
+					var owner tidev1.Project
+					var scope tidev1.Stage
+					if err := errors.Join(h.Client.Get(t.Context(), client.ObjectKeyFromObject(project), &owner), h.Client.Get(t.Context(), client.ObjectKeyFromObject(stage), &scope)); err != nil {
+						t.Fatal(err)
+					}
+					return owner, scope
+				}
+				projectBefore, stageBefore := state()
+				target := "/projects/" + project.Name + "/plan?namespace=" + project.Namespace + "&stage=" + stage.Name
+				read := func(stored string) planreview.Plan {
+					t.Helper()
+					code, view, failure := getPlan(h, target)
+					if code != http.StatusOK {
+						t.Fatalf("%s: %d %s", stored, code, failure)
+					}
+					if view.Digest != stage.Spec.Plan.Digest || view.Revision != stage.Spec.Plan.Revision || view.Document != string(texts["plan.md"]) || len(view.Children) != 2 {
+						t.Fatalf("%s: another plan: revision %d, %d bytes of text, %d Tasks", stored, view.Revision, len(view.Document), len(view.Children))
+					}
+					for n, name := range []string{"store.md", "sender.md"} {
+						if view.Children[n].Prompt != string(texts[name]) {
+							t.Errorf("%s: %s has %d of %d bytes", stored, name, len(view.Children[n].Prompt), size)
+						}
+					}
+					return view
+				}
+				loose := read("loose")
+				packRepository(t, filepath.Join(h.StageWorkspaceRoot, string(project.UID), "workspace", "repo.git"),
+					plumbing.ComputeHash(plumbing.BlobObject, texts["plan.md"]), plumbing.ComputeHash(plumbing.BlobObject, texts["store.md"]), plumbing.ComputeHash(plumbing.BlobObject, texts["sender.md"]))
+				packed := read("packed")
+				if !reflect.DeepEqual(loose, packed) {
+					t.Error("the packed plan reads differently")
+				}
+				// The full view prints both prompts whole, the standard one neither.
+				full, standard := packed.Text(true), packed.Text(false)
+				for _, name := range []string{"store.md", "sender.md"} {
+					for line := range strings.Lines(string(texts[name])) {
+						if line = strings.TrimSpace(line); !strings.Contains(full, line) {
+							t.Fatalf("the full view lost %q of %s", line, name)
+						}
+					}
+					if first, _, _ := strings.Cut(string(texts[name]), "\n"); strings.Contains(standard, first) {
+						t.Errorf("the standard view prints %s", name)
+					}
+				}
+				if projectAfter, stageAfter := state(); !reflect.DeepEqual(projectBefore, projectAfter) || !reflect.DeepEqual(stageBefore, stageAfter) {
+					t.Error("reading the plan changed the Project or the Stage")
+				}
+			})
+		}
 	}
 }

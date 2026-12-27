@@ -22,12 +22,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -384,7 +386,7 @@ func TestStageArtifactsReadOriginalNativeEvidenceWithoutRemoteOrSecrets(t *testi
 // only while the reviewed proposal names them.
 func TestStageArtifactsShowASuppliedPlan(t *testing.T) {
 	h, project, stage, _ := stageArtifactFixture(t)
-	supplyReplacement(t, &PlanHandler{StageWorkspaceRoot: h.StageWorkspaceRoot, Client: h.Client}, project, stage)
+	supplyReplacement(t, &PlanHandler{StageWorkspaceRoot: h.StageWorkspaceRoot, Client: h.Client}, project, stage, nil)
 	read := func() nodeArtifacts {
 		t.Helper()
 		w := stageArtifactRequest(h, project, "stage", stage, nil)
@@ -649,6 +651,126 @@ func TestStageArtifactRepositoryDeniesWritesAndOutsideFiles(t *testing.T) {
 		if file, err := fs.Open(name); err == nil {
 			_ = file.Close()
 			t.Fatalf("filesystem escaped: %s", name)
+		}
+	}
+}
+
+// sizedText is readable text of exactly size bytes, different for every name.
+func sizedText(name string, size int) []byte {
+	var b strings.Builder
+	for n := 0; b.Len() < size; n++ {
+		fmt.Fprintf(&b, "%s line %06d: if a < b && c > d { keep(\"%d\") }\n", name, n, n*7919)
+	}
+	return []byte(b.String()[:size])
+}
+
+// packRepository moves every reachable object of the bare repository into one
+// pack, as Git does after a fetch or its own maintenance, and proves that it did.
+func packRepository(t *testing.T, dir string, reachable ...plumbing.Hash) {
+	t.Helper()
+	for _, args := range [][]string{{"repack", "-a", "-d", "-q"}, {"prune-packed", "-q"}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil { //nolint:gosec // fixed arguments and a test directory
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	packs, err := filepath.Glob(filepath.Join(dir, "objects", "pack", "*.pack"))
+	if err != nil || len(packs) != 1 {
+		t.Fatal("repository is not packed", packs, err)
+	}
+	for _, hash := range reachable {
+		if _, err := os.Lstat(filepath.Join(dir, "objects", hash.String()[:2], hash.String()[2:])); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("object is still loose", hash, err)
+		}
+	}
+}
+
+// Incident: the review of a plan failed because one of its prompts had 43 KB and
+// was packed. go-git opens the pack of an object above 16384 bytes again, by the
+// name of the open file.
+func TestStageArtifactRepositoryReadsPackedFilesOfEverySize(t *testing.T) {
+	workspace := t.TempDir()
+	dir := filepath.Join(workspace, "project-uid", "workspace", "repo.git")
+	origin, err := gogit.PlainInit(dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{}
+	for _, size := range []int{1, 16383, 16384, 16385, 43314, 65536, 300000} {
+		files[fmt.Sprintf("%d.md", size)] = sizedText("alone", size)
+		// Git stores the second of two similar files as a delta of the first.
+		files[fmt.Sprintf("%d-revised.md", size)] = append(sizedText("alone", size), "one more line\n"...)
+	}
+	commit := commitFiles(t, origin, "", files)
+	if err := origin.Storer.SetReference(plumbing.NewHashReference("refs/heads/main", plumbing.NewHash(commit))); err != nil {
+		t.Fatal(err)
+	}
+	read := func(state string) {
+		t.Helper()
+		repo, closeRepo, err := openStageArtifactRepository(workspace, "project-uid")
+		if err != nil {
+			t.Fatal(state, err)
+		}
+		defer closeRepo()
+		object, err := repo.CommitObject(plumbing.NewHash(commit))
+		if err != nil {
+			t.Fatal(state, err)
+		}
+		for name, want := range files {
+			file, err := object.File(name)
+			if err != nil {
+				t.Errorf("%s %s: %v", state, name, err)
+				continue
+			}
+			if got, err := file.Contents(); err != nil || got != string(want) {
+				t.Errorf("%s %s: %d of %d bytes, %v", state, name, len(got), len(want), err)
+			}
+		}
+	}
+	read("loose")
+	hashes := make([]plumbing.Hash, 0, len(files))
+	for _, content := range files {
+		hashes = append(hashes, plumbing.ComputeHash(plumbing.BlobObject, content))
+	}
+	packRepository(t, dir, hashes...)
+	read("packed")
+}
+
+// An open file is named as it was opened, so that the name opens it again. A
+// host path never does, whether or not it lies inside the repository.
+func TestStageArtifactFilesKeepTheNameTheyWereOpenedWith(t *testing.T) {
+	h, p, _, _ := stageArtifactFixture(t)
+	repo, closeRepo, err := openStageArtifactRepository(h.StageWorkspaceRoot, string(p.UID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeRepo()
+	root := repo.Storer.(interface{ Filesystem() billy.Filesystem }).Filesystem()
+	refs, err := root.Chroot("refs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, fs := range map[string]billy.Filesystem{"HEAD": root, "refs/heads/main": root, "heads/main": refs} {
+		first, err := fs.Open(name)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		again, err := fs.Open(first.Name())
+		if err != nil || first.Name() != name || again.Name() != name {
+			t.Fatalf("%s is named %q and does not open again: %v", name, first.Name(), err)
+		}
+		if _, err := first.Write([]byte("x")); !errors.Is(err, billy.ErrReadOnly) {
+			t.Error("an artifact file accepted a write:", err)
+		}
+		_, _ = first.Close(), again.Close()
+	}
+	host := filepath.Join(h.StageWorkspaceRoot, string(p.UID), "workspace", "repo.git", "HEAD")
+	if _, err := os.Stat(host); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{host, "/etc/hosts", "refs/../../../HEAD"} {
+		if file, err := root.Open(name); err == nil {
+			_ = file.Close()
+			t.Errorf("filesystem opened %s", name)
 		}
 	}
 }
