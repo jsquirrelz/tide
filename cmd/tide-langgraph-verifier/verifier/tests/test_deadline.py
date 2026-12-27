@@ -312,14 +312,17 @@ def test_the_clock_interrupts_what_ignores_its_limit(monkeypatch) -> None:
     """An SDK retries and restarts its timeout with every byte, so a request can
     outlive the time that it was given."""
     monkeypatch.setattr(run_budget, "OVERRUN_SECONDS", 0)
-    run_budget.begin(2, 1)
+    budget = run_budget.begin(2, 1)
     started = time.monotonic()
     with run_budget.signals(), pytest.raises(run_budget.Interrupt) as stopped, run_budget.interruptible():
+        budget.asking(600, 1)
         try:
             time.sleep(20)
         except Exception as exc:  # what an SDK does around a request
             raise ConnectionError from exc
     assert time.monotonic() - started < 10 and failures.ended_by(stopped.value.error) == "wall-clock"
+    # The report must not blame a command for the time that the request took.
+    assert budget.model_seconds == budget.last_request["seconds"] > 0.5 and budget.tool_seconds < 0.1 and not budget.replies
 
 
 def test_a_run_that_changes_nothing_ends(tmp_path, monkeypatch, fixture_worktree, envelope_in_dict, clock) -> None:
