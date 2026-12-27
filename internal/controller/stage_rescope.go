@@ -66,6 +66,9 @@ func (r *StageReconciler) recordRescope(ctx context.Context, s *tidev1.Stage, st
 	case rescopePlanning:
 		s.Status.PendingRevision = nil
 		s.Status.AdmittedRevision = nil
+		// The replacement gets an evaluation and a repair window of its own. The
+		// old revision's stays in Git with its charge.
+		s.Status.VerificationExecution, s.Status.LoopStatus, s.Status.LoopStartedAt = nil, nil, nil
 		meta.RemoveStatusCondition(&s.Status.Conditions, tidev1.ConditionCulled)
 		meta.RemoveStatusCondition(&s.Status.Conditions, tidev1.ConditionRescopeHold)
 	case "Complete":
@@ -130,6 +133,11 @@ func (r *StageReconciler) advanceRescope(ctx context.Context, lease *stageadmiss
 	}
 	if !reflect.DeepEqual(expected, &s.Spec) {
 		return fmt.Errorf("replacement no longer matches the rescope request")
+	}
+	if e := s.Status.VerificationExecution; e != nil && e.Reservation != nil {
+		if _, _, err := stageadmission.ReadOutcomeExecutionSettlement(ctx, repo, s); err != nil {
+			return fmt.Errorf("the replaced revision's evaluation is not archived: %w", err)
+		}
 	}
 	return r.recordRescope(ctx, s, rescopePlanning)
 }

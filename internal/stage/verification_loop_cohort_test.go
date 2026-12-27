@@ -371,6 +371,104 @@ func TestStageRepairWorkStartsFromJudgedCommit(t *testing.T) {
 	}
 }
 
+// A rescope replaces the plan, not the run branch: what the old revision
+// integrated stays there. A replacement that started from the Project base would
+// not find the work it corrects, and its edits would conflict with it.
+func TestRescopedWorkStartsFromWhatItReplaces(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	replace := func(scope *tidev1.Stage) *tidev1.Stage {
+		next := scope.DeepCopy()
+		key := tidev1.StageRevisionKey{Revision: scope.Spec.Plan.Revision, PlanDigest: scope.Spec.Plan.Digest}
+		next.Spec.Plan = &tidev1.StagePlanBinding{Revision: key.Revision + 1}
+		next.Status.Superseded = []tidev1.SupersededStageRevision{{Request: tidev1.StageRescope{From: key, ToRevision: key.Revision + 1}, Admission: tidev1.StageAdmissionRecord{Key: key, Seal: strings.Repeat("a", 64)}}}
+		return next
+	}
+	start := func(t *testing.T, f *loopFixture, project *tidev1.Project, scope *tidev1.Stage) string {
+		t.Helper()
+		base, _, err := taskExecutionBase(ctx, f.api, f.repo, &tidev1.Task{}, &Ancestry{Project: project, Stages: []*tidev1.Stage{scope}})
+		cohortCheck(t, err)
+		// A Stage below it plans from the same work.
+		child := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: scope.Namespace, Name: "child", UID: "child-uid"}}
+		planned, err := PlanningBase(ctx, f.api, f.repo, &Ancestry{Project: project, Stages: []*tidev1.Stage{scope, child}})
+		cohortCheck(t, err)
+		if planned != base {
+			t.Fatalf("a nested planner starts from %s and its executors from %s", planned, base)
+		}
+		return base
+	}
+	t.Run("evaluated", func(t *testing.T) {
+		t.Parallel()
+		f, project := newRepairCohortFixture(t)
+		judged := f.input.Subject.BaseCommit
+		if judged == project.Status.Git.BaseSHA {
+			t.Fatal("the fixture judged the Project base, which proves nothing")
+		}
+		if base := start(t, f, project, replace(f.scope)); base != judged {
+			t.Fatalf("replacement starts from %s, want the evaluated work %s", base, judged)
+		}
+	})
+	t.Run("accepted since the last evaluation", func(t *testing.T) {
+		t.Parallel()
+		f, task := prepareRepairCohortTask(t)
+		cohortExecuteAndCheckTask(t, f, task, f.scope.Status.PlannerExecution.ID)
+		cohortCheck(t, f.api.Get(ctx, client.ObjectKeyFromObject(task), task))
+		ancestry, err := ReadTaskAncestry(ctx, f.api, task)
+		cohortCheck(t, err)
+		_, accepted, err := ReadTaskAcceptance(ctx, f.repo, task.Namespace, *task.Spec.ProjectRef, tidev1.ScopeRef{Kind: kindTask, Name: task.Name, UID: string(task.UID)}, task.Status.StageExecution.ID)
+		cohortCheck(t, err)
+		if accepted.Integration.IntegratedCommit == f.input.Subject.BaseCommit {
+			t.Fatal("the fixture integrated nothing after the evaluation, which proves nothing")
+		}
+		if base := start(t, f, ancestry.Project, replace(f.scope)); base != accepted.Integration.IntegratedCommit {
+			t.Fatalf("replacement starts from %s, want the accepted Task's %s", base, accepted.Integration.IntegratedCommit)
+		}
+	})
+	t.Run("a Task that failed", func(t *testing.T) {
+		t.Parallel()
+		f, task := prepareRepairCohortTask(t)
+		id := "tide-stage-task-" + strings.Repeat("a", 40)
+		task.Status.StageExecution = &tidev1.StageTaskExecution{ID: id, JobName: id, State: "Failed"}
+		cohortCheck(t, f.api.Status().Update(ctx, task))
+		ancestry, err := ReadTaskAncestry(ctx, f.api, task)
+		cohortCheck(t, err)
+		if base := start(t, f, ancestry.Project, replace(f.scope)); base != f.input.Subject.BaseCommit {
+			t.Fatalf("replacement starts from %s, want the evaluated work %s", base, f.input.Subject.BaseCommit)
+		}
+	})
+	// The replacement's own Tasks must not move the start of their siblings: a
+	// running Task would no longer match the input it was started with.
+	t.Run("delivered by the replacement itself", func(t *testing.T) {
+		t.Parallel()
+		f := retainedRepairCohortFixture(t)
+		latest, err := ReadOutcomeExecutionInput(ctx, f.repo, f.scope)
+		cohortCheck(t, err)
+		judged, later := f.input.Subject.BaseCommit, latest.Subject.BaseCommit
+		if judged == later || f.scope.Spec.Plan.Revision != 2 {
+			t.Fatal("the fixture delivered nothing in revision 2, which proves nothing")
+		}
+		var project tidev1.Project
+		cohortCheck(t, f.api.Get(ctx, client.ObjectKey{Namespace: f.scope.Namespace, Name: f.scope.Spec.ProjectRef.Name}, &project))
+		first := f.scope.DeepCopy()
+		first.Spec.Plan.Revision = 1
+		if base := start(t, f, &project, replace(first)); base != judged {
+			t.Fatalf("revision 2 starts from %s, want what revision 1 left, %s", base, judged)
+		}
+		if base := start(t, f, &project, replace(f.scope)); base != later {
+			t.Fatalf("revision 3 starts from %s, want what revision 2 left, %s", base, later)
+		}
+	})
+	t.Run("nothing to build on", func(t *testing.T) {
+		t.Parallel()
+		f, project := newRepairCohortFixture(t)
+		scope := replace(f.scope)
+		scope.UID = "another-stage"
+		if base := start(t, f, project, scope); base != project.Status.Git.BaseSHA {
+			t.Fatalf("replacement of unstarted work starts from %s, want the Project base", base)
+		}
+	})
+}
+
 func TestVerificationLoopRepairTaskMustMatchPlannerProposal(t *testing.T) {
 	t.Parallel()
 	for _, fault := range []string{"valid", "files", "outputs", "shared context", "prompt bytes", "child key"} {

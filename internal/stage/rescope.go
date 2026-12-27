@@ -78,9 +78,50 @@ func validateRescopeRequest(scope *tidev1.Stage, req *tidev1.StageRescope) error
 	return nil
 }
 
-// RescopeTargets returns the sealed ownership subtree and names of consumers
-// with pins into that subtree. The latter retain their original contracts.
-func RescopeTargets(ctx context.Context, reader client.Reader, scope *tidev1.Stage, req *tidev1.StageRescope) (*ProjectInventory, []string, error) {
+// ConsumerNext is what has to happen to a consumer after its producer changes.
+type ConsumerNext string
+
+const (
+	// ConsumerRescope has admitted work, which only its own rescope replaces.
+	ConsumerRescope ConsumerNext = "rescope"
+	// ConsumerReplan waits with a plan that was written from the old work.
+	ConsumerReplan ConsumerNext = "replan"
+	// ConsumerFollows has no plan yet, so it plans from the new work.
+	ConsumerFollows ConsumerNext = "follows"
+	// ConsumerStopped has a first planner that ended without a plan. It was
+	// stuck before, and new work does not restart it.
+	ConsumerStopped ConsumerNext = "stopped"
+	// ConsumerStranded waits with a plan that its parent supplied. No planner can
+	// write it again, and without an admitted revision there is nothing to rescope.
+	ConsumerStranded ConsumerNext = "stranded"
+)
+
+// RescopeConsumer is a scope outside the branch with a pin into it.
+type RescopeConsumer struct {
+	Name string
+	Next ConsumerNext
+}
+
+func consumerNext(scope *tidev1.Stage) ConsumerNext {
+	plan := scope.Spec.Plan
+	switch {
+	case scope.Status.AdmittedRevision != nil:
+		return ConsumerRescope
+	case plan == nil && scope.Status.PlannerExecution != nil:
+		return ConsumerStopped
+	case plan == nil:
+		return ConsumerFollows
+	case plan.Artifact.ExecutionID != "":
+		return ConsumerReplan
+	}
+	return ConsumerStranded
+}
+
+// RescopeTargets returns the sealed ownership subtree and the consumers with
+// pins into that subtree. The latter retain their original contracts. It refuses
+// while a consumer's planner works: its plan was asked for with the old pins, so
+// it could be neither published nor written again.
+func RescopeTargets(ctx context.Context, reader client.Reader, scope *tidev1.Stage, req *tidev1.StageRescope) (*ProjectInventory, []RescopeConsumer, error) {
 	if err := validateRescopeRequest(scope, req); err != nil {
 		return nil, nil, err
 	}
@@ -95,19 +136,26 @@ func RescopeTargets(ctx context.Context, reader client.Reader, scope *tidev1.Sta
 	for i := range inv.Tasks {
 		branch[string(inv.Tasks[i].UID)] = true
 	}
-	var consumers []string
+	into := func(ref tidev1.StagePrerequisite) bool { return branch[ref.Target.UID] }
+	var consumers []RescopeConsumer
 	for _, member := range graph.Scopes {
-		if branch[member.Scope.UID] {
+		if branch[member.Scope.UID] || !slices.ContainsFunc(slices.Concat(member.Planning, member.Execution), into) {
 			continue
 		}
-		for _, ref := range slices.Concat(member.Planning, member.Execution) {
-			if branch[ref.Target.UID] {
-				consumers = append(consumers, member.Scope.Kind+"/"+member.Scope.Name)
-				break
+		consumer := RescopeConsumer{Name: member.Scope.Kind + "/" + member.Scope.Name, Next: ConsumerRescope}
+		if member.Scope.Kind == kindStage {
+			var stage tidev1.Stage
+			if err := reader.Get(ctx, client.ObjectKey{Namespace: scope.Namespace, Name: member.Scope.Name}, &stage); err != nil {
+				return nil, nil, err
 			}
+			if stage.Status.AdmittedRevision == nil && planPending(&stage) {
+				return nil, nil, fmt.Errorf("%w: %s. Wait until its plan is there, then rescope", errConsumerPlanning, consumer.Name)
+			}
+			consumer.Next = consumerNext(&stage)
 		}
+		consumers = append(consumers, consumer)
 	}
-	slices.Sort(consumers)
+	slices.SortFunc(consumers, func(a, b RescopeConsumer) int { return strings.Compare(a.Name, b.Name) })
 	return inv, consumers, nil
 }
 
@@ -349,7 +397,7 @@ func (g *CurrentProjectGraph) CheckCurrentPins(uids ...string) error {
 		for _, refs := range [][]tidev1.StagePrerequisite{owner.Planning, owner.Execution} {
 			for _, ref := range refs {
 				target := byUID[ref.Target.UID]
-				if target == nil || target.Scope != ref.Target || target.Revision != ref.Revision {
+				if target == nil || target.Scope != ref.Target || !target.answersPin(ref.Revision) {
 					return fmt.Errorf("%w: %s requires %s revision %d", ErrPrerequisiteRevisionChanged, owner.Scope.Name, ref.Target.Name, ref.Revision)
 				}
 			}

@@ -2076,9 +2076,13 @@ spec:
           rule: (has(oldSelf.status) && has(oldSelf.status.plannerExecution)) || !has(self.status)
             || !has(self.status.plannerExecution) || (self.status.plannerExecution.attempt
             == 1 && self.status.plannerExecution.state == 'Requested' && !has(self.status.plannerExecution.dispatchStartedAt))
-        - message: durable outcome execution cannot be erased
+        - message: durable outcome execution cannot be erased, except when a rescope
+            replaces the revision it settled
           rule: '!has(oldSelf.status) || !has(oldSelf.status.verificationExecution)
-            || (has(self.status) && has(self.status.verificationExecution))'
+            || (has(self.status) && (has(self.status.verificationExecution) || (has(oldSelf.status.verificationExecution.settled)
+            && oldSelf.status.verificationExecution.settled && has(oldSelf.status.rescope)
+            && oldSelf.status.rescope.state == ''Superseding'' && has(self.status.rescope)
+            && self.status.rescope.state == ''Planning'')))'
         - message: first outcome execution must be unreserved requested attempt one
           rule: (has(oldSelf.status) && has(oldSelf.status.verificationExecution)) ||
             !has(self.status) || !has(self.status.verificationExecution) || (self.status.verificationExecution.attempt

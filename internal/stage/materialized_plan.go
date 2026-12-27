@@ -132,8 +132,8 @@ func verifyMaterializedMembers(ctx context.Context, repo *gogit.Repository, ance
 			return nil, nil, fmt.Errorf("materialized child is missing")
 		}
 		binding.Scope.UID = string(current.GetUID())
-		// Sibling pins resolve against the original manifest even when an
-		// operator has replaced one member. Outcome checks need its new revision.
+		// Sibling pins resolve against the original manifest even when a member
+		// has a new plan since. Outcome checks need its current revision.
 		bindings[n] = binding
 		expected := proposal.Pending
 		if desired, ok := expected.(*tidev1.Stage); ok && parent.Status.AdmittedRevision != nil {
@@ -146,9 +146,15 @@ func verifyMaterializedMembers(ctx context.Context, repo *gogit.Repository, ance
 				expected = replacement
 				binding.Revision = child.Spec.Plan.Revision
 			} else if desired.Spec.Plan == nil {
+				// Its own plan is not parent-authored material, nor is an
+				// operator's request to revise that plan.
 				copy := desired.DeepCopy()
-				copy.Spec.Plan = child.Spec.Plan // Its own plan is not parent-authored material.
+				copy.Spec.Plan, copy.Spec.PlanChanges = child.Spec.Plan, child.Spec.PlanChanges
 				expected = copy
+				if child.Spec.Plan != nil {
+					// Its planner may have replaced that plan since the parent sealed.
+					binding.Revision = child.Spec.Plan.Revision
+				}
 			}
 		}
 		if err := matchPendingChild(expected, current); err != nil {
@@ -173,7 +179,7 @@ func verifyMaterializedMembers(ctx context.Context, repo *gogit.Repository, ance
 		if err != nil {
 			return nil, nil, err
 		}
-		if !pendingDependenciesEqual(current, planning, execution) {
+		if !pendingDependenciesEqual(current, planning, execution) && (parent.Status.AdmittedRevision == nil || !inventory.pinsMovedFrom(current, planning, execution)) {
 			return nil, nil, fmt.Errorf("materialized dependencies changed")
 		}
 	}

@@ -225,6 +225,42 @@ def _retained_child_reference(worktree, name, ref):
         raise CheckError("Stage outcome child native retention changed or became indirect")
 
 
+def _child_loop_member(worktree, subject, record, budget):
+    """Read the accepted check's entry in its verification loop.
+
+    The first check starts the loop and names it. A Stage that repaired refused
+    work is accepted by a later check, whose entry follows others and names the
+    check that asked for the repair. Go reads the whole loop before this Job.
+    """
+    scope, execution, ref = record["stage"], record["execution"], record.get("loopMember")
+    attempt = execution.get("attempt")
+    if not isinstance(ref, dict) or type(attempt) is not int or attempt < 1 or ref.get("sourceUID") != scope["uid"] or ref.get("path") != "verification-loop.json":
+        raise CheckError("Stage outcome nested loop entry binding changed")
+    loop_id = ref.get("executionID")
+    first = attempt == 1
+    if not isinstance(loop_id, str) or not OUTCOME_ID.fullmatch(loop_id) or (loop_id == execution["id"]) != first:
+        raise CheckError("Stage outcome nested loop identity changed")
+    loop = _child_blob(worktree, ref, budget)
+    sequence, previous, entry = loop.get("sequence"), loop.get("previous"), loop.get("member")
+    if type(sequence) is not int or not 1 <= sequence <= 4096 or (sequence == 1) != first or not isinstance(entry, dict):
+        raise CheckError("Stage outcome nested loop sequence changed")
+    loop_hash = hashlib.sha256((scope["uid"] + "\0" + loop_id).encode()).hexdigest()
+    _retained_child_reference(worktree, f"refs/tide/stage-verification-loops/{loop_hash}/{hashlib.sha256(str(sequence).encode()).hexdigest()}", ref)
+    member = {"role": "outcome", "owner": scope, "id": execution["id"], "input": execution["input"], "attempt": attempt, "requestedAt": execution["requestedAt"]}
+    if first:
+        linked = previous is None
+    else:
+        _references([previous], 1)
+        linked = previous["sourceUID"] == scope["uid"] and previous["path"] == ref["path"] and previous.get("executionID") == loop_id
+        failed, planner = entry.get("repairOf"), entry.get("plannerID")
+        if not isinstance(failed, str) or not OUTCOME_ID.fullmatch(failed) or failed == execution["id"] or not _text(planner, 253):
+            raise CheckError("Stage outcome nested repair lacks its refused check or planner")
+        member.update(repairOf=failed, plannerID=planner)
+    if not linked or loop.get("version") != 1 or loop.get("namespace") != subject["namespace"] or loop.get("project") != record["project"] or loop.get("stage") != scope or loop.get("loopID") != loop_id or entry != member:
+        raise CheckError("Stage outcome nested loop membership changed")
+    return loop
+
+
 def _stage_child_evidence(worktree, subject, child, record, job_uid, budget, path):
     scope, ref = child["binding"]["Scope"], child["acceptance"]
     execution = record.get("execution")
@@ -258,25 +294,19 @@ def _stage_child_evidence(worktree, subject, child, record, job_uid, budget, pat
         raise CheckError("Stage outcome nested checked checkpoint changed")
     _git(worktree, "merge-base", "--is-ancestor", integrated, subject["baseCommit"])
     proof = {}
-    for key, artifact_path, namespace in (("settlement", "outcome-settlement.json", "stage-outcome-settlements"), ("output", "out.json", "stage-outcome-outputs"), ("loopMember", "verification-loop.json", "stage-verification-loops")):
+    for key, artifact_path, namespace in (("settlement", "outcome-settlement.json", "stage-outcome-settlements"), ("output", "out.json", "stage-outcome-outputs")):
         artifact = execution.get(key) if key == "output" else record.get(key)
         if not isinstance(artifact, dict) or artifact.get("sourceUID") != scope["uid"] or artifact.get("executionID") != execution["id"] or artifact.get("path") != artifact_path:
             raise CheckError("Stage outcome nested independent proof binding changed")
         proof[key] = _child_blob(worktree, artifact, budget)
-        name = f"refs/tide/{namespace}/{owner_hash}/{execution_hash}"
-        if key == "loopMember":
-            loop_hash = hashlib.sha256((scope["uid"] + "\0" + execution["id"]).encode()).hexdigest()
-            name = f"refs/tide/{namespace}/{loop_hash}/{hashlib.sha256(b'1').hexdigest()}"
-        _retained_child_reference(worktree, name, artifact)
-    charge, output, loop = proof["settlement"], proof["output"], proof["loopMember"]
+        _retained_child_reference(worktree, f"refs/tide/{namespace}/{owner_hash}/{execution_hash}", artifact)
+    proof["loopMember"] = _child_loop_member(worktree, subject, record, budget)
+    charge, output = proof["settlement"], proof["output"]
     if charge.get("version") != 1 or charge.get("namespace") != subject["namespace"] or charge.get("project") != record["project"] or charge.get("stage") != scope or charge.get("ancestry") != nested["ancestry"] or charge.get("execution") != execution:
         raise CheckError("Stage outcome nested charge archive changed")
     result, usage = output.get("stageOutcomeCheck"), output.get("usage")
     if output.get("exitCode") != 0 or output.get("terminalReason") != "completed" or output.get("verdict", {}).get("verdict") != "APPROVED" or output.get("taskUID") != scope["uid"] or output.get("loopRunID") != scope["uid"] or output.get("attemptID") != execution["id"] or not isinstance(result, dict) or result.get("subject") != nested or result.get("jobUID") != execution["jobUID"] or result.get("checkedCommit") != integrated or result.get("inputDigest") != input_ref["sha256"] or not isinstance(usage, dict) or usage.get("costUnknown", False) or usage.get("estimatedCostCents", 0) != execution["settledCostCents"]:
         raise CheckError("Stage outcome nested independent result changed")
-    member = {"role": "outcome", "owner": scope, "id": execution["id"], "input": input_ref, "attempt": execution["attempt"], "requestedAt": execution["requestedAt"]}
-    if loop.get("version") != 1 or loop.get("namespace") != subject["namespace"] or loop.get("project") != record["project"] or loop.get("stage") != scope or loop.get("loopID") != execution["id"] or loop.get("sequence") != 1 or loop.get("previous") is not None or loop.get("member") != member:
-        raise CheckError("Stage outcome nested initial loop membership changed")
     descendants = _child_evidence(worktree, nested, job_uid, _budget=budget, _path=path)
     return {"acceptanceRef": ref, "acceptance": record, "outcomeInput": original, **proof, "acceptedChildEvidence": descendants}
 

@@ -40,7 +40,9 @@ const (
 	RootManifestRefusedReason             = "RootManifestRefused"
 	VerificationLoopExhaustedReason       = "VerificationLoopExhausted"
 
-	ApprovalRequiredReason            = "ApprovalRequired"
+	ApprovalRequiredReason = "ApprovalRequired"
+	// PlanOutdatedReason marks a waiting plan whose prerequisite was replaced.
+	PlanOutdatedReason                = "PlanOutdated"
 	StageRepairApprovalRequiredReason = "StageRepairApprovalRequired"
 )
 
@@ -65,7 +67,7 @@ func StopOf(reason string) Stop {
 		StagePlannerFailedReason, StagePlannerUnknownReason, StageOutcomeFailedReason, StageOutcomeUnknownReason, StageRepairExhaustedReason,
 		PlanRefusedReason, NoApprovedProposalReason, RootManifestRefusedReason, VerificationLoopExhaustedReason:
 		return StopFailed
-	case ApprovalRequiredReason, StageRepairApprovalRequiredReason, VerificationBlocked, tidev1.ConditionCulled,
+	case ApprovalRequiredReason, PlanOutdatedReason, StageRepairApprovalRequiredReason, VerificationBlocked, tidev1.ConditionCulled,
 		ProjectCapacityExceeded, ProjectGraphEdgeLimitExceeded, PendingChildCollisionReason, PlanInputsChangedReason:
 		return StopHeld
 	}

@@ -134,13 +134,8 @@ func (i *ProjectInventory) indexGraphMembers() (map[string][]currentGraphMember,
 			if prior.Admission.Key != prior.Request.From || prior.Admission.Seal == "" || prior.Admission.AdmittedAt == nil || prior.Request.ToRevision <= prior.Request.From.Revision {
 				return nil, fmt.Errorf("invalid superseded Stage admission")
 			}
-			if prior.Request.ToRevision <= revision {
-				if member.graph.superseded == nil {
-					member.graph.superseded = map[int64]bool{}
-				}
-				member.graph.superseded[prior.Request.From.Revision] = true
-			}
 		}
+		member.graph.answered, member.graph.withdrawn = planPins(stage)
 		children[member.graph.Parent.UID] = append(children[member.graph.Parent.UID], member)
 	}
 	for n := range i.Tasks {

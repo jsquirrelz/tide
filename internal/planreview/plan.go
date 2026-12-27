@@ -42,6 +42,7 @@ const (
 	StateAdmitted = "admitted"
 	StatePending  = "not ready for a decision"
 	StateReplaced = "replaced by a later revision"
+	StateOutdated = "outdated"
 )
 
 // Kinds of a Warning.
@@ -52,6 +53,8 @@ const (
 	WarningSharedFile     = "sharedFile"
 	WarningRevisionLabel  = "revisionLabel"
 	WarningLostDependency = "lostDependency"
+	WarningOutdated       = "outdated"
+	WarningOldCommit      = "oldCommit"
 )
 
 const (
@@ -71,11 +74,13 @@ type Plan struct {
 	Revisions  []int64 `json:"revisions"`
 	State      string  `json:"state"`
 	// Approve is the exact command for a waiting plan, with the actor left open.
-	Approve  string    `json:"approve,omitempty"`
-	Author   string    `json:"author"`
-	Request  *Request  `json:"request,omitempty"`
-	Goal     string    `json:"goal"`
-	Warnings []Warning `json:"warnings"`
+	Approve string `json:"approve,omitempty"`
+	Author  string `json:"author"`
+	// ReadCommit is the commit that the planner had checked out.
+	ReadCommit string    `json:"readCommit,omitempty"`
+	Request    *Request  `json:"request,omitempty"`
+	Goal       string    `json:"goal"`
+	Warnings   []Warning `json:"warnings"`
 	// ChildMode is tasks or stages.
 	ChildMode       string      `json:"childMode"`
 	Children        []Child     `json:"children"`
@@ -153,6 +158,7 @@ func Build(project *tidev1.Project, scope *tidev1.Stage, plans []tidev1.StagePla
 	}
 	if author := revision.Planner; author != nil {
 		view.Author, policy = "planner "+author.Execution.ID, author.Input.Policy
+		view.ReadCommit = author.Input.BaseCommit
 		if changes := author.Input.Changes; changes != nil {
 			view.Request = &Request{changes.Request.Target.Revision, changes.Request.Actor, changes.Request.RequestedAt.Time, changes.Request.Feedback}
 		}
@@ -178,6 +184,31 @@ func Build(project *tidev1.Project, scope *tidev1.Stage, plans []tidev1.StagePla
 	view.warnAboutLabel()
 	return view, nil
 }
+
+// Undecided reports a plan that an approval can still admit.
+func (p *Plan) Undecided() bool { return p.State == StateWaiting || p.State == StateApproved }
+
+// Outdate marks an undecided plan whose prerequisite was replaced. No approval
+// can admit it, so none is offered.
+func (p *Plan) Outdate(reason, remedy string) {
+	p.State, p.Approve = StateOutdated, ""
+	p.warnFirst(Warning{Kind: WarningOutdated, Message: reason + ". This plan cannot be approved. " + remedy})
+}
+
+// CompareCommit warns when the planner did not read the accepted work that its
+// Stage waited for. current is the commit a planner would read now, and err says
+// why that is unknown.
+func (p *Plan) CompareCommit(current string, err error) {
+	switch {
+	case p.ReadCommit == "":
+	case err != nil:
+		p.warnFirst(Warning{Kind: WarningOldCommit, Message: fmt.Sprintf("the planner read commit %.12s. Whether that holds the accepted work this Stage builds on is unknown: %v", p.ReadCommit, err)})
+	case p.ReadCommit != current:
+		p.warnFirst(Warning{Kind: WarningOldCommit, Message: fmt.Sprintf("the planner read commit %.12s, which lacks accepted work that this Stage builds on. That work is in %.12s", p.ReadCommit, current)})
+	}
+}
+
+func (p *Plan) warnFirst(warning Warning) { p.Warnings = append([]Warning{warning}, p.Warnings...) }
 
 func (p *Plan) addQuestions(questions []string) {
 	for _, question := range questions[:min(len(questions), maxQuestions)] {

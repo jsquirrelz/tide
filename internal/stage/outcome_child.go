@@ -145,22 +145,20 @@ func validateRetainedNestedProposal(ctx context.Context, repo *gogit.Repository,
 	if err != nil {
 		return err
 	}
-	bindings := make([]ChildBinding, 0, len(parent.Children))
-	for _, member := range parent.Children {
-		bindings = append(bindings, member.Binding)
-	}
 	for _, proposal := range manifest.Children {
 		if proposal.ChildKey != child.Binding.ChildKey {
 			continue
 		}
 		p := proposal.Spec
+		var bindings []ChildBinding
 		if actual.Replacement != nil {
-			p, err = retainedReplacementProposal(ctx, repo, actual)
-			if err != nil {
-				return err
-			}
 			// A replacement has explicit pins and cannot inherit key bindings.
-			bindings = nil
+			p, err = retainedReplacementProposal(ctx, repo, actual)
+		} else {
+			bindings, err = pinnedChildBindings(ctx, repo, parent, manifest)
+		}
+		if err != nil {
+			return err
 		}
 		planning, err := ResolvePrerequisites(child.Binding.Scope, p.PlanningPrerequisites, bindings, false)
 		if err != nil {
@@ -169,6 +167,14 @@ func validateRetainedNestedProposal(ctx context.Context, repo *gogit.Repository,
 		execution, err := ResolvePrerequisites(child.Binding.Scope, p.ExecutionDependencies, bindings, true)
 		if err != nil {
 			return err
+		}
+		if actual.Replacement == nil {
+			if planning, err = followMovedTargets(p.PlanningPrerequisites, planning, actual.Scope.PlanningPrerequisites); err != nil {
+				return err
+			}
+			if execution, err = followMovedTargets(p.ExecutionDependencies, execution, actual.Scope.ExecutionDependencies); err != nil {
+				return err
+			}
 		}
 		expected := PlannerScopeInput{ProjectRef: parent.Scope.ProjectRef, ParentRef: parent.Stage, ParentAdmission: actual.Scope.ParentAdmission, Goal: p.Goal, ContextRefs: p.ContextRefs, PlanningPrerequisites: planning, ExecutionDependencies: execution, PriorPlan: p.Plan, Budget: p.Budget, Concurrency: p.Concurrency}
 		observed := actual.Scope
@@ -191,6 +197,54 @@ func validateRetainedNestedProposal(ctx context.Context, repo *gogit.Repository,
 		return nil
 	}
 	return fmt.Errorf("stage outcome nested child is absent from its retained manifest")
+}
+
+// pinnedChildBindings returns the bindings that sibling pins resolved against:
+// the revision each child had in the sealed manifest. A child whose planner
+// replaced its plan since still answers those pins. A rescoped one does not, so
+// it keeps its new revision here and an unrevised sibling differs.
+func pinnedChildBindings(ctx context.Context, repo *gogit.Repository, parent *OutcomeSubject, manifest *ChildManifest[StageProposal]) ([]ChildBinding, error) {
+	authored := make(map[string]int64, len(manifest.Children))
+	for _, proposal := range manifest.Children {
+		authored[proposal.ChildKey] = 1
+		if proposal.Spec.Plan != nil {
+			authored[proposal.ChildKey] = proposal.Spec.Plan.Revision
+		}
+	}
+	bindings := make([]ChildBinding, 0, len(parent.Children))
+	for _, member := range parent.Children {
+		binding := member.Binding
+		if revision := authored[binding.ChildKey]; revision != 0 && revision != binding.Revision {
+			_, accepted, err := ReadStageAcceptance(ctx, repo, parent.Namespace, parent.Scope.ProjectRef, binding.Scope, member.Acceptance.ExecutionID)
+			if err != nil {
+				return nil, err
+			}
+			answers, err := acceptanceAnswersPin(ctx, repo, accepted, revision)
+			if err != nil {
+				return nil, err
+			}
+			if answers {
+				binding.Revision = revision
+			}
+		}
+		bindings = append(bindings, binding)
+	}
+	return bindings, nil
+}
+
+// acceptanceAnswersPin applies planPins to a retained acceptance. Its input
+// names the reviewed proposal of a rescope, and no other plan of a later
+// revision comes from outside the Stage.
+func acceptanceAnswersPin(ctx context.Context, repo *gogit.Repository, accepted *StageAcceptance, revision int64) (bool, error) {
+	current := accepted.Execution.Revision.Revision
+	if revision >= current {
+		return revision == current, nil
+	}
+	input, err := ReadOutcomeCheckInputArtifact(ctx, repo, accepted.Stage, accepted.Execution.Input)
+	if err != nil {
+		return false, err
+	}
+	return input.Subject.Replacement == nil, nil
 }
 
 func outcomeChildReusesJob(ctx context.Context, repo *gogit.Repository, subject *OutcomeSubject, child OutcomeChild, jobUID string) (bool, error) {

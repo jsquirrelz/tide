@@ -20,6 +20,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/go-git/go-git/v5/plumbing"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	. "github.com/onsi/ginkgo/v2"
@@ -55,6 +56,20 @@ var _ = Describe("Stage proposal evidence", Label("stage-execution"), func() {
 		project.Status.StageRootPending = &tidev1.StageAdmissionRecord{Key: tidev1.StageRevisionKey{Revision: 1, PlanDigest: strings.Repeat("a", 64)}, ChildMode: "stages"}
 		inventory := &stageadmission.ProjectInventory{Project: project}
 		r := &StageReconciler{}
+		// A planner that reads accepted work cites files at that commit. Only
+		// work on the run branch counts, not whatever else descends from the base.
+		accepted := acceptedWorkFixture(repo, plumbing.NewHash(ref.Commit))
+		branch := plumbing.NewBranchReferenceName("tide/run-evidence")
+		project.Status.Git.BranchName = branch.Short()
+		cite := func(commit string) error {
+			evidence := ref
+			evidence.Commit = commit
+			return r.checkStageProposalEvidence(context.Background(), repo, project, inventory, &stageadmission.PlannerProposal{NoWork: &tidev1.StageNoWork{Reason: "Already delivered", EvidenceRefs: []tidev1.StageArtifactRef{evidence}}})
+		}
+		Expect(repo.Storer.SetReference(plumbing.NewHashReference(branch, plumbing.NewHash(ref.Commit)))).To(Succeed())
+		Expect(cite(accepted.String())).NotTo(Succeed(), "a commit outside the run branch was accepted")
+		Expect(repo.Storer.SetReference(plumbing.NewHashReference(branch, accepted))).To(Succeed())
+		Expect(cite(accepted.String())).To(Succeed())
 		for _, location := range []string{"acceptance", "no-work", "context", "child artifact", "child manifest", "child acceptance", "child no-work"} {
 			for _, mutation := range []string{"valid", "hash", "commit", "source", "execution"} {
 				evidence := ref

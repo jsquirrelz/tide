@@ -76,12 +76,18 @@ string[1..16384], actor: string[1..253], requestedAt: Time}`. The request names
 the exact pending revision and voids any approval of it: `ApprovalMatches` is
 false while the target is the current plan. The next planner attempt targets the
 next revision. Its input binds the request and the refused proposal, read from the
-settlement of the planner that wrote it, and keeps the Project base, because no
-work of the refused plan started. The new revision needs its own approval. The
+settlement of the planner that wrote it. No work of the refused plan started, so
+the planner reads the same [planning base](#planning-base) as a first plan does. The new revision needs its own approval. The
 webhook admits a request that changes nothing else, refuses one after approval or
 admission, and refuses to withdraw or rewrite one while its planner works. A
 planner that ends without a revision permits another request for the same target.
 The planner inputs are the history; no list is kept on the Stage.
+
+A nested Stage can be sent back too. Its sealed membership does not change: the
+parent's check ignores the child's own plan and the request to revise it, records
+the revision that was accepted, and resolves sibling pins against the revision in
+its manifest. Dependents [follow to the new revision](stage-contract.md). The same
+applies when a Stage repair replaces a nested plan.
 
 Limits: a plan under automatic approval, a supplied plan and a plan that repairs
 judged work are refused. The last one shares a verification window and a sealed
@@ -164,6 +170,26 @@ mode or acceptance after a revision is admitted require the rescope operation
 below. A title-only rename does not. Parent policy changes hold affected
 unadmitted future dispatch until its binding is refreshed; already admitted
 Jobs drain, except an explicit cull. Dynamic holds/budget ceilings always bind.
+
+### Planning base
+
+A planner reads, and its input records as `baseCommit`, the newest accepted commit
+that its Stage builds on: the work of each planning prerequisite with evidence
+`accepted`, and the commit that the plan of each containing Stage was written from.
+Without either it is the Project base. A prerequisite that is not accepted holds the
+planner; it never plans from less. Evidence of the Project may name any commit from
+the Project base to the tip of the run branch, because a planner cites files at the
+commit it read. A plan stays publishable when the current planning base contains the
+commit it was written from.
+
+The Tasks of a plan start from the same commit. Those of a repair start from the
+commit that was judged. Those of a rescoped Stage start from the newest accepted
+commit of the replaced revisions: the last one an independent check evaluated, or a
+Task accepted after it.
+
+Rejected: the tip of the run branch as the planning base. It moves with unrelated
+work, so the same Stage would get another plan from one minute to the next and its
+retained input could not be checked again.
 
 ## Common records
 
@@ -358,6 +384,24 @@ settlement for admitted Jobs. Preserve superseded native records/artifacts.
 Independent branches continue unless an explicit Project-wide hold applies.
 Affected dependents remain blocked with a revision-mismatch reason until their
 own proposal is revalidated. Mode changes require this same path.
+
+When the replacement takes over, the Stage's status drops `verificationExecution`,
+`loopStatus` and `loopStartedAt`. The replacement gets a first evaluation and a
+repair window of its own, since the window of the replaced revision is spent. The CRD
+allows this only for a settled evaluation and only in the write that moves
+`rescope.state` from `Superseding` to `Planning`. The evaluation itself, its charge
+and the loop stay in Git.
+
+A dependent with an admitted revision revises its pin with a rescope of its own. One
+that was never admitted has nothing to invalidate, so its pin
+[moves](stage-contract.md): by itself before it has a plan, and after an operator
+sent back a plan written from the old work. Until then that Stage reports
+`PlanOutdated`, and neither an approval nor the controller admits the plan. The
+controller moves the pin under the Project Lease before it starts the planner, and
+the webhook recomputes the move and admits exactly that write. A rescope is refused
+while a dependent's planner works. A dependent that was never admitted and waits with
+a plan its parent supplied has no planner to write it again: `tide rescope` names it
+and refuses unless the operator accepts the loss.
 
 `Stage.spec.cull` is `{target: RevisionKey, reason: string[1..4096],
 requestedAt: Time}`; immutable once accepted for that revision. It ends the
@@ -880,7 +924,7 @@ This validates graph structure, not policy/capability validity, evidence, approv
 
 ### Proposal evidence source verification
 
-Controller proposal evidence validation now collects and deduplicates references from parent acceptance criteria and no-work evidence, child Stage context, and supplied child-plan artifacts, manifests, acceptance criteria and no-work evidence. It uses the existing planner-context source rules: Project evidence must bind the initialized base commit without an execution ID. A Project-supplied plan may pin an earlier evidence commit in its own history if the identical path and content hash also verify at the initialized base. Stage evidence must match a current published plan binding and pass admitted-plan verification. Every accepted reference is read from Git with its exact content hash.
+Controller proposal evidence validation now collects and deduplicates references from parent acceptance criteria and no-work evidence, child Stage context, and supplied child-plan artifacts, manifests, acceptance criteria and no-work evidence. It uses the existing planner-context source rules: Project evidence must bind the initialized base commit, or accepted work on the run branch, without an execution ID. A Project-supplied plan may pin an earlier evidence commit in its own history if the identical path and content hash also verify at the initialized base. Stage evidence must match a current published plan binding and pass admitted-plan verification. Every accepted reference is read from Git with its exact content hash.
 
 This verifies source and bytes, not the truth of acceptance/no-work claims or supplied-plan semantics. Those checks, capability validation and controller publication composition remain outstanding. The focused test exercises all seven reference locations against valid Project-base content and hash/commit/source/execution mutations. Positive published-Stage source composition is not newly qualified by that test.
 

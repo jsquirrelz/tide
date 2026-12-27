@@ -55,6 +55,30 @@ func AdmissionMatches(stage *tidev1alpha3.Stage, effectivePolicyDigest string) b
 		admitted.EffectivePolicyDigest == effectivePolicyDigest && admitted.ChildMode == plan.ChildMode
 }
 
+// planPins says which revisions of a Stage a dependent may still name. A pin is
+// set before the Stage has a plan, so it means the work from that revision on.
+// The Stage's planner replaces its own plan when an operator sends it back
+// unapproved or when the independent check refuses its result. Neither plan was
+// accepted and the goal stays, so every pin from answered on waits for the
+// current plan. A rescope brings new work: it withdraws the pins up to and
+// including withdrawn until their owners are revised. A supplied plan answers
+// for its own revision only, because no planner of the Stage can replace it.
+func planPins(stage *tidev1alpha3.Stage) (answered, withdrawn int64) {
+	plan := stage.Spec.Plan
+	if plan == nil {
+		return 1, 0
+	}
+	for _, prior := range stage.Status.Superseded {
+		if prior.Admission.Key == prior.Request.From && prior.Admission.Seal != "" && prior.Request.ToRevision <= plan.Revision {
+			withdrawn = max(withdrawn, prior.Request.From.Revision)
+		}
+	}
+	if plan.Artifact.ExecutionID == "" {
+		return plan.Revision, withdrawn
+	}
+	return withdrawn + 1, withdrawn
+}
+
 func bindingInputsValid(stage *tidev1alpha3.Stage, digest string) bool {
 	return stage != nil && stage.UID != "" && stage.Spec.ProjectRef.Kind == kindProject && stage.Spec.ProjectRef.UID != "" &&
 		stage.Spec.Plan != nil && stage.Spec.Plan.Revision > 0 && validDigest(stage.Spec.Plan.Digest) && validDigest(digest)

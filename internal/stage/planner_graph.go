@@ -50,6 +50,9 @@ func (i *ProjectInventory) ValidatePlannerProposalGraph(expected *tidev1.Stage, 
 	if err != nil {
 		return err
 	}
+	if e := expected.Status.PlannerExecution; e != nil {
+		parent.Spec.Plan.Artifact.ExecutionID = e.ID
+	}
 	key := tidev1.StageRevisionKey{Revision: revision, PlanDigest: parent.Spec.Plan.Digest}
 	parent.Status.PendingRevision = &tidev1.StageAdmissionRecord{Key: key, ChildMode: mode}
 	// Only this private preview uses a hypothetical pending record. Neither it

@@ -320,10 +320,10 @@ func rootAdmissionLabels(scenario string) Labels {
 }
 
 var _ = Describe("Default root materialization and seal", Label("envtest", "stage-root-admission"), func() {
-	for _, scenario := range []string{rootLostChildResponse, rootLostSealResponse, rootUnexpectedWork, "changed child", "changed policy", "terminal missing output", "terminal invalid output", "missing Task output", "unbound Task output", "recover unbound Task Job", "recover started Task Job", "recover terminal Task Job", "recover deleting Task Job", "Task dispatch", "Task hop latency", "Task executor failed", "Task repair", "Task repair deletion", "Task verifier blocked", "Task acceptance", "Task infrastructure recovery", "Task infrastructure exhaustion", "Task integration failure", "Task integration recheck", "Task recheck expiry", "Task suspended recheck expiry", "nested stages", "unsupported planning", "filter planning", "tournament planning", "Stage quality filter", "Stage quality tournament", "Stage quality repair", "Stage quality late repair", "Stage quality task", "Stage quality bounded", "Stage quality planner failed", "Stage quality exhaustion", "Stage quality approval", "no work", "invalid no-work evidence", "missing Task acceptance contract", stagePlanSentBackScenario, filterPlanSentBackScenario} {
+	for _, scenario := range []string{rootLostChildResponse, rootLostSealResponse, rootUnexpectedWork, "changed child", "changed policy", "terminal missing output", "terminal invalid output", "missing Task output", "unbound Task output", "recover unbound Task Job", "recover started Task Job", "recover terminal Task Job", "recover deleting Task Job", "Task dispatch", "Task hop latency", "Task executor failed", "Task repair", "Task repair deletion", "Task verifier blocked", "Task acceptance", "Task infrastructure recovery", "Task infrastructure exhaustion", "Task integration failure", "Task integration recheck", "Task recheck expiry", "Task suspended recheck expiry", "nested stages", "unsupported planning", "filter planning", "tournament planning", "Stage quality filter", "Stage quality tournament", "Stage quality repair", "Stage quality late repair", "Stage quality task", "Stage quality bounded", "Stage quality planner failed", "Stage quality exhaustion", "Stage quality approval", "no work", "invalid no-work evidence", "missing Task acceptance contract", stagePlanSentBackScenario, nestedPlanSentBackScenario, nestedCorrectionScenario, filterPlanSentBackScenario} {
 		failure := scenario
 		round := scenario == "filter planning" || scenario == "tournament planning" || scenario == filterPlanSentBackScenario || repairRoundScenario(scenario)
-		if scenario == "Task dispatch" || scenario == "Task hop latency" || scenario == "Task executor failed" || strings.HasPrefix(scenario, "Task repair") || scenario == "Task integration failure" || scenario == "Task verifier blocked" || scenario == "Task acceptance" || stageTaskRecheckScenario(scenario) || scenario == "recover unbound Task Job" || scenario == "recover started Task Job" || scenario == "recover terminal Task Job" || scenario == "recover deleting Task Job" || scenario == "unbound Task output" || scenario == "missing Task output" || scenario == "terminal missing output" || scenario == "terminal invalid output" || scenario == "nested stages" || scenario == "unsupported planning" || round || stageRepairScenario(scenario) || scenario == "no work" || scenario == "invalid no-work evidence" || scenario == "missing Task acceptance contract" || scenario == stagePlanSentBackScenario {
+		if scenario == "Task dispatch" || scenario == "Task hop latency" || scenario == "Task executor failed" || strings.HasPrefix(scenario, "Task repair") || scenario == "Task integration failure" || scenario == "Task verifier blocked" || scenario == "Task acceptance" || stageTaskRecheckScenario(scenario) || scenario == "recover unbound Task Job" || scenario == "recover started Task Job" || scenario == "recover terminal Task Job" || scenario == "recover deleting Task Job" || scenario == "unbound Task output" || scenario == "missing Task output" || scenario == "terminal missing output" || scenario == "terminal invalid output" || scenario == "nested stages" || scenario == "unsupported planning" || round || stageRepairScenario(scenario) || scenario == "no work" || scenario == "invalid no-work evidence" || scenario == "missing Task acceptance contract" || scenario == stagePlanSentBackScenario || nestedReplanScenario(scenario) {
 			failure = rootLostSealResponse
 		}
 		It("handles "+scenario+" through Project reconciliation", rootAdmissionLabels(scenario), func() {
@@ -350,8 +350,11 @@ var _ = Describe("Default root materialization and seal", Label("envtest", "stag
 				}
 				project.Spec.StageDefaults = &tidev1.StagePolicy{Verification: v}
 			}
-			if scenario == stagePlanSentBackScenario || scenario == filterPlanSentBackScenario {
+			if scenario == stagePlanSentBackScenario || nestedReplanScenario(scenario) || scenario == filterPlanSentBackScenario {
 				project.Spec.StageDefaults = &tidev1.StagePolicy{Approval: &tidev1.StageApprovalPolicy{Mode: new("required")}}
+			}
+			if scenario == nestedCorrectionScenario {
+				project.Spec.StageDefaults.Verification = &tidev1.StageVerificationPolicy{Commands: new([]string{"test -s children.json"})}
 			}
 			if scenario == "Task verifier blocked" {
 				project.Annotations = map[string]string{"test.tideproject.k8s/blocked": "true"}
@@ -380,7 +383,7 @@ var _ = Describe("Default root materialization and seal", Label("envtest", "stag
 					project.Spec.StageDefaults.Integration = &tidev1.StageIntegrationPolicy{MaxInfrastructureAttempts: new(int32(2))}
 				}
 			}
-			if scenario == "nested stages" {
+			if scenario == "nested stages" || nestedReplanScenario(scenario) {
 				project.Spec.StageLimits.MaxActiveStages = new(int32(4))
 			}
 			if round {

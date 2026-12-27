@@ -112,6 +112,9 @@ func ApproveStage(
 		if _, err := stageadmission.ReadAncestry(ctx, c, stage); err != nil {
 			return fmt.Errorf("tide: Stage ancestry could not be verified: %w", err)
 		}
+		if err := stageadmission.CheckPinsCurrent(ctx, c, stage); err != nil {
+			return fmt.Errorf("tide: revision %d cannot be approved: %w. %s", options.Revision, err, stageadmission.OutdatedPlanRemedy(stage))
+		}
 		plan, pending := stage.Spec.Plan, stage.Status.PendingRevision
 		if stageadmission.ApprovalMatches(stage, pending.EffectivePolicyDigest) {
 			return nil

@@ -23,6 +23,7 @@ import (
 	"io/fs"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -31,6 +32,7 @@ import (
 
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
+	gitobject "github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/go-git/go-git/v5/storage/filesystem"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
@@ -135,9 +137,20 @@ func buildNestedOutcomeFixture(t *testing.T, deeper ...bool) (client.Client, *go
 	}
 	for _, scope := range stages[1:] {
 		if scope.Spec.Plan == nil {
-			bindNestedNoWorkPlan(t, repo, project, scope)
+			bindNestedNoWorkPlan(t, repo, project, scope, 1)
 		}
 	}
+	setBareEvidenceRepo(t, repo)
+	api := nestedOutcomeClient(t, project, stages)
+	runtimeInput := syntheticNestedRuntime()
+	for n := len(stages) - 1; n >= 1; n-- {
+		acceptSyntheticNestedStage(t, api, repo, stages[n], runtimeInput)
+	}
+	return api, repo, project, stages
+}
+
+func setBareEvidenceRepo(t *testing.T, repo *gogit.Repository) {
+	t.Helper()
 	config, err := repo.Config()
 	if err != nil {
 		t.Fatal(err)
@@ -146,12 +159,6 @@ func buildNestedOutcomeFixture(t *testing.T, deeper ...bool) (client.Client, *go
 	if err := repo.SetConfig(config); err != nil {
 		t.Fatal(err)
 	}
-	api := nestedOutcomeClient(t, project, stages)
-	runtimeInput := syntheticNestedRuntime()
-	for n := len(stages) - 1; n >= 1; n-- {
-		acceptSyntheticNestedStage(t, api, repo, stages[n], runtimeInput)
-	}
-	return api, repo, project, stages
 }
 
 func nestedOutcomeClient(t *testing.T, project *tidev1.Project, stages []*tidev1.Stage) client.Client {
@@ -231,10 +238,10 @@ func syntheticNestedRuntime() *OutcomeCheckInput {
 	return &OutcomeCheckInput{Provider: dispatch.ProviderSpec{Vendor: "anthropic", Model: "synthetic-model"}, Image: "example.invalid/outcome@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Caps: dispatch.Caps{Iterations: 4, InputTokens: 1000, OutputTokens: 1000, WallClockSeconds: 60}}
 }
 
-func bindNestedNoWorkPlan(t *testing.T, repo *gogit.Repository, project *tidev1.Project, scope *tidev1.Stage) {
+func bindNestedNoWorkPlan(t *testing.T, repo *gogit.Repository, project *tidev1.Project, scope *tidev1.Stage, revision int64) {
 	t.Helper()
 	manifest := &ChildManifest[TaskProposal]{ManifestVersion: 1, ChildMode: childModeTasks, Children: []ManifestChild[TaskProposal]{}}
-	scope.Spec.Plan = &tidev1.StagePlanBinding{Revision: 1, ChildMode: childModeTasks, Acceptance: []tidev1.StageAcceptanceCriterion{{ID: "done", Description: "Check the authored outcome"}}, NoWork: &tidev1.StageNoWork{Reason: "The pinned original Project evidence supplies this outcome", EvidenceRefs: []tidev1.StageArtifactRef{project.Status.StageRootAdmission.Artifact}}}
+	scope.Spec.Plan = &tidev1.StagePlanBinding{Revision: revision, ChildMode: childModeTasks, Acceptance: []tidev1.StageAcceptanceCriterion{{ID: "done", Description: "Check the authored outcome"}}, NoWork: &tidev1.StageNoWork{Reason: "The pinned original Project evidence supplies this outcome", EvidenceRefs: []tidev1.StageArtifactRef{project.Status.StageRootAdmission.Artifact}}}
 	policy := ResolvePolicy(PolicyLayer{Source: PolicySource{Kind: kindProject, Name: project.Name, UID: string(project.UID)}, Policy: project.Spec.StageDefaults})
 	digest, err := ManifestPlanDigest(scope, manifest, policy)
 	if err != nil {
@@ -244,7 +251,7 @@ func bindNestedNoWorkPlan(t *testing.T, repo *gogit.Repository, project *tidev1.
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := PlannerArtifactWriter{Repository: repo, Project: project, Stage: scope, Revision: 1, ExecutionID: "synthetic-planner-" + string(scope.UID), BaseCommit: project.Status.Git.BaseSHA, Policy: policy, AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid", CheckCurrent: func(context.Context) error { return nil }, Validate: func(*PlannerProposal) error { return nil }}
+	w := PlannerArtifactWriter{Repository: repo, Project: project, Stage: scope, Revision: revision, ExecutionID: "synthetic-planner-" + string(scope.UID), BaseCommit: project.Status.Git.BaseSHA, Policy: policy, AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid", CheckCurrent: func(context.Context) error { return nil }, Validate: func(*PlannerProposal) error { return nil }}
 	commit, err := w.commit(context.Background(), "Synthetic explicit no-work plan", raw, nil, digest)
 	if err != nil {
 		t.Fatal(err)
@@ -252,7 +259,7 @@ func bindNestedNoWorkPlan(t *testing.T, repo *gogit.Repository, project *tidev1.
 	scope.Spec.Plan.Digest = digest
 	scope.Spec.Plan.Artifact = w.artifactRef("plan.md", commit, []byte("Synthetic explicit no-work plan"))
 	scope.Spec.Plan.ChildrenManifest = w.artifactRef("manifest.json", commit, raw)
-	key := tidev1.StageRevisionKey{Revision: 1, PlanDigest: digest}
+	key := tidev1.StageRevisionKey{Revision: revision, PlanDigest: digest}
 	seal, err := MaterializationSeal(projectScope(project), tidev1.ScopeRef{Kind: kindStage, Name: scope.Name, UID: string(scope.UID)}, key, manifest, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -427,6 +434,175 @@ func TestNestedOutcomeRequiresIndependentStageAcceptance(t *testing.T) {
 	}
 }
 
+// The first child's planner replaced its plan before the work started. The
+// second child named revision 1 in the sealed manifest and waited for it.
+func replacedChildOutcomeFixture(t *testing.T) (client.Client, *gogit.Repository, *tidev1.Project, []*tidev1.Stage) {
+	t.Helper()
+	policy := &tidev1.StagePolicy{Verification: &tidev1.StageVerificationPolicy{Commands: new([]string{"true"}), MaxDuration: &metav1.Duration{Duration: 2 * time.Minute}, BudgetCents: new(int64(20))}}
+	repo, project, stages := dependentAdmissionFixture(t, []ProposalPrerequisite{{ChildKey: "first", Evidence: evidenceAccepted}}, policy)
+	project.Status.StageRootAdmission.AdmittedAt = &metav1.Time{Time: time.Unix(900, 0)}
+	stages[0].Status.AdmittedRevision.AdmittedAt = &metav1.Time{Time: time.Unix(900, 0)}
+	setReference(t, repo, plumbing.NewHashReference(plumbing.NewBranchReferenceName(project.Status.Git.BranchName), plumbing.NewHash(project.Status.Git.BaseSHA)))
+	bindNestedNoWorkPlan(t, repo, project, stages[1], 2)
+	stages[1].Spec.PlanChanges = &tidev1.StagePlanChanges{Target: tidev1.StageRevisionKey{Revision: 1, PlanDigest: strings.Repeat("a", 64)}, Feedback: "name the file", Actor: "reviewer", RequestedAt: metav1.NewTime(time.Unix(800, 0))}
+	bindNestedNoWorkPlan(t, repo, project, stages[2], 1)
+	setBareEvidenceRepo(t, repo)
+	api := nestedOutcomeClient(t, project, stages)
+	for _, child := range stages[1:] {
+		acceptSyntheticNestedStage(t, api, repo, child, syntheticNestedRuntime())
+	}
+	return api, repo, project, stages
+}
+
+func TestParentAcceptsAChildThatReplacedItsOwnPlan(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	api, repo, project, stages := replacedChildOutcomeFixture(t)
+	root, first, second := stages[0], stages[1], stages[2]
+	pin := second.Spec.ExecutionDependencies[0]
+	if pin.Revision != 1 || first.Spec.Plan.Revision != 2 {
+		t.Fatal("fixture does not pin the replaced revision")
+	}
+	ref, integrated, err := ReadAcceptedPrerequisite(ctx, api, repo, root.Namespace, projectScope(project), pin)
+	if err != nil {
+		t.Fatal("the dependent refused its producer's accepted revision:", err)
+	}
+	owner := projectScope(project)
+	input := &TaskInput{Namespace: root.Namespace, BaseCommit: integrated, Spec: tidev1.TaskSpec{ProjectRef: &owner}}
+	for revision, want := range map[int64]bool{1: true, 2: true, 3: false} {
+		snapshot := TaskAcceptedPrerequisite{Prerequisite: pin, Acceptance: *ref, IntegratedCommit: integrated}
+		snapshot.Prerequisite.Revision = revision
+		if err := verifyRetainedStagePrerequisite(ctx, repo, input, snapshot); want != (err == nil) {
+			t.Fatalf("retained prerequisite pinned at revision %d: %v", revision, err)
+		}
+	}
+	subject, err := ReadOutcomeSubject(ctx, api, repo, root)
+	if err != nil {
+		t.Fatal("the parent refused a child that replaced its own plan:", err)
+	}
+	if got := subject.Children[0].Binding; got.ChildKey != "first" || got.Revision != 2 {
+		t.Fatalf("the parent recorded %+v, want the accepted revision 2", got)
+	}
+	acceptSyntheticNestedStage(t, api, repo, root, syntheticNestedRuntime())
+	if _, _, err := VerifyAcceptedStage(ctx, api, repo, root); err != nil {
+		t.Fatal(err)
+	}
+	// The record names the revision that was accepted, and no other.
+	for _, revision := range []int64{1, 3} {
+		changed := *subject
+		changed.Children = slices.Clone(subject.Children)
+		changed.Children[0].Binding.Revision = revision
+		if err := validateRetainedOutcomeChild(ctx, repo, &changed, changed.Children[0]); err == nil {
+			t.Fatalf("an acceptance of revision 2 passed for revision %d", revision)
+		}
+	}
+}
+
+// A Stage waits for accepted work before it plans so that its planner can read
+// that work. The Project base does not hold it.
+func TestPlannerReadsTheWorkItsStageWaitedFor(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	repo, project, stages := dependentAdmissionFixture(t, []ProposalPrerequisite{{ChildKey: "first", Evidence: evidenceAccepted}}, &tidev1.StagePolicy{Verification: &tidev1.StageVerificationPolicy{Commands: new([]string{"true"}), MaxDuration: &metav1.Duration{Duration: 2 * time.Minute}, BudgetCents: new(int64(20))}})
+	root, first, second := stages[0], stages[1], stages[2]
+	project.Status.StageRootAdmission.AdmittedAt = &metav1.Time{Time: time.Unix(900, 0)}
+	root.Status.AdmittedRevision.AdmittedAt = &metav1.Time{Time: time.Unix(900, 0)}
+	// The run branch moved past the Project base before the first child's check.
+	delivered, _ := candidateCommitFixture(t, repo, project.Status.Git.BaseSHA, "accepted-interfaces")
+	setReference(t, repo, plumbing.NewHashReference(plumbing.NewBranchReferenceName(project.Status.Git.BranchName), plumbing.NewHash(delivered)))
+	bindNestedNoWorkPlan(t, repo, project, first, 1)
+	setBareEvidenceRepo(t, repo)
+	api := nestedOutcomeClient(t, project, stages)
+	ancestry := &Ancestry{Project: project, Stages: []*tidev1.Stage{root, second}}
+	if base, err := PlanningBase(ctx, api, repo, ancestry); err == nil {
+		t.Fatalf("a planner started from %s before the work it waits for was accepted", base)
+	}
+	acceptSyntheticNestedStage(t, api, repo, first, syntheticNestedRuntime())
+	base, err := PlanningBase(ctx, api, repo, ancestry)
+	if err != nil || base != delivered {
+		t.Fatalf("the planner reads %s, %v, want the accepted commit %s", base, err, delivered)
+	}
+	for name, pins := range map[string][]tidev1.StagePrerequisite{"no prerequisite": nil, "plan evidence only": {{Target: second.Spec.PlanningPrerequisites[0].Target, Revision: 1, Evidence: "plan"}}} {
+		second.Spec.PlanningPrerequisites = pins
+		if base, err := PlanningBase(ctx, api, repo, ancestry); err != nil || base != project.Status.Git.BaseSHA {
+			t.Fatalf("%s: the planner reads %s, %v, want the Project base", name, base, err)
+		}
+	}
+	// A replacement of the root builds on what the root's Stages delivered.
+	second.Spec.PlanningPrerequisites = nil
+	key := root.Status.AdmittedRevision.Key
+	root.Spec.Plan = &tidev1.StagePlanBinding{Revision: 2}
+	root.Status.Superseded = []tidev1.SupersededStageRevision{{Request: tidev1.StageRescope{From: key, ToRevision: 2}, Admission: *root.Status.AdmittedRevision}}
+	if base, err := PlanningBase(ctx, api, repo, ancestry); err != nil || base != delivered {
+		t.Fatalf("below a replaced root the planner reads %s, %v, want %s", base, err, delivered)
+	}
+}
+
+func commitSyntheticFiles(t *testing.T, repo *gogit.Repository, parent string, files map[string][]byte) string {
+	t.Helper()
+	tree, _, err := storePlannerFiles(t.Context(), repo, files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	treeHash, err := storeRootObject(t.Context(), repo, tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	author := gitobject.Signature{Name: "Fixture", Email: "fixture@example.invalid", When: time.Unix(1, 0)}
+	commit, err := storeRootObject(t.Context(), repo, &gitobject.Commit{Author: author, Committer: author, TreeHash: treeHash, ParentHashes: []plumbing.Hash{plumbing.NewHash(parent)}, Message: "Synthetic files"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return commit.String()
+}
+
+// A rescope brings new work, so it does not answer a pin to the old revision.
+// The retained record alone has to tell the two apart: the live objects may
+// have moved on when a parent's history is read again.
+func TestRescopedAcceptanceDoesNotAnswerOldPins(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	_, repo, project, stages := replacedChildOutcomeFixture(t)
+	first := stages[1]
+	_, accepted, err := ReadStageAcceptance(ctx, repo, first.Namespace, first.Spec.ProjectRef, tidev1.ScopeRef{Kind: kindStage, Name: first.Name, UID: string(first.UID)}, first.Status.VerificationExecution.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if answers, err := acceptanceAnswersPin(ctx, repo, accepted, 1); err != nil || !answers {
+		t.Fatalf("the planner's own replacement answers revision 1: %t, %v", answers, err)
+	}
+	input, err := ReadOutcomeCheckInputArtifact(ctx, repo, accepted.Stage, accepted.Execution.Input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The same work, now as a proposal that the Project supplied and an
+	// operator adopted with a rescope.
+	plan := input.Subject.Scope.PriorPlan
+	for _, ref := range []*tidev1.StageArtifactRef{&plan.Artifact, &plan.ChildrenManifest, &input.Subject.Admission.Artifact, &input.Subject.Admission.Manifest} {
+		ref.SourceUID, ref.ExecutionID = string(project.UID), ""
+	}
+	proposal, err := json.Marshal(StageProposal{Title: "First", Goal: input.Subject.Scope.Goal, Plan: plan})
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit := commitSyntheticFiles(t, repo, plan.Artifact.Commit, map[string][]byte{"review.json": proposal})
+	setReference(t, repo, plumbing.NewHashReference(pkggit.RescopeProposalReference(string(project.UID), commit), plumbing.NewHash(commit)))
+	input.Subject.Replacement = &tidev1.StageArtifactRef{Path: "review.json", Commit: commit, SHA256: plannerInputDigest(proposal), SourceUID: string(project.UID)}
+	raw, err := encodeOutcomeCheckInput(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted.Execution.Input, err = (OutcomeCheckInputWriter{Repository: repo, AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid"}).persist(ctx, input, raw, func() error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for revision, want := range map[int64]bool{1: false, 2: true, 3: false} {
+		if answers, err := acceptanceAnswersPin(ctx, repo, accepted, revision); err != nil || answers != want {
+			t.Fatalf("a rescoped revision 2 answers revision %d: %t, %v", revision, answers, err)
+		}
+	}
+}
+
 // Change evidence already read for the grandchild, either before its sibling's
 // live read or at the next inventory read, whichever the proof reaches first.
 type nestedOutcomeRaceReader struct {
@@ -583,6 +759,50 @@ func TestNestedOutcomeHistoricalProposalBinding(t *testing.T) {
 				t.Fatal("retained parent proposal did not bind the accepted child", fault, err)
 			}
 		})
+	}
+	// The parent's record holds no evidence about a Stage outside its plan, so
+	// the pin the child ran with stands, but never an earlier revision.
+	outside := tidev1.ScopeRef{Kind: kindStage, Name: "outside", UID: "outside-uid"}
+	authored := []ProposalPrerequisite{{Target: &outside, Revision: 2, Evidence: evidenceAccepted}}
+	manifest, err := json.Marshal(ChildManifest[StageProposal]{ManifestVersion: 1, ChildMode: childModeStages, Children: []ManifestChild[StageProposal]{
+		{ChildKey: parent.Children[0].Binding.ChildKey, Spec: &StageProposal{Title: "First", Goal: input.Subject.Scope.Goal, PlanningPrerequisites: authored, ExecutionDependencies: authored}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pinned OutcomeSubject
+	if raw, err := canonicalJSON(parent); err != nil {
+		t.Fatal(err)
+	} else if err := json.Unmarshal(raw, &pinned); err != nil {
+		t.Fatal(err)
+	}
+	ref := &pinned.Scope.PriorPlan.ChildrenManifest
+	ref.Path, ref.Commit, ref.SHA256 = "manifest.json", commitSyntheticFiles(t, repo, ref.Commit, map[string][]byte{"manifest.json": manifest}), plannerInputDigest(manifest)
+	for name, test := range map[string]struct {
+		planning, execution int64
+		evidence            string
+		valid               bool
+	}{
+		"as authored":      {2, 2, evidenceAccepted, true},
+		"both moved":       {3, 3, evidenceAccepted, true},
+		"planning back":    {1, 2, evidenceAccepted, false},
+		"execution back":   {2, 1, evidenceAccepted, false},
+		"weaker evidence":  {3, 3, "plan", false},
+		"not a dependency": {0, 0, "", false},
+	} {
+		var changed OutcomeSubject
+		if err := json.Unmarshal(raw, &changed); err != nil {
+			t.Fatal(err)
+		}
+		pin := func(revision int64) []tidev1.StagePrerequisite {
+			if revision == 0 {
+				return nil
+			}
+			return []tidev1.StagePrerequisite{{Target: outside, Revision: revision, Evidence: test.evidence}}
+		}
+		changed.Scope.PlanningPrerequisites, changed.Scope.ExecutionDependencies = pin(test.planning), pin(test.execution)
+		if err := validateRetainedNestedProposal(ctx, repo, &pinned, parent.Children[0], &changed); (err == nil) != test.valid {
+			t.Errorf("pin on a Stage outside the plan, %s: %v", name, err)
+		}
 	}
 	for _, fault := range []string{"parent UID", "parent revision", "plan digest", "child key", "child revision", "ancestry"} {
 		t.Run(fault, func(t *testing.T) {

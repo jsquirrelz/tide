@@ -18,6 +18,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -129,8 +130,26 @@ func readPlan(ctx context.Context, reader client.Reader, repo *gogit.Repository,
 		if err != nil {
 			return nil, err
 		}
-		return planreview.Build(project, scope, plans, content, policy)
+		view, err := planreview.Build(project, scope, plans, content, policy)
+		if err != nil || !view.Undecided() {
+			return view, err
+		}
+		return view, checkPlannedWork(ctx, reader, observed, ancestry, view)
 	})
+}
+
+// checkPlannedWork compares an undecided plan with the accepted work it depends
+// on now, which may have changed since its planner ran.
+func checkPlannedWork(ctx context.Context, reader client.Reader, repo *gogit.Repository, ancestry *stageadmission.Ancestry, view *planreview.Plan) error {
+	scope := ancestry.Stages[len(ancestry.Stages)-1]
+	if err := stageadmission.CheckPinsCurrent(ctx, reader, scope); errors.Is(err, stageadmission.ErrPrerequisiteRevisionChanged) {
+		view.Outdate(err.Error(), stageadmission.OutdatedPlanRemedy(scope))
+		return nil
+	} else if err != nil {
+		return err
+	}
+	view.CompareCommit(stageadmission.PlanningBase(ctx, reader, repo, ancestry))
+	return nil
 }
 
 func revisionList(plans []tidev1.StagePlanBinding) string {
@@ -170,7 +189,7 @@ func findPlannedStage(ctx context.Context, reader client.Reader, project *tidev1
 			continue
 		}
 		planned = append(planned, scope)
-		if ready := currentScopeCondition(scope.Status.Conditions, scope.Generation, "Ready"); ready != nil && ready.Reason == stageadmission.ApprovalRequiredReason {
+		if ready := currentScopeCondition(scope.Status.Conditions, scope.Generation, "Ready"); ready != nil && (ready.Reason == stageadmission.ApprovalRequiredReason || ready.Reason == stageadmission.PlanOutdatedReason) {
 			waiting = append(waiting, scope)
 		}
 	}

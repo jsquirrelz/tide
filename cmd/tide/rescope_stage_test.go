@@ -218,11 +218,16 @@ func (a *admittedStageAPI) inspection() stageRevisionOptions {
 		Generation: a.scope.Generation, Revision: 1, Digest: fenceDigest('3')}
 }
 
-func (a *admittedStageAPI) rescope(t *testing.T, o stageRescopeOptions) error {
-	t.Helper()
-	req := &tidev1.StageRescope{RequestID: "replace-left", From: tidev1.StageRevisionKey{Revision: o.Revision, PlanDigest: o.Digest},
+func (a *admittedStageAPI) replacement() *tidev1.StageRescope {
+	return &tidev1.StageRescope{RequestID: "replace-left", From: tidev1.StageRevisionKey{Revision: 1, PlanDigest: fenceDigest('3')},
 		ToRevision: 2, Mode: "cull", Reason: "replace left", RequestedAt: metav1.Now(),
 		Replacement: tidev1.StageArtifactRef{Path: "replacement.json", Commit: strings.Repeat("d", 40), SHA256: fenceDigest('7'), SourceUID: string(a.project.UID)}}
+}
+
+func (a *admittedStageAPI) rescope(t *testing.T, o stageRescopeOptions) error {
+	t.Helper()
+	req := a.replacement()
+	req.From = tidev1.StageRevisionKey{Revision: o.Revision, PlanDigest: o.Digest}
 	return o.rescopeStage(t.Context(), a, "fixture", "stage/left", req, nil, io.Discard)
 }
 
@@ -303,6 +308,93 @@ func TestStageOperatorWritesSurviveStatusOnlyChurn(t *testing.T) {
 			}
 			if got := api.current(t).Spec.Rescope; (got != nil) == c.dryRun || got != nil && got.RequestID != "replace-left" {
 				t.Fatalf("spec.rescope = %+v (dry run %v)", got, c.dryRun)
+			}
+		})
+	}
+}
+
+// What a rescope means for a dependent Stage depends on how far that Stage is.
+// The operator has to hear it before a plan is lost, and the two cases that
+// nothing can repair afterwards are refused.
+func TestRescopeSaysWhatItMeansForEachConsumer(t *testing.T) {
+	planner := func(state string, settled bool, target int64) *tidev1.StagePlannerExecution {
+		return &tidev1.StagePlannerExecution{ID: "planner", State: state, Settled: settled, TargetRevision: target}
+	}
+	unplanned := func(s *tidev1.Stage) { s.Spec.Plan, s.Status = nil, tidev1.StageStatus{} }
+	waiting := func(s *tidev1.Stage) {
+		s.Spec.Plan.Artifact.ExecutionID, s.Status.AdmittedRevision = "planner", nil
+		s.Status.PlannerExecution = planner("Completed", true, 1)
+	}
+	for _, c := range []struct {
+		name         string
+		change       func(*tidev1.Stage)
+		executesOnly bool
+		says         string
+		refuses      string
+	}{
+		{name: "approved", change: func(*tidev1.Stage) {}, says: "requires prerequisite revalidation"},
+		{name: "waits with a planner's plan", change: waiting, says: "tide request-changes"},
+		{name: "waits, and only runs after it", change: waiting, executesOnly: true, says: "tide request-changes"},
+		{name: "has no plan yet", change: unplanned, says: "plans from the new revision"},
+		{name: "its planner failed", change: func(s *tidev1.Stage) {
+			unplanned(s)
+			s.Status.PlannerExecution = planner("Failed", true, 1)
+		}, says: "stopped earlier"},
+		{name: "is planning", change: func(s *tidev1.Stage) {
+			unplanned(s)
+			s.Status.PlannerExecution = planner("Running", false, 1)
+		}, refuses: "Stage/right"},
+		{name: "publishes its plan", change: func(s *tidev1.Stage) {
+			unplanned(s)
+			s.Status.PlannerExecution = planner("Completed", true, 1)
+		}, refuses: "Stage/right"},
+		{name: "is planning, and only runs after it", change: func(s *tidev1.Stage) {
+			unplanned(s)
+			s.Status.PlannerExecution = planner("Running", false, 1)
+		}, executesOnly: true, refuses: "Stage/right"},
+		{name: "waits with a supplied plan", change: func(s *tidev1.Stage) { s.Status.AdmittedRevision = nil }, says: "stops for good", refuses: "--allow-stranded"},
+		{name: "supplied plan that only runs after it", change: func(s *tidev1.Stage) { s.Status.AdmittedRevision = nil }, executesOnly: true, says: "stops for good", refuses: "--allow-stranded"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			api := newAdmittedStageAPI(t, nil)
+			consumer := api.scope.DeepCopy()
+			consumer.ObjectMeta = metav1.ObjectMeta{Name: "right", Namespace: "fixture", UID: "consumer-uid", OwnerReferences: api.scope.OwnerReferences}
+			consumer.Spec.ParentAdmission.ChildKey = "right"
+			pins := []tidev1.StagePrerequisite{{Target: tidev1.ScopeRef{Kind: "Stage", Name: "left", UID: string(api.scope.UID)}, Revision: 1, Evidence: "accepted"}}
+			consumer.Spec.ExecutionDependencies = pins
+			if !c.executesOnly {
+				consumer.Spec.PlanningPrerequisites = pins
+			}
+			c.change(consumer)
+			status := consumer.Status.DeepCopy()
+			if err := api.Create(t.Context(), consumer); err != nil {
+				t.Fatal(err)
+			}
+			consumer.Status = *status
+			if err := api.Status().Update(t.Context(), consumer); err != nil {
+				t.Fatal(err)
+			}
+			run := func(o stageRescopeOptions) (string, error) {
+				var out strings.Builder
+				o.stageRevisionOptions = api.inspection()
+				err := o.rescopeStage(t.Context(), api, "fixture", "stage/left", api.replacement(), nil, &out)
+				return out.String(), err
+			}
+			preview, err := run(stageRescopeOptions{DryRun: true})
+			if c.says == "" != (err != nil) || !strings.Contains(preview, c.says) {
+				t.Fatalf("preview %q: %v", preview, err)
+			}
+			_, err = run(stageRescopeOptions{Force: true})
+			if c.refuses == "" != (err == nil) || err != nil && !strings.Contains(err.Error(), c.refuses) {
+				t.Fatalf("rescope: %v, want a refusal naming %q", err, c.refuses)
+			}
+			if got := api.current(t).Spec.Rescope; (got == nil) != (c.refuses != "") {
+				t.Fatalf("spec.rescope = %+v", got)
+			}
+			if c.refuses == "--allow-stranded" {
+				if _, err := run(stageRescopeOptions{Force: true, AllowStranded: true}); err != nil || api.current(t).Spec.Rescope == nil {
+					t.Fatalf("a confirmed rescope was refused: %v", err)
+				}
 			}
 		})
 	}

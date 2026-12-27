@@ -106,7 +106,7 @@ func (r *StageReconciler) checkStagePlannerEvidence(ctx context.Context, repo *g
 		if dependency.Evidence != "plan" || dependency.Target.Kind != stageKind {
 			return fmt.Errorf("%w: planning requires accepted work or an admitted Stage plan", errStagePlanningHeld)
 		}
-		if target == nil || target.Name != dependency.Target.Name || target.Spec.Plan == nil || target.Spec.Plan.Revision != dependency.Revision {
+		if target == nil || target.Name != dependency.Target.Name || target.Spec.Plan == nil {
 			return fmt.Errorf("%w: required Stage plan revision is unavailable", errStagePlanningHeld)
 		}
 		if err := r.verifyStagePlanningPlan(ctx, repo, target); err != nil {
@@ -141,8 +141,11 @@ func (r *StageReconciler) checkStageContextEvidence(ctx context.Context, repo *g
 				}
 				continue
 			}
-			if ref.Commit != project.Status.Git.BaseSHA || ref.ExecutionID != "" {
-				return fmt.Errorf("%w: Project context must bind its initialized base", errStagePlanningHeld)
+			if ref.ExecutionID != "" {
+				return fmt.Errorf("%w: Project context cannot name a worker", errStagePlanningHeld)
+			}
+			if err := stageadmission.CheckProjectEvidenceCommit(ctx, repo, project, ref.Commit); err != nil {
+				return fmt.Errorf("%w: Project context must bind its initialized base or accepted work: %w", errStagePlanningHeld, err)
 			}
 		} else {
 			source := members[ref.SourceUID]

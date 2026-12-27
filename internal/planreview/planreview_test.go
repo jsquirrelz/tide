@@ -18,6 +18,7 @@ package planreview
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -156,6 +157,47 @@ func TestBuildStatesWhereThePlanStands(t *testing.T) {
 		if test.lost != (len(view.Warnings) == 1 && view.Warnings[0].Kind == WarningPlannerLost) {
 			t.Errorf("%s: %+v", name, view.Warnings)
 		}
+	}
+}
+
+// A plan can be overtaken while it waits. The reviewer has to see that before
+// anything else, and must not be offered an approval that cannot work.
+func TestPlanIsComparedWithTheWorkItDependsOn(t *testing.T) {
+	t.Parallel()
+	read, accepted := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	view := func() *Plan {
+		plan := newFixture().revise(t, "# Queue, Revision 2", nil, twoTasks())
+		plan.ReadCommit = read
+		return plan
+	}
+	current, old, unknown, replaced := view(), view(), view(), view()
+	current.CompareCommit(read, nil)
+	old.CompareCommit(accepted, nil)
+	unknown.CompareCommit("", errors.New("the producer has no accepted work"))
+	replaced.Outdate("Stage producer revision 1 was replaced by revision 2", "Send it back with tide request-changes")
+	for name, test := range map[string]struct {
+		plan  *Plan
+		kind  string
+		says  string
+		state string
+	}{
+		"read the accepted work": {current, WarningRevisionLabel, "", StateWaiting},
+		"read an older commit":   {old, WarningOldCommit, "That work is in bbbbbbbbbbbb", StateWaiting},
+		"unknown":                {unknown, WarningOldCommit, "the producer has no accepted work", StateWaiting},
+		"replaced":               {replaced, WarningOutdated, "tide request-changes", StateOutdated},
+	} {
+		first := test.plan.Warnings[0]
+		if first.Kind != test.kind || !strings.Contains(first.Message, test.says) || test.plan.State != test.state || (test.plan.Approve != "") != (test.state == StateWaiting) {
+			t.Errorf("%s: state %q, approve %q, first warning %+v", name, test.plan.State, test.plan.Approve, first)
+		}
+		if !strings.Contains(test.plan.Text(false), read+", which the planner read") {
+			t.Errorf("%s: the text does not name the commit", name)
+		}
+	}
+	supplied := newFixture().revise(t, "# Queue", nil, twoTasks())
+	supplied.CompareCommit(accepted, nil)
+	if len(supplied.Warnings) != 0 {
+		t.Errorf("a plan without a planner run was compared: %+v", supplied.Warnings)
 	}
 }
 

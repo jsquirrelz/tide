@@ -24,7 +24,6 @@ import (
 	"slices"
 
 	gogit "github.com/go-git/go-git/v5"
-	"github.com/go-git/go-git/v5/plumbing"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/owner"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -181,18 +180,6 @@ func prerequisiteError(p tidev1.StagePrerequisite, err error) error {
 	return fmt.Errorf("accepted prerequisite %s %s UID %s revision %d: %w", p.Target.Kind, p.Target.Name, p.Target.UID, p.Revision, err)
 }
 
-// stageRepairBase is the accepted commit whose evaluation asked for the repair
-// that planned this revision, or empty when no repair did. The repair planner's
-// retained input names it, and the plan it wrote edits that work. A supplied
-// plan has no planner, and a first revision repairs nothing.
-func stageRepairBase(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage) (string, error) {
-	input, err := PlanRepairInput(ctx, repo, scope)
-	if err != nil || input == nil {
-		return "", err
-	}
-	return input.BaseCommit, nil
-}
-
 // PlanRepairInput returns the input of the repair planner that wrote the
 // Stage's current plan, or nil when no repair planned it. The author comes from
 // the plan's own settlement. The Stage's current planner can be another one: a
@@ -202,16 +189,22 @@ func PlanRepairInput(ctx context.Context, repo *gogit.Repository, scope *tidev1.
 	if plan == nil || plan.Revision < 2 || plan.Artifact.ExecutionID == "" {
 		return nil, nil
 	}
-	stage := tidev1.ScopeRef{Kind: kindStage, Name: scope.Name, UID: string(scope.UID)}
-	_, author, err := ReadPlannerSettlement(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, stage, plan.Artifact.ExecutionID)
-	if err != nil {
-		return nil, err
-	}
-	input, err := ReadPlannerInputArtifact(ctx, repo, stage, author.Execution.Input)
+	input, err := planInput(ctx, repo, scope)
 	if err != nil || input.Repair == nil {
 		return nil, err
 	}
 	return input, nil
+}
+
+// planInput returns the retained input of the planner that wrote the Stage's
+// current plan.
+func planInput(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage) (*PlannerInput, error) {
+	stage := tidev1.ScopeRef{Kind: kindStage, Name: scope.Name, UID: string(scope.UID)}
+	_, author, err := ReadPlannerSettlement(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, stage, scope.Spec.Plan.Artifact.ExecutionID)
+	if err != nil {
+		return nil, err
+	}
+	return ReadPlannerInputArtifact(ctx, repo, stage, author.Execution.Input)
 }
 
 // laterBase returns the one of two accepted commits that contains the other.
@@ -230,7 +223,7 @@ func laterBase(ctx context.Context, repo *gogit.Repository, base, accepted strin
 }
 
 // taskExecutionBase selects an accepted checkpoint containing all prerequisites
-// and, below a revision that a Stage repair planned, the work it repairs.
+// and the work that the plans of its containing Stages build on.
 // It never merges content or adopts unchecked mutable branch contents as a base.
 func taskExecutionBase(ctx context.Context, reader client.Reader, repo *gogit.Repository, task *tidev1.Task, ancestry *Ancestry) (string, []TaskAcceptedPrerequisite, error) {
 	if err := ctx.Err(); err != nil {
@@ -246,27 +239,12 @@ func taskExecutionBase(ctx context.Context, reader client.Reader, repo *gogit.Re
 		}
 	}
 	dependencies := taskExecutionDependencies(task, ancestry)
-	base := ancestry.Project.Status.Git.BaseSHA
-	if !validRootCommit(base) {
-		return "", nil, fmt.Errorf("task execution requires an initialized Project Git base")
-	}
-	if _, err := repo.CommitObject(plumbing.NewHash(base)); err != nil {
-		return "", nil, fmt.Errorf("task execution base is unavailable: %w", err)
-	}
 	if len(dependencies) > 160 {
 		return "", nil, fmt.Errorf("task prerequisites exceed observation bound")
 	}
-	for _, scope := range ancestry.Stages {
-		judged, err := stageRepairBase(ctx, repo, scope)
-		if err != nil {
-			return "", nil, fmt.Errorf("stage %s repaired base: %w", scope.Name, err)
-		}
-		if judged == "" {
-			continue
-		}
-		if base, err = laterBase(ctx, repo, base, judged); err != nil {
-			return "", nil, fmt.Errorf("stage %s repaired base: %w", scope.Name, err)
-		}
+	base, err := containingWorkBase(ctx, reader, repo, ancestry.Project, ancestry.Stages)
+	if err != nil {
+		return "", nil, err
 	}
 	for n := range dependencies {
 		snapshot := &dependencies[n]

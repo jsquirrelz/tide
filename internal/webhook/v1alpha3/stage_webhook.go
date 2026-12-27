@@ -199,6 +199,18 @@ func (v *StageCustomValidator) validateSpecUpdate(ctx context.Context, oldObj, n
 		return err
 	}
 	if sealedStageParent(ancestry, newObj) {
+		// Its pins can follow work that a rescope replaced, until it plans.
+		if !apiequality.Semantic.DeepEqual(oldSpec.PlanningPrerequisites, newSpec.PlanningPrerequisites) ||
+			!apiequality.Semantic.DeepEqual(oldSpec.ExecutionDependencies, newSpec.ExecutionDependencies) {
+			if err := stage.ValidateMovedPins(ctx, v.Reader, ancestry.Project, oldObj, newObj); err != nil {
+				return err
+			}
+			newSpec.PlanningPrerequisites, newSpec.ExecutionDependencies = oldSpec.PlanningPrerequisites, oldSpec.ExecutionDependencies
+			if !reflect.DeepEqual(oldSpec, newSpec) {
+				return fmt.Errorf("moving a Stage's prerequisites cannot also change its proposal")
+			}
+			return nil
+		}
 		// A child can publish its own first plan after its parent seals.
 		// A supplied plan is already part of the sealed proposal.
 		if oldSpec.Plan == nil && newSpec.Plan != nil {

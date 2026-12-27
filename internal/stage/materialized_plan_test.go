@@ -29,7 +29,7 @@ import (
 
 func TestMaterializedStagePlan(t *testing.T) {
 	t.Parallel()
-	for _, scenario := range []string{"admitted", "pending", "child planning", "title", "changed goal", "missing", "replaced", "dependencies", "extra", "pending child planning", "race", "moved before list"} {
+	for _, scenario := range []string{"admitted", "pending", "child planning", "child sent back", "title", "changed goal", "missing", "replaced", "dependencies", "extra", "pending child planning", "pending child sent back", "race", "moved before list"} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Parallel()
 			repo, project, stages := containingAdmissionFixture(t)
@@ -48,6 +48,11 @@ func TestMaterializedStagePlan(t *testing.T) {
 			case "pending child planning":
 				parent.Status.AdmittedRevision = nil
 				stages[1].Spec.Plan = parent.Spec.Plan.DeepCopy()
+			case "child sent back", "pending child sent back":
+				stages[1].Spec.PlanChanges = &tidev1.StagePlanChanges{Target: tidev1.StageRevisionKey{Revision: 1, PlanDigest: parent.Spec.Plan.Digest}, Feedback: "name the file", Actor: "reviewer", RequestedAt: metav1.Now()}
+				if valid = scenario == "child sent back"; !valid {
+					parent.Status.AdmittedRevision = nil
+				}
 			case "extra":
 				extra := stages[1].DeepCopy()
 				extra.Name, extra.UID, extra.Spec.ParentAdmission.ChildKey = "extra", "extra-uid", "extra"

@@ -290,7 +290,7 @@ tide plan diff my-project --namespace my-namespace --from 1 --to 2
 ```
 
 Both commands only read. `show` prints one revision of a Stage's plan: its exact
-identity and state, the goal, the feedback it answers, each Task with what it waits
+identity and state, the commit its planner read, the goal, the feedback it answers, each Task with what it waits
 for, the files it may change and its checks, the Project's checks, the criteria, and
 the `tide approve` command for exactly that revision while it waits. `--full` adds
 the long texts: Task prompts, the goals of nested Stages and the written plan. `diff` prints what a later revision changes
@@ -328,6 +328,8 @@ Changed criteria (1)
 | `droppedCheck` | A Task's own checks replace the Project's and leave some of them out |
 | `sharedFile` | Two Tasks change one file and neither waits for the other |
 | `revisionLabel` | A heading of the written plan names another revision. TIDE's number is the right one |
+| `outdated` | Work this plan was written from was replaced with `tide rescope`. The plan cannot be approved: send it back |
+| `oldCommit` | The planner read a commit that lacks accepted work this Stage builds on, or that could not be compared. TIDE before this version planned every Stage from the Project's original commit |
 | `plannerRunMissing` | The planner run that wrote the plan is not retained, so part of its context is unknown |
 | `lostDependency` | `diff` only: a child no longer waits for one that it waited for |
 
@@ -361,7 +363,8 @@ tide request-changes stage/my-stage --namespace my-namespace \
 The flags are those of `approve`, plus `--feedback <text>` or
 `--feedback-file <path>` (`-` reads standard input; at most 16384 characters).
 A new planner run starts from the plan you refused and your feedback, in the same
-Project and from the same base commit, and writes the next revision. That
+Project, and writes the next revision. It reads the accepted work that the Stage
+waited for as it is now, including a correction made since the first plan. That
 revision needs its own approval. The plan you sent back can no longer be
 approved, and none of its Tasks start.
 
@@ -369,6 +372,8 @@ approved, and none of its Tasks start.
   Replace an approved revision with [`rescope`](#310-rescope--replace-a-stage-revision).
   A plan that repairs checked work cannot be sent back yet: approve it, then
   rescope it. A supplied plan has no planner to go back to.
+- It also works on a Stage inside another Stage. Stages that wait for it then wait
+  for the new revision. Their own plans and approvals stay as they are.
 - One request runs at a time. If the new planner run fails or its plan is
   refused, send the revision back again. Repeating a recorded command does nothing.
 - Each request costs one planning run, within the Project's budget.
@@ -497,6 +502,24 @@ revision refuses with `inspect again`. `tide cull stage/<name>` takes the
 same `--expected-uid`, `--project-uid`, `--generation`, `--revision` and
 `--digest` fence. Both commands still accept `--resource-version` but
 ignore it and print a deprecation warning; `--generation` is required.
+
+The replacement corrects what the Stage already delivered. Its Tasks start from the
+accepted work of the replaced revisions, not from the Project's original commit, and
+the result gets an independent check of its own. The old plan, its check and its cost
+stay in the Project's retained work.
+
+The command lists every Stage and Task that depends on the replaced work, and says
+what each one needs:
+
+| The dependent | What happens to it |
+|---|---|
+| has no plan yet | It follows by itself: it waits for the new revision and plans from it |
+| has a plan that was never approved, or that was approved but not admitted | That plan was written from the old work and can no longer be approved. The Stage reports `PlanOutdated`. Send the plan back with [`request-changes`](#send-a-plan-back-instead-request-changes) and its planner starts from the new work |
+| has an approved and admitted plan, or is a Task | It needs a rescope of its own, or a Task one of its Stage, with a proposal that names the new revision |
+| waits with a plan that its parent supplied | It stops for good; only a rescope of its parent replaces it. `--force` refuses this unless you add `--allow-stranded` |
+
+A rescope is refused while a dependent's planner works. Wait for its plan, then
+rescope.
 
 Only `stage/<name>` targets are accepted.
 

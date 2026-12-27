@@ -25,6 +25,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -323,13 +324,21 @@ func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scop
 	}
 	wire["taskPrompts"], err = json.Marshal(prompts)
 	Expect(err).NotTo(HaveOccurred())
-	nested := scenario == "nested stages"
+	taskProposal, err := json.Marshal(wire)
+	Expect(err).NotTo(HaveOccurred())
+	nested := scenario == "nested stages" || scenario == nestedPlanSentBackScenario || scenario == nestedCorrectionScenario
 	if nested {
 		nestedManifest := stageadmission.ChildManifest[stageadmission.StageProposal]{ManifestVersion: 1, ChildMode: "stages", Children: []stageadmission.ManifestChild[stageadmission.StageProposal]{
 			{ChildKey: "work", Spec: &stageadmission.StageProposal{Title: "Build", Goal: "Produce the requested output"}},
 			{ChildKey: "check", Spec: &stageadmission.StageProposal{Title: "Check", Goal: "Check the output", PlanningPrerequisites: []stageadmission.ProposalPrerequisite{{ChildKey: "work", Evidence: "plan"}}, ExecutionDependencies: []stageadmission.ProposalPrerequisite{{ChildKey: "work", Evidence: "accepted"}}}},
 			{ChildKey: "apart", Spec: &stageadmission.StageProposal{Title: "Document", Goal: "Describe the unrelated part"}},
 		}}
+		if scenario == nestedCorrectionScenario {
+			accepted := []stageadmission.ProposalPrerequisite{{ChildKey: "work", Evidence: "accepted"}}
+			nestedManifest.Children[1].Spec.PlanningPrerequisites, nestedManifest.Children[1].Spec.ExecutionDependencies = accepted, accepted
+			accepted = append(slices.Clone(accepted), stageadmission.ProposalPrerequisite{ChildKey: "check", Evidence: "accepted"})
+			nestedManifest.Children[2].Spec.PlanningPrerequisites, nestedManifest.Children[2].Spec.ExecutionDependencies = accepted, accepted
+		}
 		proposedChildren = len(nestedManifest.Children)
 		wire["manifest"], err = json.Marshal(nestedManifest)
 		Expect(err).NotTo(HaveOccurred())
@@ -396,6 +405,16 @@ func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scop
 		r.Deps.SigningKey = key
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
 		assertStagePlanSentBackAPI(ctx, r, observed, project)
+		return
+	}
+	if scenario == nestedPlanSentBackScenario {
+		r.Deps.SigningKey = key
+		assertNestedPlanSentBackAPI(ctx, r, observed, project, taskProposal)
+		return
+	}
+	if scenario == nestedCorrectionScenario {
+		r.Deps.SigningKey = key
+		assertNestedCorrectionAPI(ctx, r, observed, project, taskProposal)
 		return
 	}
 	if scenario == "missing Task acceptance contract" {
