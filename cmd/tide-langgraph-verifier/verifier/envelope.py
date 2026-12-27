@@ -267,6 +267,7 @@ def write_envelope_out(
     reduce_winner: str = "",
     planning_artifact: str = "",
     stage_proposal: dict[str, Any] | None = None,
+    plan_questions: list[str] | None = None,
     stage_task_check: dict[str, Any] | None = None,
     stage_outcome_check: dict[str, Any] | None = None,
     usage: dict[str, Any] | None = None,
@@ -397,6 +398,8 @@ def write_envelope_out(
         out["reduce"] = {"winner": reduce_winner}
     if stage_proposal is not None:
         out["stageProposal"] = stage_proposal
+    if plan_questions:
+        out["planQuestions"] = plan_questions
     if planning_artifact:
         out["planningArtifact"] = planning_artifact
     if usage is not None:

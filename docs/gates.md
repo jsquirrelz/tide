@@ -43,6 +43,8 @@ then approve it by exact identity:
 
 ```bash
 tide approve my-project --namespace team    # lists unapproved revisions; approves nothing
+tide plan show my-project --namespace team  # prints the plan, and what to look at first
+tide plan diff my-project --namespace team  # prints what the newest revision changed
 tide approve stage/my-stage --namespace team \
   --revision 2 --digest '<plan-digest>' --actor '<operator-label>' \
   --expected-uid '<stage-uid>' --project-uid '<project-uid>' \

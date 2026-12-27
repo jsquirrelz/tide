@@ -73,6 +73,25 @@ type TaskAcceptance struct {
 	Verification TaskVerificationEvidence  `json:"verification"`
 }
 
+// EffectiveChecks lists the commands that decide about a Task, and whether they
+// are inherited. A Task that names a command of its own replaces them all.
+func EffectiveChecks(policy *tidev1.StageVerificationPolicy, own tidev1.VerificationSpec) (commands []string, inherited bool) {
+	commands = []string{}
+	if own.GateCommand != "" || len(own.Commands) != 0 {
+		if own.GateCommand != "" {
+			commands = append(commands, own.GateCommand)
+		}
+		return append(commands, own.Commands...), false
+	}
+	if policy != nil && policy.GateCommand != nil {
+		commands = append(commands, *policy.GateCommand)
+	}
+	if policy != nil && policy.Commands != nil {
+		commands = append(commands, *policy.Commands...)
+	}
+	return commands, true
+}
+
 // TaskAcceptanceContract resolves Task checks over the containing Stage policy.
 // Legacy Task omitted lists inherit; Stage explicit empty lists remain explicit.
 // Disabling verification never removes authored acceptance checks or artifacts.
@@ -85,19 +104,7 @@ func TaskAcceptanceContract(input *TaskInput) ([]string, []string, error) {
 		return nil, nil, fmt.Errorf("task verification contract is superseded")
 	}
 	policy := input.Policy.Policy.Verification
-	commands := []string{}
-	if policy.GateCommand != nil {
-		commands = append(commands, *policy.GateCommand)
-	}
-	if policy.Commands != nil {
-		commands = append(commands, *policy.Commands...)
-	}
-	if v.GateCommand != "" || len(v.Commands) != 0 {
-		commands = slices.Clone(v.Commands)
-		if v.GateCommand != "" {
-			commands = append([]string{v.GateCommand}, commands...)
-		}
-	}
+	commands, _ := EffectiveChecks(policy, v)
 	paths := []string{}
 	if policy.RequiredArtifacts != nil {
 		paths = append(paths, *policy.RequiredArtifacts...)

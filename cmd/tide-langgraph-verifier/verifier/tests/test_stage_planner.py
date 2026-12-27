@@ -37,6 +37,9 @@ def test_stage_prompt_has_its_own_emission_contract():
     assert "one child per tool call: submit_task for each Task, submit_stage for each nested Stage" in text
     assert "Never put children or Task prompts in that call" in text
     assert "copy scope.priorPlan.acceptance unchanged" in text
+    # A planner that did not know this wrote a criterion no check can meet, and an
+    # executor instruction no executor can follow (local install, 2026-12-26).
+    assert "leaves its changes uncommitted" in text and "gets a clean checkout of committed work" in text
     # The worker writes these; asking for them invites the whole plan in one call.
     assert not [field for field in ("version=1", "manifestVersion", "childMode") if field in text]
 
@@ -491,9 +494,10 @@ def test_a_child_is_checked_against_its_dispatch_at_once(tmp_path, child, diagno
 CHECKS = ["cargo test --workspace", "sh tools/format.sh"]
 
 
-def planned(keys="ab", prompts=(), **specs):
+def planned(keys="ab", prompts=(), criteria="The output passes its check", **specs):
     """A plan whose Tasks each own src/<key>.rs, with the parts under test replaced."""
     body = proposal()
+    body["acceptance"][0]["description"] = criteria
     body["manifest"]["children"] = [{"childKey": key, "spec": {
         "promptPath": f"prompts/{key}.md", "filesTouched": [f"src/{key}.rs"], "declaredOutputPaths": [f"src/{key}.rs"], **specs.get(key, {})}} for key in keys]
     body["taskPrompts"] = {f"prompts/{key}.md": dict(prompts).get(key, "Do it") for key in keys}
@@ -512,7 +516,16 @@ UNASKED = {
     "one Task runs the last check": planned(a={"verification": {"commands": CHECKS[:1]}}, b={"verification": {"gateCommand": CHECKS[1], "commands": CHECKS[:1]}}),
     "one Task keeps every check": planned(a={"verification": {"commands": CHECKS[:1]}}),
     "the goal chose the checks": planned("a", a={"verification": {"commands": CHECKS[:1]}}),
-    "repairs work that exists": planned(prompts={"b": "Fix the last line of src/a.rs"}),
+    "repairs work that exists": planned(prompts={"b": "Fix the last line of src/a.rs"}, criteria="git status shows only src/a.rs."),
+    "executor leaves its changes": planned("a", {"a": "Leave the additions in src/a.rs for TIDE to commit after you finish. You may run git status --short first. "
+        "Do not commit, push, or wait for a clean checkout or an integrated checkpoint. The Stage checker verifies the integrated commit."}),
+    "executor compares its worktree": planned("a", {"a": "Confirm with `git diff --name-only abc123` and `git diff --stat HEAD` that only src/a.rs changed.\n"
+        "Read the committed parser with `git show HEAD:src/parser.rs`."}),
+    "criterion compares commits": planned(criteria="`git diff --name-only abc123 HEAD` at the checkpoint lists only src/a.rs and src/b.rs; "
+        "git status is only an optional check before the commit."),
+    "criterion wants a clean checkout": planned(criteria="After the checks, `git status --porcelain` prints nothing."),
+    "prompt protects other files": planned("a", {"a": "Do not edit README.md. Tests are found by themselves: do NOT add an entry to docs/spec.md. Follow docs/spec.md."}),
+    "prompt changes its own file": planned("a", {"a": "Add the module to src/a.rs, extend queue.Item, and update a.rs as docs/spec.md says."}),
 }
 
 
@@ -528,6 +541,20 @@ ASKED = {
     "uses a module of a sibling": (planned(prompts={"b": "Place a `crate::a::Order`."}), ['Task ["b"] uses the work of ["a"] and does not wait for it']),
     "uses a file of a sibling": (planned(prompts={"b": "Extend the types in src/a.rs."}), ['Task ["b"] uses the work of ["a"]']),
     "imports a sibling": (planned(prompts={"b": "from .a import Order"}), ['Task ["b"] uses the work of ["a"]']),
+    "criterion reads uncommitted changes": (planned(criteria="`git status` shows src/a.rs as the only changed file."),
+        ['criterion ["done"] looks for uncommitted changes, but every check gets a clean checkout']),
+    "criterion reads the working tree": (planned(criteria="The working tree has no changes other than src/a.rs."), ['criterion ["done"]']),
+    "executor checks the integrated commit": (planned(prompts={"a": "Scope check: the diff to your integrated checkpoint must change only src/a.rs."}),
+        ['Task ["a"] asks its executor for a commit, or for work that is already committed']),
+    "executor compares its own commit": (planned(prompts={"a": "Verify with `git diff --name-only abc123 HEAD`."}), ['Task ["a"] asks its executor']),
+    "executor must not leave changes": (planned(prompts={"b": "Do not leave the worktree dirty at any check."}), ['Task ["b"] asks its executor']),
+    "executor commits": (planned(prompts={"b": "Then run git commit -m done."}), ['Task ["b"] asks its executor']),
+    "a revision mends one side and breaks the other": (planned("a", {"a": "Compare abc123 with your integrated checkpoint. git status is optional."},
+        criteria="`git diff --name-only abc123 HEAD` lists only src/a.rs."), ['Task ["a"] asks its executor']),
+    "both sides are reversed": (planned("a", {"a": "Commit your changes."}, criteria="git status shows only src/a.rs."), ['criterion ["done"]', 'Task ["a"] asks its executor']),
+    "prompt edits a file it may not change": (planned("a", {"a": "Create src/a.rs, and register it in `docs/spec.md` with an entry."}),
+        ['Task ["a"] is told to change ["docs/spec.md"], which is not among its files']),
+    "prompt updates a file it may not change": (planned("a", {"a": "Update README.md."}), ['Task ["a"] is told to change ["README.md"]']),
     "nobody runs a check": (planned(a={"verification": {"commands": CHECKS[:1]}}, b={"verification": {"gateCommand": CHECKS[0]}}), ['no Task runs the Project\'s check ["sh tools/format.sh"]']),
 }
 
@@ -729,6 +756,7 @@ def test_stage_dispatch_terminal_output_is_separate(tmp_path, envelope_in_dict, 
         )
     )
     body = proposal()
+    body["acceptance"][0]["description"] = "git status shows only out.txt"
     if not valid:
         body["taskPrompts"] = {}
 
@@ -766,6 +794,8 @@ def test_stage_dispatch_terminal_output_is_separate(tmp_path, envelope_in_dict, 
     assert not (tmp_path / "children").exists()
     if valid:
         assert out["stageProposal"] == body
+        assert out["planQuestions"] == ['criterion ["done"] looks for uncommitted changes, but every check gets a clean checkout of committed work. '
+                                        "Compare the base commit with the checked commit"]
     else:
         assert "stageProposal" not in out and out["terminalReason"] == "invalid_output"
 
@@ -853,6 +883,7 @@ def test_stage_wire_golden_is_shared_with_go(tmp_path):
         result="Stage proposal emitted",
         terminal_reason="completed",
         stage_proposal=parsed.model_dump(mode="json", exclude_none=True),
+        plan_questions=golden["planQuestions"],
     )
     assert json.loads(target.read_text()) == golden
 

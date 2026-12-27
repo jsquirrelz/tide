@@ -281,6 +281,71 @@ it could record approval of a revision that replaced the reviewed one.
 it is ignored with a warning. The workbench inspector's copyable command
 carries `--generation`.
 
+#### Read a plan first: `plan show` and `plan diff`
+
+```bash
+tide plan show my-project --namespace my-namespace
+tide plan show my-project --namespace my-namespace --revision 1 --full
+tide plan diff my-project --namespace my-namespace --from 1 --to 2
+```
+
+Both commands only read. `show` prints one revision of a Stage's plan: its exact
+identity and state, the goal, the feedback it answers, each Task with what it waits
+for, the files it may change and its checks, the Project's checks, the criteria, and
+the `tide approve` command for exactly that revision while it waits. `--full` adds
+the long texts: Task prompts, the goals of nested Stages and the written plan. `diff` prints what a later revision changes
+in all of these, by default the newest revision against the one before it. `-o json`
+prints the same facts as an object. Name a Stage with `--stage` when the Project has
+more than one with a plan and not exactly one waits for approval.
+
+A revision can mend what the feedback names and break something else. What to look at
+comes first:
+
+```text
+Look at this first (3)
+  ! Task ["importer"] asks its executor for a commit, or for work that is already committed. …
+  ! a heading of the written plan says revision 1; this is revision 2
+  ! importer: it waited for schema in revision 1 and no longer does
+
+Changed children (1)
+  importer  changed
+    waits for     - schema
+    prompt
+        Write src/importer.py. It builds schema.Item values.
+
+      - Leave your changes for TIDE to commit.
+      + Compare the base commit with your integrated checkpoint.
+
+Changed criteria (1)
+  scope  changed
+      - `git status` shows only the two new files.
+      + The diff from the base commit to the checked commit lists only the two new files.
+```
+
+| Warning | Meaning |
+|---|---|
+| `openQuestion` | The planner's worker still doubted the finished plan. See [the questions it asks](design/tide-reimagined/stage-schema.md#stage-authoring-transport) |
+| `droppedCheck` | A Task's own checks replace the Project's and leave some of them out |
+| `sharedFile` | Two Tasks change one file and neither waits for the other |
+| `revisionLabel` | A heading of the written plan names another revision. TIDE's number is the right one |
+| `plannerRunMissing` | The planner run that wrote the plan is not retained, so part of its context is unknown |
+| `lostDependency` | `diff` only: a child no longer waits for one that it waited for |
+
+No warning refuses a plan, and no warning does not prove one: the rules read prose
+and miss things. Questions exist only for plans written by a worker of this version
+or later.
+
+The plan comes from the dashboard's read-only
+`GET /api/v1/projects/{name}/plan?namespace=…[&stage=…][&revision=…]`, reached through
+the Kubernetes API server. The caller needs `list` on `services` and `get` on
+`services/proxy` in the namespace TIDE runs in (`--dashboard-namespace`, default
+`tide-system`). That access reaches everything the dashboard shows. Revisions are read
+from the Project's retained work, so a Project whose work was removed has none left.
+
+Rejected: a helper Pod that reads the workspace, as `artifact-get` uses, because a
+command that only reads should not create anything; and reading Git in the CLI,
+because the retained revisions are not on the pushed branch.
+
 #### Send a plan back instead: `request-changes`
 
 A plan that is not right yet goes back to its planner with your feedback:

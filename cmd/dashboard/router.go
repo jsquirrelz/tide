@@ -199,6 +199,15 @@ func RegisterRoutes(deps Dependencies) chi.Router {
 			Log:                deps.Log,
 		}
 	}
+	var planHandler *dashboardapi.PlanHandler
+	if deps.Client != nil {
+		planHandler = &dashboardapi.PlanHandler{
+			StageWorkspaceRoot: deps.StageWorkspaceRoot,
+			JobsReader:         deps.JobsReader,
+			Client:             deps.Client,
+			Log:                deps.Log,
+		}
+	}
 	// PromQL proxy handler (Q1: proxy, not a second browser datasource).
 	// Registered unconditionally — the handler self-degrades to an
 	// {status:unavailable} sentinel on an empty endpoint so the dashboard
@@ -226,6 +235,9 @@ func RegisterRoutes(deps Dependencies) chi.Router {
 		r.Get("/projects/{name}/inspector", dispatchesHandler.GetInspector)
 		if sh != nil {
 			r.Get("/projects/{name}/settings", sh.Get)
+		}
+		if planHandler != nil {
+			r.Get("/projects/{name}/plan", planHandler.Get)
 		}
 		if ah != nil {
 			r.Get("/nodes/{kind}/{name}/artifacts", ah.Get)

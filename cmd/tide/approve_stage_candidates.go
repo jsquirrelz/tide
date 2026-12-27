@@ -82,7 +82,8 @@ func stageApprovalCandidates(ctx context.Context, c client.Client, project *tide
 	sort.Strings(candidates)
 	detail := "No matching unapproved pending Stage revisions were observed."
 	if len(candidates) > 0 {
-		detail = "Pending Stage snapshots (inspect before approving):\n  " + strings.Join(candidates, "\n  ")
+		detail = "Pending Stage snapshots (inspect before approving):\n  " + strings.Join(candidates, "\n  ") +
+			fmt.Sprintf("\n  Read one with: tide plan show %s --namespace %s --stage NAME", project.Name, project.Namespace)
 	}
 	if truncated {
 		detail += "\n  More candidates exist; inspect explicit Stage targets."

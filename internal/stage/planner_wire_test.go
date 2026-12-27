@@ -19,6 +19,7 @@ package stage
 import (
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
@@ -33,6 +34,9 @@ func TestStagePlannerPythonWirePreservesTypedManifest(t *testing.T) {
 	var envelope pkgdispatch.EnvelopeOut
 	if err := json.Unmarshal(raw, &envelope); err != nil {
 		t.Fatal(err)
+	}
+	if len(envelope.PlanQuestions) != 1 || !strings.Contains(envelope.PlanQuestions[0], "names no command") {
+		t.Fatalf("open questions about the plan were lost: %q", envelope.PlanQuestions)
 	}
 	if len(envelope.StageProposal) == 0 || len(envelope.ChildCRDs) != 0 || envelope.PlanningArtifact != "" {
 		t.Fatal("Stage proposal lost or converted to legacy authoring")
