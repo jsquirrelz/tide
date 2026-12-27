@@ -68,6 +68,9 @@ func (r *StageReconciler) publishRecoveredStagePlan(ctx context.Context, expecte
 	if err != nil {
 		return err
 	}
+	if err := r.holdOutdatedPlan(ctx, &current, ancestry); err != nil {
+		return err
+	}
 	lease, err := acquireStageWork(ctx, "plan-publication", r.APIReader, r.Client, ancestry.Project)
 	if err != nil {
 		if current.Status.AdmittedRevision == nil && errors.Is(err, errVerificationHalt) {
@@ -87,6 +90,25 @@ func (r *StageReconciler) publishRecoveredStagePlan(ctx context.Context, expecte
 		}
 		return r.holdStagePublication(ctx, &current, r.publishPendingStagePlan(ctx, repo, &current, ancestry, lease))
 	})
+}
+
+// holdOutdatedPlan parks a plan that waits for approval while work it was
+// written from was replaced. No approval can admit it. The operator sends it
+// back, and that spec change wakes the Stage.
+func (r *StageReconciler) holdOutdatedPlan(ctx context.Context, scope *tidev1.Stage, ancestry *stageadmission.Ancestry) error {
+	mode := stageadmission.ResolvePolicy(ancestry.PolicyLayers()...).Policy.Approval.Mode
+	if scope.Spec.Plan == nil || scope.Status.AdmittedRevision != nil || stageadmission.PlanChangesPending(scope) || mode == nil || *mode != "required" {
+		return nil
+	}
+	err := stageadmission.CheckPinsCurrent(ctx, r.APIReader, scope)
+	if !errors.Is(err, stageadmission.ErrPrerequisiteRevisionChanged) {
+		return err
+	}
+	message := fmt.Sprintf("Revision %d cannot be approved: %v. %s", scope.Spec.Plan.Revision, err, stageadmission.OutdatedPlanRemedy(scope))
+	if patchErr := r.recordStagePublicationHold(ctx, scope, stageadmission.PlanOutdatedReason, message); patchErr != nil {
+		return patchErr
+	}
+	return stageadmission.Park(stageadmission.PlanOutdatedReason, errors.New(message))
 }
 
 const planRefusedReason = stageadmission.PlanRefusedReason
@@ -204,7 +226,16 @@ func (r *StageReconciler) checkStagePlanPublication(ctx context.Context, repo *g
 	normalized.Spec.Plan = input.Scope.PriorPlan.DeepCopy()
 	// The model, image and caps that wrote the plan and the limits it was told
 	// to fit are its history. validateStagePlanProposal applies current limits.
-	actual, err := stageadmission.NewPlannerInput(normalized, project, policy, input.Provider, input.Image, project.Status.Git.BaseSHA, input.TargetRevision, input.Caps, stagePlannerInputAncestry(chain)...)
+	base, err := stageadmission.PlanningBase(ctx, r.APIReader, repo, chain)
+	if err != nil {
+		return fmt.Errorf("%w: planning base: %w", errStagePlanningHeld, err)
+	}
+	if contained, err := stageadmission.CheckPlannedFrom(ctx, repo, base, input.BaseCommit); err != nil {
+		return err
+	} else if contained {
+		base = input.BaseCommit
+	}
+	actual, err := stageadmission.NewPlannerInput(normalized, project, policy, input.Provider, input.Image, base, input.TargetRevision, input.Caps, stagePlannerInputAncestry(chain)...)
 	if err != nil {
 		return err
 	}

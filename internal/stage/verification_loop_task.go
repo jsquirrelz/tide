@@ -179,7 +179,11 @@ func verifyRetainedStagePrerequisite(ctx context.Context, repo *gogit.Repository
 	if err != nil {
 		return err
 	}
-	if *ref != snapshot.Acceptance || accepted.CheckedCommit != snapshot.IntegratedCommit || accepted.Execution.Revision.Revision != snapshot.Prerequisite.Revision {
+	answers, err := acceptanceAnswersPin(ctx, repo, accepted, snapshot.Prerequisite.Revision)
+	if err != nil {
+		return err
+	}
+	if *ref != snapshot.Acceptance || accepted.CheckedCommit != snapshot.IntegratedCommit || !answers {
 		return fmt.Errorf("repair Task Stage prerequisite differs from retained acceptance")
 	}
 	return requireCommitContains(ctx, repo, input.BaseCommit, snapshot.IntegratedCommit)

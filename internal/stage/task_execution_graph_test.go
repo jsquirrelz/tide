@@ -109,7 +109,7 @@ func TestSupersededDependencyCannotMoveToReplacementTasks(t *testing.T) {
 	project, scopes := taskExecutionGraphFixture()
 	scopes[1].Revision = 4
 	scopes[4].Revision = 4
-	scopes[1].superseded = map[int64]bool{3: true}
+	scopes[1].answered, scopes[1].withdrawn = 4, 3
 	graph := CurrentProjectGraph{Scopes: scopes}
 	if err := graph.CheckCurrentPins("third-uid"); err != nil {
 		t.Fatal(err)
@@ -124,9 +124,9 @@ func TestSupersededDependencyCannotMoveToReplacementTasks(t *testing.T) {
 	if len(rendered.Edges) != 0 || !reflect.DeepEqual(rendered.EmptyReferences, []string{"Stage/first (UID first-uid, superseded revision 3)"}) {
 		t.Fatalf("withdrawn edge bound to replacement: %+v", rendered)
 	}
-	scopes[2].Execution[0].Revision = 2
+	scopes[2].Execution[0].Revision = 5
 	if _, err := ReadTaskExecutionGraph(project, scopes, nil); err == nil {
-		t.Fatal("arbitrary historical revision accepted")
+		t.Fatal("revision that no plan reached accepted")
 	}
 	scopes[2].Execution[0].Revision = 3
 	scopes[2].Execution[0].Target.Name = "foreign"

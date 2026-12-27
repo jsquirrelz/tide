@@ -123,6 +123,69 @@ def test_nested_outcome_worker_refuses_changed_or_missing_proof(nested_outcome_i
     assert out["exitCode"] == 1 and "stageOutcomeCheck" not in out
 
 
+def retain_receipt(worktree, name, path, value, ref):
+    """Retain value at a new commit as the receipt that ref named, and return its reference."""
+    raw = json.dumps(value).encode()
+    blob = subprocess.run(["git", "-C", str(worktree), "hash-object", "-w", "--stdin"], input=raw, check=True, capture_output=True, timeout=30).stdout.decode().strip()
+    tree = subprocess.run(["git", "-C", str(worktree), "mktree"], input=f"100644 blob {blob}\t{path}\n".encode(), check=True, capture_output=True, timeout=30).stdout.decode().strip()
+    commit = git(worktree, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit-tree", tree, "-m", "Synthetic receipt")
+    git(worktree, "update-ref", name, commit)
+    return {**ref, "path": path, "commit": commit, "sha256": hashlib.sha256(raw).hexdigest()}
+
+
+@pytest.mark.parametrize("fault", ["repaired", "first check claims a repair", "repair claims the first check", "first entry", "no predecessor", "predecessor of another loop", "no failed check", "refused itself", "no planner", "blank planner", "another check", "not retained"])
+def test_nested_outcome_worker_reads_a_repaired_child(nested_outcome_input, fault):
+    # A child whose first result was refused is accepted by a later check of the
+    # same loop. Its receipt is a later entry, and it names the loop's first check.
+    from verifier.stage_outcome_check import CheckError, _child_evidence, _committed_bytes
+    _, worktree, body = nested_outcome_input
+    subject = body["stageOutcomeCheck"]["subject"]
+    child = subject["children"][0]
+    uid = child["binding"]["Scope"]["uid"]
+    read = lambda ref: json.loads(_committed_bytes(str(worktree), ref))
+    digest = lambda text: hashlib.sha256(text.encode()).hexdigest()
+    record = read(child["acceptance"])
+    execution = record["execution"]
+    first, planner = "tide-stage-outcome-" + "a" * 40, "tide-stage-plan-" + "b" * 40
+    charge, loop = read(record["settlement"]), read(record["loopMember"])
+
+    execution["attempt"] = 1 if fault == "first check claims a repair" else 2
+    charge["execution"] = execution
+    loop_id = execution["id"] if fault == "repair claims the first check" else first
+    sequence = 1 if fault == "first entry" else 5
+    loop.update(loopID=loop_id, sequence=sequence, previous={**record["loopMember"], "executionID": loop_id})
+    loop["member"].update(attempt=execution["attempt"], repairOf=first, plannerID=planner)
+    if fault == "no predecessor":
+        loop["previous"] = None
+    elif fault == "predecessor of another loop":
+        loop["previous"]["executionID"] = "tide-stage-outcome-" + "c" * 40
+    elif fault == "no failed check":
+        del loop["member"]["repairOf"]
+    elif fault == "refused itself":
+        loop["member"]["repairOf"] = execution["id"]
+    elif fault == "no planner":
+        del loop["member"]["plannerID"]
+    elif fault == "blank planner":
+        loop["member"]["plannerID"] = ""
+    elif fault == "another check":
+        loop["member"]["id"] = "tide-stage-outcome-" + "d" * 40
+
+    name = f"refs/tide/stage-verification-loops/{digest(uid + chr(0) + loop_id)}/{digest(str(sequence))}"
+    record["loopMember"] = retain_receipt(worktree, name, "verification-loop.json", loop, {**record["loopMember"], "executionID": loop_id})
+    if fault == "not retained":
+        git(worktree, "update-ref", "-d", name)
+    owner = f"{digest(uid)}/{digest(execution['id'])}"
+    record["settlement"] = retain_receipt(worktree, f"refs/tide/stage-outcome-settlements/{owner}", "outcome-settlement.json", charge, record["settlement"])
+    child["acceptance"] = retain_receipt(worktree, f"refs/tide/stage-acceptances/{owner}", child["acceptance"]["path"], record, child["acceptance"])
+
+    if fault == "repaired":
+        evidence = _child_evidence(str(worktree), subject, "independent-nested-outcome-job-uid")
+        assert first in json.dumps(evidence)
+    else:
+        with pytest.raises(CheckError):
+            _child_evidence(str(worktree), subject, "independent-nested-outcome-job-uid")
+
+
 @pytest.mark.parametrize("fault", ["depth", "cycle", "scope count", "aggregate bytes"])
 def test_nested_outcome_worker_bounds_retained_tree(nested_outcome_input, fault):
     from verifier.stage_outcome_check import _child_evidence, CheckError

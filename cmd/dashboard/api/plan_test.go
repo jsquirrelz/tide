@@ -29,6 +29,7 @@ import (
 	"github.com/go-logr/logr/testr"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/planreview"
+	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -123,6 +124,64 @@ func TestPlanRefusesWhatItCannotShow(t *testing.T) {
 	}
 	if code, _, failure := getPlan(h, base+"&stage=foreign"); code != 409 || !strings.Contains(failure, "another Project") {
 		t.Errorf("Stage of another Project: %d %q", code, failure)
+	}
+}
+
+// The view compares an undecided plan with the accepted work it depends on now.
+func TestPlanSaysWhenItWasOvertaken(t *testing.T) {
+	h, project, stage := planFixture(t)
+	ctx := t.Context()
+	target := "/projects/" + project.Name + "/plan?namespace=" + project.Namespace + "&stage=" + stage.Name
+	_, admitted, _ := getPlan(h, target)
+	if err := h.Client.Get(ctx, client.ObjectKeyFromObject(stage), stage); err != nil {
+		t.Fatal(err)
+	}
+	sealed := stage.Status.AdmittedRevision.DeepCopy()
+	pending := sealed.DeepCopy()
+	pending.Seal, pending.AdmittedAt = "", nil
+	stage.Status.PendingRevision, stage.Status.AdmittedRevision = pending, nil
+	stage.Status.Approval = &tidev1.StageApprovalRecord{ProjectUID: string(project.UID), StageUID: string(stage.UID), Key: pending.Key, ArtifactHash: pending.Artifact.SHA256, EffectivePolicyDigest: pending.EffectivePolicyDigest, ApprovedAt: metav1.Now(), Actor: "reviewer"}
+	if err := h.Client.Status().Update(ctx, stage); err != nil {
+		t.Fatal(err)
+	}
+	code, view, failure := getPlan(h, target)
+	if code != 200 || view.State != planreview.StateApproved || len(view.Warnings) != len(admitted.Warnings) {
+		t.Fatalf("current plan: %d %s %q %+v", code, failure, view.State, view.Warnings)
+	}
+	// The fixture retains no planner run, so this comparison is asked directly.
+	ancestry, err := stageadmission.ReadAncestry(ctx, h.Client, stage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, closeRepo, err := openStageArtifactRepository(h.StageWorkspaceRoot, string(project.UID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeRepo()
+	for read, warnings := range map[string]int{project.Status.Git.BaseSHA: 0, stage.Spec.Plan.Artifact.Commit: 1, "": 0} {
+		planned := planreview.Plan{ReadCommit: read}
+		if err := checkPlannedWork(ctx, h.Client, repo, ancestry, &planned); err != nil || len(planned.Warnings) != warnings {
+			t.Errorf("planner that read %q: %v %+v", read, err, planned.Warnings)
+		}
+	}
+	producer := stage.DeepCopy()
+	producer.Name, producer.UID, producer.ResourceVersion = "producer", "producer-uid", ""
+	producer.Spec.Plan.Revision = 2
+	producer.Status.Superseded = []tidev1.SupersededStageRevision{{Request: tidev1.StageRescope{From: sealed.Key, ToRevision: 2}, Admission: *sealed}}
+	status := producer.Status.DeepCopy()
+	if err := h.Client.Create(ctx, producer); err != nil {
+		t.Fatal(err)
+	}
+	producer.Status = *status
+	if err := h.Client.Status().Update(ctx, producer); err != nil {
+		t.Fatal(err)
+	}
+	stage.Spec.ExecutionDependencies = []tidev1.StagePrerequisite{{Target: tidev1.ScopeRef{Kind: "Stage", Name: "producer", UID: "producer-uid"}, Revision: 1, Evidence: "accepted"}}
+	if err := h.Client.Update(ctx, stage); err != nil {
+		t.Fatal(err)
+	}
+	if code, view, failure = getPlan(h, target); code != 200 || view.State != planreview.StateOutdated || view.Warnings[0].Kind != planreview.WarningOutdated || view.Approve != "" {
+		t.Fatalf("outdated: %d %s %q %+v", code, failure, view.State, view.Warnings)
 	}
 }
 

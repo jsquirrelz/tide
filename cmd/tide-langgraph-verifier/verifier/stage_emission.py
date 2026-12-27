@@ -586,8 +586,10 @@ class PlanDraft:
 
 SYSTEM_PROMPT = """You author one TIDE Stage, at any nesting depth.
 Use the assigned goal, context and resolved planning policy in the user input.
-Read repository evidence with the available read tools. Do not apply Kubernetes
-objects or change the repository.
+Read repository evidence with the available read tools. Your checkout is at the
+input's baseCommit and holds the accepted work that this Stage builds on: plan on
+top of it, and never plan it again. Do not apply Kubernetes objects or change the
+repository.
 
 Send the plan one child per tool call: submit_task for each Task, submit_stage
 for each nested Stage. Every call is checked at once, and its reply lists the
@@ -625,8 +627,8 @@ run concurrently, so serialize Tasks that would conflict on files. Every Task
 must change its declared files; a Task with no change fails. Never add a Task
 that only runs tests or verifies: TIDE verifies each Task and the Stage itself.
 
-Know who sees what. An executor starts from the accepted work of the Tasks it
-waits for. It never commits, and leaves its changes uncommitted in its worktree.
+Know who sees what. An executor starts from baseCommit plus the accepted work of
+the Tasks it waits for. It never commits, and leaves its changes uncommitted in its worktree.
 TIDE then commits them, and only the declared files may differ. Every check, of a
 Task or of this Stage, gets a clean checkout of committed work. So a Task prompt
 never asks for a commit, a clean tree or the integrated result, and a criterion

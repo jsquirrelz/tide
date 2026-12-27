@@ -40,7 +40,7 @@ type stageRescopeOptions struct {
 	stageRevisionOptions
 	ToRevision                                           int64
 	Mode, Reason, RequestID, Replacement, ReplacementRef string
-	Force, DryRun                                        bool
+	Force, DryRun, AllowStranded                         bool
 }
 
 // stageProposalTimeout outlasts the fetch Job's own deadline.
@@ -61,7 +61,22 @@ func (o *stageRescopeOptions) flags(c *cobra.Command) {
 			"the manager retains that commit without moving the integration branch")
 	flags.BoolVar(&o.Force, "force", false, "Confirm replacement of this branch")
 	flags.BoolVar(&o.DryRun, "dry-run", false, "Validate and preview affected scopes without writing")
+	flags.BoolVar(&o.AllowStranded, "allow-stranded", false,
+		"Accept that dependent Stages which wait with a supplied plan stop for good")
 	c.MarkFlagsMutuallyExclusive("force", "dry-run")
+}
+
+// consumerAdvice says what a rescope means for a Stage or Task that depends on
+// the replaced work.
+var consumerAdvice = map[stage.ConsumerNext]string{
+	stage.ConsumerRescope: "requires prerequisite revalidation: " +
+		"rescope it too, or the Stage that holds it if it is a Task, with a proposal that names the new revision.",
+	stage.ConsumerReplan: "waits with a plan written from this revision. That plan can no longer be approved: " +
+		"send it back with tide request-changes, and its planner starts from the new work.",
+	stage.ConsumerFollows: "has no plan yet and plans from the new revision.",
+	stage.ConsumerStopped: "stopped earlier without a plan. This rescope does not restart it.",
+	stage.ConsumerStranded: "stops for good: it waits with a plan that its parent supplied. " +
+		"Only a rescope of its parent replaces it.",
 }
 
 // retainStageProposal asks the manager to fetch one branch and retain the
@@ -191,7 +206,7 @@ func (o stageRescopeOptions) rescopeStage(ctx context.Context, c client.Client, 
 		return err
 	}
 	var branch *stage.ProjectInventory
-	var consumers []string
+	var consumers []stage.RescopeConsumer
 	if err := o.writeFencedStage(ctx, c, key, func(current *tidev1.Stage) (err error) {
 		branch, consumers, err = stage.RescopeTargets(ctx, c, current, req)
 		return err
@@ -200,8 +215,16 @@ func (o stageRescopeOptions) rescopeStage(ctx context.Context, c client.Client, 
 	}
 	fmt.Fprintf(out, "%s revision %d → %d (%s) affects %d Stage(s) and %d Task(s).\n",
 		target, o.Revision, o.ToRevision, o.Mode, len(branch.Stages), len(branch.Tasks))
+	var stranded []string
 	for _, consumer := range consumers {
-		fmt.Fprintf(out, "%s requires prerequisite revalidation.\n", consumer)
+		if consumer.Next == stage.ConsumerStranded {
+			stranded = append(stranded, consumer.Name)
+		}
+		fmt.Fprintf(out, "%s %s\n", consumer.Name, consumerAdvice[consumer.Next])
+	}
+	if o.Force && len(stranded) > 0 && !o.AllowStranded {
+		return fmt.Errorf("tide: this rescope would stop %s for good, and nothing was changed. "+
+			"Repeat with --allow-stranded if you accept that", strings.Join(stranded, ", "))
 	}
 	patch := func(work context.Context, lease *stage.AdmissionLease, options ...client.PatchOption) error {
 		return o.writeFencedStage(work, c, key, func(current *tidev1.Stage) error {

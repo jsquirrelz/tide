@@ -19,6 +19,7 @@ package stage
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -96,6 +97,13 @@ func (r *containingFixtureReader) Get(ctx context.Context, key client.ObjectKey,
 
 func containingAdmissionFixture(t *testing.T, defaults ...*tidev1.StagePolicy) (*gogit.Repository, *tidev1.Project, []*tidev1.Stage) {
 	t.Helper()
+	return dependentAdmissionFixture(t, nil, defaults...)
+}
+
+// dependentAdmissionFixture gives the second child the prerequisites, which it
+// plans and runs after.
+func dependentAdmissionFixture(t *testing.T, second []ProposalPrerequisite, defaults ...*tidev1.StagePolicy) (*gogit.Repository, *tidev1.Project, []*tidev1.Stage) {
+	t.Helper()
 	ctx := context.Background()
 	var authoredAt []time.Time
 	if len(defaults) > 0 {
@@ -139,7 +147,7 @@ func containingAdmissionFixture(t *testing.T, defaults ...*tidev1.StagePolicy) (
 	project.Status.StageRootAdmission = &tidev1.StageAdmissionRecord{Key: key, Artifact: ref, Manifest: ref, ManifestDigest: ref.SHA256, EffectivePolicyDigest: policyDigest, ChildMode: childModeStages, Seal: seal, AdmittedAt: &now}
 	children := &ChildManifest[StageProposal]{ManifestVersion: 1, ChildMode: childModeStages, Children: []ManifestChild[StageProposal]{
 		{ChildKey: "first", Spec: &StageProposal{Title: "First", Goal: "Deliver first"}},
-		{ChildKey: "second", Spec: &StageProposal{Title: "Second", Goal: "Deliver second"}},
+		{ChildKey: "second", Spec: &StageProposal{Title: "Second", Goal: "Deliver second", PlanningPrerequisites: second, ExecutionDependencies: second}},
 	}}
 	raw, err := json.Marshal(children)
 	if err != nil {
@@ -168,6 +176,13 @@ func containingAdmissionFixture(t *testing.T, defaults ...*tidev1.StagePolicy) (
 		scope.ResourceVersion = "3"
 		all = append(all, scope)
 		bindings = append(bindings, ChildBinding{ChildKey: child.ChildKey, Scope: tidev1.ScopeRef{Kind: kindStage, Name: scope.Name, UID: string(scope.UID)}, Revision: 1})
+	}
+	if len(second) > 0 {
+		pins, err := ResolvePrerequisites(bindings[1].Scope, second, bindings, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all[2].Spec.PlanningPrerequisites, all[2].Spec.ExecutionDependencies = pins, pins
 	}
 	seal, err = MaterializationSeal(projectScope(project), tidev1.ScopeRef{Kind: kindStage, Name: root.Name, UID: string(root.UID)}, key, children, bindings)
 	if err != nil {
@@ -239,5 +254,170 @@ func TestContainingAdmissionChecksCompleteSeals(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// correctedAdmissionFixture is dependentAdmissionFixture after an operator
+// rescoped the first child to revision 2. The second child still names revision 1.
+func correctedAdmissionFixture(t *testing.T) (*gogit.Repository, *tidev1.Project, []*tidev1.Stage) {
+	t.Helper()
+	repo, project, stages := dependentAdmissionFixture(t, []ProposalPrerequisite{{ChildKey: "first", Evidence: evidenceAccepted}})
+	first, plan := stages[1], stages[0].Spec.Plan.DeepCopy()
+	from := tidev1.StageRevisionKey{Revision: 1, PlanDigest: strings.Repeat("a", 64)}
+	plan.Revision, plan.Digest, plan.Artifact.ExecutionID, plan.ChildrenManifest.ExecutionID = 2, strings.Repeat("b", 64), "", ""
+	first.Spec.Plan = plan
+	first.Status.Superseded = []tidev1.SupersededStageRevision{{Request: tidev1.StageRescope{From: from, ToRevision: 2}, Admission: tidev1.StageAdmissionRecord{Key: from, Seal: strings.Repeat("c", 64), AdmittedAt: new(metav1.Now())}}}
+	return repo, project, stages
+}
+
+func containing(t *testing.T, project *tidev1.Project, stages []*tidev1.Stage) client.Reader {
+	t.Helper()
+	return &containingFixtureReader{Client: ancestryReader(t, project, stages).(client.Client)}
+}
+
+func TestPinsMoveOnlyWhileNothingWasPlannedFromThem(t *testing.T) {
+	t.Parallel()
+	planner := func(state string, settled bool) *tidev1.StagePlannerExecution {
+		return &tidev1.StagePlannerExecution{ID: "planner", State: state, Settled: settled, TargetRevision: 1}
+	}
+	waiting := func(s *tidev1.Stage) {
+		s.Spec.Plan = &tidev1.StagePlanBinding{Revision: 1, Digest: strings.Repeat("d", 64), ChildMode: childModeTasks, Artifact: tidev1.StageArtifactRef{ExecutionID: "planner"}}
+		s.Status.PlannerExecution = planner(plannerCompleted, true)
+	}
+	sentBack := func(s *tidev1.Stage) {
+		waiting(s)
+		s.Spec.PlanChanges = &tidev1.StagePlanChanges{Target: tidev1.StageRevisionKey{Revision: 1, PlanDigest: s.Spec.Plan.Digest}}
+	}
+	for _, test := range []struct {
+		name   string
+		change func(first, second *tidev1.Stage)
+		moves  bool
+	}{
+		{"no plan yet", func(_, _ *tidev1.Stage) {}, true},
+		{"plan sent back", func(_, second *tidev1.Stage) { sentBack(second) }, true},
+		{"planner started", func(_, second *tidev1.Stage) { second.Status.PlannerExecution = planner(plannerRunning, false) }, false},
+		{"plan waits", func(_, second *tidev1.Stage) { waiting(second) }, false},
+		{"sent back, planner started", func(_, second *tidev1.Stage) {
+			sentBack(second)
+			second.Status.PlannerExecution = planner(plannerRunning, false)
+		}, false},
+		{"sent back after admission", func(_, second *tidev1.Stage) {
+			sentBack(second)
+			second.Status.AdmittedRevision = &tidev1.StageAdmissionRecord{Key: second.Spec.PlanChanges.Target}
+		}, false},
+		{"culled", func(_, second *tidev1.Stage) { second.Spec.Cull = &tidev1.StageCull{} }, false},
+		{"rescoped itself", func(_, second *tidev1.Stage) { second.Spec.Rescope = &tidev1.StageRescope{} }, false},
+		{"the target's planner replaced its own plan", func(first, _ *tidev1.Stage) {
+			first.Spec.Plan.Artifact.ExecutionID, first.Status.Superseded = "planner", nil
+		}, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			_, project, stages := correctedAdmissionFixture(t)
+			first, second := stages[1], stages[2]
+			test.change(first, second)
+			reader := containing(t, project, stages)
+			if err := reader.Get(t.Context(), client.ObjectKeyFromObject(second), second); err != nil {
+				t.Fatal(err)
+			}
+			next := second.DeepCopy()
+			moved, err := MovePins(t.Context(), reader, project, next)
+			if err != nil || moved != test.moves {
+				t.Fatalf("moved %t: %v", moved, err)
+			}
+			want := second.Spec.DeepCopy()
+			if moved {
+				want.PlanningPrerequisites[0].Revision, want.ExecutionDependencies[0].Revision = 2, 2
+			}
+			if !reflect.DeepEqual(want, &next.Spec) {
+				t.Fatalf("pins %+v and %+v", next.Spec.PlanningPrerequisites, next.Spec.ExecutionDependencies)
+			}
+			next.Spec.PlanningPrerequisites[0].Revision, next.Spec.ExecutionDependencies[0].Revision = 2, 2
+			if err := ValidateMovedPins(t.Context(), reader, project, second, next); (err == nil) != test.moves {
+				t.Fatalf("the move was judged %v", err)
+			}
+		})
+	}
+}
+
+func TestMovedPinsAdmitNoOtherChange(t *testing.T) {
+	t.Parallel()
+	other := tidev1.StagePrerequisite{Target: tidev1.ScopeRef{Kind: kindStage, Name: "other", UID: "other-uid"}, Revision: 1, Evidence: evidenceAccepted}
+	for name, forge := range map[string]func(*tidev1.StageSpec){
+		"nothing moved": func(s *tidev1.StageSpec) {
+			s.PlanningPrerequisites[0].Revision, s.ExecutionDependencies[0].Revision = 1, 1
+		},
+		"half moved":          func(s *tidev1.StageSpec) { s.ExecutionDependencies[0].Revision = 1 },
+		"moved past the plan": func(s *tidev1.StageSpec) { s.PlanningPrerequisites[0].Revision = 3 },
+		"weaker evidence":     func(s *tidev1.StageSpec) { s.PlanningPrerequisites[0].Evidence = "plan" },
+		"dropped":             func(s *tidev1.StageSpec) { s.ExecutionDependencies = nil },
+		"added":               func(s *tidev1.StageSpec) { s.ExecutionDependencies = append(s.ExecutionDependencies, other) },
+		"another target":      func(s *tidev1.StageSpec) { s.PlanningPrerequisites[0].Target = other.Target },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			repo, project, stages := correctedAdmissionFixture(t)
+			parent, second := stages[0], stages[2]
+			reader := containing(t, project, stages)
+			if err := reader.Get(t.Context(), client.ObjectKeyFromObject(second), second); err != nil {
+				t.Fatal(err)
+			}
+			next := second.DeepCopy()
+			if moved, err := MovePins(t.Context(), reader, project, next); err != nil || !moved {
+				t.Fatal(moved, err)
+			}
+			check := func() (error, error) {
+				members := []*tidev1.Stage{parent, stages[1], next}
+				_, _, err := VerifyStageMaterialization(t.Context(), containing(t, project, members), repo, parent)
+				return ValidateMovedPins(t.Context(), reader, project, second, next), err
+			}
+			if write, member := check(); write != nil || member != nil {
+				t.Fatalf("the exact move: %v, %v", write, member)
+			}
+			forge(&next.Spec)
+			write, member := check()
+			if write == nil {
+				t.Fatal("the write was admitted")
+			}
+			// The parent reads each pin alone, so one that has yet to move is fine.
+			if unmoved := name == "nothing moved" || name == "half moved"; (member == nil) != unmoved {
+				t.Fatalf("the parent judged its member %v", member)
+			}
+		})
+	}
+}
+
+func TestParentReadsAPinThatMovedForward(t *testing.T) {
+	t.Parallel()
+	_, _, stages := correctedAdmissionFixture(t)
+	first := stages[1]
+	first.Spec.Plan.Revision = 3
+	first.Status.Superseded[0].Request.ToRevision = 3
+	first.Status.Superseded[0].Request.From.Revision, first.Status.Superseded[0].Admission.Key.Revision = 2, 2
+	kept := stages[2].DeepCopy()
+	kept.Name, kept.UID, kept.Spec.Plan = "kept", "kept-uid", first.Spec.Plan.DeepCopy()
+	inventory := &ProjectInventory{Stages: []tidev1.Stage{*first, *kept}}
+	pin := func(target *tidev1.Stage, revision int64) []tidev1.StagePrerequisite {
+		return []tidev1.StagePrerequisite{{Target: tidev1.ScopeRef{Kind: kindStage, Name: target.Name, UID: string(target.UID)}, Revision: revision, Evidence: evidenceAccepted}}
+	}
+	for name, test := range map[string]struct {
+		authored, observed []tidev1.StagePrerequisite
+		want               bool
+	}{
+		"as authored":                       {pin(first, 1), pin(first, 1), true},
+		"to the current revision":           {pin(first, 1), pin(first, 3), true},
+		"past the current revision":         {pin(first, 1), pin(first, 4), false},
+		"backward":                          {pin(first, 2), pin(first, 1), false},
+		"to a target that was not replaced": {pin(kept, 1), pin(kept, 3), false},
+		"to another target":                 {pin(kept, 1), pin(first, 1), false},
+	} {
+		child := &tidev1.Stage{Spec: tidev1.StageSpec{PlanningPrerequisites: test.observed}}
+		if got := inventory.pinsMovedFrom(child, test.authored, nil); got != test.want {
+			t.Errorf("planning pin %s: %t", name, got)
+		}
+		child = &tidev1.Stage{Spec: tidev1.StageSpec{ExecutionDependencies: test.observed}}
+		if got := inventory.pinsMovedFrom(child, nil, test.authored); got != test.want {
+			t.Errorf("execution pin %s: %t", name, got)
+		}
 	}
 }

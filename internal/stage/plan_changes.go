@@ -105,7 +105,12 @@ func ValidatePlanChangesRequest(ctx context.Context, reader client.Reader, scope
 		return fmt.Errorf("plan changes need the approval policy that holds this plan to be required and unchanged")
 	}
 	if ApprovalMatches(scope, digest) {
-		return fmt.Errorf("the plan is already approved")
+		// An approval cannot carry a plan whose prerequisite was replaced since.
+		if err := CheckPinsCurrent(ctx, reader, scope); err == nil {
+			return fmt.Errorf("the plan is already approved")
+		} else if !errors.Is(err, ErrPrerequisiteRevisionChanged) {
+			return err
+		}
 	}
 	if PlanChangesPending(scope) && !replanningStopped(scope) {
 		return fmt.Errorf("changes are already requested for this plan, and its planner has not finished")

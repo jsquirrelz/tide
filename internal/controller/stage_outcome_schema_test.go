@@ -70,7 +70,7 @@ var _ = Describe("Stage independent outcome execution schema", Label("envtest", 
 		output.Path, output.ExecutionID = "out.json", id
 		e.Output = &output
 		Expect(k8sClient.Status().Update(ctx, scope)).To(Succeed())
-		assertStageOutcomeSchemaRejects(ctx, scope, e, []string{"ack without cost"})
+		assertStageOutcomeSchemaRejects(ctx, scope, e, []string{"ack without cost", "unsettled hand-over"})
 		e = scope.Status.VerificationExecution
 		e.Settled, e.SettledCostCents = true, new(int64(1))
 		Expect(k8sClient.Status().Update(ctx, scope)).To(Succeed())
@@ -78,6 +78,23 @@ var _ = Describe("Stage independent outcome execution schema", Label("envtest", 
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(scope), scope)).To(Succeed())
 		Expect(scope.Status.PlannerExecution).To(BeNil(), "outcome checks cannot overwrite authoring")
 		Expect(scope.Status.VerificationExecution.SettledCostCents).To(Equal(new(int64(1))))
+
+		// Only the hand-over of a rescope clears the receipt it settled.
+		handOver := func(from, to string) error {
+			GinkgoHelper()
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(scope), scope)).To(Succeed())
+			rescope := &tidev1.StageRescopeStatus{RequestID: "replace", From: tidev1.StageRevisionKey{Revision: 1, PlanDigest: strings.Repeat("a", 64)}, ToRevision: 2, State: from}
+			scope.Status.Rescope = rescope
+			Expect(k8sClient.Status().Update(ctx, scope)).To(Succeed())
+			cleared := scope.DeepCopy()
+			cleared.Status.Rescope.State = to
+			cleared.Status.VerificationExecution = nil
+			return k8sClient.Status().Update(ctx, cleared)
+		}
+		Expect(handOver("Draining", "Superseding")).NotTo(Succeed())
+		Expect(handOver("Draining", "Planning")).NotTo(Succeed())
+		Expect(handOver("Superseding", "Complete")).NotTo(Succeed())
+		Expect(handOver("Superseding", "Planning")).To(Succeed())
 	})
 })
 
@@ -100,6 +117,14 @@ func assertStageOutcomeSchemaRejects(ctx context.Context, scope *tidev1.Stage, e
 		case "unadmitted revision", "changed revision":
 			e.Revision.PlanDigest = strings.Repeat("f", 64)
 		case "erase":
+			invalid.Status.VerificationExecution = nil
+		case "unsettled hand-over":
+			current := scope.DeepCopy()
+			current.Status.Rescope = &tidev1.StageRescopeStatus{RequestID: "replace", From: execution.Revision, ToRevision: 2, State: "Superseding"}
+			Expect(k8sClient.Status().Update(ctx, current)).To(Succeed())
+			current.DeepCopyInto(scope)
+			invalid = scope.DeepCopy()
+			invalid.Status.Rescope.State = "Planning"
 			invalid.Status.VerificationExecution = nil
 		case "early charge", "changed charge":
 			e.SettledCostCents = new(int64(11))

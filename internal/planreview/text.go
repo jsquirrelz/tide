@@ -33,6 +33,9 @@ func (p *Plan) Text(full bool) string {
 	out.head("Revision", fmt.Sprintf("%d, %s%s", p.Revision, p.State, otherRevisions(p)))
 	out.head("Digest", p.Digest)
 	out.head("Author", p.Author)
+	if p.ReadCommit != "" {
+		out.head("Commit", p.ReadCommit+", which the planner read")
+	}
 	out.section("Goal")
 	out.text(p.Goal)
 	out.request(p.Request)

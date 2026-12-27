@@ -98,6 +98,10 @@ func (r *StageReconciler) reconcileStagePlannerIntent(ctx context.Context, scope
 	return stagePlannerIntentResult(workErr)
 }
 
+// errStagePinsMoved ends the reconcile that moved a Stage's pins. The next one
+// plans from the changed Stage.
+var errStagePinsMoved = stageadmission.Wait("PrerequisiteMoved", time.Second, errors.New("the Stage now waits for the revision that replaced the one it named"))
+
 // stagePlannerIntentResult returns a planning preparation outcome for the
 // reconcile exit. A planning hold names its detail as a second cause, so it is
 // re-declared as one outcome; Lease contention is already one.
@@ -128,6 +132,19 @@ func (r *StageReconciler) prepareStagePlannerIntent(ctx context.Context, scope *
 		repo, err := r.stageRepository(scope)
 		if err != nil {
 			return err
+		}
+		// Work it waits for may have been replaced since the parent sealed.
+		moved := scope.DeepCopy()
+		if changed, err := stageadmission.MovePins(workCtx, r.APIReader, ancestry.Project, moved); err != nil {
+			return err
+		} else if changed && r.StageAdmissionEnabled {
+			if err := lease.CheckProject(workCtx, ancestry.Project); err != nil {
+				return err
+			}
+			if err := r.Patch(workCtx, moved, client.MergeFromWithOptions(scope, client.MergeFromWithOptimisticLock{})); err != nil {
+				return err
+			}
+			return errStagePinsMoved
 		}
 		// A manager restart with dispatch disabled can observe a later
 		// requested slot. Rebuild that slot and revalidate its original inputs.
@@ -229,11 +246,15 @@ func (r *StageReconciler) stagePlannerInputAt(ctx context.Context, repo *gogit.R
 	if scope.Status.PlannerExecution != nil {
 		revision = scope.Status.PlannerExecution.TargetRevision
 	}
-	base := ancestry.Project.Status.Git.BaseSHA
+	// The planner reads the accepted work that its Stage waited for.
+	base, err := stageadmission.PlanningBase(ctx, r.APIReader, repo, ancestry)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: planning base: %w", errStagePlanningHeld, err)
+	}
 	var repair *stageadmission.PlannerRepair
 	var changes *stageadmission.PlannerChanges
 	if stageadmission.PlanChangesPending(scope) {
-		// None of the refused plan's work started, so the base stays the Project's.
+		// None of the refused plan's work started, so there is nothing of it to read.
 		changes, err = stageadmission.NewPlannerChanges(ctx, repo, scope)
 		if err != nil {
 			return nil, nil, err

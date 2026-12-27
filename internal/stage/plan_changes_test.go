@@ -53,13 +53,13 @@ func waitingPlan(t *testing.T) (*tidev1.Project, *tidev1.Stage, *tidev1.StagePla
 	return project, stage, &tidev1.StagePlanChanges{Target: key, Feedback: "the importer uses the schema types, so it depends on schema", Actor: "reviewer", RequestedAt: now}
 }
 
-func validateChanges(t *testing.T, project *tidev1.Project, stage *tidev1.Stage, request *tidev1.StagePlanChanges) error {
+func validateChanges(t *testing.T, project *tidev1.Project, stage *tidev1.Stage, request *tidev1.StagePlanChanges, others ...client.Object) error {
 	t.Helper()
 	scheme := runtime.NewScheme()
 	if err := tidev1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
-	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(project, stage).Build()
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(append(others, project, stage)...).Build()
 	var stored tidev1.Stage
 	if err := c.Get(t.Context(), client.ObjectKeyFromObject(stage), &stored); err != nil {
 		t.Fatal(err)
@@ -109,6 +109,27 @@ func TestPlanChangesRequireAnUnapprovedPlannerPlan(t *testing.T) {
 				t.Fatalf("got %v, want %q", err, test.want)
 			}
 		})
+	}
+}
+
+// An approval binds a plan that names its prerequisites. Once an operator
+// replaced one of those, nothing can admit the plan, so it may go back.
+func TestApprovedPlanGoesBackOnceItsPrerequisiteWasReplaced(t *testing.T) {
+	t.Parallel()
+	for revision, want := range map[int64]string{1: "", 2: "already approved"} {
+		project, stage, request := waitingPlan(t)
+		p := stage.Status.PendingRevision
+		stage.Status.Approval = &tidev1.StageApprovalRecord{ProjectUID: stage.Spec.ProjectRef.UID, StageUID: string(stage.UID), Key: p.Key, ArtifactHash: p.Artifact.SHA256, EffectivePolicyDigest: p.EffectivePolicyDigest, ApprovedAt: metav1.Now(), Actor: "other"}
+		producer := stage.DeepCopy()
+		producer.Name, producer.UID, producer.Spec.Plan.Revision = "producer", "producer-uid", 2
+		producer.Status = tidev1.StageStatus{Superseded: []tidev1.SupersededStageRevision{{Request: tidev1.StageRescope{From: p.Key, ToRevision: 2}, Admission: tidev1.StageAdmissionRecord{Key: p.Key, Seal: strings.Repeat("f", 64)}}}}
+		stage.Spec.ExecutionDependencies = []tidev1.StagePrerequisite{{Target: tidev1.ScopeRef{Kind: kindStage, Name: "producer", UID: "producer-uid"}, Revision: revision, Evidence: evidenceAccepted}}
+		if err := validateChanges(t, project, stage, request, producer); want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Errorf("prerequisite revision %d: got %v, want %q", revision, err, want)
+		}
+		if err := validateChanges(t, project, stage, request); err == nil || !strings.Contains(err.Error(), "not found") {
+			t.Errorf("prerequisite revision %d without its Stage: %v", revision, err)
+		}
 	}
 }
 

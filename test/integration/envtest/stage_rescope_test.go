@@ -124,7 +124,7 @@ var _ = Describe("Stage rescope", Label("envtest", "stage-rescope"), func() {
 		digest := prior.Spec.Plan.Digest
 		output, err := request(digest, ref, "--dry-run")
 		Expect(err).NotTo(HaveOccurred(), output)
-		Expect(output).To(ContainSubstring(consumer.Name))
+		Expect(output).To(ContainSubstring(consumer.Name + " has no plan yet and plans from the new revision"))
 		_, err = request(strings.Repeat("b", 64), ref, "--force")
 		Expect(err).To(HaveOccurred())
 		bad := ref
@@ -246,6 +246,8 @@ var _ = Describe("Stage rescope", Label("envtest", "stage-rescope"), func() {
 		Expect(job.DeletionTimestamp).To(BeNil())
 		Expect(job.Spec.Suspend).To(HaveValue(BeFalse()))
 		Expect(stage.VerifyTaskContainingAdmission(ctx, k8sClient, repo, sibling)).To(Succeed())
+		// The join was never planned, so its pins follow left to the new revision
+		// and it plans from that. Only the installed webhook can admit the move.
 		Eventually(func() (string, error) {
 			_, err := sr.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(consumer)})
 			if err != nil {
@@ -256,9 +258,29 @@ var _ = Describe("Stage rescope", Label("envtest", "stage-rescope"), func() {
 				return c.Reason, nil
 			}
 			return "", nil
-		}, "20s", "200ms").Should(Equal("PrerequisiteRevisionChanged"))
-		Expect(consumer.Spec).To(Equal(pinned.Spec))
-		Expect(consumer.Status.PlannerExecution).To(BeNil())
+		}, "20s", "200ms").Should(Equal("PlannerIntentRecorded"))
+		moved := pinned.Spec.DeepCopy()
+		for _, pins := range [][]tidev1.StagePrerequisite{moved.PlanningPrerequisites, moved.ExecutionDependencies} {
+			for i := range pins {
+				if pins[i].Target.UID == string(left.UID) {
+					pins[i].Revision = 2
+				}
+			}
+		}
+		Expect(consumer.Spec.PlanningPrerequisites).To(ConsistOf(moved.PlanningPrerequisites))
+		Expect(consumer.Spec.ExecutionDependencies).To(ConsistOf(moved.ExecutionDependencies))
+		planned, err := stage.ReadPlannerExecutionInput(ctx, repo, consumer)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(planned.Scope.PlanningPrerequisites).To(Equal(consumer.Spec.PlanningPrerequisites))
+		for _, forged := range []func(*tidev1.Stage){
+			func(s *tidev1.Stage) { s.Spec.PlanningPrerequisites[0].Revision = 1 },
+			func(s *tidev1.Stage) { s.Spec.PlanningPrerequisites = nil },
+			func(s *tidev1.Stage) { s.Spec.ExecutionDependencies = s.Spec.ExecutionDependencies[:1] },
+		} {
+			changed := consumer.DeepCopy()
+			forged(changed)
+			Expect(k8sClient.Update(ctx, changed)).To(MatchError(ContainSubstring("prerequisites move only")))
+		}
 		Expect(consumer.Status.AdmittedRevision).To(BeNil())
 		Expect(r.Deps.Reservations.TotalReservedForProject(p)).To(Equal(int64(250)))
 		refresh(p)

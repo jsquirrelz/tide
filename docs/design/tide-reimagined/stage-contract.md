@@ -162,8 +162,30 @@ A newly created, unplanned Stage targets its first proposal revision, 1. A Stage
 with a supplied plan targets that plan's own revision; neither uses the containing
 parent's revision. A Task targets its owning Stage plan revision.
 
-References to an existing scope pin its revision. A changed target revision
-invalidates the affected edge until an explicit plan update/revalidation.
+References to an existing scope pin its revision. A pin is set before the target
+has a plan, so it means that Stage's work from the named revision on. Who replaces
+the plan decides what happens to the pin:
+
+- **The Stage's own planner**, because an operator sent the plan back unapproved or
+  because the independent check refused its result. The pin follows to the new
+  revision. Neither plan was accepted, and the goal the dependent relies on is the
+  same. The dependent's declaration stays as it was reviewed.
+- **A rescope.** It brings new work, so it invalidates the edge until the dependent
+  is revised. The same holds for every earlier revision. An admitted dependent needs
+  a rescope of its own. One that was never admitted moves its pin to the new revision
+  when it is about to plan: at once if it has no plan, or after an operator sent back
+  the plan that was written from the old work. No other write changes a pin.
+
+A supplied plan answers for its own revision only. A pin to a revision that the
+target has not reached is an error.
+
+The containing manifest keeps the pin as it was reviewed. Its owner accepts a child
+whose pin moved forward to a revision that replaced the named one.
+
+Rejected: rewriting the pin of a dependent whose plan is approved or waits for a
+decision, because a person reviewed that plan against the old work; and a pin that
+names no revision, because a rescope could then
+change what an approved plan depends on without anybody seeing it.
 
 For each graph, expand Stage references over the required descendant work and
 include completion barriers. Reject self edges, cycles after expansion,
