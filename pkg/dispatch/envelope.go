@@ -462,6 +462,11 @@ type EnvelopeOut struct {
 	// a successful envelope alone is not admission or acceptance.
 	StageProposal json.RawMessage `json:"stageProposal,omitempty"`
 
+	// PlanQuestions is what the worker still doubts about a complete and valid
+	// StageProposal, after its planner had the chance to answer. It is for the
+	// person who reviews the plan and never refuses one.
+	PlanQuestions []string `json:"planQuestions,omitempty"`
+
 	// StageTaskCheck carries native independent process/checkpoint evidence.
 	// It never establishes Task or containing Stage acceptance alone.
 	StageTaskCheck *StageTaskCheckResult `json:"stageTaskCheck,omitempty"`

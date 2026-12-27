@@ -506,14 +506,26 @@ carries it in `EnvelopeOut.stageProposal`:
 - The final call completes the plan. The worker writes `version`, `manifest` and
   `taskPrompts`, with children in the order first submitted, and validates the
   whole document. A refusal keeps the children.
-- A complete and valid plan of Tasks goes back once when the worker doubts it: the
-  goal or a prompt names a file that is not in the repository and that no Task
-  writes; a Task uses a sibling's file or module without waiting for it; or every
-  Task sets its own checks, which the goal does not spell out, and none runs one of
-  the Project's. The planner corrects the plan or says in `planningMarkdown` why it
-  is right. These rules read prose, so the second answer always stands, and so does
-  the plan if no answer comes. The worker does not ask when few rounds or little time
-  are left.
+- A complete and valid plan of Tasks goes back once when the worker doubts it. The
+  planner corrects the plan or says in `planningMarkdown` why it is right. The
+  worker asks when:
+  - the goal or a prompt names a file that is not in the repository and that no Task
+    writes;
+  - a prompt tells its executor to change a file that is not among the Task's;
+  - a Task uses a sibling's file or module without waiting for it;
+  - a prompt asks its executor for a commit, a clean worktree or the integrated
+    result. The executor works before the commit, which TIDE makes;
+  - a criterion looks for uncommitted changes. Every check gets a clean checkout of
+    committed work, so a criterion compares commits;
+  - every Task sets its own checks, which the goal does not spell out, and none runs
+    one of the Project's.
+- These rules read prose, so the second answer always stands, and so does the plan if
+  no answer comes. The worker does not ask when few rounds or little time are left.
+  What it still doubts goes into `EnvelopeOut.planQuestions`, which never refuses a
+  plan: [`tide plan show`](../../cli.md#read-a-plan-first-plan-show-and-plan-diff)
+  puts it in front of the reviewer. The manager decodes planner output strictly, so
+  one that does not know the field refuses the run: upgrade the manager before the
+  worker image, and roll the worker image back first.
 - The draft lives as long as one dispatch and is never persisted.
 
 Rejected: the whole plan in one call, because one wrong character lost every

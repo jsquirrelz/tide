@@ -463,9 +463,12 @@ def _handle_planner_result(
     except (ValueError, TypeError) as exc:
         return _fail_emission_miss(in_path, stub_path,
                                    f"{EMISSION_MISS_REASON}: invalid Stage proposal: {str(exc)[:1024]}", usage=usage, stage_env=env)
+    proposal = emission.model_dump(mode="json", exclude_none=True)
+    # What the planner kept after it was asked, and what it was never asked: the
+    # person who reviews the plan decides about these.
     envelope.write_envelope_out(_out_path_for(in_path), exit_code=0,
                                 result="Stage proposal emitted", terminal_reason="completed",
-                                stage_proposal=emission.model_dump(mode="json", exclude_none=True), usage=usage,
+                                stage_proposal=proposal, plan_questions=schema.questions(proposal), usage=usage,
                                 **_stage_output_identity(env))
     envelope.write_termination_stub(stub_path, exit_code=0, reason="Stage proposal emitted",
                                     terminal_reason="completed", usage=usage)

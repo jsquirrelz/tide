@@ -33,6 +33,29 @@ MAX_FILE_LIST_BYTES = 16 * 1024 * 1024
 # A directory with a dot is a host name, a pair of files or a relative path.
 _NAMED_FILE = re.compile(r"(?<![\w./@:-])(?:\.?[\w-]+/)+[\w-]+(?:\.[\w-]+)*\.[A-Za-z]\w*(?![\w/])")
 
+# Prose is read one sentence at a time, because a "do not" reaches no further.
+_SENTENCE = re.compile(r"(?<=[.!?;])\s+|\n+")
+_NEGATION = re.compile(r"\b(?:not|never|no|nor|without|cannot)\b|n't\b", re.IGNORECASE)
+_WHO_COMMITS = re.compile(r"\b(?:TIDE|workers?|checkers?|controller|orchestrator)\b")
+
+# An executor finishes before its work is committed, and TIDE commits it.
+_ASKS_FOR_COMMIT = re.compile(
+    r"\bgit (?:commit|push)\b|\bcommit (?:your|the|all|these) (?:changes?|work|edits?|files?|additions?|results?)\b"
+    r"|\bintegrated (?:checkpoint|commit|result|stage)\b|\bleave (?:your |the |a )?(?:worktree|working tree|checkout) clean\b"
+    r"|\bgit diff(?: +-\S+)* +[\w/~^]\S*?(?:\.\.\.?| +)HEAD\b", re.IGNORECASE)
+_FORBIDS_CHANGES = re.compile(r"\bnot leave\b.{0,40}\b(?:dirty|uncommitted)\b", re.IGNORECASE)
+
+# A check reads committed work from a clean checkout, so there is nothing to list.
+_UNCOMMITTED = re.compile(r"\bgit status\b|\bworking tree\b|\bworktree\b|\buncommitted\b", re.IGNORECASE)
+_LISTS_CHANGES = re.compile(
+    r"\bonly\b|\bother than\b|\bexcept\b|\bapart from\b|\bno other\b|\b(?:as|is|are) (?:new|modified|changed|added)\b", re.IGNORECASE)
+_NO_CRITERION = re.compile(r"\boptional\b|\bno check\b|\bclean checkout\b", re.IGNORECASE)
+
+_EDITED_FILE = r"(?:the )?(?:file )?[\x60\"']?((?:\.?[\w-]+/)*[\w-]+(?:\.[\w-]+)*\.[A-Za-z]\w*)"
+_EDITS = re.compile(
+    rf"\b(?:edit|update|modify|change|extend|rewrite|delete|remove|rename) {_EDITED_FILE}"
+    rf"|\b(?:add|register|append|insert|declare|wire|put)\b[^.;\n]{{0,80}}?\b(?:in|to|into) {_EDITED_FILE}", re.IGNORECASE)
+
 
 def _relative_path(path: str) -> bool:
     return (
@@ -304,6 +327,12 @@ def _uses(prompt: str, path: str) -> bool:
     return any(_same_file(named, path) for named in _NAMED_FILE.findall(prompt)) or re.search(module, prompt) is not None
 
 
+def _asked(pattern: re.Pattern, prompt: str) -> list[re.Match]:
+    """Where a prompt asks for something, and does not forbid it or say who else does it."""
+    return [found for sentence in _SENTENCE.split(prompt) if not _WHO_COMMITS.search(sentence)
+            for found in pattern.finditer(sentence) if not _NEGATION.search(sentence[:found.start()])]
+
+
 def _doubts(body: dict, goal: str, files: list[str] | None, checks: list[str], repair: bool) -> list[str]:
     """What looks wrong in a valid plan of Tasks. Prose is read by rule here, and
     a plan can have its reasons, so each one is a question to its planner."""
@@ -315,8 +344,24 @@ def _doubts(body: dict, goal: str, files: list[str] | None, checks: list[str], r
     said = {key: prompts[spec["promptPath"]] for key, spec in specs.items()}
     doubts = []
 
+    # A repair keeps the criteria it was judged by.
+    if not repair and (vague := [item["id"] for item in body["acceptance"] if any(
+            _UNCOMMITTED.search(sentence) and _LISTS_CHANGES.search(sentence) and not _NO_CRITERION.search(sentence)
+            for sentence in _SENTENCE.split(item["description"]))]):
+        doubts.append(f"criterion {_shown(vague)} looks for uncommitted changes, but every check gets a clean checkout of committed work. "
+                      "Compare the base commit with the checked commit")
+    if early := [key for key, prompt in said.items()
+                 if _asked(_ASKS_FOR_COMMIT, prompt) or any(map(_FORBIDS_CHANGES.search, _SENTENCE.split(prompt)))]:
+        doubts.append(f"Task {_shown(early)} asks its executor for a commit, or for work that is already committed. An executor works before "
+                      "that and leaves its changes in the worktree, which TIDE then commits")
+
     if files is not None:
         there = [*files, *(path for paths in writes.values() for path in paths)]
+        for key, prompt in said.items():
+            edited = dict.fromkeys(path for found in _asked(_EDITS, prompt) for path in found.groups() if path)
+            if foreign := [path for path in edited if any(_same_file(path, held) for held in there)
+                           and not any(_same_file(path, held) or path.startswith(held + "/") for held in writes[key])]:
+                doubts.append(f"Task {_shown([key])} is told to change {_shown(foreign)}, which is not among its files. Its work would be refused")
         named = dict.fromkeys(path for text in (goal, *said.values()) for path in _NAMED_FILE.findall(text))
         if missing := [path for path in named if not any(_same_file(path, held) or path.startswith(held + "/") for held in there)]:
             doubts.append(f"the goal or a prompt names {_shown(missing)}, which is not in the repository and which no Task writes")
@@ -579,8 +624,14 @@ evidence. Declare dependencies, never a schedule or waves. Independent work may
 run concurrently, so serialize Tasks that would conflict on files. Every Task
 must change its declared files; a Task with no change fails. Never add a Task
 that only runs tests or verifies: TIDE verifies each Task and the Stage itself.
-Every check runs on a clean checkout of the committed work, so no criterion may
-depend on what git status shows.
+
+Know who sees what. An executor starts from the accepted work of the Tasks it
+waits for. It never commits, and leaves its changes uncommitted in its worktree.
+TIDE then commits them, and only the declared files may differ. Every check, of a
+Task or of this Stage, gets a clean checkout of committed work. So a Task prompt
+never asks for a commit, a clean tree or the integrated result, and a criterion
+never relies on git status: it compares the base commit with the checked commit.
+TIDE numbers the revisions, so write no revision number into planningMarkdown.
 
 A plan without children requires noWork in the StagePlannerEmission call, with
 committed evidence references; it is a proposal for independent acceptance,

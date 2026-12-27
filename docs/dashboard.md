@@ -80,6 +80,9 @@ that the operator runs via `tide approve …` (or `kubectl annotate …`)
 against the cluster. No tokens in the browser; no apiserver proxy with
 write verbs; no per-user auth surface on the dashboard itself.
 
+`tide plan show` and `tide plan diff` read a plan through this API; see
+[the reference](cli.md#read-a-plan-first-plan-show-and-plan-diff).
+
 This design avoids needing dashboard SA RBAC beyond `{get, list, watch}`
 (DASH-05). Phase 5 docs cover delegation patterns (OIDC in front of the
 ingress) for multi-tenant clusters.
