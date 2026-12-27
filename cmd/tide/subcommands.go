@@ -34,6 +34,7 @@ func registerSubcommands(root *cobra.Command) {
 
 	// Plan 04-08 — real write-back verbs (approve / reject / cancel / resume / tail).
 	root.AddCommand(newPlanCmd())
+	root.AddCommand(newAttemptsCmd())
 	root.AddCommand(newApproveCmd())
 	root.AddCommand(newRequestChangesCmd())
 	root.AddCommand(newRejectCmd())

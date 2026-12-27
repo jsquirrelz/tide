@@ -29,6 +29,7 @@ import (
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	"github.com/jsquirrelz/tide/internal/taskattempts"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
 
 	gogit "github.com/go-git/go-git/v5"
@@ -200,6 +201,15 @@ func (a *taskAttempts) recoverFromCheckpoints(ctx context.Context, dependent *ti
 	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(a.project), a.project)).To(Succeed())
 	Expect(a.work.Status.LoopStatus.CostCents).To(Equal(2*41+reserved+13), "every attempt is charged once, the killed one as it was reserved")
 	Expect(fault.creates).To(Equal(4), "three executors and one check")
+	attempts := a.attempts(ctx, a.work.Name)
+	Expect(attempts).To(HaveLen(3))
+	Expect([]string{attempts[0].StartCommit, attempts[1].StartCommit, attempts[2].StartCommit}).To(Equal([]string{base, half, more}))
+	Expect([]bool{attempts[0].StartUnchecked, attempts[1].StartUnchecked, attempts[2].StartUnchecked}).To(Equal([]bool{false, true, true}))
+	Expect(attempts[1].Execution).To(BeNil(), "the killed worker reported nothing")
+	Expect(attempts[1].Checkpoint.Commit).To(Equal(more))
+	Expect(attempts[2].Candidate).To(Equal(accepted))
+	Expect(attempts[2].Next).To(Equal("its independent check decides"))
+	Expect(a.attempts(ctx, "no such Task")).To(BeEmpty())
 	Expect(a.reconcile(dependent)).To(Succeed())
 	Expect(dependent.Status.StageExecution).NotTo(BeNil(), "accepted work must release its dependent: %+v", dependent.Status.Conditions)
 	a.release(ctx, dependent)
@@ -231,7 +241,29 @@ func (a *taskAttempts) exhaust(ctx context.Context, dependent *tidev1.Task, faul
 	Expect(dependent.Status.StageExecution).To(BeNil())
 	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(a.project), a.project)).To(Succeed())
 	Expect(a.work.Status.LoopStatus.CostCents).To(Equal(int64(3*41)), "every attempt is charged once")
+	attempts := a.attempts(ctx, a.work.Spec.StageRef.ChildKey)
+	Expect(attempts).To(HaveLen(3))
+	Expect(attempts[0].Next).To(Equal("attempt 2 followed"))
+	Expect(attempts[2].Next).To(Equal("nothing, because it was the last of 3"))
+	Expect(attempts[2].StartCommit).To(Equal(attempts[1].Checkpoint.Commit))
+	Expect(attempts[2].Checkpoint).To(HaveValue(Equal(taskattempts.Checkpoint{Commit: saved, Files: 1})))
+	Expect(attempts[2].Execution.EndedBy).To(Equal(dispatch.RunWallClock))
 	a.release(ctx, dependent)
+}
+
+// attempts is what tide attempts shows of the Task that name selects.
+func (a *taskAttempts) attempts(ctx context.Context, name string) []taskattempts.Attempt {
+	GinkgoHelper()
+	var tasks tidev1.TaskList
+	Expect(k8sClient.List(ctx, &tasks, client.InNamespace(a.work.Namespace))).To(Succeed())
+	history, err := taskattempts.Read(ctx, a.repo, a.project, tasks.Items, name)
+	Expect(err).NotTo(HaveOccurred())
+	if len(history.Tasks) == 0 {
+		return nil
+	}
+	Expect(history.Tasks).To(HaveLen(1))
+	Expect(history.Tasks[0].Name).To(Equal(a.work.Name))
+	return history.Tasks[0].Attempts
 }
 
 func (a *taskAttempts) release(ctx context.Context, tasks ...*tidev1.Task) {

@@ -557,6 +557,47 @@ tide completion powershell > $PROFILE/tide-completion.ps1
 Provided by cobra's built-in `completion` subcommand. See
 §4 below for the Krew-renamed-binary form.
 
+### 3.13 `attempts` — what each Task attempt did
+
+```bash
+tide attempts my-project --namespace my-namespace
+tide attempts my-project --namespace my-namespace --task write-docs
+```
+
+```
+Task write-docs (task-1a2b), Stage stage-3c4d revision 2
+  Attempt 1: Failed, ended by wall-clock
+    reason       wall-clock-exhausted: used 1140 of its 1200 seconds (caps.wallClockSeconds). …
+    time         used 19m0s of 20m0s, the last 1m0s kept to finish; model 15m21s, tools 3m33s
+    replies      78 of 100
+    last request took 19s; allowed 20s, normally 10m0s; 1m20s were left
+    tokens       3000 in (1000 cached), 200 out
+    cost         37 cents, of at most 900
+    started from 5e6f…
+    kept         7a8b…, 2 changed files that nothing has checked
+    next         attempt 2 followed
+```
+
+`ended by` is one of:
+
+| Value | Meaning | What follows |
+|---|---|---|
+| `finished` | The model ended the run itself | The independent check |
+| `wall-clock`, `model-rounds`, `token-limit`, `budget` | The run used up that limit | The check, if only declared files changed; otherwise another attempt from the kept work. Both wait for money when the budget is used up |
+| `no-progress`, `repeated-calls` | The run changed nothing for 60 replies, or repeated itself | The same |
+| `terminated` | Kubernetes or a person stopped the Pod | Another attempt, from the kept work |
+| `provider-timeout`, `provider-unavailable` | The provider had its full time and did not answer, or failed | Nothing by itself. The work is kept |
+| `billing` | The provider's credit is used up | Nothing until `tide resume` |
+| `error` | Anything else | Another attempt |
+
+"Another attempt" always stays within `maxAttemptsPerTask`. A `kept` commit is no
+result: nothing has checked it, and it is on no branch. `git show <commit>` prints it in
+the Project's repository on the workspace volume.
+
+The command reads `GET /api/v1/projects/{name}/attempts?namespace=…[&task=…]` as
+[`plan show`](#read-a-plan-first-plan-show-and-plan-diff) does and needs the same access.
+It shows what the receipts hold, so attempts of an older worker have no times.
+
 ---
 
 ## 4. Completion

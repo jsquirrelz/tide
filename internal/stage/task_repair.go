@@ -32,12 +32,44 @@ const (
 	taskRepairInputVersion    = 4
 	repairFindingsMaxCount    = 10
 	taskRepairFindingMaxBytes = 1200
+	defaultTaskAttempts       = 3
 )
 
 // ErrTaskNotRepairable marks a settled attempt that another one cannot repair:
 // its check asks for a person or approved it, its provider failed, its model
 // never ran, or it left no result to start from.
 var ErrTaskNotRepairable = errors.New("task attempt is not repairable")
+
+// NoFurtherTaskAttempt says what stands against another attempt after a failed
+// one, or nothing. A hold can still delay an attempt that nothing stands against.
+func NoFurtherTaskAttempt(out dispatch.EnvelopeOut, progress *TaskProgress, attempt, limit int32) string {
+	switch {
+	case dispatch.IsBillingExhaustion(out):
+		return "the provider's credit is used up"
+	case dispatch.IsProviderFailure(out):
+		return "a provider's failure is not retried by itself"
+	case failedOutsideItsWork(out, progress):
+		return "nothing shows that its model ran"
+	case attempt >= limit:
+		return fmt.Sprintf("it was the last of %d", limit)
+	}
+	return ""
+}
+
+func failedOutsideItsWork(out dispatch.EnvelopeOut, progress *TaskProgress) bool {
+	ran := out.Usage.Iterations != 0 || out.Usage.InputTokens != 0 || out.Usage.OutputTokens != 0
+	stopped := out.Execution != nil && out.Execution.EndedBy == dispatch.RunTerminated
+	return dispatch.IsProviderFailure(out) || !ran && !stopped && progress == nil
+}
+
+// TaskAttemptLimit bounds every executor attempt of one Task revision, the
+// first included.
+func TaskAttemptLimit(project *tidev1.Project) int32 {
+	if limit := project.Spec.MaxAttemptsPerTask; limit > 0 {
+		return limit
+	}
+	return defaultTaskAttempts
+}
 
 // TaskRepairSource names the settled attempt that the next one repairs. CheckID
 // is empty when the executor itself failed.
@@ -141,9 +173,7 @@ func ReadTaskRepair(ctx context.Context, repo *gogit.Repository, task *tidev1.Ta
 // A provider's failure stays with the operator, whatever was saved. A worker that
 // was killed reported nothing, so only its verified checkpoint shows that it ran.
 func failedTaskRepair(input *TaskInput, e tidev1.StageTaskExecution, out dispatch.EnvelopeOut, progress *TaskProgress) (*TaskRepair, error) {
-	ran := out.Usage.Iterations != 0 || out.Usage.InputTokens != 0 || out.Usage.OutputTokens != 0
-	stopped := out.Execution != nil && out.Execution.EndedBy == dispatch.RunTerminated
-	if dispatch.IsProviderFailure(out) || !ran && !stopped && progress == nil {
+	if failedOutsideItsWork(out, progress) {
 		return nil, fmt.Errorf("%w: executor %s failed outside its own work", ErrTaskNotRepairable, e.ID)
 	}
 	cause := strings.TrimSpace(out.Reason)
