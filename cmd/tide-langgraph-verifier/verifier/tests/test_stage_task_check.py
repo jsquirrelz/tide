@@ -182,9 +182,9 @@ def test_checkpoint_changed_after_inference_preserves_usage_and_rejects_result(c
     assert out["usage"] == stub["usage"] and out["usage"]["inputTokens"] == 11
 
 
-@pytest.mark.parametrize("failure", ["connection", "timeout", "disconnected", "ordinary", "local", "changed"])
+@pytest.mark.parametrize("failure", ["connection", "timeout", "disconnected", "deadline", "ordinary", "local", "changed"])
 def test_transport_failure_requires_intact_checkpoint_and_typed_cause(check_input, failure):
-    from verifier import __main__ as entrypoint
+    from verifier import __main__ as entrypoint, run_budget
 
     in_path, worktree, body = check_input
 
@@ -196,6 +196,9 @@ def test_transport_failure_requires_intact_checkpoint_and_typed_cause(check_inpu
             (worktree / "unexpected").write_text("changed")
         if failure == "timeout":
             raise httpx.ReadTimeout("timeout")
+        if failure == "deadline":
+            # The check's own time ended its last request. Nothing judged the work.
+            raise run_budget.DeadlineReached("used 900 of its 900 seconds")
         if failure == "disconnected":
             # The relay aborts its downstream connection when the upstream round trip fails.
             raise RuntimeError("inference failed") from httpx.RemoteProtocolError("Server disconnected without sending a response.")

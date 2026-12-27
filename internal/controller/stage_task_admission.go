@@ -167,22 +167,49 @@ func (r *TaskReconciler) stageTaskExecutorStopped(ctx context.Context, task *tid
 	recovery := stageTaskReplacement(e.Parent)
 	switch e.State {
 	case stageExecutionFailed:
-		outcome := "without a readable result"
-		if e.Output != nil && task.Spec.ProjectRef != nil {
-			if repo, err := openStageRepository(r.StageWorkspaceRoot, task.Spec.ProjectRef.UID); err == nil {
-				if out, err := stageadmission.ReadTaskOutput(ctx, repo, task, *e.Output); err == nil {
-					outcome = "with " + string(out.TerminalReason)
-					if cause := failureText(out.Reason); cause != "" {
-						outcome += ": " + cause
-					}
-				}
-			}
-		}
-		return stageadmission.TaskExecutorFailedReason, fmt.Sprintf("Executor %s attempt %d failed %s, and no further attempt started. %s", e.ID, e.Attempt, outcome, recovery)
+		outcome, why, kept := r.stageTaskExecutorFailure(ctx, task)
+		return stageadmission.TaskExecutorFailedReason, fmt.Sprintf("Executor %s attempt %d failed %s, and no further attempt started%s. %s%s", e.ID, e.Attempt, outcome, why, kept, recovery)
 	case stageExecutionUnknown:
 		return stageadmission.TaskExecutorUnknownReason, fmt.Sprintf("Executor %s stopped without a result and keeps its reserved charge. %s", e.ID, recovery)
 	}
 	return "", ""
+}
+
+// stageTaskExecutorFailure explains a failed attempt that nothing follows: how it
+// ended, what stands against another attempt, and where its unfinished work is.
+func (r *TaskReconciler) stageTaskExecutorFailure(ctx context.Context, task *tidev1.Task) (outcome, why, kept string) {
+	e, outcome := task.Status.StageExecution, "without a readable result"
+	if e.Output == nil || task.Spec.ProjectRef == nil {
+		return outcome, "", ""
+	}
+	repo, err := openStageRepository(r.StageWorkspaceRoot, task.Spec.ProjectRef.UID)
+	if err != nil {
+		return outcome, "", ""
+	}
+	out, err := stageadmission.ReadTaskOutput(ctx, repo, task, *e.Output)
+	if err != nil {
+		return outcome, "", ""
+	}
+	outcome = "with " + string(out.TerminalReason)
+	if cause := failureText(out.Reason); cause != "" {
+		outcome += ": " + cause
+	}
+	switch {
+	case dispatch.IsBillingExhaustion(out):
+		why = ", because the provider's credit is used up"
+	case dispatch.IsProviderFailure(out):
+		why = ", because a provider's failure is not retried by itself"
+	default:
+		if project, err := r.observedStageTaskProject(ctx, task); err == nil && e.Attempt >= taskAttemptLimit(project) {
+			why = fmt.Sprintf(", because it was the last of %d", e.Attempt)
+		}
+	}
+	if input, err := stageadmission.ReadTaskExecutionInput(ctx, repo, task); err == nil {
+		if progress, err := stageadmission.ReadTaskProgress(ctx, repo, input, e); err == nil && progress != nil {
+			kept = fmt.Sprintf("Its unfinished work is kept as commit %s, which changes %d files and which no check has seen. ", progress.Commit, progress.Files)
+		}
+	}
+	return outcome, why, kept
 }
 
 // An Unknown check has no result, and its attempt never redispatches, so the

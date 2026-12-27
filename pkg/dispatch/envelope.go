@@ -213,6 +213,11 @@ type EnvelopeIn struct {
 	// SharedContext/Dispatch/Dev.
 	RepairFindings []RepairFinding `json:"repairFindings,omitempty"`
 
+	// StartUnchecked says that this repair's worktree starts from the checkpoint
+	// of an attempt that was cut off. No check has seen that work, so it may be
+	// complete, and the executor may hand it in without adding anything.
+	StartUnchecked bool `json:"startUnchecked,omitempty"`
+
 	// FanoutMaxShape is the per-shape fan-out ceiling (Phase 56 FAN-02, D-11)
 	// a planner is told it may give a Task tidepool block. Zero/omitted means
 	// fan-out is dark and the prompt is unchanged. No controller path sets
@@ -437,6 +442,10 @@ type EnvelopeOut struct {
 	// don't populate it don't serialize a "runEvidence: null" placeholder.
 	RunEvidence *RunEvidence `json:"runEvidence,omitempty"`
 
+	// Execution says what a Stage dispatch did with its time and rounds and why
+	// its model loop ended. Absent on other dispatches and from older workers.
+	Execution *ExecutionReport `json:"execution,omitempty"`
+
 	// Reduce carries a tidepool judge reduce dispatch's winner selection
 	// (Phase 56 FAN-01 D-04's LLM execution class). Populated by
 	// cmd/claude-subagent from the workspace reduce.json file the judge
@@ -520,6 +529,11 @@ type Caps struct {
 	// OutputTokens is the maximum cumulative output tokens across all LLM
 	// calls in this task.
 	OutputTokens int64 `json:"outputTokens"`
+
+	// FinishSeconds is the last part of WallClockSeconds, in which the worker
+	// asks its model nothing more and saves and reports its work. Zero lets the
+	// worker choose.
+	FinishSeconds int `json:"finishSeconds,omitempty"`
 }
 
 // Usage carries the token and cost tally reported by the harness in

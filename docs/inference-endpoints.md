@@ -63,7 +63,8 @@ For example, set `{"planning":2700}` and select `planning` in
 attempt. Unlisted endpoints and unnamed providers retain the 1800-second
 default. Root and nested Stage planners share the selection. Repair planners
 also respect the time left in the verification loop. Task workers and
-verifiers retain their own budgets, even when using the same endpoint.
+verifiers retain their own budgets, even when using the same endpoint. A
+Project's `subagent.levels.stage.limits.wallClockSeconds` wins over this map.
 
 The manager records the wall clock in the immutable planner input. The
 Job adds 60 seconds of grace and its credential adds another five minutes
@@ -82,6 +83,25 @@ server sends nothing for that long. A server that does not stream sends nothing
 until its reply is complete, so set the field above the longest reply that you
 expect. Without it the limit is 600 seconds. A request never outlives its Job,
 so raise the Stage planner deadline with it.
+
+## Slow and local models
+
+A model that needs a minute for a reply gets few replies into a run that was sized
+for a faster one. Give its Projects time, and let the end of progress stop a run
+that gets nowhere:
+
+```yaml
+spec:
+  subagent:
+    levels:
+      stage: {endpoint: private-coder, limits: {wallClockSeconds: 7200}}
+      task: {endpoint: private-coder, limits: {wallClockSeconds: 14400, finishSeconds: 120}}
+```
+
+Set `requestTimeoutSeconds` above the longest reply that you expect, including the
+time to read a long prompt after another run used the server. Checkpoints need no
+setting: they cost no inference, and a run that is cut off anyway continues from the
+last one.
 
 The field is part of the profile digest. A profile without it keeps its digest.
 TIDE's egress proxy allows the longest value. Any other proxy in front of the

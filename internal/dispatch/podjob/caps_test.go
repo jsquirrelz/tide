@@ -170,7 +170,7 @@ func TestDefaultCaps(t *testing.T) {
 // equally to both consumers downstream of DefaultCaps), with Kind-appropriate
 // floors honored.
 func TestDefaultCaps_NilCapsDeadlineMatch(t *testing.T) {
-	// Executor branch — 1200s floor + 60s grace = 1260s
+	// Executor branch — 7200s floor + 60s grace = 7260s
 	capsForToken := DefaultCaps(nil, JobKindExecutor)
 	capsForJob := DefaultCaps(nil, JobKindExecutor)
 	tokenValidity := capsForToken.WallClockSeconds + DefaultWallClockGraceSeconds
@@ -198,10 +198,11 @@ func TestDefaultCaps_NilCapsDeadlineMatch(t *testing.T) {
 			plannerCapsFloorSeconds+DefaultWallClockGraceSeconds, plannerTokenValidity)
 	}
 
-	// Drift guard — planner floor MUST exceed executor floor (planner pods need API call latency)
-	if plannerCapsFloorSeconds <= executorCapsFloorSeconds {
-		t.Errorf("planner floor (%ds) must exceed executor floor (%ds); regression on Phase 04.1 P1.3 dual-floor design",
-			plannerCapsFloorSeconds, executorCapsFloorSeconds)
+	// Drift guard — an executor run ends by itself when it stops changing files, so
+	// its limit is only a safety net. A planner changes none, and its limit does the work.
+	if executorCapsFloorSeconds < 2*plannerCapsFloorSeconds {
+		t.Errorf("executor limit (%ds) must stay far from what a working run needs; the planner's is %ds",
+			executorCapsFloorSeconds, plannerCapsFloorSeconds)
 	}
 
 	// Verifier branch — Phase 51 TASK-04: verify floor + grace
@@ -219,7 +220,7 @@ func TestDefaultCaps_NilCapsDeadlineMatch(t *testing.T) {
 	}
 
 	// Drift guard — verifier floor MUST be shorter than executor floor (TASK-04 must_have:
-	// "a verify caps floor... shorter than executor's 1200s" — the verifier runs a read-only
+	// "a verify caps floor... shorter than executor's" — the verifier runs a read-only
 	// gate-command + LLM-judge pass, not a code-authoring tool loop).
 	if verifierCapsFloorSeconds >= executorCapsFloorSeconds {
 		t.Errorf("verifier floor (%ds) must be shorter than executor floor (%ds) per TASK-04",

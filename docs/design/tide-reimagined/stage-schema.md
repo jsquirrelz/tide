@@ -52,11 +52,12 @@ A Task repairs within its revision. A settled executor failure with a result,
 or a `REPAIRABLE` Task check, requests the next executor attempt until
 `Project.spec.maxAttemptsPerTask` (3 when unset, the first attempt included).
 The Task input binds the predecessor's archived receipts, the bounded findings
-and the commit the attempt starts from: the rejected one, or where the failed
-attempt started. The base commit, prompt, paths and criteria stay the approved
+and the commit the attempt starts from: the rejected one, the failed attempt's
+checkpoint, or where that attempt started. The base commit, prompt, paths and criteria stay the approved
 ones, so no approval is asked again, and a new independent check judges the
 whole change. A `BLOCKED` verdict, an Unknown receipt, a provider or billing
-failure and a hold request nothing. Tasks that a Stage repair planned keep one
+failure and a hold request nothing. A killed executor without a result requests
+an attempt only when it left a valid checkpoint. Tasks that a Stage repair planned keep one
 attempt, because that Stage's loop membership records one executor for each.
 
 A repairable independent Stage verdict can request the next revision
@@ -678,21 +679,65 @@ terminal, unrelated and old-revision records do not. These observations reserve
 neither money nor a global worker slot and must be repeated at Job admission.
 Input caps use the existing planner wall-clock floor, 50 iterations, 1,000,000
 input tokens and 131,072 output tokens; runtime qualification remains required.
-An iteration is one model round. The worker stops a dispatch that has used its
-last one: 50 for a planner or a check, 100 for a Task that sets no
-`caps.iterations`. The token caps are recorded and not enforced.
+An iteration is one model round. The token caps are recorded and not enforced.
 
-An executor that is stopped this way, or for repeating itself, still hands in its
+Two limits bound a run, its wall clock and its rounds. For an executor both are
+safety nets, 7200 seconds and 300 rounds, because working runs differ too much in
+speed and size for one measure. What normally ends a run that gets nowhere is that
+it changes nothing: after 30 rounds that left the declared files as they were the
+model is told so, and after 60 the run ends. A planner changes no files, so its
+1800 seconds and 50 rounds do the work. A check has 900 seconds and 50 rounds. A
+Task's `caps` win over the Project's `subagent.levels.{stage,task}.limits`, and
+those over these defaults and over the installation's planner time per endpoint.
+
+The worker finishes inside its wall clock. The last part, `finishSeconds`, is kept
+to save and report the work. No request and no command gets time beyond it, and no
+request is sent when less is left than even the quickest of the last five replies
+took. The model hears about the end twice before it comes. A request that the
+worker itself cut short ends the run as `wall-clock`, never as a provider's failure.
+A provider that had its full time, or that answered nothing in the whole run, is
+still blamed. A request that the provider certainly did not start on (429, 503 or no
+connection) is sent again up to three times, after 5, 15 and 45 seconds. A request
+that timed out may have been served and is not repeated. `out.json` records all this
+under `execution`.
+
+An executor that is stopped by a limit, or for repeating itself, still hands in its
 work when it changed only declared paths. The commit goes to the Task's independent
 check like any other. The check alone accepts it, and what it sends back is
 repaired from that commit. Without such a change the attempt fails, and its
-`runEvidence` holds the last commands and the files it left changed. A repair of a
-failed attempt starts where that attempt did. The calls of one executor reply run in
-their order, so a later edit or command sees the earlier ones.
+`runEvidence` holds the last commands and the files it left changed. The calls of
+one executor reply run in their order, so a later edit or command sees the earlier
+ones.
 
-Rejected: a repair that starts from an uncommitted worktree, because nobody has
-judged it and its bytes are not evidence; and running only the Task's commands at
-the limit, because passing commands do not show that the Task is done.
+While an executor works, its worker saves checkpoints: at most every 30 seconds
+after a change, and once more at the end of the run and when Kubernetes stops the
+Pod. A checkpoint is one commit on the attempt's start commit, with changes to
+declared regular files only, named by
+`refs/tide/task-progress/<sha256 of Task UID>/<sha256 of attempt ID>`. It uses a
+separate index, so the worktree, its branch and the run branch do not change, and it
+needs no inference. Files with the run's own credentials or with recognizable keys,
+symbolic links, and more than 1000 files or 32 MiB are refused, and the report says
+why. An attempt keeps one checkpoint for the Project's lifetime, like its receipts.
+
+The manager reads a checkpoint only after its attempt is settled, and trusts nothing
+the worker says about it: the parent, paths, file modes and sizes are verified again.
+A checkpoint accepts nothing. It is no candidate, reaches no check and moves no
+branch. The next attempt starts from it with the findings, its input says
+`unchecked`, and it may hand the work in as it is if nothing is missing. The final
+candidate is one commit on the Task's base again, and a new independent check judges
+the whole change.
+
+An earlier version rejected a repair that starts from unfinished work, because
+nobody had judged it and its bytes were not evidence. That still holds, and the
+checkpoint is therefore never evidence. But an attempt that started over spent its
+whole limit again on the same work, and could end the same way each time.
+
+Rejected: a longer wall clock alone, because each value so far was outgrown and the
+work was still lost at the end; handing in the work after a stop from outside,
+because whoever stopped the run may not want it; repeating a provider's failure
+because work was saved, because that spends money on a provider that does not work;
+and running only the Task's commands at the limit, because passing commands do not
+show that the Task is done.
 
 Project context currently binds regular files at the initialized Project base.
 Stage context binds current published plan/document or manifest references.

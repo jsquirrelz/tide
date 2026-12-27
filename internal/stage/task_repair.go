@@ -51,10 +51,13 @@ type TaskRepairSource struct {
 // input stays the Task's original base, so declared paths and integration still
 // cover the whole change and not only the part this attempt adds.
 type TaskRepair struct {
-	ExecutorID  string                   `json:"executorID"`
-	CheckID     string                   `json:"checkID,omitempty"`
-	StartCommit string                   `json:"startCommit"`
-	Findings    []dispatch.RepairFinding `json:"findings"`
+	ExecutorID  string `json:"executorID"`
+	CheckID     string `json:"checkID,omitempty"`
+	StartCommit string `json:"startCommit"`
+	// Unchecked marks a StartCommit that no check has seen: the checkpoint of an
+	// attempt that was cut off.
+	Unchecked bool                     `json:"unchecked,omitempty"`
+	Findings  []dispatch.RepairFinding `json:"findings"`
 }
 
 // StartCommit is the exact commit the executor's worktree is checked out at.
@@ -122,26 +125,46 @@ func ReadTaskRepair(ctx context.Context, repo *gogit.Repository, task *tidev1.Ta
 		if source.CheckID != "" {
 			return nil, fmt.Errorf("failed Task executor cannot have an independent check")
 		}
-		return failedTaskRepair(input, e, out)
+		progress, err := ReadTaskProgress(ctx, repo, input, &e)
+		if err != nil && !errors.Is(err, errTaskProgressUnusable) {
+			return nil, err
+		}
+		return failedTaskRepair(input, e, out, progress)
 	}
 	return rejectedTaskRepair(ctx, repo, prior, owner, source.CheckID, out)
 }
 
-// A failed attempt leaves no commit, so the next one starts where it did and
-// still sees the findings it was given.
-func failedTaskRepair(input *TaskInput, e tidev1.StageTaskExecution, out dispatch.EnvelopeOut) (*TaskRepair, error) {
-	if dispatch.IsProviderFailure(out) || out.Usage.Iterations == 0 && out.Usage.InputTokens == 0 && out.Usage.OutputTokens == 0 {
+// A failed attempt leaves no candidate. The next one starts from its checkpoint,
+// or else where it did, and still sees the findings it was given.
+//
+// An attempt may follow only a failure of the work or of the worker's own limits.
+// A provider's failure stays with the operator, whatever was saved. A worker that
+// was killed reported nothing, so only its verified checkpoint shows that it ran.
+func failedTaskRepair(input *TaskInput, e tidev1.StageTaskExecution, out dispatch.EnvelopeOut, progress *TaskProgress) (*TaskRepair, error) {
+	ran := out.Usage.Iterations != 0 || out.Usage.InputTokens != 0 || out.Usage.OutputTokens != 0
+	stopped := out.Execution != nil && out.Execution.EndedBy == dispatch.RunTerminated
+	if dispatch.IsProviderFailure(out) || !ran && !stopped && progress == nil {
 		return nil, fmt.Errorf("%w: executor %s failed outside its own work", ErrTaskNotRepairable, e.ID)
 	}
 	cause := strings.TrimSpace(out.Reason)
 	if cause == "" {
 		cause = string(out.TerminalReason)
 	}
-	findings := BoundRepairFindings([]dispatch.Finding{{Evidence: "The previous attempt failed: " + cause}}, taskRepairFindingMaxBytes)
+	repair := &TaskRepair{ExecutorID: e.ID, StartCommit: input.StartCommit()}
+	evidence := "The previous attempt failed: " + cause
+	if input.Repair != nil {
+		repair.Unchecked = input.Repair.Unchecked
+	}
+	if progress != nil {
+		repair.StartCommit, repair.Unchecked = progress.Commit, true
+		evidence = fmt.Sprintf("The previous attempt was cut off and left unchecked changes to %d declared files, which this one starts from. It ended with: %s", progress.Files, cause)
+	}
+	findings := BoundRepairFindings([]dispatch.Finding{{Evidence: evidence}}, taskRepairFindingMaxBytes)
 	if input.Repair != nil {
 		findings = append(findings, input.Repair.Findings...)
 	}
-	return &TaskRepair{ExecutorID: e.ID, StartCommit: input.StartCommit(), Findings: findings[:min(len(findings), repairFindingsMaxCount)]}, nil
+	repair.Findings = findings[:min(len(findings), repairFindingsMaxCount)]
+	return repair, nil
 }
 
 func rejectedTaskRepair(ctx context.Context, repo *gogit.Repository, prior *tidev1.Task, owner tidev1.ScopeRef, checkID string, executed dispatch.EnvelopeOut) (*TaskRepair, error) {

@@ -16,6 +16,8 @@ drift via independently-typed literals (the repo's one-golden convention).
   (`write_envelope_out`) always emits `childCount` alongside `childCRDs`.
   Do NOT extend this fixture to test round-trip completeness; add a distinct
   complete-envelope golden (exitCode 0, childCount present) instead.
+- `execution_report_golden.json` — `EnvelopeOut.execution` with every field, every
+  `endedBy` value, and the name of an attempt's checkpoint reference.
 - `gate_decision_golden.json` — verifier GateDecision verdict parity.
 - `message_redaction_golden.json` — redaction-boundary parity.
 - `stage_replacement_anchor_cases.json` — the decisions of Go's

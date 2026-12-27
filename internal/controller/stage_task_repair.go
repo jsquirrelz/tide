@@ -110,7 +110,7 @@ func (r *TaskReconciler) reconcileStageTaskRepair(ctx context.Context, task *tid
 // stays true for the rest of the revision: the latest attempt is a repair.
 func (r *TaskReconciler) recordStageTaskRepair(ctx context.Context, task *tidev1.Task, repair *stageadmission.TaskRepair, attempt, limit int32) error {
 	condition := metav1.Condition{Type: "TaskRepair", Status: metav1.ConditionTrue, Reason: "ExecutorFailed", ObservedGeneration: task.Generation,
-		Message: fmt.Sprintf("Attempt %d of %d repairs attempt %d. %s", attempt+1, limit, attempt, repair.Findings[0].Summary)}
+		Message: fmt.Sprintf("Attempt %d of %d repairs attempt %d and starts from commit %s. %s", attempt+1, limit, attempt, repair.StartCommit, repair.Findings[0].Summary)}
 	if repair.CheckID != "" {
 		condition.Reason = "CheckAskedForChanges"
 	}

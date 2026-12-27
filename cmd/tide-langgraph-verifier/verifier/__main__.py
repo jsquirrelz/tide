@@ -37,7 +37,7 @@ import sys
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any, Callable
 
 # The image installs no pydantic plugin, so the entry-point scan for one is
 # skipped. Model builds are not deferred process-wide: langchain derives each
@@ -205,7 +205,7 @@ class _DeferredInitFinder:
 
 sys.meta_path.insert(0, _DeferredInitFinder)
 
-from verifier import agent, inference, sandbox, commit, envelope, executor_evidence, params, pricing, redact, reduce_prompt, stage_emission, tools, verdict
+from verifier import agent, checkpoint, failures, inference, run_budget, sandbox, commit, envelope, executor_evidence, params, pricing, redact, reduce_prompt, stage_emission, tools, verdict
 from verifier.agent import run_agent as _default_run_agent
 from verifier.envelope import EnvelopeIn
 from verifier import stage_task_check, stage_outcome_check
@@ -392,7 +392,7 @@ def _stage_output_identity(env: EnvelopeIn | None) -> dict[str, str]:
 
 def _fail_emission_miss(
     in_path: str, stub_path: str, detail: str, *, usage: dict[str, Any] | None = None,
-    stage_env: EnvelopeIn | None = None,
+    stage_env: EnvelopeIn | None = None, execution: dict[str, Any] | None = None,
 ) -> int:
     """Fail-closed helper for BOTH structured-output-miss classes
     (T-57-08-02): the model never completed its proposal with the final call
@@ -434,6 +434,7 @@ def _fail_emission_miss(
             reason=detail,
             terminal_reason="invalid_output",
             usage=usage,
+            execution=execution,
             **_stage_output_identity(stage_env),
         )
     except OSError:
@@ -449,6 +450,7 @@ def _handle_planner_result(
     schema: type[stage_emission.StagePlannerEmission],
     *,
     usage: dict[str, Any] | None = None,
+    execution: dict[str, Any] | None = None,
 ) -> int:
     """The planner branch: validate the agent's structured Stage proposal and
     write it to out.json as stageProposal, or fail closed via
@@ -462,14 +464,14 @@ def _handle_planner_result(
         emission = stage_emission.parse_emission(result_text, schema)
     except (ValueError, TypeError) as exc:
         return _fail_emission_miss(in_path, stub_path,
-                                   f"{EMISSION_MISS_REASON}: invalid Stage proposal: {str(exc)[:1024]}", usage=usage, stage_env=env)
+                                   f"{EMISSION_MISS_REASON}: invalid Stage proposal: {str(exc)[:1024]}", usage=usage, stage_env=env, execution=execution)
     proposal = emission.model_dump(mode="json", exclude_none=True)
     # What the planner kept after it was asked, and what it was never asked: the
     # person who reviews the plan decides about these.
     envelope.write_envelope_out(_out_path_for(in_path), exit_code=0,
                                 result="Stage proposal emitted", terminal_reason="completed",
                                 stage_proposal=proposal, plan_questions=schema.questions(proposal), usage=usage,
-                                **_stage_output_identity(env))
+                                execution=execution, **_stage_output_identity(env))
     envelope.write_termination_stub(stub_path, exit_code=0, reason="Stage proposal emitted",
                                     terminal_reason="completed", usage=usage)
     return 0
@@ -501,7 +503,7 @@ def _path_in_declared_scope(path: str, declared_output_paths: list[str]) -> bool
 
 
 def _empty_diff_blocked(
-    in_path: str, stub_path: str, env: EnvelopeIn, *, usage: dict[str, Any] | None = None,
+    in_path: str, stub_path: str, env: EnvelopeIn, *, usage: dict[str, Any] | None = None, execution: dict[str, Any] | None = None,
 ) -> int:
     """Fail-closed helper for an executor dispatch whose worktree carries no
     changes to commit — mirrors cmd/claude-subagent/main.go:177-181's exact
@@ -527,6 +529,7 @@ def _empty_diff_blocked(
             terminal_reason="blocked",
             usage=usage,
             run_evidence=_attempt_evidence(env),
+            execution=execution,
             **_stage_output_identity(env),
         )
     except OSError:
@@ -540,13 +543,14 @@ def _executor_changes(env: EnvelopeIn, start_sha: str) -> tuple[str, str, list[s
 
     A repair starts from an earlier attempt's commit, start_sha. The base stays
     the Task's own, so the paths cover that attempt's changes too, and there
-    are none while this attempt has added nothing."""
+    are none while this attempt has added nothing. Unfinished work that no check
+    has seen may turn out to be complete, so there this attempt need not add any."""
     worktree_dir = tools._worktree_dir()
     base_sha = commit.worktree_base_sha(worktree_dir, env.raw.get("branch", ""))
     head_sha = commit.worktree_head_sha(worktree_dir)
     committed_paths = commit.committed_delta_paths(worktree_dir, base_sha)
     uncommitted_paths = commit.worktree_diff_paths(worktree_dir)
-    if head_sha == start_sha and not uncommitted_paths:
+    if head_sha == start_sha and not uncommitted_paths and not env.raw.get("startUnchecked"):
         return base_sha, head_sha, []
     return base_sha, head_sha, list(dict.fromkeys(committed_paths + uncommitted_paths))
 
@@ -563,12 +567,18 @@ def _name_some(paths: list[str], separator: str) -> str:
     return named
 
 
-def _repair_section(findings: list[dict[str, Any]]) -> str:
+def _repair_section(findings: list[dict[str, Any]], unchecked: bool = False) -> str:
     """What was wrong with the attempt that this one repairs."""
     problems = "".join(
         f"  - {'[' + finding['severity'] + '] ' if finding.get('severity') else ''}{finding.get('summary', '')}\n"
         for finding in findings
     )
+    if unchecked:
+        return (
+            "\n\nAn earlier attempt at these instructions stopped before it finished. The worktree holds its work so far, which nobody "
+            "has checked. Do not start over: look at what is there, run the checks, then finish what is missing and fix what is wrong. "
+            f"If nothing is, reply with your summary.\n{problems}"
+        )
     return (
         "\n\nAn earlier attempt at these instructions was not accepted. The worktree may already hold its work, "
         "so read the files before you write. Fix every problem below, finish whatever is still missing, and keep "
@@ -580,7 +590,13 @@ def _executor_prompt(env: EnvelopeIn, prompt: str) -> str:
     """The Task's instructions, what an earlier attempt got wrong, and the
     paths the commit is checked against."""
     if findings := env.raw.get("repairFindings"):
-        prompt += _repair_section(findings)
+        prompt += _repair_section(findings, bool(env.raw.get("startUnchecked")))
+    budget = run_budget.current()
+    if budget.seconds:
+        prompt += (
+            f"\n\nThis run has about {max(1, round(budget.working() / 60))} minutes and at most {agent.round_limit()} replies. Make your "
+            "first edit early and keep your files in a state that builds: what they hold when the time is over is what counts."
+        )
     declared = env.raw.get("declaredOutputPaths") or []
     if not declared:
         return prompt
@@ -612,6 +628,46 @@ def _executor_finish_problem(env: EnvelopeIn, start_sha: str) -> str:
             "If you run a check again, delete what it leaves behind. Then reply with your summary."
         )
     return ""
+
+
+def _execution_report(
+    env: EnvelopeIn, error: BaseException | None, *, start: str = "", progress: checkpoint.Progress | None = None,
+) -> dict[str, Any] | None:
+    """What the model loop did with its limits, and why it ended: the facts that
+    pkg/dispatch.ExecutionReport names. Only a Stage dispatch reports them."""
+    if not _stage_output_identity(env):
+        return None
+    budget = run_budget.current()
+    report: dict[str, Any] = {
+        "endedBy": failures.ended_by(error), "elapsedSeconds": round(budget.elapsed(), 1), "modelSeconds": round(budget.model_seconds, 1),
+        "toolSeconds": round(budget.tool_seconds, 1), "rounds": len(budget.replies), "roundLimit": agent.round_limit(),
+    }
+    if budget.seconds:
+        report |= {"wallClockSeconds": budget.seconds, "finishSeconds": budget.finish}
+    if budget.waited_seconds:
+        report["waitedSeconds"] = round(budget.waited_seconds, 1)
+    if last := budget.last_request:
+        report["lastRequest"] = {f"{name}Seconds" if name != "seconds" else name: round(value, 1) for name, value in last.items() if value != float("inf")}
+    if start:
+        report["startCommit"] = start
+    if progress is not None:
+        if progress.saved:
+            report["checkpoint"] = progress.saved
+        if progress.problem:
+            report["checkpointProblem"] = progress.problem[:512]
+    return report
+
+
+def _begin_progress(env: EnvelopeIn) -> checkpoint.Progress | None:
+    """The checkpoints of a Stage Task's attempt. A run without them still works."""
+    if not _stage_output_identity(env):
+        return None
+    secrets = [str(env.raw.get("signedToken") or ""), os.environ.get("ANTHROPIC_API_KEY", ""), os.environ.get("OPENAI_API_KEY", "")]
+    try:
+        return checkpoint.Progress(tools._worktree_dir(), env.task_uid, env.raw["attemptID"], env.raw.get("declaredOutputPaths") or [], tools.take_touched, secrets)
+    except commit.CommitError as exc:
+        print(f"no checkpoints in this run: {exc}", file=sys.stderr, flush=True)
+        return None
 
 
 def _leaves_work_to_check(env: EnvelopeIn, exc: Exception, start_sha: str) -> bool:
@@ -649,6 +705,7 @@ def _handle_executor_result(
     *,
     start_sha: str = "",
     usage: dict[str, Any] | None = None,
+    execution: dict[str, Any] | None = None,
 ) -> int:
     """The executor branch (Phase 60 MIG-05, D-11/D-12/D-13's pod-side
     half): enforce the DeclaredOutputPaths commit chokepoint fail-closed
@@ -692,10 +749,11 @@ def _handle_executor_result(
             terminal_reason="tool_failure",
             usage=usage,
             stage_env=env,
+            execution=execution,
         )
 
     if not diff_paths:
-        return _empty_diff_blocked(in_path, stub_path, env, usage=usage)
+        return _empty_diff_blocked(in_path, stub_path, env, usage=usage, execution=execution)
 
     violations = _undeclared(env, diff_paths)
     if violations:
@@ -714,7 +772,7 @@ def _handle_executor_result(
             if smuggled:
                 detail += f"; agent-created commit(s): {', '.join(smuggled)}"
         return _fail(in_path, stub_path, detail, terminal_reason="blocked", usage=usage, stage_env=env,
-                     run_evidence=_attempt_evidence(env))
+                     run_evidence=_attempt_evidence(env), execution=execution)
 
     # WR-04 (60-REVIEW.md): collapse any agent-created commits back to the
     # checkout base BEFORE the deterministic commit, so the branch carries
@@ -733,6 +791,7 @@ def _handle_executor_result(
                 terminal_reason="tool_failure",
                 usage=usage,
                 stage_env=env,
+                execution=execution,
             )
 
     try:
@@ -740,7 +799,7 @@ def _handle_executor_result(
     except commit.CommitError as exc:
         return _fail(
             in_path, stub_path, f"commit-failed: {exc}", terminal_reason="tool_failure", usage=usage,
-            stage_env=env,
+            stage_env=env, execution=execution,
         )
 
     if is_empty:
@@ -749,7 +808,7 @@ def _handle_executor_result(
         # dispatch (there is no legitimate way for a deterministic,
         # single-writer post-loop step to see this). Treat identically to
         # the true empty-diff case rather than silently succeeding.
-        return _empty_diff_blocked(in_path, stub_path, env, usage=usage)
+        return _empty_diff_blocked(in_path, stub_path, env, usage=usage, execution=execution)
 
     changed_files, changed_file_total = commit.changed_file_manifest(worktree_dir)
     artifacts = [path for _status, path in changed_files]
@@ -774,6 +833,7 @@ def _handle_executor_result(
         artifacts=artifacts,
         run_evidence=run_evidence,
         usage=usage,
+        execution=execution,
         **_stage_output_identity(env),
     )
     envelope.write_termination_stub(
@@ -1122,7 +1182,13 @@ def main(
     chat model and tmp-path envelope dirs; production callers pass none of
     them and the paths resolve from the pod's env (D-03)."""
     del argv  # no CLI flags this phase; the entrypoint is entirely env/file-driven
+    with run_budget.signals():
+        return _dispatch(in_path, termination_message_path, build_model, run_agent_fn)
 
+
+def _dispatch(
+    in_path: str | None, termination_message_path: str | None, build_model: Callable[[EnvelopeIn], Any] | None, run_agent_fn: Callable[..., str],
+) -> int:
     resolved_in_path = in_path or _default_envelope_path()
     stub_path = termination_message_path or _default_termination_message_path()
 
@@ -1146,7 +1212,8 @@ def main(
     except envelope.EnvelopeError as exc:
         return _fail(resolved_in_path, stub_path, f"envelope-invalid: {exc}")
     caps = env.raw.get("caps") or {}
-    tools.begin_gate_commands(caps.get("wallClockSeconds"))
+    wall_clock = caps.get("wallClockSeconds")
+    tools.begin_gate_commands(wall_clock, run_budget.finish_seconds(wall_clock, caps.get("finishSeconds"), env.role))
     agent.begin_model_rounds(caps.get("iterations"))
 
     if "mcp" in env.raw:
@@ -1320,8 +1387,9 @@ def main(
         # agent-loop exception still falls through to agent-error, unchanged.
         schema = stage_emission.bind_emission(prompt, tools._worktree_dir())
         try:
-            result_text = run_agent_fn(model, prompt, role=role, level=env.level, usage_sink=raw_usage,
-                                       response_format=agent.ToolStrategy(schema))
+            with run_budget.interruptible():
+                result_text = run_agent_fn(model, prompt, role=role, level=env.level, usage_sink=raw_usage,
+                                           response_format=agent.ToolStrategy(schema))
         except agent.EmissionExhaustedError as exc:
             # D-1 (plan 64-06): the model ran (and burned real tokens)
             # before exhausting the recursion limit without a schema-valid
@@ -1332,41 +1400,55 @@ def main(
                 f"{EMISSION_MISS_REASON}: recursion limit reached without a schema-valid emission: {exc}",
                 usage=_assemble_usage(env, raw_usage),
                 stage_env=env,
+                execution=_execution_report(env, exc.__cause__),
             )
-        except Exception as exc:  # noqa: BLE001 — fail-closed: any other planner agent-loop failure is a structured, nonzero exit
+        except (Exception, run_budget.Interrupt) as exc:  # noqa: BLE001 — fail-closed: any other planner agent-loop failure is a structured, nonzero exit
+            error = exc.error if isinstance(exc, run_budget.Interrupt) else exc
             return _fail(
-                resolved_in_path, stub_path, _agent_error_reason(exc), usage=_assemble_usage(env, raw_usage),
-                terminal_reason=_loop_terminal_reason(exc), stage_env=env,
+                resolved_in_path, stub_path, failures.reason(error), usage=_assemble_usage(env, raw_usage),
+                terminal_reason=failures.terminal_reason(error), stage_env=env, execution=_execution_report(env, error),
             )
         return _handle_planner_result(
-            resolved_in_path, stub_path, env, result_text, schema, usage=_assemble_usage(env, raw_usage)
+            resolved_in_path, stub_path, env, result_text, schema, usage=_assemble_usage(env, raw_usage), execution=_execution_report(env, None)
         )
 
     if role == "executor":
-        # An executor's recursion exhaustion is a different failure shape
-        # from the planner's (no emission contract to miss — see
-        # agent.run_agent's own role=="planner"-gated except clause), so it
-        # falls straight through to the generic agent-error path below,
-        # unchanged.
+        # However the loop ends, the work in the worktree outlives it: as a
+        # commit for the independent check, or as a checkpoint that a further
+        # attempt starts from.
         #
         # Phase 60 D-15 (plan 60-08): reset the in-process run_command
         # trace BEFORE the agent loop runs, so this dispatch's evidence is
         # isolated from any prior dispatch in the same process (relevant to
         # pytest and any future warm-pod reuse alike).
         tools.reset_command_trace()
+        error: Exception | None = None
+        start_sha, result_text = "", ""
+        progress = _begin_progress(env)
         try:
-            start_sha = commit.worktree_head_sha(tools._worktree_dir()) if env.raw.get("repairFindings") else ""
-            result_text = run_agent_fn(model, _executor_prompt(env, prompt), role=role, level=env.level, usage_sink=raw_usage,
-                                       finish_problem=lambda: _executor_finish_problem(env, start_sha))
+            if env.raw.get("repairFindings"):
+                start_sha = commit.worktree_head_sha(tools._worktree_dir())
+            hooks = {} if progress is None else {"after_round": progress.after_round}
+            with run_budget.interruptible():
+                result_text = run_agent_fn(model, _executor_prompt(env, prompt), role=role, level=env.level, usage_sink=raw_usage,
+                                           finish_problem=lambda: _executor_finish_problem(env, start_sha), **hooks)
+        except run_budget.Interrupt as stop:
+            error = stop.error
         except Exception as exc:  # noqa: BLE001 — fail-closed: any executor agent-loop failure is a structured, nonzero exit
-            if not _leaves_work_to_check(env, exc, start_sha):
+            error = exc
+        if progress is not None:
+            progress.save(final=True)
+        usage = _assemble_usage(env, raw_usage)
+        execution = _execution_report(env, error, start=progress.start if progress else "", progress=progress)
+        if error is not None:
+            if not _leaves_work_to_check(env, error, start_sha):
                 return _fail(
-                    resolved_in_path, stub_path, _agent_error_reason(exc), usage=_assemble_usage(env, raw_usage),
-                    terminal_reason=_loop_terminal_reason(exc), stage_env=env, run_evidence=_attempt_evidence(env),
+                    resolved_in_path, stub_path, failures.reason(error), usage=usage, terminal_reason=failures.terminal_reason(error),
+                    stage_env=env, run_evidence=_attempt_evidence(env), execution=execution,
                 )
-            result_text = f"Stopped before it finished: {exc}. The independent check decides about the work it left."
+            result_text = f"Stopped before it finished: {error}. The independent check decides about the work it left."
         return _handle_executor_result(
-            resolved_in_path, stub_path, env, result_text, start_sha=start_sha, usage=_assemble_usage(env, raw_usage)
+            resolved_in_path, stub_path, env, result_text, start_sha=start_sha, usage=usage, execution=execution
         )
 
     if role == "reduce":
@@ -1416,8 +1498,8 @@ def main(
             )
         except Exception as exc:  # noqa: BLE001 — fail-closed: any reduce agent-loop failure is a structured, nonzero exit
             return _fail(
-                resolved_in_path, stub_path, _agent_error_reason(exc), usage=_assemble_usage(env, raw_usage),
-                terminal_reason=_loop_terminal_reason(exc), stage_env=env,
+                resolved_in_path, stub_path, failures.reason(exc), usage=_assemble_usage(env, raw_usage),
+                terminal_reason=failures.terminal_reason(exc), stage_env=env,
             )
         return _handle_reduce_result(
             resolved_in_path, stub_path, sibling_names, result_text, usage=_assemble_usage(env, raw_usage)
@@ -1444,8 +1526,8 @@ def main(
             # Preserve them and let settlement apply the reservation floor.
             usage["costUnknown"] = True
         return _fail(
-            resolved_in_path, stub_path, "inference transport failed" if failure else _agent_error_reason(exc),
-            usage=usage, terminal_reason=_loop_terminal_reason(exc), stage_env=env, check_failure=failure,
+            resolved_in_path, stub_path, "inference transport failed" if failure else failures.reason(exc),
+            usage=usage, terminal_reason="" if failure else failures.terminal_reason(exc), stage_env=env, check_failure=failure,
         )
 
     # Everything below is the verifier/system path — Phase 51's T-51-02
@@ -1576,69 +1658,6 @@ def main(
     return 0
 
 
-# credproxy's route classifier marks a provider credit or quota exhaustion with
-# this response header; the controller halts the Project on a failure reason
-# that starts with the prefix. pkg/dispatch/testdata/billing_halt_golden.json
-# pins both against the Go side.
-BILLING_HALT_HEADER = "X-Tide-Billing-Halt"
-BILLING_HALT_REASON_PREFIX = "billing-halt:"
-# The controller does not count an executor failure with this prefix as the
-# Task's own, so it asks for no repair. The same golden pins it.
-PROVIDER_FAILURE_REASON_PREFIX = "provider-failure:"
-
-
-def _cause_chain(exc: BaseException) -> Iterator[BaseException]:
-    """LangChain may wrap a provider SDK's error, so callers search every cause."""
-    seen: set[int] = set()
-    current: BaseException | None = exc
-    while current is not None and id(current) not in seen:
-        seen.add(id(current))
-        yield current
-        current = current.__cause__ or current.__context__
-
-
-def _provider_failed(exc: BaseException) -> bool:
-    """A lost connection, a rate limit or a server error: nothing the dispatched
-    work did or can fix. Other responses can come from what the model sent."""
-    for current in _cause_chain(exc):
-        status = getattr(getattr(current, "response", None), "status_code", None)
-        if isinstance(current, stage_task_check.TRANSPORT_ERRORS) or type(status) is int and (status == 429 or status >= 500):
-            return True
-    return False
-
-
-def _billing_exhausted(exc: BaseException) -> bool:
-    """Provider SDK status errors keep their HTTP response. Only the credproxy
-    header counts, never provider wording."""
-    for current in _cause_chain(exc):
-        headers = getattr(getattr(current, "response", None), "headers", None)
-        if headers is not None:
-            try:
-                value = headers.get(BILLING_HALT_HEADER) or headers.get(BILLING_HALT_HEADER.lower())
-            except Exception:  # noqa: BLE001 — an unreadable header is no evidence
-                value = None
-            if isinstance(value, str) and value.strip().lower() == "true":
-                return True
-    return False
-
-
-def _agent_error_reason(exc: BaseException) -> str:
-    """The failure reason of a model-calling loop. Exhausted credit is marked so
-    the controller holds all new Project work, any other provider failure so it
-    is not taken for a fault in the work."""
-    reason = f"agent-error: {exc}"
-    if _billing_exhausted(exc):
-        return f"{BILLING_HALT_REASON_PREFIX} {reason}"
-    return f"{PROVIDER_FAILURE_REASON_PREFIX} {reason}" if _provider_failed(exc) else reason
-
-
-def _loop_terminal_reason(exc: BaseException) -> str:
-    """A loop ended by one tool's repeated error, or by calls repeated for
-    nothing, is a tool failure on every dispatch shape; any other agent-loop
-    exception keeps _fail's default."""
-    return "tool_failure" if isinstance(exc, (agent.RepeatedToolError, agent.RepeatedCallError)) else ""
-
-
 def _fail(
     in_path: str,
     stub_path: str,
@@ -1649,6 +1668,7 @@ def _fail(
     stage_env: EnvelopeIn | None = None,
     check_failure: dict[str, Any] | None = None,
     run_evidence: dict[str, Any] | None = None,
+    execution: dict[str, Any] | None = None,
 ) -> int:
     """Write a structured failure TerminationStub and (best-effort)
     EnvelopeOut, then return exit code 1 — fail-closed, never a silent
@@ -1687,6 +1707,7 @@ def _fail(
             usage=usage,
             stage_task_check=check_failure,
             run_evidence=run_evidence,
+            execution=execution,
             **identity,
         )
     except OSError:

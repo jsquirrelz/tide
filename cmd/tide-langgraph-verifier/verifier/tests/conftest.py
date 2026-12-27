@@ -38,9 +38,11 @@ def plan_calls(document: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
 
 
 @pytest.fixture(autouse=True)
-def fresh_gate_budget():
-    """main() leaves its gate deadline and recorded results in the process."""
-    from verifier import agent, tools
+def fresh_gate_budget(monkeypatch):
+    """main() leaves its gate deadline and recorded results in the process. No test
+    waits for a provider that is busy."""
+    from verifier import agent, run_budget, tools
+    monkeypatch.setattr(run_budget, "pause", lambda seconds: None)
     tools.begin_gate_commands(0)
     agent.begin_model_rounds(None)
 
@@ -83,6 +85,7 @@ ENVELOPE_IN_GOLDEN_FIXTURE = _repo_root() / "pkg" / "dispatch" / "testdata" / "e
 
 # The credproxy billing marker and the EnvelopeOut.Reason prefix the controller
 # halts a Project on — pkg/dispatch/billing_test.go's TestBillingHaltGolden.
+EXECUTION_REPORT_GOLDEN_FIXTURE = _repo_root() / "pkg" / "dispatch" / "testdata" / "execution_report_golden.json"
 BILLING_HALT_GOLDEN_FIXTURE = _repo_root() / "pkg" / "dispatch" / "testdata" / "billing_halt_golden.json"
 
 # D-10: the redact-then-truncate golden fixture. Its Go reader went with

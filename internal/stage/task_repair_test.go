@@ -153,10 +153,13 @@ func TestFailedTaskRepair(t *testing.T) {
 		earlier[n].Summary = "earlier"
 	}
 	second := &TaskInput{BaseCommit: "base", Repair: &TaskRepair{StartCommit: "rejected", Findings: earlier}}
+	third := &TaskInput{BaseCommit: "base", Repair: &TaskRepair{StartCommit: "saved", Unchecked: true, Findings: earlier[:1]}}
+	saved := &TaskProgress{Commit: "saved", Files: 2}
 	used := dispatch.Usage{Iterations: 1, InputTokens: 10}
 	for name, tc := range map[string]struct {
 		input    *TaskInput
 		out      dispatch.EnvelopeOut
+		progress *TaskProgress
 		start    string
 		findings int
 		summary  string
@@ -167,11 +170,22 @@ func TestFailedTaskRepair(t *testing.T) {
 		"provider failure":      {input: first, out: dispatch.EnvelopeOut{Reason: dispatch.ProviderFailureReasonPrefix + " agent-error", Usage: used}},
 		"billing exhaustion":    {input: first, out: dispatch.EnvelopeOut{Reason: dispatch.BillingHaltReasonPrefix + " agent-error", Usage: used}},
 		"model never ran":       {input: first, out: dispatch.EnvelopeOut{Reason: "invalid envelope"}},
+
+		"out of time": {input: first, out: dispatch.EnvelopeOut{Reason: "wall-clock-exhausted: used 1140 of its 1200 seconds", Usage: used}, start: "base", findings: 1, summary: "The previous attempt failed: wall-clock-exhausted: used 1140 of its 1200 seconds"},
+		"out of time with a checkpoint": {input: second, progress: saved, out: dispatch.EnvelopeOut{Reason: "wall-clock-exhausted: used 1140 of its 1200 seconds", Usage: used}, start: "saved", findings: repairFindingsMaxCount,
+			summary: "The previous attempt was cut off and left unchecked changes to 2 declared files, which this one starts from. It ended with: wall-clock-exhausted: used 1140 of its 1200 seconds"},
+		"out of time again without new work": {input: third, out: dispatch.EnvelopeOut{Reason: "wall-clock-exhausted: x", Usage: used}, start: "saved", findings: 2, summary: "The previous attempt failed: wall-clock-exhausted: x"},
+		"killed with a checkpoint": {input: first, progress: saved, out: dispatch.EnvelopeOut{Reason: "terminal Stage Task has no usable output"}, start: "saved", findings: 1,
+			summary: "The previous attempt was cut off and left unchecked changes to 2 declared files, which this one starts from. It ended with: terminal Stage Task has no usable output"},
+		"killed without one":              {input: first, out: dispatch.EnvelopeOut{Reason: "terminal Stage Task has no usable output"}},
+		"stopped before its first reply":  {input: first, out: dispatch.EnvelopeOut{Reason: "terminated: x", Execution: &dispatch.ExecutionReport{EndedBy: dispatch.RunTerminated}}, start: "base", findings: 1, summary: "The previous attempt failed: terminated: x"},
+		"provider failure after progress": {input: first, progress: saved, out: dispatch.EnvelopeOut{Reason: dispatch.ProviderFailureReasonPrefix + " agent-error", Usage: used}},
+		"billing after progress":          {input: first, progress: saved, out: dispatch.EnvelopeOut{Reason: dispatch.BillingHaltReasonPrefix + " agent-error", Usage: used}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			tc.out.ExitCode = 1
-			repair, err := failedTaskRepair(tc.input, tidev1.StageTaskExecution{ID: "failed"}, tc.out)
+			repair, err := failedTaskRepair(tc.input, tidev1.StageTaskExecution{ID: "failed"}, tc.out, tc.progress)
 			if tc.start == "" {
 				if !errors.Is(err, ErrTaskNotRepairable) || repair != nil {
 					t.Fatal("a failure outside the work spent a repair", err)
@@ -183,6 +197,10 @@ func TestFailedTaskRepair(t *testing.T) {
 			}
 			if repair.ExecutorID != "failed" || repair.CheckID != "" || repair.StartCommit != tc.start || len(repair.Findings) != tc.findings || repair.Findings[0].Summary != tc.summary {
 				t.Fatalf("failed attempt's repair: %+v", repair)
+			}
+			// Work that a check rejected may not be handed in again as it is.
+			if repair.Unchecked != (tc.start == "saved") {
+				t.Fatal("repair is wrong about whether a check saw its start", repair.Unchecked)
 			}
 		})
 	}

@@ -354,7 +354,7 @@ def test_work_left_by_a_stopped_loop_goes_to_the_check(
         assert out["result"].startswith("Stopped before it finished: ") and stopped in out["result"]
         assert out["artifacts"] == [path] and path in _committed_tree(fixture_worktree)
         return
-    assert exit_code == 1 and out["terminalReason"] == "tool_failure" or scenario == "no Stage Task"
+    assert exit_code == 1 and out["terminalReason"] == "cap_exceeded"
     assert stopped in out["reason"] and "git" not in out
     assert _committed_tree(fixture_worktree) == base
     assert out["runEvidence"].get("changedFiles", []) == ([{"path": path, "status": "A"}] if path else [])

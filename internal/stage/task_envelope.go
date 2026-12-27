@@ -61,10 +61,11 @@ func (input *TaskInput) Envelope(execution *tidev1.StageTaskExecution) (dispatch
 		dev = &dispatch.Dev{TestMode: copied.Spec.Dev.TestMode}
 	}
 	var findings []dispatch.RepairFinding
+	unchecked := false
 	if copied.Repair != nil {
-		findings = copied.Repair.Findings
+		findings, unchecked = copied.Repair.Findings, copied.Repair.Unchecked
 	}
-	return dispatch.EnvelopeIn{RepairFindings: findings, Dev: dev, APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeIn, TaskUID: copied.Task.UID, Role: "executor", Level: "task", Prompt: copied.Prompt, Branch: copied.Branch, FilesTouched: copied.Spec.FilesTouched, DependsOn: copied.Spec.DependsOn, DeclaredOutputPaths: copied.Spec.DeclaredOutputPaths, SharedContext: copied.Spec.SharedContext, Provider: copied.Provider, Caps: copied.Caps, LoopRunID: copied.Task.UID, AttemptID: execution.ID}, nil
+	return dispatch.EnvelopeIn{RepairFindings: findings, StartUnchecked: unchecked, Dev: dev, APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeIn, TaskUID: copied.Task.UID, Role: "executor", Level: "task", Prompt: copied.Prompt, Branch: copied.Branch, FilesTouched: copied.Spec.FilesTouched, DependsOn: copied.Spec.DependsOn, DeclaredOutputPaths: copied.Spec.DeclaredOutputPaths, SharedContext: copied.Spec.SharedContext, Provider: copied.Provider, Caps: copied.Caps, LoopRunID: copied.Task.UID, AttemptID: execution.ID}, nil
 }
 
 // copyEncodedInput is only for bytes just produced by a validated canonical

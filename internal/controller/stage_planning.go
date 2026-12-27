@@ -39,10 +39,19 @@ import (
 
 const stagePlannerLevel = "stage"
 
-func (r *StageReconciler) stagePlannerCaps(provider pkgdispatch.ProviderSpec) *tidev1.Caps {
+// The Project's own limits win over the installation's time for an endpoint.
+func (r *StageReconciler) stagePlannerCaps(project *tidev1.Project, provider pkgdispatch.ProviderSpec) *tidev1.Caps {
 	caps := podjob.DefaultCaps(nil, podjob.JobKindPlanner)
+	caps.Iterations = defaultPlannerIterations
 	if seconds := r.Deps.StagePlannerWallSeconds[provider.EndpointRef]; provider.Endpoint != nil && seconds > 0 {
 		caps.WallClockSeconds = seconds
+	}
+	limits := runLimits(project, stagePlannerLevel)
+	if limits.WallClockSeconds > 0 {
+		caps.WallClockSeconds = limits.WallClockSeconds
+	}
+	if limits.Iterations > 0 {
+		caps.Iterations = limits.Iterations
 	}
 	return caps
 }
@@ -241,7 +250,7 @@ func (r *StageReconciler) stagePlannerInputAt(ctx context.Context, repo *gogit.R
 	if !vendorOverrideModelSatisfied(ancestry.Project, stagePlannerLevel, provider.Vendor, r.Deps.HelmProviderDefaults) {
 		return nil, nil, fmt.Errorf("%w: Stage vendor override requires an explicit model", errStagePlanningHeld)
 	}
-	caps := r.stagePlannerCaps(provider)
+	caps := r.stagePlannerCaps(ancestry.Project, provider)
 	revision := int64(1)
 	if scope.Status.PlannerExecution != nil {
 		revision = scope.Status.PlannerExecution.TargetRevision
@@ -270,7 +279,7 @@ func (r *StageReconciler) stagePlannerInputAt(ctx context.Context, repo *gogit.R
 			return nil, nil, err
 		}
 	}
-	input, err := stageadmission.NewPlannerInput(scope, ancestry.Project, policy, provider, resolveImage(ancestry.Project, stagePlannerLevel, r.Deps.HelmProviderDefaults), base, revision, pkgdispatch.Caps{WallClockSeconds: int(caps.WallClockSeconds), Iterations: defaultPlannerIterations, InputTokens: 1000000, OutputTokens: 131072}, stagePlannerInputAncestry(ancestry)...)
+	input, err := stageadmission.NewPlannerInput(scope, ancestry.Project, policy, provider, resolveImage(ancestry.Project, stagePlannerLevel, r.Deps.HelmProviderDefaults), base, revision, pkgdispatch.Caps{WallClockSeconds: int(caps.WallClockSeconds), Iterations: int(caps.Iterations), InputTokens: 1000000, OutputTokens: 131072, FinishSeconds: int(runLimits(ancestry.Project, stagePlannerLevel).FinishSeconds)}, stagePlannerInputAncestry(ancestry)...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %v", errStagePlanningHeld, err)
 	}

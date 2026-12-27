@@ -47,7 +47,19 @@ func resolveStageTaskRuntime(project *tidev1.Project, task *tidev1.Task, default
 	if !found || name == "" || len(name) > 512 || strings.ContainsAny(name, " \t\r\n") || len(digest) != 64 || strings.ToLower(digest) != digest || digestErr != nil {
 		return empty, "", dispatch.Caps{}, fmt.Errorf("stage Task runtime requires a digest-pinned image")
 	}
-	caps, err := resolveStageTaskCaps(task.Spec.Caps, defaultExecutorIterations)
+	limits := runLimits(project, "task")
+	authored := tidev1.Caps{}
+	if task.Spec.Caps != nil {
+		authored = *task.Spec.Caps
+	}
+	if authored.WallClockSeconds == 0 {
+		authored.WallClockSeconds = limits.WallClockSeconds
+	}
+	if authored.Iterations == 0 {
+		authored.Iterations = limits.Iterations
+	}
+	caps, err := resolveStageTaskCaps(&authored, defaultExecutorIterations)
+	caps.FinishSeconds = int(limits.FinishSeconds)
 	return provider, image, caps, err
 }
 

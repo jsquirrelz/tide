@@ -231,6 +231,37 @@ type LevelConfig struct {
 	// LangGraph image — orthogonal to Vendor (the LLM provider entity).
 	// +optional
 	Image string `json:"image,omitempty"`
+
+	// Limits bounds one run of this level: a planner's for stage, an executor's
+	// for task. A Task's own caps win over them, each value by itself.
+	// +optional
+	Limits *RunLimits `json:"limits,omitempty"`
+}
+
+// RunLimits are safety nets for a run that no longer gets anywhere. An executor
+// that stops changing its files ends long before them, and work that a limit
+// cuts off is kept for the next attempt. An unset value keeps the default.
+type RunLimits struct {
+	// WallClockSeconds is how long one run may take. The default is 7200 for an
+	// executor and 1800 for a planner.
+	// +optional
+	// +kubebuilder:validation:Minimum=60
+	// +kubebuilder:validation:Maximum=86400
+	WallClockSeconds int32 `json:"wallClockSeconds,omitempty"`
+
+	// Iterations is how many model replies one run may use. The default is 300
+	// for an executor and 50 for a planner.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	Iterations int32 `json:"iterations,omitempty"`
+
+	// FinishSeconds is the last part of the wall clock, in which the worker asks
+	// its model nothing more and saves and reports the work. The default for an
+	// executor is a twentieth of the wall clock, from 10 to 60 seconds. More than
+	// half of the wall clock counts as half.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	FinishSeconds int32 `json:"finishSeconds,omitempty"`
 }
 
 // FanoutConfig declares the per-Project cost/OOM rails for the tidepool

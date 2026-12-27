@@ -34,6 +34,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/object"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
+	"github.com/jsquirrelz/tide/internal/dispatch/podjob"
 	"github.com/jsquirrelz/tide/internal/operator"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
@@ -52,11 +53,12 @@ const (
 	stagePlanSentBackScenario  = "plan sent back"
 	nestedPlanSentBackScenario = "nested plan sent back"
 	nestedCorrectionScenario   = "nested work corrected"
+	nestedRecoveryScenario     = "nested work recovered"
 	filterPlanSentBackScenario = "filter plan sent back"
 )
 
 func nestedReplanScenario(scenario string) bool {
-	return scenario == nestedPlanSentBackScenario || scenario == nestedCorrectionScenario
+	return scenario == nestedPlanSentBackScenario || scenario == nestedCorrectionScenario || scenario == nestedRecoveryScenario
 }
 
 // reportPlannerFixture leaves the output that the scope's current planner run
@@ -266,7 +268,7 @@ func assertNestedCorrectionAPI(ctx context.Context, r *StageReconciler, parent *
 		commitFilesFixture(repo, base, map[string][]byte{"other.md": []byte("unrelated work")}).String(): false,
 	})
 
-	n.propose(ctx, work, repo)
+	n.propose(ctx, work, repo, nil)
 	corrected := deliver()
 	n.approve(ctx, work)
 	n.reconcile(ctx, work, 1)
@@ -315,6 +317,91 @@ func assertNestedCorrectionAPI(ctx context.Context, r *StageReconciler, parent *
 	}
 	Expect(recorded).To(Equal(map[string]int64{"work": 2, "check": 2, "apart": 1}))
 	n.finish(ctx)
+}
+
+// A nested Stage was accepted and is replaced by a revision with a Task. The
+// Task's first attempt runs out of time after the accepted work moved the run
+// branch. It continues in the same revision, on the accepted work, and the
+// Project's approvals, the earlier acceptance and the branch stay as they were.
+func assertNestedRecoveryAPI(ctx context.Context, r *StageReconciler, parent *tidev1.Stage, project *tidev1.Project, tasks []byte) {
+	GinkgoHelper()
+	repo, err := r.stageRepository(parent)
+	Expect(err).NotTo(HaveOccurred())
+	branch := plumbing.NewBranchReferenceName(project.Status.Git.BranchName)
+	base := plumbing.NewHash(project.Status.Git.BaseSHA)
+	r.Deps.VerifierImage = "example.invalid/verifier@sha256:" + strings.Repeat("b", 64)
+	r.Deps.VerifyDefaults = VerifyDefaults{Vendor: "openai", Model: "fixture-check-model"}
+	r.OutcomeDispatchEnabled = true
+	n := startNestedRun(ctx, r, parent, project)
+	scope := n.children["work"]
+	n.plan(ctx, scope, 1, func(input *stageadmission.PlannerInput) []byte {
+		GinkgoHelper()
+		var wire map[string]json.RawMessage
+		Expect(json.Unmarshal(tasks, &wire)).To(Succeed())
+		setNoWorkProposal(wire, project, "")
+		raw, err := json.Marshal(wire)
+		Expect(err).NotTo(HaveOccurred())
+		return raw
+	})
+	delivered := acceptedWorkFixture(repo, base)
+	Expect(repo.Storer.SetReference(plumbing.NewHashReference(branch, delivered))).To(Succeed())
+	n.approve(ctx, scope)
+	n.accept(ctx, scope, repo)
+	first := scope.Status.VerificationExecution.DeepCopy()
+
+	n.propose(ctx, scope, repo, tasks)
+	n.approve(ctx, scope)
+	n.reconcile(ctx, scope, 1)
+	Expect(scope.Status.AdmittedRevision.Key.Revision).To(Equal(int64(2)), "%v", scope.Status.Conditions)
+	approved := scope.Status.AdmittedRevision.DeepCopy()
+	var list tidev1.TaskList
+	Expect(k8sClient.List(ctx, &list, client.InNamespace(scope.Namespace))).To(Succeed())
+	members := slices.DeleteFunc(list.Items, func(task tidev1.Task) bool {
+		return task.Spec.StageRef == nil || task.Spec.StageRef.UID != string(scope.UID)
+	})
+	Expect(members).To(HaveLen(1), "%v", scope.Status.Conditions)
+	work := &members[0]
+	Expect(work.Spec.StageRef.Revision).To(Equal(int64(2)))
+
+	tr := &TaskReconciler{Client: k8sClient, Scheme: k8sClient.Scheme(), StageWorkspaceRoot: r.WorkspaceRoot, SharedPVCName: r.SharedPVCName, StageTaskDispatchEnabled: true,
+		Deps: TaskReconcilerDeps{CompletionReader: k8sClient, Reservations: budget.NewReservationStore(), ReserveEstimateCents: 250, SigningKey: []byte(strings.Repeat("k", 32)), CredproxyImage: "proxy:fixture", TidePushImage: "push:fixture",
+			HelmProviderDefaults: ProviderDefaults{Image: "example.invalid/executor@sha256:" + strings.Repeat("a", 64)}, VerifierImage: r.Deps.VerifierImage, VerifyDefaults: r.Deps.VerifyDefaults,
+			EndpointAdmission: &podjob.EndpointAdmission{Reader: k8sClient, ExecutorCapacity: 4096, ReadyForDispatch: func() bool { return true }}}}
+	run := &taskAttempts{parent: r, tr: tr, project: project, work: work, repo: repo, reconcile: func(task *tidev1.Task) error {
+		_, err := tr.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)})
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(task), task)).To(Succeed())
+		return err
+	}}
+	job := run.started(ctx, 1)
+	n.jobs = append(n.jobs, job)
+	Expect(taskJobCheckout(job)).To(ContainElement("--branch="+delivered.String()), "the Task builds on the accepted work")
+	half := run.save(ctx, "out.txt", "first half\n")
+	run.outOfTime(job)
+	run.restart()
+	job = run.started(ctx, 2)
+	n.jobs = append(n.jobs, job)
+	run.expectContinues(job, half, 1)
+	n.reconcile(ctx, scope, 1)
+	Expect(scope.Status.AdmittedRevision).To(Equal(approved), "a recovery must not touch the approved revision")
+	tip, err := repo.Reference(branch, false)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(tip.Hash()).To(Equal(delivered), "unfinished work moved the run branch")
+
+	candidate := run.save(ctx, "out.txt", "finished\n")
+	finishStageExecutorFixture(ctx, r, project, work, job)
+	Expect(repo.Storer.SetReference(plumbing.NewHashReference(branch, delivered))).To(Succeed())
+	accepted := run.check(ctx, 1, delivered.String(), dispatch.VerdictApproved)
+	n.jobs = append(n.jobs, run.job(ctx, work.Status.StageCheckExecution.JobName))
+	Expect(accepted).NotTo(BeElementOf(half, candidate))
+	run.until("acceptance", func() bool { return meta.IsStatusConditionTrue(work.Status.Conditions, "StageReady") })
+	_, record, err := stageadmission.VerifyAcceptedTask(ctx, k8sClient, repo, work)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(record.Execution.Attempt).To(Equal(int32(2)))
+	Expect(record.Integration.BaseCommit).To(Equal(delivered.String()))
+	Expect(first.Revision.Revision).To(Equal(int64(1)), "the first revision's acceptance stays its own")
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+	n.finish(ctx)
+	run.release(ctx)
 }
 
 // expectPublishable asks whether the scope's waiting plan may still be published
@@ -374,8 +461,9 @@ func (n *nestedRun) accept(ctx context.Context, scope *tidev1.Stage, repo *gogit
 }
 
 // propose rescopes the scope's accepted work to a proposal that the Project
-// supplies, which then waits for approval.
-func (n *nestedRun) propose(ctx context.Context, scope *tidev1.Stage, repo *gogit.Repository) {
+// supplies, which then waits for approval. The proposal has the one Task of
+// tasks, or says that the work is there already.
+func (n *nestedRun) propose(ctx context.Context, scope *tidev1.Stage, repo *gogit.Repository, tasks []byte) {
 	GinkgoHelper()
 	chain, err := stageadmission.ReadAncestry(ctx, k8sClient, scope)
 	Expect(err).NotTo(HaveOccurred())
@@ -385,13 +473,41 @@ func (n *nestedRun) propose(ctx context.Context, scope *tidev1.Stage, repo *gogi
 	children, err := json.Marshal(manifest)
 	Expect(err).NotTo(HaveOccurred())
 	document := []byte("# Correct the reported faults\n")
-	planned := commitFilesFixture(repo, plumbing.NewHash(n.project.Status.Git.BaseSHA), map[string][]byte{"plan.md": document, "manifest.json": children})
+	files := map[string][]byte{"plan.md": document}
+	var work *stageadmission.ChildManifest[stageadmission.TaskProposal]
+	if tasks != nil {
+		var wire struct {
+			Manifest    *stageadmission.ChildManifest[stageadmission.TaskProposal] `json:"manifest"`
+			TaskPrompts map[string]string                                          `json:"taskPrompts"`
+		}
+		Expect(json.Unmarshal(tasks, &wire)).To(Succeed())
+		work = wire.Manifest
+		work.Children = slices.DeleteFunc(work.Children, func(child stageadmission.ManifestChild[stageadmission.TaskProposal]) bool {
+			return child.ChildKey != "work"
+		})
+		Expect(work.Children).To(HaveLen(1))
+		work.Children[0].Spec.PromptPath = "work.md"
+		files["work.md"] = []byte("Correct the output")
+		children, err = json.Marshal(work)
+		Expect(err).NotTo(HaveOccurred())
+	}
+	files["manifest.json"] = children
+	planned := commitFilesFixture(repo, plumbing.NewHash(n.project.Status.Git.BaseSHA), files)
 	supplied := func(commit plumbing.Hash, path string, data []byte) tidev1.StageArtifactRef {
 		return tidev1.StageArtifactRef{Path: path, Commit: commit.String(), SHA256: fmt.Sprintf("%x", sha256.Sum256(data)), SourceUID: owner}
 	}
 	plan := &tidev1.StagePlanBinding{Revision: scope.Spec.Plan.Revision + 1, ChildMode: "stages", Artifact: supplied(planned, "plan.md", document), ChildrenManifest: supplied(planned, "manifest.json", children),
 		Acceptance: scope.Spec.Plan.Acceptance, NoWork: &tidev1.StageNoWork{Reason: "The correction is committed", EvidenceRefs: []tidev1.StageArtifactRef{supplied(plumbing.NewHash(n.project.Status.Git.BaseSHA), "children.json", []byte("base repository fixture"))}}}
-	plan.Digest, err = stageadmission.ManifestPlanDigest(&tidev1.Stage{Spec: tidev1.StageSpec{Goal: goal, Plan: plan}}, manifest, stageadmission.ResolvePolicy(chain.PolicyLayers()...))
+	if work != nil {
+		plan.ChildMode, plan.NoWork = work.ChildMode, nil
+	}
+	policy := stageadmission.ResolvePolicy(chain.PolicyLayers()...)
+	replaced := &tidev1.Stage{Spec: tidev1.StageSpec{Goal: goal, Plan: plan}}
+	if work != nil {
+		plan.Digest, err = stageadmission.ManifestPlanDigest(replaced, work, policy)
+	} else {
+		plan.Digest, err = stageadmission.ManifestPlanDigest(replaced, manifest, policy)
+	}
 	Expect(err).NotTo(HaveOccurred())
 	review, err := json.Marshal(stageadmission.StageProposal{Title: "Corrected", Goal: goal, Plan: plan})
 	Expect(err).NotTo(HaveOccurred())
