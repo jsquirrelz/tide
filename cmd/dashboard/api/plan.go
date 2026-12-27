@@ -126,7 +126,7 @@ func readPlan(ctx context.Context, reader client.Reader, repo *gogit.Repository,
 		if n < 0 {
 			return nil, fmt.Errorf("stage %s retains no revision %d; it has %s", scope.Name, revision, revisionList(plans))
 		}
-		content, err := stageadmission.ReadPlanRevision(ctx, observed, scope, plans[n])
+		content, err := stageadmission.ReadPlanRevision(ctx, observed, ancestry, plans[n])
 		if err != nil {
 			return nil, err
 		}

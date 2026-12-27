@@ -205,12 +205,13 @@ func readReplacementProposal(ctx context.Context, repo *gogit.Repository, ref ti
 	return &p, nil
 }
 
-func readReplacement(ctx context.Context, repo *gogit.Repository, chain *Ancestry, req *tidev1.StageRescope) (*reviewedReplacement, error) {
-	if req == nil || chain == nil || chain.Project == nil || len(chain.Stages) == 0 || req.Replacement.SourceUID != string(chain.Project.UID) || req.Replacement.ExecutionID != "" {
+// readReviewedReplacement reads the proposal that a rescope names. The Project
+// must have written it, with a plan of the requested revision whose files belong
+// to its history.
+func readReviewedReplacement(ctx context.Context, repo *gogit.Repository, project *tidev1.Project, req *tidev1.StageRescope) (*StageProposal, error) {
+	if req == nil || project == nil || req.Replacement.SourceUID != string(project.UID) || req.Replacement.ExecutionID != "" {
 		return nil, fmt.Errorf("replacement must be authored by the current Project")
 	}
-	project := chain.Project
-	current := chain.Stages[len(chain.Stages)-1]
 	p, err := readReplacementProposal(ctx, repo, req.Replacement, project.Spec.StageLimits)
 	if err != nil {
 		return nil, err
@@ -218,7 +219,17 @@ func readReplacement(ctx context.Context, repo *gogit.Repository, chain *Ancestr
 	if p.Plan == nil || p.Plan.Revision != req.ToRevision || req.ToRevision <= req.From.Revision {
 		return nil, fmt.Errorf("replacement must supply the requested new plan revision")
 	}
-	if err := verifyReplacementLineage(ctx, repo, project, req.Replacement.Commit, p.Plan); err != nil {
+	return p, verifyReplacementLineage(ctx, repo, project, req.Replacement.Commit, p.Plan)
+}
+
+func readReplacement(ctx context.Context, repo *gogit.Repository, chain *Ancestry, req *tidev1.StageRescope) (*reviewedReplacement, error) {
+	if chain == nil || len(chain.Stages) == 0 {
+		return nil, fmt.Errorf("replacement requires a current Stage")
+	}
+	project := chain.Project
+	current := chain.Stages[len(chain.Stages)-1]
+	p, err := readReviewedReplacement(ctx, repo, project, req)
+	if err != nil {
 		return nil, err
 	}
 	owner := tidev1.ScopeRef{Kind: kindStage, Name: current.Name, UID: string(current.UID)}

@@ -18,18 +18,30 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
+	gogit "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/filemode"
+	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/go-logr/logr/testr"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/planreview"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
+	pkggit "github.com/jsquirrelz/tide/pkg/git"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -208,5 +220,142 @@ func TestPlanRefusesAStageThatMoved(t *testing.T) {
 	}})
 	if code, _, failure := getPlan(h, "/projects/"+project.Name+"/plan?namespace="+project.Namespace); code != 503 || strings.Contains(failure, "API down") {
 		t.Errorf("failed list: %d %q", code, failure)
+	}
+}
+
+// commitFiles commits files at the root of a tree on top of parent.
+func commitFiles(t *testing.T, repo *gogit.Repository, parent string, files map[string][]byte) string {
+	t.Helper()
+	store := func(value interface {
+		Encode(plumbing.EncodedObject) error
+	}) plumbing.Hash {
+		encoded := repo.Storer.NewEncodedObject()
+		if err := value.Encode(encoded); err != nil {
+			t.Fatal(err)
+		}
+		hash, err := repo.Storer.SetEncodedObject(encoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return hash
+	}
+	tree := &object.Tree{}
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		blob := &plumbing.MemoryObject{}
+		blob.SetType(plumbing.BlobObject)
+		_, _ = blob.Write(files[name])
+		hash, err := repo.Storer.SetEncodedObject(blob)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tree.Entries = append(tree.Entries, object.TreeEntry{Name: name, Mode: filemode.Regular, Hash: hash})
+	}
+	author := object.Signature{Name: "Fixture", Email: "fixture@example.invalid", When: time.Unix(1000, 0).UTC()}
+	return store(&object.Commit{Author: author, Committer: author, TreeHash: store(tree), ParentHashes: []plumbing.Hash{plumbing.NewHash(parent)}, Message: "fixture files"}).String()
+}
+
+// supplyReplacement gives the Stage what a rescope leaves when its replacement
+// waits for approval: a reviewed plan whose files the Project wrote, the record of
+// the admitted revision that it replaces, and that revision's approval.
+func supplyReplacement(t *testing.T, h *PlanHandler, project *tidev1.Project, stage *tidev1.Stage) {
+	t.Helper()
+	ctx := t.Context()
+	repo, err := gogit.PlainOpen(filepath.Join(h.StageWorkspaceRoot, string(project.UID), "workspace", "repo.git"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	project.Spec.StageDefaults.Approval.Mode = new("required")
+	if err := h.Client.Update(ctx, project); err != nil {
+		t.Fatal(err)
+	}
+	encode := func(value any) []byte {
+		raw, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	manifest := &stageadmission.ChildManifest[stageadmission.TaskProposal]{ManifestVersion: 1, ChildMode: "tasks", Children: []stageadmission.ManifestChild[stageadmission.TaskProposal]{
+		{ChildKey: "store", Spec: &stageadmission.TaskProposal{PromptPath: "store.md", FilesTouched: []string{"store.txt"}, DeclaredOutputPaths: []string{"store.txt"}}},
+		{ChildKey: "sender", Spec: &stageadmission.TaskProposal{PromptPath: "sender.md", FilesTouched: []string{"sender.txt"}, DeclaredOutputPaths: []string{"sender.txt"}, ExecutionDependencies: []stageadmission.ProposalPrerequisite{{ChildKey: "store", Evidence: "accepted"}}}},
+	}}
+	files := map[string][]byte{"plan.md": []byte("# Correct the store and the sender"), "children.json": encode(manifest), "store.md": []byte("Correct the store."), "sender.md": []byte("Correct the sender.")}
+	planned := commitFiles(t, repo, project.Status.Git.BaseSHA, files)
+	supplied := func(commit, path string, data []byte) tidev1.StageArtifactRef {
+		return tidev1.StageArtifactRef{Path: path, Commit: commit, SHA256: fmt.Sprintf("%x", sha256.Sum256(data)), SourceUID: string(project.UID)}
+	}
+	replaced := *stage.Status.AdmittedRevision
+	goal := "Correct the accepted work."
+	plan := &tidev1.StagePlanBinding{Revision: 2, ChildMode: "tasks", Artifact: supplied(planned, "plan.md", files["plan.md"]), ChildrenManifest: supplied(planned, "children.json", files["children.json"]),
+		Acceptance: []tidev1.StageAcceptanceCriterion{{ID: "store-keeps-entries", Description: "The store keeps its entries"}, {ID: "sender-asks-first", Description: "The sender asks before it sends"}}}
+	policy := stageadmission.ResolvePolicy(stageadmission.PolicyLayer{Policy: project.Spec.StageDefaults})
+	if plan.Digest, err = stageadmission.ManifestPlanDigest(&tidev1.Stage{Spec: tidev1.StageSpec{Goal: goal, Plan: plan}}, manifest, policy); err != nil {
+		t.Fatal(err)
+	}
+	policyDigest, err := stageadmission.PolicyDigest(policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	review := encode(stageadmission.StageProposal{Title: "Correction", Goal: goal, Plan: plan})
+	proposed := commitFiles(t, repo, planned, map[string][]byte{"review.json": review})
+	if err := repo.Storer.SetReference(plumbing.NewHashReference(pkggit.RescopeProposalReference(string(project.UID), proposed), plumbing.NewHash(proposed))); err != nil {
+		t.Fatal(err)
+	}
+	request := tidev1.StageRescope{RequestID: "correct-it", From: replaced.Key, ToRevision: 2, Mode: "drain", Reason: "two faults", RequestedAt: metav1.NewTime(time.Unix(2000, 0)), Replacement: supplied(proposed, "review.json", review)}
+	stage.Spec.Title, stage.Spec.Goal, stage.Spec.Plan, stage.Spec.Rescope = "Correction", goal, plan, &request
+	if err := h.Client.Update(ctx, stage); err != nil {
+		t.Fatal(err)
+	}
+	stage.Status.Superseded = []tidev1.SupersededStageRevision{{Request: request, Admission: replaced}}
+	stage.Status.Rescope = &tidev1.StageRescopeStatus{RequestID: request.RequestID, From: request.From, ToRevision: 2, State: "Planning"}
+	stage.Status.Approval = &tidev1.StageApprovalRecord{ProjectUID: string(project.UID), StageUID: string(stage.UID), Key: replaced.Key, ArtifactHash: replaced.Artifact.SHA256, EffectivePolicyDigest: replaced.EffectivePolicyDigest, ApprovedAt: metav1.NewTime(time.Unix(1500, 0)), Actor: "reviewer"}
+	stage.Status.AdmittedRevision = nil
+	stage.Status.PendingRevision = &tidev1.StageAdmissionRecord{Key: tidev1.StageRevisionKey{Revision: 2, PlanDigest: plan.Digest}, Artifact: plan.Artifact, Manifest: plan.ChildrenManifest, ManifestDigest: plan.ChildrenManifest.SHA256, EffectivePolicyDigest: policyDigest, ChildMode: "tasks"}
+	if err := h.Client.Status().Update(ctx, stage); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// An operator supplied this plan, so the Project owns its files and no planner run
+// wrote it. The reviewer needs all of it, and reading decides nothing.
+func TestPlanServesASuppliedReplacement(t *testing.T) {
+	h, project, stage := planFixture(t)
+	supplyReplacement(t, h, project, stage)
+	ctx := t.Context()
+	read := func() *tidev1.Stage {
+		var scope tidev1.Stage
+		if err := h.Client.Get(ctx, client.ObjectKeyFromObject(stage), &scope); err != nil {
+			t.Fatal(err)
+		}
+		return &scope
+	}
+	before := read()
+	target := "/projects/" + project.Name + "/plan?namespace=" + project.Namespace
+	for _, target := range []string{target, target + "&stage=" + stage.Name + "&revision=2"} {
+		code, view, failure := getPlan(h, target)
+		if code != http.StatusOK {
+			t.Fatalf("%s: %d %s", target, code, failure)
+		}
+		if view.Revision != 2 || view.Digest != stage.Spec.Plan.Digest || view.Author != "supplied" || view.ReadCommit != "" || view.Goal != stage.Spec.Goal || view.Document != "# Correct the store and the sender" {
+			t.Errorf("another plan: %+v", view)
+		}
+		// The approval on record is of the revision that this one replaces.
+		if view.State != planreview.StateWaiting || !strings.Contains(view.Approve, "--revision 2 --digest "+stage.Spec.Plan.Digest) {
+			t.Errorf("state %q, command %q", view.State, view.Approve)
+		}
+		if len(view.Criteria) != 2 || view.Criteria[1].ID != "sender-asks-first" || len(view.Warnings) != 0 {
+			t.Errorf("criteria %+v, warnings %+v", view.Criteria, view.Warnings)
+		}
+		if len(view.Children) != 2 || view.Children[0].Prompt != "Correct the store." || view.Children[1].Prompt != "Correct the sender." || !slices.Equal(view.Children[1].WaitsFor, []string{"store"}) {
+			t.Fatalf("Tasks: %+v", view.Children)
+		}
+		for _, child := range view.Children {
+			if !child.ChecksInherited || len(view.ProjectChecks) == 0 || !slices.Equal(child.Checks, view.ProjectChecks) {
+				t.Errorf("%s: checks %q, the Project's are %q", child.Key, child.Checks, view.ProjectChecks)
+			}
+		}
+	}
+	if after := read(); !reflect.DeepEqual(before, after) {
+		t.Errorf("reading the plan changed the Stage: %+v", after)
 	}
 }
