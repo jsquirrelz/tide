@@ -123,7 +123,9 @@ behind others gains nothing.
 A check compares each result that it doubts in a question of its own. Those questions are short and
 do not depend on each other, so one check also asks up to `maxConcurrent` of them at once, at most
 eight. Several checks at the same time can therefore hold more requests than Jobs. A server queues
-them, and a provider that refuses a request because it is busy is asked again.
+them, and a provider that refuses a request because it is busy is asked again. The credential proxy
+of a Job lets as many requests through at once, and one from an older version lets only one through:
+install the proxy and the worker together.
 
 A finished Task that waits for its check keeps one slot for that check. New work takes the others.
 

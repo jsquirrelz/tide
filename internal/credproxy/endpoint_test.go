@@ -18,11 +18,13 @@ package credproxy
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -71,7 +73,7 @@ func TestNamedEndpointTLSPathCredentialsAndDenials(t *testing.T) {
 	http.DefaultTransport = upstream.Client().Transport
 	defer func() { http.DefaultTransport = oldTransport }()
 	e := *provider.Endpoint
-	e.BaseURL = upstream.URL + "/api/v1"
+	e.BaseURL, e.MaxConcurrent = upstream.URL+"/api/v1", 1
 	e = e.WithDigest()
 	key := []byte("12345678901234567890123456789012")
 	token, err := Sign(key, "dispatch", time.Minute)
@@ -133,6 +135,101 @@ func TestNamedEndpointTLSPathCredentialsAndDenials(t *testing.T) {
 		t.Fatalf("concurrent request bypassed endpoint capacity: %d", recorded.Code)
 	}
 
+}
+
+// Incident: a check asks several short questions at once. The proxy let one request
+// through at a time, whatever the profile allowed, and the check failed.
+func TestJobHoldsAsManyRequestsAsItsProfileAllows(t *testing.T) {
+	raw, err := os.ReadFile("../../pkg/dispatch/testdata/inference_endpoint_golden.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var provider dispatch.ProviderSpec
+	if err := json.Unmarshal(raw, &provider); err != nil {
+		t.Fatal(err)
+	}
+	for allowed, want := range map[int]int{1: 1, 3: 3, 50: dispatch.MaxRequestsPerJob} {
+		t.Run(fmt.Sprint(allowed), func(t *testing.T) {
+			entered, release := make(chan struct{}, 64), make(chan struct{})
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				entered <- struct{}{}
+				<-release
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer upstream.Close()
+			e := *provider.Endpoint
+			e.MaxConcurrent = allowed
+			key := []byte("12345678901234567890123456789012")
+			token, err := Sign(key, "dispatch", time.Minute)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.BaseURL = strings.Replace(upstream.URL, "http://", "https://", 1) + "/api/v1"
+			e = e.WithDigest()
+			p := &Proxy{Endpoint: &e, SigningKey: key, ExpectedTaskUID: "dispatch", ProviderKeys: map[string]string{"/openai": "selected-key"}}
+			old := http.DefaultTransport
+			http.DefaultTransport = plainTransport{}
+			defer func() { http.DefaultTransport = old }()
+			h, err := p.Handler()
+			if err != nil {
+				t.Fatal(err)
+			}
+			ask := func() int {
+				req := httptest.NewRequest(http.MethodPost, "/openai/v1/chat/completions", strings.NewReader(`{"model":"fixture-coder"}`))
+				req.Header.Set("Authorization", "Bearer "+token)
+				out := httptest.NewRecorder()
+				h.ServeHTTP(out, req)
+				return out.Code
+			}
+			codes, free := make(chan int, want+1), sync.OnceFunc(func() { close(release) })
+			defer free()
+			for range want {
+				go func() { codes <- ask() }()
+			}
+			for n := range want {
+				select {
+				case <-entered:
+				case code := <-codes:
+					t.Fatalf("request %d of %d was refused with %d", n+1, want, code)
+				case <-time.After(5 * time.Second):
+					t.Fatalf("only %d of %d requests are open", n, want)
+				}
+			}
+			if code := ask(); code != http.StatusTooManyRequests {
+				t.Errorf("one more than the profile allows got %d", code)
+			}
+			// The worker has its answer a moment before the proxy frees the slot, and
+			// asks the next question at once. That one waits and is not refused.
+			go func() { codes <- ask() }()
+			time.Sleep(requestSlotGrace / 10)
+			free()
+			for range want + 1 {
+				if code := <-codes; code != http.StatusOK {
+					t.Errorf("a permitted request got %d", code)
+				}
+			}
+		})
+	}
+}
+
+// The worker asks no more questions at once than the proxy lets through.
+func TestWorkerAndProxyShareTheRequestLimit(t *testing.T) {
+	worker, err := os.ReadFile("../../cmd/tide-langgraph-verifier/verifier/__main__.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := fmt.Sprintf("\nMAX_COMPARISONS_AT_ONCE = %d\n", dispatch.MaxRequestsPerJob); !strings.Contains(string(worker), want) {
+		t.Fatalf("the worker does not declare %q", strings.TrimSpace(want))
+	}
+}
+
+// plainTransport sends to the plain test server what is addressed to https.
+type plainTransport struct{}
+
+func (plainTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.URL.Scheme = "http"
+	return (&http.Transport{}).RoundTrip(r)
 }
 
 func TestProfilesShareAServerWithoutSharingRoutes(t *testing.T) {

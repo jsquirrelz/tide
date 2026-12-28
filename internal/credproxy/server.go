@@ -33,6 +33,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	pkgdispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
@@ -183,6 +184,32 @@ func (p *Proxy) isAllowedForRoute(route providerRoute, method, path string) bool
 // is sufficient for diffing the per-pod system prompt divergence.
 const teeBodyMaxSize = 1 << 20 // 1 MiB
 
+// requestSlotGrace is how long a request waits for a free slot before it is refused.
+// A worker has its answer a moment before the proxy frees that answer's slot.
+const requestSlotGrace = time.Second
+
+// requestSlots holds as many requests as the Job may have open at its endpoint.
+func (p *Proxy) requestSlots() chan struct{} {
+	if p.Endpoint == nil {
+		return nil
+	}
+	return make(chan struct{}, p.Endpoint.RequestsPerJob())
+}
+
+// takeRequestSlot reports whether the request got a slot. If not, it is answered.
+func takeRequestSlot(w http.ResponseWriter, r *http.Request, slots chan struct{}) bool {
+	grace := time.NewTimer(requestSlotGrace)
+	defer grace.Stop()
+	select {
+	case slots <- struct{}{}:
+		return true
+	case <-r.Context().Done():
+	case <-grace.C:
+		http.Error(w, fmt.Sprintf("inference endpoint already has %d requests of this Job in flight", cap(slots)), http.StatusTooManyRequests)
+	}
+	return false
+}
+
 // teeBody writes a copy of body to a sequentially-numbered file under
 // p.TeeBodyDir (e.g. req-1.json, req-2.json). Called only when TeeBodyDir is
 // non-empty. Write errors are logged but do not abort the request — the tee is
@@ -223,7 +250,7 @@ func (p *Proxy) teeBody(body []byte) {
 // to that route's own key; Host is set to that route's upstream Host; all
 // other headers (including anthropic-version) pass through unchanged.
 func (p *Proxy) Handler() (http.Handler, error) {
-	inferenceFlight := make(chan struct{}, 1)
+	inferenceFlight := p.requestSlots()
 
 	if err := validateUpstreamOverrides(p.UpstreamOverrides); err != nil {
 		return nil, err
@@ -358,13 +385,10 @@ func (p *Proxy) Handler() (http.Handler, error) {
 		// unlisted-route refusal shape (CR-04).
 		route, strippedPath, ok := lookupRoute(r.URL.Path)
 		if p.Endpoint != nil {
-			select {
-			case inferenceFlight <- struct{}{}:
-				defer func() { <-inferenceFlight }()
-			default:
-				http.Error(w, "inference endpoint request already in flight", http.StatusTooManyRequests)
+			if !takeRequestSlot(w, r, inferenceFlight) {
 				return
 			}
+			defer func() { <-inferenceFlight }()
 		}
 		if !p.enforceEndpointRequest(w, r, strippedPath) {
 			return
