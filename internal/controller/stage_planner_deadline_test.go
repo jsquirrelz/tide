@@ -144,7 +144,7 @@ func checkStagePlannerDeadline(t *testing.T, own plannerConfiguration) {
 	}
 	for _, level := range []string{"stage", "task"} {
 		check, _, checkCaps, err := resolveStageVerifierRuntime(project, project.Namespace, level, old.Image, VerifyDefaults{}, defaults)
-		if err != nil || check.EndpointRef != exec.EndpointRef || checkCaps.WallClockSeconds != 900 {
+		if err != nil || check.EndpointRef != exec.EndpointRef || checkCaps.WallClockSeconds != 3600 {
 			t.Fatalf("%s check changed: %v", level, err)
 		}
 	}

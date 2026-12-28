@@ -1371,7 +1371,6 @@ class Budgets(unittest.TestCase):
         # An attempt-1 check starts at most 1.5 B after apply; its cap is the floor or what the window leaves.
         offset = 1.5 * failure.MEASURED['B']
         check_cap = min(check_floor, window - offset - grace - min(activation, (window - offset) / 4))
-        self.assertEqual(check_cap, check_floor)
         lifetime = failure.HOLD_LIFETIME_SECONDS
         self.assertLessEqual(lifetime + grace, check_cap)
         self.assertLess(lifetime + grace, executor_floor)

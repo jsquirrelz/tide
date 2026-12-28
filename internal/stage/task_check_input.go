@@ -34,12 +34,27 @@ import (
 const (
 	// taskCheckInputVersion 2 gives the checker the Task's own instructions. A
 	// version 1 input renders the lead alone, so a check that was dispatched
-	// before an upgrade still equals its retained Job.
-	taskCheckInputVersion = 2
+	// before an upgrade still equals its retained Job. Version 3 names the plan's
+	// criteria and leaves the way of checking to the worker, which now records
+	// what it observes instead of judging the work in one go.
+	taskCheckInputVersion = 3
 
 	taskCheckLead = "Verify the exact integrated Task output using every retained acceptance check"
 
 	taskCheckScope = `.
+
+This Task is one part of a larger plan. Judge only what its instructions below
+ask for. Other Tasks deliver the rest, before or after this one, so work that
+is absent but not asked for below is not a defect, even when the repository's
+own documents describe it. Another check judges the whole outcome later.
+
+The instructions were written for the Task's executor. Use them as the
+statement of what was asked. Do not carry them out.
+
+Task instructions:
+`
+
+	taskCheckScopeV2 = `.
 
 This Task is one part of a larger plan. Judge only what its instructions below
 ask for. Other Tasks deliver the rest, before or after this one, so work that
@@ -191,7 +206,21 @@ func (input *TaskCheckInput) prompt() string {
 	if input.Version < 2 {
 		return taskCheckLead
 	}
+	if input.Version == 2 {
+		return taskCheckLead + taskCheckScopeV2 + input.Subject.Prompt
+	}
 	return taskCheckLead + taskCheckScope + input.Subject.Prompt
+}
+
+func (input *TaskCheckInput) criteria() []dispatch.StageCheckCriterion {
+	if input.Version < 3 {
+		return nil
+	}
+	var criteria []dispatch.StageCheckCriterion
+	for _, item := range input.Subject.ParentPlan.Acceptance {
+		criteria = append(criteria, dispatch.StageCheckCriterion{ID: item.ID, Description: item.Description})
+	}
+	return criteria
 }
 
 func validateTaskCheckInput(input *TaskCheckInput) error {
@@ -255,7 +284,7 @@ func (input *TaskCheckInput) Envelope(e *tidev1.StageTaskCheckExecution) (*dispa
 	}
 	check := &dispatch.StageTaskCheckContext{Version: 1, ID: e.ID, ExecutorID: e.ExecutorID, ExecutorJobUID: e.ExecutorJobUID,
 		InputDigest: e.ExecutorInput.SHA256, BaseCommit: input.BaseCommit, CandidateCommit: input.CandidateCommit,
-		IntegrationGate: input.Subject.Policy.Policy.Integration.GateCommand}
+		IntegrationGate: input.Subject.Policy.Policy.Integration.GateCommand, Criteria: input.criteria()}
 	return &dispatch.EnvelopeIn{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeIn,
 		TaskUID: input.Subject.Task.UID, LoopRunID: input.Subject.Task.UID, AttemptID: e.ID, Role: "verifier", Level: "task",
 		Prompt: input.prompt(), Provider: input.Provider, Caps: input.Caps,

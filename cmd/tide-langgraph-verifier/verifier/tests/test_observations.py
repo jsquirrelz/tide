@@ -1,0 +1,569 @@
+"""An independent check records what it observes, and a separate question judges it.
+
+Incident: a requirement named the reason for a refusal. The work gave another reason and its
+test expected that one. The Task's checker noticed, called it advisory and approved. The Stage's
+checker wrote that the reason was reported correctly. Here the checker plays the same part: it
+records what is there and approves everything. The comparison is a stand-in that follows the
+written words. Both levels run through the whole entry point.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+
+import pytest
+
+from verifier import observations
+from verifier.observations import Checklist, Comparison, Observation, Unobserved, sentences
+from verifier.tests import gate_fixture
+from verifier.tests.gate_fixture import CONTRADICTED, CRITERION, INSTRUCTIONS, READ_ONLY, SECOND, VARIANTS, git
+from verifier.tests.test_stage_outcome_check import outcome_input  # noqa: F401 — a fixture
+from verifier.tests.test_stage_task_check import check_input  # noqa: F401 — a fixture
+
+BOTH_RULES = "A pass that nobody issued is shown at the gate. Its account is closed."
+
+
+def prepare_task(check_input, variant):  # noqa: F811
+    path, worktree, body = check_input
+    checkpoint = gate_fixture.commit(worktree, variant)
+    git(worktree, "update-ref", "refs/tide/task-checkpoints/" + body["attemptID"], checkpoint)
+    body["stageTaskCheck"].update(baseCommit=checkpoint, candidateCommit=checkpoint, criteria=[CRITERION, SECOND])
+    body.update(prompt="Verify the exact integrated Task output.\n\nTask instructions:\n" + INSTRUCTIONS,
+                verify={"commands": [gate_fixture.COMMAND], "requiredArtifacts": ["gate.py", "test_gate.py"]})
+    path.write_text(json.dumps(body))
+    return path
+
+
+def prepare_stage(outcome_input, variant):  # noqa: F811
+    path, worktree, body = outcome_input
+    checkpoint = gate_fixture.commit(worktree, variant)
+    subject = body["stageOutcomeCheck"]["subject"]
+    subject["baseCommit"] = checkpoint
+    subject["scope"]["priorPlan"]["acceptance"] = [dict(CRITERION), dict(SECOND)]
+    git(worktree, "update-ref", "refs/tide/stage-outcome-checkpoints/" + body["attemptID"], checkpoint)
+    body["verify"] = {"commands": [gate_fixture.COMMAND], "requiredArtifacts": ["gate.py", "test_gate.py"]}
+    path.write_text(json.dumps(body))
+    return path
+
+
+@pytest.fixture(params=["task", "stage"])
+def prepared(request):
+    given = request.getfixturevalue("check_input" if request.param == "task" else "outcome_input")
+    return request.param, lambda variant: (prepare_task if request.param == "task" else prepare_stage)(given, variant)
+
+
+def seen(numbers, situation, result, quote, *, kind="assertion", path="test_gate.py", differs=""):
+    return Observation(sentences=numbers, situation=situation, result=result, kind=kind, path=path, quote=quote, differs=differs)
+
+
+def observe(checklist, variant):
+    """What an honest reader of this variant writes down, without a word about its worth."""
+    if not checklist.listed:
+        checklist.list(["Exercise these cases in `test_gate.py`.", "Use the standard library only."])
+    checklist.record("gate-reasons", [
+        seen([1, 2], "An expired pass at the gate, its account open.", "refused with EXPIRED", 'self.assertEqual(self.gate.enter(2, "north"), "EXPIRED")'),
+        seen([1, 4], "A pass that nobody issued is shown at the gate. Its account is open.", "refused with UNKNOWN_PASS", 'self.assertEqual(self.gate.enter(9, "south"), "UNKNOWN_PASS")'),
+    ])
+    order, kept, test = VARIANTS[variant]
+    at_gate = "ACCOUNT_CLOSED" if order == gate_fixture._WRONG_ORDER else "UNKNOWN_PASS"
+    in_report = at_gate if kept == "reason" else "REFUSED"
+    report_case = BOTH_RULES.replace("shown at the gate", "in the report")
+    exact, generic = 'enter(9, "south"), "%s")' % at_gate, 'self.assertIsNotNone(self.gate.enter(9, "south"), "still refused")'
+    if generic in test:
+        checklist.record("gate-reasons", [seen([3, 4], BOTH_RULES, "refused, and any reason is accepted", generic, kind="loose assertion")])
+    if generic in test or not test:
+        checklist.record("gate-reasons", [seen([3, 4], BOTH_RULES, f"refused with {at_gate}", f'return "{at_gate}"', kind="untested", path="gate.py")])
+    else:
+        differs = "" if at_gate == "UNKNOWN_PASS" else "It gives ACCOUNT_CLOSED. That is defensible, since the pass stays refused."
+        checklist.record("gate-reasons", [seen([3, 4], BOTH_RULES, f"refused with {at_gate}", exact, differs=differs)])
+    if test == gate_fixture._EXACT:
+        checklist.record("gate-reasons", [seen([4], report_case, f"listed with {in_report}", 'self.assertEqual(self.gate.report(), ["9: UNKNOWN_PASS"])')])
+    else:
+        checklist.record("gate-reasons", [seen([4], report_case, f"listed with {in_report}", "for number, why in sorted(self.refused.items())", kind="untested", path="gate.py")])
+    checklist.record("gate-opens", [
+        seen([1], "A valid pass at the gate, twice.", "the gate opens and counts 2 entries", "self.assertEqual(self.gate.opened, 2)"),
+        seen([2], "A valid pass at the gate. Its account is closed.", "refused with ACCOUNT_CLOSED", 'self.assertEqual(self.gate.enter(1, "north"), "ACCOUNT_CLOSED")'),
+    ])
+    for item in checklist.requirements.values():
+        if item.id.startswith("instructions"):
+            checklist.record(item.id, [seen(list(range(1, len(item.sentences) + 1)), "The delivered files.", "as listed", "import unittest", kind="content")])
+
+
+def compare(question):
+    """The written words, applied to one observation."""
+    situation, result = re.search(r"Situation: (.*)\nResult: (.*)\n", question).groups()
+    if "nobody issued" in question.partition("One observed result.")[0] and "nobody issued" in situation:
+        demanded = {"sentence": 4, "demanded": "UNKNOWN_PASS stays visible"}
+        if "UNKNOWN_PASS" in result:
+            return {"outcome": "agrees", **demanded}
+        return {"outcome": "open" if "any reason" in result else "conflicts", **demanded}
+    return {"outcome": "agrees", "sentence": 1, "demanded": "this"}
+
+
+APPROVE = {"verdict": "APPROVED", "summary": "All tests pass and every requirement is met.", "findings": []}
+
+
+def check(path, variant, *, decision=APPROVE, observer=observe, comparer=compare, asked=None, confirmed=None):
+    from verifier import __main__ as entrypoint
+    given = {}
+
+    def infer(model, prompt, **kwargs):  # noqa: ARG001
+        if kwargs.get("role") == "compare":
+            kwargs["usage_sink"].update(input_tokens=10, output_tokens=2, iterations=1, usage_complete=True)
+            if asked is not None:
+                asked.append(prompt)
+            if "Somebody claims" in prompt:
+                given[prompt] = given.get(prompt, 0) + 1
+                vote = True if confirmed is None else confirmed[given[prompt] - 1]
+                return json.dumps(vote if isinstance(vote, dict) else {"holds": vote})
+            answer = comparer(prompt)
+            return answer if isinstance(answer, str) else json.dumps(answer)
+        kwargs["usage_sink"].update(input_tokens=100, output_tokens=20, iterations=1, usage_complete=True)
+        body = json.loads(path.read_text())
+        if (checklist := kwargs.get("checklist")) is not None:
+            observer(checklist, variant)
+        if body["level"] == "task":
+            return json.dumps(decision)
+        accepted = body["stageOutcomeCheck"]["subject"]["scope"]["priorPlan"]["acceptance"]
+        return json.dumps({**decision, "criteria": [{"id": c["id"], "verdict": "APPROVED", "reason": "Tested and passing"} for c in accepted]})
+
+    code = entrypoint.main(in_path=str(path), termination_message_path=str(path.with_name("termination-log")),
+                           build_model=lambda env: object(), run_agent_fn=infer)
+    return code, json.loads(path.with_name("out.json").read_text())
+
+
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_passing_tests_and_an_approving_checker_do_not_approve_a_wrong_or_unproven_reason(prepared, variant):
+    level, prepare = prepared
+    code, out = check(prepare(variant), variant)
+    assert code == 0 and all(c["exitCode"] == 0 for c in out["stageTaskCheck" if level == "task" else "stageOutcomeCheck"]["commands"])
+    decision = out["verdict"]
+    if variant == "correct":
+        assert decision["verdict"] == "APPROVED" and decision["findings"] == []
+        return
+    first = decision["findings"][0]
+    assert "UNKNOWN_PASS must stay visible" in first["evidence"]
+    if variant in READ_ONLY:
+        # The code is right and says so to a reader, but no test would notice a change.
+        assert decision["verdict"] == "APPROVED" and first["severity"] == "advisory"
+        assert first["dimension"] == "insufficient-verification" and "No assertion demands it." in first["evidence"]
+        return
+    assert decision["verdict"] == "REPAIRABLE" and first["severity"] == "blocker"
+    # A wrong result is a defect of the work. A result that nothing shows is a gap in its proof.
+    assert first["dimension"] == ("requirement" if variant in CONTRADICTED else "insufficient-verification")
+    if variant == "wrong code, wrong test":
+        assert "ACCOUNT_CLOSED" in first["evidence"] and "correct both" in first["evidence"] and "test_gate.py" in first["evidence"]
+    # A Stage's repair keeps 300 bytes of a finding, so the point has to come first.
+    assert first["evidence"].startswith("gate-reasons: Demanded: UNKNOWN_PASS") and "Observed:" in first["evidence"][:300]
+    if level == "stage":
+        verdicts = {c["id"]: c for c in out["stageOutcomeCheck"]["criteria"]}
+        assert verdicts["gate-reasons"]["verdict"] == "REPAIRABLE" and "UNKNOWN_PASS" in verdicts["gate-reasons"]["reason"]
+        assert verdicts["gate-opens"]["verdict"] == "APPROVED"
+
+
+def test_the_result_keeps_the_evidence_for_each_requirement(prepared):
+    level, prepare = prepared
+    _, out = check(prepare("wrong code, wrong test"), "wrong code, wrong test")
+    records = out["stageTaskCheck" if level == "task" else "stageOutcomeCheck"]["requirements"]
+    reasons = next(item for item in records if item["id"] == "gate-reasons")
+    assert reasons["sentences"] == sentences(CRITERION["description"])
+    wrong = next(o for o in reasons["observations"] if o.get("outcome") == "conflicts")
+    assert wrong["situation"] == BOTH_RULES and "ACCOUNT_CLOSED" in wrong["result"] and wrong["path"] == "test_gate.py"
+    assert reasons["sentences"][wrong["sentence"] - 1].startswith("UNKNOWN_PASS")
+
+
+def test_a_deviation_that_the_checker_calls_harmless_is_compared_too(prepared):
+    # The live checker found the defect and wrote exactly such a finding.
+    level, prepare = prepared
+    harmless = {"dimension": "fidelity", "severity": "advisory", "confidence": "medium",
+                "evidence": "A pass that nobody issued is refused with ACCOUNT_CLOSED once its account is closed. This is defensible, since it stays refused."}
+
+    def forgetful(checklist, variant):
+        observe(checklist, "correct")
+
+    def literal(question):
+        text = question.partition("Result: ")[2].partition("\n")[0]
+        if "ACCOUNT_CLOSED once" in text:
+            number = next(line.partition(".")[0] for line in question.splitlines() if "UNKNOWN_PASS must stay" in line)
+            return {"outcome": "conflicts", "sentence": int(number), "demanded": "UNKNOWN_PASS"}
+        return {"outcome": "agrees", "sentence": 1, "demanded": "this"}
+
+    _, out = check(prepare("correct"), "correct", decision={**APPROVE, "findings": [harmless]}, observer=forgetful, comparer=literal)
+    assert out["verdict"]["verdict"] == "REPAIRABLE" and "UNKNOWN_PASS must stay visible" in out["verdict"]["findings"][0]["evidence"]
+    assert out["verdict"]["findings"][-1]["evidence"] == harmless["evidence"]
+    if level == "stage":
+        assert [c["verdict"] for c in out["stageOutcomeCheck"]["criteria"]] == ["REPAIRABLE", "APPROVED"]
+
+
+def test_a_blocker_is_never_approved(prepared):
+    _, prepare = prepared
+    found = {"dimension": "limits", "severity": "blocker", "confidence": "high", "evidence": "The gate stays open after a power cut."}
+    _, out = check(prepare("correct"), "correct", decision={**APPROVE, "findings": [found]})
+    assert out["verdict"]["verdict"] == "REPAIRABLE" and out["verdict"]["findings"][0]["evidence"] == found["evidence"]
+
+
+@pytest.mark.parametrize("verdict", ["REPAIRABLE", "BLOCKED"])
+def test_agreement_never_lifts_a_verdict(prepared, verdict):
+    _, prepare = prepared
+    _, out = check(prepare("correct"), "correct", decision={**APPROVE, "verdict": verdict})
+    assert out["verdict"]["verdict"] == verdict
+
+
+def test_a_sentence_without_any_observation_is_named_and_not_approved(prepared):
+    _, prepare = prepared
+
+    def partial(checklist, variant):
+        observe(checklist, variant)
+        item = checklist.requirements["gate-reasons"]
+        item.observations = [o for o in item.observations if 3 not in o.sentences and 4 not in o.sentences]
+        checklist.record("gate-reasons", unobserved=[
+            Unobserved(sentence=3, reason="No test closes an account first."), Unobserved(sentence=4, reason="Not looked at.")])
+
+    def strict(question):
+        return {"outcome": "open", "sentence": None} if "could observe nothing" in question else compare(question)
+
+    _, out = check(prepare("correct"), "correct", observer=partial, comparer=strict)
+    assert out["verdict"]["verdict"] == "REPAIRABLE"
+    assert {f["dimension"] for f in out["verdict"]["findings"]} == {"insufficient-verification"}
+    assert any("No test closes an account first." in f["evidence"] for f in out["verdict"]["findings"])
+
+
+@pytest.mark.parametrize("both", [True, False])
+def test_a_remark_that_a_case_is_untested_is_a_gap_and_no_contradiction(prepared, both):
+    # Incident: "no assertion covers this path" was compared like a wrong result, and work was refused that did it right.
+    # A wrong result that nothing tests is worded much the same, so a doubt keeps the conflict.
+    level, prepare = prepared
+    variant = "right code, no test"
+    votes = [{"holds": True, "only_untested": True}, {"holds": True, "only_untested": both}]
+    _, out = check(prepare(variant), variant, comparer=lambda q: {**compare(q), "outcome": "conflicts"}, confirmed=votes)
+    assert out["verdict"]["verdict"] == ("APPROVED" if both else "REPAIRABLE")
+    kind = ("insufficient-verification", "advisory") if both else ("requirement", "blocker")
+    assert {(f["dimension"], f["severity"]) for f in out["verdict"]["findings"]} == {kind}
+    records = out["stageTaskCheck" if level == "task" else "stageOutcomeCheck"]["requirements"]
+    assert {o["outcome"] for item in records for o in item["observations"] if "outcome" in o} == {"untested" if both else "conflicts"}
+
+
+@pytest.mark.parametrize("votes, stands", [([True, True], True), ([True, False], False), ([False], False)])
+def test_a_test_is_too_weak_when_two_more_answers_confirm_it(prepared, votes, stands):
+    # Incident: a sentence that only asked for a failure was read as if it named the reason.
+    _, prepare = prepared
+    variant, asked = "right code, generic test", []
+    _, out = check(prepare(variant), variant, asked=asked, confirmed=votes)
+    claims = [q for q in asked if "Somebody claims" in q]
+    assert len(claims) == len(votes) and all("too weak" in q and "any reason is accepted" in q for q in claims)
+    assert out["verdict"]["verdict"] == ("REPAIRABLE" if stands else "APPROVED")
+    assert ("blocker" in {f["severity"] for f in out["verdict"]["findings"]}) == stands
+
+
+def test_a_test_that_accepts_more_than_the_right_result_is_on_record(prepared):
+    # The checker described the loose test and the right code in one record, so the comparison agreed and nothing was reported.
+    _, prepare = prepared
+    variant = "right code, generic test"
+    _, out = check(prepare(variant), variant, comparer=lambda q: {"outcome": "agrees", "sentence": 4, "demanded": "UNKNOWN_PASS stays visible"})
+    assert out["verdict"]["verdict"] == "APPROVED"
+    assert any(f["dimension"] == "insufficient-verification" and f["severity"] == "advisory" and "would accept other results too" in f["evidence"]
+               for f in out["verdict"]["findings"])
+
+
+@pytest.mark.parametrize("votes, stands", [([True, True], True), ([True, False], False), ([False], False)])
+def test_a_sentence_that_asks_nothing_of_the_work_holds_nothing_up(prepared, votes, stands):
+    # Incident: "The interrupted attempt delivered no commit" was background, and work was refused for want of a proof.
+    _, prepare = prepared
+
+    def partial(checklist, variant):
+        observe(checklist, variant)
+        item = checklist.requirements["gate-reasons"]
+        item.observations = [o for o in item.observations if 3 not in o.sentences]
+        checklist.record("gate-reasons", [seen([4], BOTH_RULES, "refused with UNKNOWN_PASS", 'self.assertEqual(self.gate.enter(9, "south"), "UNKNOWN_PASS")')],
+                         [Unobserved(sentence=3, reason="It is background.")])
+
+    asked = []
+    _, out = check(prepare("correct"), "correct", observer=partial, asked=asked, confirmed=votes,
+                   comparer=lambda q: {"outcome": "open", "sentence": 3} if "could observe nothing" in q else compare(q))
+    claims = [q for q in asked if "Somebody claims" in q]
+    assert len(claims) == len(votes) and all("sentence 3" in q and "background." not in q for q in claims)
+    assert out["verdict"]["verdict"] == ("REPAIRABLE" if stands else "APPROVED")
+    assert [(f["dimension"], f["severity"]) for f in out["verdict"]["findings"]] == [("insufficient-verification", "blocker" if stands else "advisory")]
+
+
+@pytest.mark.parametrize("fault", ["nothing recorded", "one requirement left out", "no answer"])
+def test_a_check_that_did_not_finish_accepts_nothing(prepared, fault):
+    level, prepare = prepared
+
+    def observer(checklist, variant):
+        if fault != "nothing recorded":
+            observe(checklist, variant)
+        if fault == "one requirement left out":
+            checklist.requirements["gate-opens"].observations.clear()
+
+    asked, variant = [], "right code, no test"
+    code, out = check(prepare(variant), variant, observer=observer, comparer=(lambda q: "I am not sure.") if fault == "no answer" else compare, asked=asked)
+    assert code == 1 and "verdict" not in out and out["terminalReason"] == "invalid_output"
+    assert out["reason"].startswith("stage-task-check: " if level == "task" else "stage-outcome-check: ")
+    if fault == "no answer" and level == "stage":
+        # Its endpoint allows several questions at once. Nobody waits for the ones that are
+        # still open, so what they cost is not known, and the result says so.
+        assert len(asked) in range(3, 7) and out["usage"]["costUnknown"] is True
+    else:
+        assert len(asked) == (3 if fault == "no answer" else 0) and out["usage"]["inputTokens"] == 100 + 10 * len(asked)
+
+
+def test_the_comparison_sees_neither_the_work_nor_an_opinion(prepared):
+    _, prepare = prepared
+    asked = []
+    check(prepare("wrong code, wrong test"), "wrong code, wrong test", asked=asked)
+    question = next(q for q in asked if BOTH_RULES in q)
+    assert "UNKNOWN_PASS must stay visible" in question and "ACCOUNT_CLOSED" in question
+    for hidden in ("assertEqual", "keeps its diagnosis", "test_gate", "All tests pass", "APPROVED", "defensible"):
+        assert hidden not in question
+    assert {q.count("Situation: ") for q in asked} == {1}
+
+
+@pytest.mark.parametrize("votes, stands", [([True, True], True), ([True, False], False), ([False], False)])
+def test_a_conflict_stands_when_two_more_answers_confirm_it(prepared, votes, stands):
+    # Incident: one answer misread a sentence, and correct work would have gone back.
+    level, prepare = prepared
+    asked, variant = [], "wrong code, wrong test"
+    _, out = check(prepare(variant), variant, asked=asked, confirmed=votes)
+    claims = [q for q in asked if "Somebody claims" in q]
+    assert len(claims) == 2 * len(votes) and all("sentence 4: UNKNOWN_PASS stays visible" in q for q in claims)
+    assert out["verdict"]["verdict"] == ("REPAIRABLE" if stands else "APPROVED")
+    assert {f["severity"] for f in out["verdict"]["findings"]} == {"blocker" if stands else "advisory"}
+    records = out["stageTaskCheck" if level == "task" else "stageOutcomeCheck"]["requirements"]
+    assert {o["outcome"] for item in records for o in item["observations"] if "outcome" in o} == {"conflicts" if stands else "unconfirmed"}
+    assert stands or "did not confirm this" in out["verdict"]["findings"][0]["evidence"]
+
+
+def test_no_envelope_can_ask_for_the_comparison_itself(prepared):
+    from verifier import __main__ as entrypoint
+    _, prepare = prepared
+    path = prepare("correct")
+    body = json.loads(path.read_text())
+    path.write_text(json.dumps({**body, "role": "compare"}))
+    called = []
+    assert entrypoint.main(in_path=str(path), termination_message_path=str(path.with_name("termination-log")),
+                           build_model=lambda env: called.append(True), run_agent_fn=lambda *a, **k: called.append(True)) == 1
+    assert called == [] and "unknown-role: 'compare'" in json.loads(path.with_name("out.json").read_text())["reason"]
+
+
+@pytest.mark.parametrize("allowed, together", [(None, 1), (1, 1), (3, 3), (50, 8)])
+def test_questions_are_open_together_as_far_as_the_endpoint_allows(checklist, fixture_worktree, allowed, together):
+    import threading
+
+    from verifier import __main__ as entrypoint, run_budget
+    from verifier.envelope import EnvelopeIn
+    env = EnvelopeIn.__new__(EnvelopeIn)
+    env.raw = {"provider": {} if allowed is None else {"endpoint": {"maxConcurrent": allowed}}}
+    assert entrypoint._comparisons_at_once(env) == together
+
+    ready = checklist()
+    ready.record("gate-reasons", [seen([1 + n % 4], f"situation {n}", "r", "import unittest", kind="untested") for n in range(12)])
+    whole = run_budget.begin(600)
+    whole.replies.append(7.0)
+    meet, lock, state = threading.Barrier(together, timeout=20), threading.Lock(), {"open": 0, "most": 0}
+
+    def ask(system, question, form):
+        with lock:
+            state["open"] += 1
+            state["most"] = max(state["most"], state["open"])
+        if 12 % together == 0:
+            meet.wait()  # only passes if that many questions are open at the same time
+        budget = run_budget.current()
+        assert budget.seconds == 600 and budget.started == whole.started and budget.replies[0] == 7.0
+        budget.asking(60, 60)
+        budget.answered(reply=True)
+        budget.tokens["output_tokens"] += 5
+        with lock:
+            state["open"] -= 1
+        return form(outcome="agrees", sentence=1, demanded=question.partition("Situation: ")[2].partition("\n")[0])
+
+    ready.compare(ask, at_once=together)
+    # However the answers arrive, each belongs to its record.
+    records = ready.records()[0]["observations"]
+    assert [o["demanded"] for o in records] == [o["situation"] for o in records] == [f"situation {n}" for n in range(12)]
+    assert state["most"] <= together and (12 % together or state["most"] == together)
+    assert whole.tokens["output_tokens"] == 60 and len(whole.replies) == 13 and run_budget.current() is whole
+
+
+def test_one_failed_question_ends_the_others(checklist):
+    import threading
+    ready, asked, all_open, reported = checklist(), [], threading.Barrier(4, timeout=20), threading.Event()
+    ready.record("gate-reasons", [seen([1 + n % 4], f"situation {n}", "r", "import unittest", kind="untested") for n in range(40)])
+    waited = []
+
+    def ask(system, question, form):
+        asked.append(question)
+        if len(asked) <= 4 and all_open.wait() == 0:
+            raise ConnectionError("the server is gone")
+        # A request that is open can take minutes. The failure must not wait for it.
+        waited.append(reported.wait(10))
+        return form(outcome="agrees")
+
+    try:
+        with pytest.raises(ConnectionError, match="the server is gone"):
+            ready.compare(ask, at_once=4)
+        assert waited == [], "the failure waited for the other requests"
+    finally:
+        reported.set()
+    assert len(asked) < 10  # a free thread may take one more before the rest is cancelled
+
+
+def test_every_question_counts_in_the_usage(prepared):
+    _, prepare = prepared
+    asked, variant = [], "right code, no test"
+    _, out = check(prepare(variant), variant, asked=asked)
+    assert len(asked) == 2 and out["usage"]["inputTokens"] == 100 + 10 * len(asked) and out["usage"]["iterations"] == 1 + len(asked)
+    assert out["usage"]["costUnknown"] is False if "costUnknown" in out["usage"] else True
+
+
+@pytest.fixture
+def checklist(fixture_worktree):
+    checkpoint = gate_fixture.commit(fixture_worktree, "correct")
+    return lambda **kwargs: Checklist([(CRITERION["id"], sentences(CRITERION["description"]))], str(fixture_worktree), checkpoint, **kwargs)
+
+
+@pytest.mark.parametrize("observation, problem", [
+    (seen([9], "s", "r", "import unittest"), "has no sentence 9"),
+    (seen([1], "s", "r", "import unittest", path="missing.py"), "not a committed file"),
+    (seen([1], "s", "r", 'self.assertEqual(self.gate.enter(9, "south"), "LOST")'), "the quote is not in test_gate.py"),
+    (seen([1], "s", "r", "OK", kind="command", path=""), "no declared check printed that quote"),
+    (seen([1], "s" * 401, "r", "import unittest"), "its situation hold several facts"),
+    (seen([1], "s", "r", "not there", path=""), "name the file that holds the quote"),
+])
+def test_a_record_must_quote_the_checked_commit(checklist, observation, problem):
+    listed = checklist(outputs="exit_code=0\nRan 5 tests")
+    assert problem in listed.record("gate-reasons", [observation])
+    assert listed.requirements["gate-reasons"].observations == [] and listed.missing()
+
+
+@pytest.mark.parametrize("quote", [
+    'self.gate.close_account("south")\n        self.assertEqual(self.gate.enter(9, "south"), "UNKNOWN_PASS")',
+    'self.gate.close_account("south")  \n self.assertEqual(self.gate.enter(9, "south"), "UNKNOWN_PASS")',
+    'self.assertEqual(\n    self.gate.enter(9, "south"),\n    "UNKNOWN_PASS")',
+    '+        self.gate.close_account("south")\n+        self.assertEqual(self.gate.enter(9, "south"), "UNKNOWN_PASS")',
+])
+def test_a_quote_may_come_from_the_file_or_from_its_diff(checklist, quote):
+    listed = checklist()
+    listed.record("gate-reasons", [seen([1, 2, 3, 4], "s", "r", quote)])
+    assert listed.missing() == ""
+
+
+def test_a_quote_is_found_in_another_file_that_the_check_reads(checklist):
+    listed = checklist(paths=["gate.py", "test_gate.py"])
+    for path in ("", "gate.py", "tests/test_gate.py"):
+        listed.record("gate-reasons", [seen([1], f"named {path}", "r", "import unittest", path=path)])
+    assert [o.path for o in listed.requirements["gate-reasons"].observations] == ["test_gate.py"] * 3
+
+
+@pytest.mark.parametrize("name, known", [("gate_reasons", True), ("gate-reasons — The gate refuses a pass", True), ("Gate-Reasons", True), ("gate", False), ("other", False)])
+def test_a_requirement_is_known_by_a_name_close_to_its_id(checklist, name, known):
+    listed = checklist()
+    reply = listed.record(name, [seen([1], "s", "r", "import unittest"), seen([1], "t", "r", "not there")])
+    assert ("1 recorded. Send only these again: observation 2: the quote is not in test_gate.py" in reply) == known
+    assert len(listed.requirements["gate-reasons"].observations) == known
+
+
+def test_only_what_is_in_question_is_compared(prepared):
+    # Each question takes the model seconds. What a test pins down and nobody doubts needs none.
+    _, prepare = prepared
+    asked = []
+    check(prepare("correct"), "correct", asked=asked)
+    assert asked == []
+    check(prepare("wrong code, wrong test"), "wrong code, wrong test", asked=asked)
+    first = [q for q in asked if "Somebody claims" not in q]
+    assert sorted("in the report" in q.partition("One observed result.")[2].partition("Compare")[0] for q in first) == [False, True]
+
+
+def test_a_requirement_takes_as_many_records_as_it_needs(checklist):
+    # Incident: records beyond a cap were dropped, and the reply still said that they were recorded.
+    listed = checklist()
+    for n in range(40):
+        listed.record("gate-reasons", [seen([1], f"situation {n}", "r", "import unittest")] * 2)
+    assert len(listed.requirements["gate-reasons"].observations) == 40
+    listed.record("gate-reasons", [seen([2, 3, 4], "s", "r", "import unittest")])
+    assert listed.missing() == ""
+
+
+def test_the_checker_is_led_through_the_requirements(checklist):
+    listed = checklist()
+    assert "Record what you observe for requirement gate-reasons" in listed.next() and "4. UNKNOWN_PASS" in listed.next()
+    reply = listed.record("gate-reasons", [seen([1, 2], "s", "r", "import unittest")])
+    assert "still has sentences without a record:\n3. Do not let" in reply and "\n1. " not in reply and listed.missing().startswith("The final call comes after the records.")
+    assert "Make the final call." in listed.record("gate-reasons", unobserved=[Unobserved(sentence=3, reason="x"), Unobserved(sentence=4, reason="x")])
+
+
+def test_a_task_answers_for_the_criteria_that_its_instructions_repeat(checklist):
+    listed = checklist(instructions="UNKNOWN_PASS must stay visible at the gate and in the report. Count each entry.")
+    assert listed.requirements["gate-reasons"].sentences == ["UNKNOWN_PASS must stay visible at the gate and in the report."]
+    # What the plan demands comes first. Then the checker lists what else it was asked.
+    assert "Record what you observe for requirement gate-reasons" in listed.missing()
+    assert "List the other requirements" in listed.record("gate-reasons", [seen([1], "s", "r", "import unittest")]) and listed.missing()
+    assert "not in the instructions word for word" in listed.list(["Count every entry."]) and not listed.listed
+    listed.list(["UNKNOWN_PASS must stay visible at the gate and in the report.", "Count each entry."])
+    assert [item.sentences for item in listed.requirements.values()][1:] == [["Count each entry."]]
+
+
+def test_a_task_without_criteria_must_list_what_it_was_asked(fixture_worktree):
+    listed = Checklist([], str(fixture_worktree), "HEAD", instructions="Count each entry.")
+    assert "List the requirements of the instructions" in listed.missing() and "Nothing was listed" in listed.list([]) and listed.missing()
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("One thing. Another; and more, as in v1.2 of it.", ["One thing.", "Another; and more, as in v1.2 of it."]),
+    ("- first\n- second\n\n## Third", ["first", "second", "Third"]),
+    ("Before.\n```diff\n+ return ACCOUNT_CLOSED\n```\nAfter.", ["Before.", "After."]),
+    ("Ein Satz. Über die Straße. 二つの文。", ["Ein Satz.", "Über die Straße.", "二つの文。"]),
+])
+def test_sentences(text, expected):
+    assert sentences(text) == expected
+
+
+def test_the_records_match_what_go_reads(checklist):
+    from verifier.tests.conftest import _repo_root
+    golden = json.loads((_repo_root() / "pkg/dispatch/testdata/stage_check_evidence_golden.json").read_text())
+    ready = checklist(outputs="python3 -m unittest\nexit_code=0")
+    ready.requirements = {item["id"]: observations.Requirement(item["id"], item["sentences"]) for item in golden}
+    answers = {}
+    for item in golden:
+        ready.record(item["id"], [Observation(**{key: o[key] for key in o if key not in ("outcome", "sentence", "demanded")}) for o in item["observations"]],
+                     [Unobserved(sentence=u["sentence"], reason=u["reason"]) for u in item["unobserved"]])
+        answers |= {o["result"]: {key: o[key] for key in ("outcome", "sentence", "demanded")} for o in item["observations"] if "outcome" in o}
+        answers |= {"The checker could observe nothing for it.": {"outcome": u["outcome"]} for u in item["unobserved"]}
+    ready.compare(lambda system, question, form: form(**answers[question.partition("Result: ")[2].partition("\n")[0]]))
+    assert ready.records() == golden
+
+
+@pytest.mark.parametrize("path", [
+    "hack/probe-inference/inference_fixture.py", "scripts/stage-cpu-comparison/testdata/parent-reviewed-server.py", "scripts/stage-qualification-admission/fixture_server.py"])
+@pytest.mark.parametrize("asked", ["criteria", "a Task", "a Task without criteria", "a bare prompt"])
+def test_every_fixture_server_records_what_a_check_asks_for(checklist, fixture_worktree, path, asked):
+    """The offline endpoints answer as a checker. A check that never gets its records
+    would end every qualification run at its first Task."""
+    import ast
+
+    from verifier.tests.conftest import _repo_root
+    tree = ast.parse((_repo_root() / path).read_text())
+    tree.body = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "check_records"]
+    fixture = {"re": re}
+    exec(compile(tree, path, "exec"), fixture)
+    outputs = "test -f first.txt\nexit_code=0"
+    prompt = "Check it." if asked == "a bare prompt" else "Check it.\n\nTask instructions:\n" + INSTRUCTIONS
+    if asked in ("a Task without criteria", "a bare prompt"):
+        ready = Checklist([], str(fixture_worktree), "HEAD", instructions=prompt.partition(observations.TASK_INSTRUCTIONS)[2] or prompt, outputs=outputs)
+    else:
+        ready = checklist(outputs=outputs, instructions=INSTRUCTIONS if asked == "a Task" else None)
+    messages = [{"role": "system", "content": "contract"}, {"role": "user", "content": prompt},
+                {"role": "user", "content": ready.next()}, {"role": "tool", "content": "# a file"}]
+    tools = {tool.name: tool for tool in ready.tools()}
+    while call := fixture["check_records"](messages):
+        assert len(messages) < 12, "the server never gets to the final call"
+        messages.append({"role": "tool", "content": tools[call[0]].invoke(call[1])})
+    assert ready.missing() == "" and not any(o.in_question() for item in ready.requirements.values() for o in item.observations)
+
+
+def test_a_comparison_is_read_strictly():
+    assert observations.read_answer('{"outcome": "conflicts", "sentence": 4, "demanded": "x"}', Comparison) == Comparison(outcome="conflicts", sentence=4, demanded="x")
+    for text in ("", "conflicts", '{"outcome": "fine"}', '{"outcome": "unconfirmed"}', '{"outcome": "agrees", "excuse": "it is safe"}'):
+        assert observations.read_answer(text, Comparison) is None
+    assert observations.read_answer('{"holds": false}', observations.Claim).holds is False and observations.read_answer('{"why": "x"}', observations.Claim) is None

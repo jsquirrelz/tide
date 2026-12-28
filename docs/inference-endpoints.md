@@ -113,6 +113,27 @@ profile, and an older egress proxy ends a request after 15 silent minutes.
 Rejected: a gateway that sends whitespace while a model works. It hides a dead
 server from the limit, and it is one more service to configure and to trust.
 
+## Several requests at once
+
+`maxConcurrent` is the number of model Jobs that TIDE runs against a profile together. A server
+that handles several requests at once finishes more in the same time, and each one takes longer.
+Set the number to what the server is configured for, and measure: a request that is only queued
+behind others gains nothing.
+
+A check compares each result that it doubts in a question of its own. Those questions are short and
+do not depend on each other, so one check also asks up to `maxConcurrent` of them at once, at most
+eight. Several checks at the same time can therefore hold more requests than Jobs. A server queues
+them, and a provider that refuses a request because it is busy is asked again.
+
+A finished Task that waits for its check keeps one slot for that check. New work takes the others.
+
+`executorConcurrency` in the chart is a separate limit. It bounds the running executors of the whole
+installation, whatever their endpoint, because they build and test and need memory.
+
+Before you raise the number, raise `requestTimeoutSeconds` too, and the limit of any proxy between
+TIDE and the server. A long reply takes longer beside others. A profile in a `capacityGroup` stays
+at one Job, whatever its own number says.
+
 ## Two models behind one server
 
 [shared-server-endpoints.json](../examples/inference/shared-server-endpoints.json) is

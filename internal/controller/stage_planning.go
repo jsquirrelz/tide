@@ -285,7 +285,7 @@ func (r *StageReconciler) stagePlannerInputAt(ctx context.Context, repo *gogit.R
 	}
 	input.Repair, input.Changes = repair, changes
 	if round != nil {
-		if err := r.bindPlanningSlot(ctx, repo, scope, ancestry.Project, input, round, position); err != nil {
+		if err := r.bindPlanningSlot(ctx, repo, scope, ancestry.Project, input, round, position, requested); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -295,7 +295,7 @@ func (r *StageReconciler) stagePlannerInputAt(ctx context.Context, repo *gogit.R
 	return input, ancestry.Project, nil
 }
 
-func (r *StageReconciler) bindPlanningSlot(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, input *stageadmission.PlannerInput, config *pkgdispatch.StagePlanningRound, position *stageadmission.PlannerRoundStep) error {
+func (r *StageReconciler) bindPlanningSlot(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, input *stageadmission.PlannerInput, config *pkgdispatch.StagePlanningRound, position *stageadmission.PlannerRoundStep, requested time.Time) error {
 	var prior []string
 	if position != nil {
 		prior = position.Prior
@@ -336,6 +336,14 @@ func (r *StageReconciler) bindPlanningSlot(ctx context.Context, repo *gogit.Repo
 		}
 	}
 	input.Provider, input.Image, input.Caps = provider, image, caps
+	if input.Repair != nil {
+		// A review has its own limit, and it joins the same window as the planner.
+		seconds, err := stageRepairPlannerWorkerSeconds(ctx, repo, scope, input.Repair.LoopID, int32(caps.WallClockSeconds), requested)
+		if err != nil {
+			return err
+		}
+		input.Caps.WallClockSeconds = int(seconds)
+	}
 	if position != nil && position.Review != nil {
 		// Ensure checks the entire archive independently. Rebuilding
 		// mutable policy and runtime here needs no second archive walk.

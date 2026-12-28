@@ -58,4 +58,5 @@ type StageOutcomeCheckResult struct {
 	Artifacts             []StageTaskArtifactCheck      `json:"artifacts"`
 	Criteria              []StageOutcomeCriterionResult `json:"criteria"`
 	NoWork                *StageOutcomeNoWorkResult     `json:"noWork,omitempty"`
+	Requirements          []StageCheckRequirement       `json:"requirements,omitempty"`
 }

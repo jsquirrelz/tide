@@ -30,7 +30,7 @@ Git reads, model commands and staged gates share a 1 MiB combined stdout/stderr 
 
 ## Command time limits
 
-Acceptance commands share the verification Job's wall clock, less 180 seconds kept for the model, and each gets at least 60 seconds. A verification Job has 900 seconds, or less when the Stage's `verification.maxDuration` leaves less, so the commands together have up to 12 minutes. A command that runs out returns 124 and the work is not accepted.
+Acceptance commands share the verification Job's wall clock, less a third of it, at least 180 and at most 1200 seconds, kept for the model, and each gets at least 60 seconds. A verification Job has 3600 seconds, or less when the Stage's `verification.maxDuration` leaves less, so the commands together have up to 40 minutes. A command that runs out returns 124 and the work is not accepted.
 
 The verifier model is shown the recorded result of those commands. It does not run them again: its worktree is read-only, so a second run could only repeat the result or time out and contradict it.
 

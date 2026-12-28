@@ -28,6 +28,8 @@ type StageTaskCheckContext struct {
 	BaseCommit      string  `json:"baseCommit"`
 	CandidateCommit string  `json:"candidateCommit"`
 	IntegrationGate *string `json:"integrationGate,omitempty"`
+	// Criteria are those of the plan that this Task belongs to.
+	Criteria []StageCheckCriterion `json:"criteria,omitempty"`
 }
 
 // StageTaskCommandResult records a process exit captured outside model tools.
@@ -57,4 +59,5 @@ type StageTaskCheckResult struct {
 	IntegrationGateResult *StageTaskCommandResult  `json:"integrationGateResult,omitempty"`
 	Commands              []StageTaskCommandResult `json:"commands"`
 	Artifacts             []StageTaskArtifactCheck `json:"artifacts"`
+	Requirements          []StageCheckRequirement  `json:"requirements,omitempty"`
 }

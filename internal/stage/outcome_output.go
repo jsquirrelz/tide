@@ -251,5 +251,5 @@ func validateOutcomeJudgments(subject *OutcomeSubject, result *dispatch.StageOut
 	if blocked && verdict.Verdict != dispatch.VerdictBlocked || failed && verdict.Verdict == dispatch.VerdictApproved {
 		return fmt.Errorf("stage outcome overall verdict waived failed obligations")
 	}
-	return nil
+	return dispatch.ValidateStageCheckEvidence(result.Requirements, verdict.Verdict)
 }

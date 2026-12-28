@@ -7,6 +7,7 @@ reply is sent as soon as it is decided: no admission check depends on pacing.
 """
 import hashlib
 import json
+import re
 import ssl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -114,6 +115,8 @@ def respond(body):
         return 'git_read', {'git_args': 'show HEAD:README.md'}
     if 'StagePlannerEmission' in tools:
         return 'StagePlannerEmission', emission(pinned_input(body['messages'], PLANNER_INPUT))
+    if {'StageOutcomeDecision', 'GateDecision'} & tools and (record := check_records(body['messages'])):
+        return record
     if 'StageOutcomeDecision' in tools:
         return 'StageOutcomeDecision', outcome(pinned_input(body['messages'], OUTCOME_SUBJECT))
     return 'GateDecision', {'verdict': 'APPROVED', 'summary': 'deterministic fixture', 'findings': []}
@@ -130,6 +133,28 @@ def reply_calls(name, args):
         else:
             calls.append(('submit_task', {**child, 'prompt': args['taskPrompts'][child['spec']['promptPath']]}))
     return calls + [(name, {key: args[key] for key in ('planningMarkdown', 'acceptance', 'noWork') if key in args})]
+
+
+def check_records(messages):
+    """The call that records something for the requirement a check asks for, or None when it asks for the final call.
+
+    Every record quotes the declared commands, which these fixtures leave to decide."""
+    for message in reversed(messages):
+        text = message.get('content')
+        if message.get('role') not in ('tool', 'user') or not isinstance(text, str):
+            continue
+        if 'Make the final call.' in text:
+            return None
+        if 'of the instructions with list_requirements' in text:
+            prompt = next(m['content'] for m in messages if m.get('role') == 'user')
+            instructions = prompt.partition('\nTask instructions:\n')[2] or prompt
+            return 'list_requirements', {'sentences': [line for line in instructions.splitlines() if line.strip()][:1]}
+        asked = re.search(r'[Rr]equirement (\S+?)(?: still has sentences without a record)?:\n((?:\d+\. .*(?:\n|$))+)', text)
+        if asked:
+            return 'record_observations', {'requirement': asked[1], 'observations': [{
+                'sentences': [int(n) for n in re.findall(r'^(\d+)\. ', asked[2], re.M)], 'situation': 'the declared checks ran',
+                'result': 'their exit codes decide', 'kind': 'command', 'quote': 'exit_code='}]}
+    return None
 
 
 class Handler(BaseHTTPRequestHandler):

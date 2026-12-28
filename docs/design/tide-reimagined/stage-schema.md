@@ -60,6 +60,61 @@ failure and a hold request nothing. A killed executor without a result requests
 an attempt only when it left a valid checkpoint. Tasks that a Stage repair planned keep one
 attempt, because that Stage's loop membership records one executor for each.
 
+### What a check records
+
+Passing commands show what their assertions demand and nothing more, and a test can
+expect the wrong result. A model that reads the work and judges it in one go notices
+such a deviation and then excuses it: the request is still refused, so a wrong reason
+becomes a remark. Both checks therefore keep observing apart from judging.
+
+1. **Requirements.** Code splits a Stage's criteria into sentences. A Task answers for
+   the sentences of its plan's criteria that its instructions repeat, and its checker
+   lists the others word for word. Each sentence needs a record, or a reason why there
+   is nothing to observe. The final call is refused before that.
+2. **Records.** For each requirement the checker records a situation, the exact result,
+   and the line that shows it: an assertion, a loose assertion that would accept other
+   results too, a file's content, a command's output, or `untested` where it followed
+   the code. Code finds each quote in the checked commit. The checker also names every
+   respect in which the result is not literally what is asked for. It does not say
+   whether that matters.
+3. **Comparison.** Each record that is in question goes into a question of its own: a
+   named difference, a loose assertion or an untested result. That question shows the
+   requirement, the situation and the result. It shows neither the work nor the
+   checker's opinion. Deviations that the checker, or the check of an accepted child,
+   reported and called harmless are compared the same way.
+4. **Confirmation.** One answer can misread the text. A conflict stands when two more
+   answers confirm it. They only have to say whether the named sentence speaks about exactly
+   this situation and rules this result out. A clear conflict got every vote in our
+   measurements, a misreading hardly any. The first "no" ends the question. They also say
+   whether the result only tells of a missing test: that is a gap and no contradiction. A
+   test that is called too weak and a sentence without a record are confirmed the same way:
+   a sentence that only asks for a failure names no reason, and background asks nothing.
+5. **Verdict.** Code derives it, and it only ever lowers the checker's own.
+
+| Answer | Finding | Effect |
+|---|---|---|
+| `conflicts` | `requirement`, blocker | Refused. The work is wrong, or its test expects the wrong result |
+| `open` for a test, or a demanded sentence without a record | `insufficient-verification`, blocker | Refused. Nothing shows which result it is |
+| `agrees`, but only read in the code or shown by a test that accepts more, or `open` and only read | `insufficient-verification`, advisory | Accepted, with the gap on record |
+| `untested` | `insufficient-verification`, advisory | Accepted, with the gap on record |
+| `unconfirmed` | `requirement`, or `insufficient-verification` for a test, advisory | Accepted, with the doubt on record |
+| `agrees` or `silent` | none | |
+
+A comparison without a usable answer fails the check, like any other missing evidence. A
+transport failure stays an infrastructure failure and judges nothing. The result keeps
+the records under `requirements`. The controller refuses an approval that its own
+records contradict.
+
+Rejected: a stricter prompt alone, because the model saw the deviation and excused it
+under every wording that asked for a verdict. Several records in one question, because
+the model then missed conflicts or never finished. Refusing every result that is only
+read in the code, because most of those are about structure and need no test. A model
+that writes and runs tests of its own, because the same model would misread the same
+sentence; a Project can bring held-out commands instead.
+
+Limits: the checker has to notice a situation before anything can be compared, and one
+model does both steps. The records show what it looked at.
+
 A repairable independent Stage verdict can request the next revision
 of a planner-authored plan. The planner input binds the original loop ID,
 the exact retained verdict artifact and bounded findings. The proposal
@@ -690,7 +745,7 @@ safety nets, 7200 seconds and 300 rounds, because working runs differ too much i
 speed and size for one measure. What normally ends a run that gets nowhere is that
 it changes nothing: after 30 rounds that left the declared files as they were the
 model is told so, and after 60 the run ends. A planner changes no files, so its
-1800 seconds and 50 rounds do the work. A check has 900 seconds and 50 rounds. A
+1800 seconds and 50 rounds do the work. A check has 3600 seconds and 50 rounds. A
 Task's `caps` win over the Project's `subagent.levels.{stage,task}.limits`, and
 those over these defaults and over the installation's planner time per endpoint.
 
@@ -1729,9 +1784,9 @@ Its authority callbacks must authenticate real input/output, stopped Jobs,
 charges and the original Project Lease; component callbacks are not runtime
 qualification.
 
-The worker independently judges every authored criterion against the pinned
-subject and original accepted child inputs. Output carries exact criterion IDs,
-verdicts and nonblank reasons. Explicit no-work additionally requires a separate
+The worker checks every authored criterion against the pinned
+subject and original accepted child inputs, as [What a check records](#what-a-check-records)
+describes. Output carries exact criterion IDs, verdicts and nonblank reasons. Explicit no-work additionally requires a separate
 `noWork: {verdict, reason}` judgment; empty children alone never suffice. Failed
 process checks and repairable obligations prevent approval, and a blocked
 obligation dominates the overall verdict. Worker component qualification does
@@ -2114,7 +2169,7 @@ and one quarter of the whole-second loop duration. Job grace remains 60 seconds;
 the worker cap is the lesser of its existing verifier default and the remaining
 duration after those allowances. A two-minute loop therefore retains a 30-second
 worker and a 90-second Job deadline, with 30 seconds left for activation. The
-one-hour default retains its 900-second verifier cap. Durations without room for
+one-hour default leaves a check 3240 of the 3600 seconds that it may have. Durations without room for
 a positive worker hold before creating intent. Existing retained inputs and Job
 contracts remain immutable; completion continues to use their original evidence.
 

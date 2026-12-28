@@ -37,6 +37,7 @@ from verifier.inference import REQUEST_TIMEOUT_SECONDS
 from verifier.run_budget import DeadlineReached, SpendingLimitReached
 from contextlib import nullcontext
 
+from verifier.observations import CHECKER, Checklist, Claim, Comparison
 from verifier.stage_emission import SYSTEM_PROMPT as STAGE_PLANNER_SYSTEM_PROMPT
 from verifier.stage_emission import FinalCall, PlanDraft, StagePlannerEmission
 
@@ -154,6 +155,11 @@ _WRAP_UP = {
 # so as many times.
 MAX_OUTPUT_REMINDERS = 2
 _REPEATED_TOOL_ERROR_TEXT_CHARS = 300
+
+# The internal role that compares one observation with the written requirement. No
+# envelope can ask for it. Its answers are short: one that needs more has lost its way.
+COMPARE = "compare"
+MAX_COMPARISON_TOKENS = 6000
 
 # A server that cannot read the call its own model wrote may answer with a
 # server error. Only its wording tells that from a failure of the server. A
@@ -579,6 +585,8 @@ ROLE_REGISTRY: dict[str, tuple[list, Any]] = {
     # contract; that channel dies with the CLI (MIG-06). The zero-tool
     # list itself is UNCHANGED.
     "reduce": ([], ToolStrategy(ReduceDecision)),
+    # Zero tools: it must not see the work, only what was observed of it.
+    COMPARE: ([], ToolStrategy(Comparison)),
     # Phase 60 MIG-05/D-13: the task executor — the authoring tool set
     # (git_read, read_file, write_file, edit_file, run_gate_command) PLUS the
     # bounded command-execution tool (run_command),
@@ -602,6 +610,32 @@ def _registered_format(role: str, level: str) -> Any:
         from verifier.stage_outcome_check import StageOutcomeDecision
         return ToolStrategy(StageOutcomeDecision)
     return ROLE_REGISTRY[role][1]
+
+
+def _after_records(response_format: ToolStrategy, checklist: Checklist) -> ToolStrategy:
+    """The final call of a check, refused until every requirement has its records."""
+    schema, answer = response_format.schema, response_format.handle_errors
+
+    def recorded(decision: Any) -> Any:
+        if problem := checklist.missing():
+            raise ValueError(problem)
+        return decision
+
+    def refused(error: Exception) -> str:
+        if problem := checklist.missing():
+            return f"Error: {problem}"
+        return answer(error) if callable(answer) else f"Error: {error}\n Please fix your mistakes."
+
+    bound = pydantic.create_model(schema.__name__, __base__=schema, __doc__=schema.__doc__,
+                                  __validators__={"recorded": pydantic.model_validator(mode="after")(recorded)})
+    return ToolStrategy(bound, handle_errors=refused)
+
+
+def _for_short_answers(model: Any) -> Any:
+    limit = getattr(model, "max_tokens", None)
+    if type(limit) is not int or limit <= MAX_COMPARISON_TOKENS or not isinstance(model, pydantic.BaseModel):
+        return model
+    return model.model_copy(update={"max_tokens": MAX_COMPARISON_TOKENS})
 
 
 def _is_document(schema: type[pydantic.BaseModel], message: Any) -> bool:
@@ -636,9 +670,13 @@ def _missing_output(schema: type[pydantic.BaseModel], result: dict[str, Any] | N
 def build_agent_for_role(
     model: BaseChatModel, role: str | None, *, system_prompt: str | None = None, mcp_tools=None, level: str = "",
     response_format: Any = None, draft: PlanDraft | None = None, after_round: Callable[[], int] | None = None,
+    checklist: Checklist | None = None,
 ) -> Any:
     """Build the LangGraph agent for `role`, resolving its tool set and
     response_format from ROLE_REGISTRY exactly once (D-11).
+
+    A check records what it observes in `checklist`: the agent gets its tools, and the
+    final call is refused until every requirement has its records.
 
     A planner sends its proposal through `draft`, the caller's or a new one:
     the agent gets the draft's tools and only the final call as its structured
@@ -659,11 +697,19 @@ def build_agent_for_role(
     tools, registered_format = ROLE_REGISTRY[role][0], _registered_format(role, level)
     if response_format is None:
         response_format = registered_format
+    elif role == COMPARE and response_format.schema in (Comparison, Claim):
+        pass  # its two questions, each with its own form of answer
     elif not (level == "stage" and role in ("planner", "verifier") and isinstance(response_format, ToolStrategy)
               and isinstance(response_format.schema, type) and issubclass(response_format.schema, registered_format.schema)):
         # A dispatch may only narrow its own schema: a Stage outcome check to
         # its exact criteria, a planner to the evidence it really has.
         raise ValueError("response format override must narrow the Stage role's own schema")
+    if checklist is not None:
+        if role != "verifier":
+            raise ValueError("only a check records observations")
+        tools, response_format = [*tools, *checklist.tools()], _after_records(response_format, checklist)
+    if role == COMPARE:
+        model = _for_short_answers(model)
     middleware = [_RepetitionGuard(response_format.schema.__name__ if response_format else "", role, after_round),
                   _UnreadReplies(response_format is not None), _RequestDeadline()]
     if role == "planner":
@@ -676,7 +722,7 @@ def build_agent_for_role(
     if role == "executor" and not os.environ.get(GATE_COMMAND_ENV, ""):
         tools = [t for t in tools if t is not run_gate_command]
     if mcp_tools:
-        if role == "reduce" or {t.name for t in tools} & {t.name for t in mcp_tools}:
+        if role in ("reduce", COMPARE) or {t.name for t in tools} & {t.name for t in mcp_tools}:
             raise ValueError("mcp role or tool name collision")
         tools = [*tools, *mcp_tools]
     return create_agent(
@@ -707,6 +753,16 @@ def _safe_int(value: Any) -> int:
     if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
         return value
     return 0
+
+
+def add_usage(total: dict[str, Any], part: dict[str, Any]) -> None:
+    """Add what one more `run_agent` call of the same dispatch used."""
+    if not part:
+        return
+    known = total.get("usage_complete", True) is True and part.get("usage_complete") is True
+    for key in ("input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens", "iterations"):
+        total[key] = _safe_int(total.get(key)) + _safe_int(part.get(key))
+    total["usage_complete"] = known
 
 
 def _add_usage_entry(totals: dict[str, int], entry: Any) -> None:
@@ -814,6 +870,7 @@ def run_agent(
     response_format: Any = None,
     finish_problem: Callable[[], str] | None = None,
     after_round: Callable[[], int] | None = None,
+    checklist: Checklist | None = None,
 ) -> str:
     """Invoke the agent for `role` and return its structured output as JSON,
     falling back to the final message's text.
@@ -839,6 +896,9 @@ def run_agent(
     structured output, once that role replies that it is done. The reply goes
     back with the problem, so the model can still fix it, MAX_OUTPUT_REMINDERS
     times at most.
+
+    checklist is the record of an independent check. Its contract is the system prompt,
+    `prompt` and the first requirement go in as the user's messages.
 
     after_round runs after the tools of each round, before the next request. It
     returns how many rounds in a row left the role's files as they were.
@@ -890,8 +950,10 @@ def run_agent(
         resolved_system_prompt = STAGE_PLANNER_SYSTEM_PROMPT
     elif role == "executor":
         resolved_system_prompt = render_executor_system_prompt()
-    elif role == "reduce" and system_prompt is not None:
+    elif role in ("reduce", COMPARE) and system_prompt is not None:
         resolved_system_prompt = system_prompt
+    elif checklist is not None:
+        resolved_system_prompt = CHECKER
     else:
         resolved_system_prompt = prompt
     connection = nullcontext(None)
@@ -912,6 +974,8 @@ def run_agent(
             kwargs["response_format"] = response_format
         if after_round is not None:
             kwargs["after_round"] = after_round
+        if checklist is not None:
+            kwargs["checklist"] = checklist
         draft = None
         if role == "planner":
             draft = kwargs["draft"] = PlanDraft((response_format or _registered_format(role, level)).schema)
@@ -926,6 +990,9 @@ def run_agent(
             # that were sent before it.
             config["max_concurrency"] = 1
         messages: list = [{"role": "user", "content": prompt}]
+        if checklist is not None:
+            # A message of its own: the subject may end in a document that somebody parses.
+            messages.append({"role": "user", "content": checklist.next()})
         reminders = MAX_OUTPUT_REMINDERS
         result: dict[str, Any] | None = None
         progress = _ModelProgress(role)

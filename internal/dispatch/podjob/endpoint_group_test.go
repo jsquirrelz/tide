@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -386,7 +387,7 @@ func TestNewWorkYieldsToFinishedWork(t *testing.T) {
 			a := f.admission()
 			a.Reader, a.now = endpointPreflightReader{Reader: fakeClient}, func() time.Time { return now }
 
-			err := a.checkFinishedFirst(t.Context(), job, *provider.Endpoint)
+			err := a.checkFinishedFirst(t.Context(), job, *provider.Endpoint, 1)
 			if !test.held {
 				if err != nil {
 					t.Fatalf("nothing finished waits for this endpoint, got %v", err)
@@ -401,7 +402,7 @@ func TestNewWorkYieldsToFinishedWork(t *testing.T) {
 			// keep the endpoint idle, and costs that wait once.
 			now = now.Add(finishedWorkGrace)
 			for _, step := range []string{"blocked the endpoint", "held new work twice"} {
-				if err := a.checkFinishedFirst(t.Context(), job, *provider.Endpoint); err != nil {
+				if err := a.checkFinishedFirst(t.Context(), job, *provider.Endpoint, 1); err != nil {
 					t.Fatalf("a finished Task without a check %s: %v", step, err)
 				}
 			}
@@ -438,4 +439,48 @@ func TestYieldingRestartsAfterABusyEndpoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	held("the slot is free again, and the Task still waits")
+}
+
+// Incident: an endpoint that serves several Jobs ran one, because a single
+// finished Task held back all new work until its check began.
+func TestFinishedWorkReservesOnlyTheSlotsItNeeds(t *testing.T) {
+	f := newGroupFixture(t)
+	roomy := f.profiles["coding-model"]
+	roomy.Name, roomy.CapacityGroup, roomy.MaxConcurrent = "roomy", "", 3
+	f.profiles[roomy.Name] = roomy.WithDigest()
+	jobs := make([]*batchv1.Job, 3)
+	for i := range jobs {
+		jobs[i], _ = f.job(t, "agents", fmt.Sprint("new-", i), roomy.Name, JobKindExecutor)
+	}
+	check, _ := f.job(t, "agents", "check", roomy.Name, JobKindVerifier)
+	check.Labels["tideproject.k8s/level"] = "task"
+	var project tidev1.Project
+	var finished tidev1.Task
+	for name, object := range map[string]client.Object{"project-check": &project, "task-check": &finished} {
+		if err := f.Get(t.Context(), client.ObjectKey{Namespace: "agents", Name: name}, object); err != nil {
+			t.Fatal(err)
+		}
+	}
+	project.Spec.Subagent.Endpoint = roomy.Name
+	finished.Spec.ProjectRef = &tidev1.ScopeRef{Kind: "Project", Name: project.Name, UID: string(project.UID)}
+	finished.Status.StageExecution = &tidev1.StageTaskExecution{ID: "executor-1", State: "Completed", FinishedAt: new(metav1.Unix(1000, 0))}
+	for _, object := range []client.Object{&project, &finished} {
+		if err := f.Update(t.Context(), object); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := f.withObjects(t)
+	a := f.admission()
+	a.Reader, a.now = endpointPreflightReader{Reader: c}, func() time.Time { return time.Unix(5000, 0) }
+	for _, job := range jobs[:2] {
+		if err := a.CreateWithIntent(t.Context(), c, job, nil); err != nil {
+			t.Fatalf("a free slot idles although another one is left for the finished Task: %v", err)
+		}
+	}
+	if err := a.CreateWithIntent(t.Context(), c, jobs[2], nil); !errors.Is(err, ErrEndpointCapacityExhausted) || !strings.Contains(err.Error(), "task-check is checked first") {
+		t.Fatalf("new work took the last slot from a finished Task: %v", err)
+	}
+	if err := a.checkFinishedFirst(t.Context(), check, f.profiles[roomy.Name], 1); err != nil {
+		t.Fatalf("the finished Task did not get the slot that was kept for it: %v", err)
+	}
 }

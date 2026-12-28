@@ -5,6 +5,8 @@ import subprocess
 import httpx
 import pytest
 
+from verifier.tests.conftest import agreeing
+
 
 def git(worktree, *args):
     return subprocess.run(
@@ -49,7 +51,7 @@ def run_check(in_path):
 
     return entrypoint.main(
         in_path=str(in_path), termination_message_path=str(in_path.with_name("termination-log")),
-        build_model=lambda env: object(), run_agent_fn=infer,
+        build_model=lambda env: object(), run_agent_fn=agreeing(infer),
     )
 
 
@@ -175,7 +177,7 @@ def test_checkpoint_changed_after_inference_preserves_usage_and_rejects_result(c
         git(worktree, "checkout", "--detach", "HEAD~1")
         return '{"verdict":"APPROVED","summary":"claimed","findings":[]}'
 
-    assert entrypoint.main(in_path=str(in_path), termination_message_path=str(in_path.with_name("termination-log")), build_model=lambda env: object(), run_agent_fn=infer) == 1
+    assert entrypoint.main(in_path=str(in_path), termination_message_path=str(in_path.with_name("termination-log")), build_model=lambda env: object(), run_agent_fn=agreeing(infer)) == 1
     out = json.loads(in_path.with_name("out.json").read_text())
     stub = json.loads(in_path.with_name("termination-log").read_text())
     assert "stageTaskCheck" not in out and out["terminalReason"] == "tool_failure"

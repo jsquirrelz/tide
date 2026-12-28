@@ -770,8 +770,11 @@ def test_verifier_tool_returns_the_recorded_gate_result(
     assert out["verdict"]["verdict"] == "APPROVED"
 
 
+@pytest.mark.parametrize("wall_clock, bounds_expected", [
+    (3600, [2400, 1900, 1400]), (900, [600, 100, 60]), (300, [120, 60, 60]),
+])
 def test_gate_commands_may_use_the_job_wall_clock(
-    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict, wall_clock, bounds_expected
 ) -> None:
     """A test suite longer than a minute must be verifiable: the commands get
     the Job's wall clock less what the model needs, and share it in turn."""
@@ -789,13 +792,11 @@ def test_gate_commands_may_use_the_job_wall_clock(
     monkeypatch.setattr(entrypoint.tools, "run_command_in_staged_copy", _staged)
     _run_verifier(
         tmp_path, envelope_in_dict, lambda model, prompt, *, usage_sink=None: _approved_llm_result(),
-        caps={"wallClockSeconds": 900, "iterations": 10, "inputTokens": 1, "outputTokens": 1},
+        caps={"wallClockSeconds": wall_clock, "iterations": 10, "inputTokens": 1, "outputTokens": 1},
         verify={"gateCommand": "first", "commands": ["first", "second", "third"]},
     )
 
-    reserve = entrypoint.tools.GATE_MODEL_RESERVE_SECONDS
-    floor = entrypoint.tools.GATE_COMMAND_TIMEOUT_SECONDS
-    assert bounds == [900 - reserve, 900 - reserve - 500, floor]
+    assert bounds == bounds_expected
 
 
 def test_the_envelope_bounds_the_model_rounds(tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict) -> None:

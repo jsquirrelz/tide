@@ -1,5 +1,6 @@
 """Deterministic OpenAI chat fixture; never forwards requests or calls a model."""
 import json
+import re
 import ssl
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -103,6 +104,28 @@ def reply_calls(name, args):
     return calls + [(name, {key: args[key] for key in ("planningMarkdown", "acceptance", "noWork") if key in args})]
 
 
+def check_records(messages):
+    """The call that records something for the requirement a check asks for, or None when it asks for the final call.
+
+    Every record quotes the declared commands, which these fixtures leave to decide."""
+    for message in reversed(messages):
+        text = message.get('content')
+        if message.get('role') not in ('tool', 'user') or not isinstance(text, str):
+            continue
+        if 'Make the final call.' in text:
+            return None
+        if 'of the instructions with list_requirements' in text:
+            prompt = next(m['content'] for m in messages if m.get('role') == 'user')
+            instructions = prompt.partition('\nTask instructions:\n')[2] or prompt
+            return 'list_requirements', {'sentences': [line for line in instructions.splitlines() if line.strip()][:1]}
+        asked = re.search(r'[Rr]equirement (\S+?)(?: still has sentences without a record)?:\n((?:\d+\. .*(?:\n|$))+)', text)
+        if asked:
+            return 'record_observations', {'requirement': asked[1], 'observations': [{
+                'sentences': [int(n) for n in re.findall(r'^(\d+)\. ', asked[2], re.M)], 'situation': 'the declared checks ran',
+                'result': 'their exit codes decide', 'kind': 'command', 'quote': 'exit_code='}]}
+    return None
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -128,6 +151,8 @@ class Handler(BaseHTTPRequestHandler):
             if not {"GateDecision", "StageOutcomeDecision", "ChildCRDEmission", "StagePlannerEmission"} & tools:
                 second = two_tasks and "SECOND_TASK_SENTINEL" in json.dumps(body["messages"])
                 call = ("write_file", {"path": "second.txt" if second else "result.txt", "content": "fixture second" if second else "fixture result"})
+        elif {"StageOutcomeDecision", "GateDecision"} & tools and check_records(body["messages"]):
+            call = check_records(body["messages"])
         elif "StageOutcomeDecision" in tools:
             call = ("StageOutcomeDecision", {
                 "verdict": "APPROVED", "summary": "deterministic Stage outcome fixture", "findings": [],
@@ -156,7 +181,7 @@ class Handler(BaseHTTPRequestHandler):
             elif completed_tool and "StagePlannerEmission" in tools:
                 pinned = pinned_input(body["messages"], "Author the Stage proposal from this immutable planning input:\n")
                 call = ("StagePlannerEmission", nested_emission(pinned["scope"]["goal"]))
-            elif completed_tool and "StageOutcomeDecision" in tools:
+            elif call and call[0] == "StageOutcomeDecision":
                 pinned = pinned_input(body["messages"], "Pinned Stage outcome subject:\n")
                 call[1]["criteria"] = [{"id": item["id"], "verdict": "APPROVED", "reason": "worker independently checks committed commands, artifacts and native child evidence"}
                                        for item in pinned["subject"]["scope"]["priorPlan"]["acceptance"]]

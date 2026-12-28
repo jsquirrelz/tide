@@ -205,7 +205,7 @@ class _DeferredInitFinder:
 
 sys.meta_path.insert(0, _DeferredInitFinder)
 
-from verifier import agent, checkpoint, failures, inference, run_budget, sandbox, commit, envelope, executor_evidence, params, pricing, redact, reduce_prompt, stage_emission, tools, verdict
+from verifier import agent, checkpoint, failures, inference, observations, run_budget, sandbox, commit, envelope, executor_evidence, params, pricing, redact, reduce_prompt, stage_emission, tools, verdict
 from verifier.agent import run_agent as _default_run_agent
 from verifier.envelope import EnvelopeIn
 from verifier import stage_task_check, stage_outcome_check
@@ -1076,6 +1076,50 @@ def _assemble_verdict(
     return verdict.GateDecision(verdict=final_verdict, summary=summary, findings=gate_findings + judged.findings)
 
 
+# How often one comparison is asked before the check fails. A model that thinks in
+# circles answers when it starts afresh.
+COMPARISON_ATTEMPTS = 3
+# What an endpoint's profile allows its Jobs together, one check may use for its short
+# questions, up to this many.
+MAX_COMPARISONS_AT_ONCE = 8
+_counting = threading.Lock()
+
+
+def _comparisons_at_once(env: EnvelopeIn) -> int:
+    allowed = (env.raw.get("provider", {}).get("endpoint") or {}).get("maxConcurrent", 1)
+    return max(1, min(allowed, MAX_COMPARISONS_AT_ONCE)) if type(allowed) is int else 1
+
+
+def _asker(model: Any, run_agent_fn: Callable[..., str], raw_usage: dict[str, Any]) -> observations.Ask:
+    """Ask one question about one observation, in a context of its own."""
+    def ask(system: str, question: str, form: type[observations.Answer]) -> observations.Answer:
+        for _ in range(COMPARISON_ATTEMPTS):
+            used: dict[str, Any] = {}
+            try:
+                text = run_agent_fn(model, question, role=agent.COMPARE, system_prompt=system, usage_sink=used, response_format=agent.ToolStrategy(form))
+            except (agent.UnreadReplyError, agent.RepeatedToolError, agent.RepeatedCallError):
+                continue
+            finally:
+                with _counting:
+                    agent.add_usage(raw_usage, used)
+            if (answer := observations.read_answer(text, form)) is not None:
+                return answer
+        raise stage_task_check.CheckError(f"no answer to a comparison after {COMPARISON_ATTEMPTS} attempts")
+
+    return ask
+
+
+def _compare(checklist: observations.Checklist, ask: observations.Ask, reported: list[verdict.Finding], at_once: int, raw_usage: dict[str, Any]) -> None:
+    try:
+        checklist.compare(ask, reported, at_once)
+    except Exception:
+        if at_once > 1:
+            # Nobody waits for the questions that are still open, so their tokens are missing.
+            with _counting:
+                raw_usage["usage_complete"] = False
+        raise
+
+
 def _executor_floor_gate_audit_line(gate_evidence: executor_evidence.ExecutorFloorGateEvidence | None) -> str:
     """Bounded, human-and-grep-legible audit string for the captured
     candidate/reference gate result (Phase 60 plan 12, T-60-12-02) — reused
@@ -1261,7 +1305,7 @@ def _dispatch(
     # absent envelope Role produces) fails closed: the process must never
     # reach build_model with an unresolved role.
     role = env.role
-    if role not in agent.ROLE_REGISTRY:
+    if role not in agent.ROLE_REGISTRY or role == agent.COMPARE:
         return _fail(resolved_in_path, stub_path, f"unknown-role: {role!r}", stage_env=env)
     # The controller dispatches planners only at level "stage"
     # (internal/stage/planner_input.go); the Stage proposal is the only
@@ -1514,15 +1558,27 @@ def _dispatch(
             resolved_in_path, stub_path, sibling_names, result_text, usage=_assemble_usage(env, raw_usage)
         )
 
+    checklist: observations.Checklist | None = None
     try:
+        outputs = "\n".join(f"{command}\n{output}" for command, _, output in [*integration_results, *(command_results or [])])
         if outcome_check is not None:
+            checklist = observations.Checklist.of_stage(outcome_check, outputs)
             result_text = run_agent_fn(model, outcome_check.prompt(prompt), role="verifier", level="stage", usage_sink=raw_usage,
-                                       response_format=outcome_check.response_format())
+                                       response_format=outcome_check.response_format(), checklist=checklist)
+        elif task_check is not None:
+            checklist = observations.Checklist.of_task(task_check, prompt, outputs)
+            result_text = run_agent_fn(model, prompt, usage_sink=raw_usage, checklist=checklist)
         else:
             result_text = run_agent_fn(model, prompt, usage_sink=raw_usage)
+        if checklist is not None:
+            if problem := checklist.missing():
+                raise stage_task_check.CheckError(problem)
+            reported = verdict.parse_gate_decision(result_text).findings + (outcome_check.open_findings() if outcome_check is not None else [])
+            _compare(checklist, _asker(model, run_agent_fn, raw_usage), reported, _comparisons_at_once(env), raw_usage)
     except Exception as exc:  # noqa: BLE001 — fail-closed: any agent-loop failure is a structured, nonzero exit
-        if outcome_check is not None and isinstance(exc, stage_task_check.CheckError):
-            return _fail(resolved_in_path, stub_path, f"stage-outcome-check: {exc}", usage=_assemble_usage(env, raw_usage), terminal_reason="invalid_output", stage_env=env)
+        if checklist is not None and isinstance(exc, stage_task_check.CheckError):
+            kind = "stage-outcome-check" if outcome_check is not None else "stage-task-check"
+            return _fail(resolved_in_path, stub_path, f"{kind}: {exc}", usage=_assemble_usage(env, raw_usage), terminal_reason="invalid_output", stage_env=env)
         failure = None
         if task_check is not None:
             try:
@@ -1547,6 +1603,8 @@ def _dispatch(
         verdict_out = verdict.parse_gate_decision(result_text).model_dump(by_alias=True)
     elif command_results is not None:
         assembled = _assemble_verdict(result_text, integration_results + command_results)
+        if task_check is not None:
+            assembled = observations.lowered(assembled, checklist.problems())
         verdict_out = assembled.model_dump(by_alias=True)
     elif env.level == "system":
         # Phase 55 System-loop pure-judgment dispatch: env.verify is never
@@ -1595,7 +1653,7 @@ def _dispatch(
     outcome_result = None
     if outcome_check is not None:
         try:
-            outcome_result, outcome_decision = outcome_check.finish(command_results or [], integration_results, result_text)
+            outcome_result, outcome_decision = outcome_check.finish(command_results or [], integration_results, result_text, checklist)
             verdict_out = outcome_decision.model_dump(by_alias=True)
         except stage_task_check.CheckError as exc:
             return _fail(resolved_in_path, stub_path, f"stage-outcome-check: {exc}", usage=_assemble_usage(env, raw_usage), terminal_reason="invalid_output", stage_env=env)
@@ -1639,7 +1697,7 @@ def _dispatch(
     check_result = None
     if task_check is not None:
         try:
-            check_result = task_check.finish(command_results or [], integration_results)
+            check_result = task_check.finish(command_results or [], integration_results, checklist.records())
         except stage_task_check.CheckError as exc:
             return _fail(resolved_in_path, stub_path, f"stage-task-check: {exc}", usage=usage, stage_env=env)
     envelope.write_envelope_out(

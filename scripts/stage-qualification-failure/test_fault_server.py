@@ -195,7 +195,7 @@ class Decisions(unittest.TestCase):
             rounds += 1
 
     def test_concurrent_holds_outlive_their_derived_spans(self):
-        # 17 held requests of 45 s: 765 s, within the 900 s check and 1200 s executor wall clocks.
+        # 17 held requests of 45 s: 765 s, within the wall clocks of a check and of a 1200 s executor.
         for name in fs.CONCURRENT_HOLDS:
             with self.subTest(hold=name):
                 self.assertEqual(self.held_requests(name) * fs.HOLD_SECONDS, 765)
