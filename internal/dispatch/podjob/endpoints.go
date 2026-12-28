@@ -220,20 +220,21 @@ func (a *EndpointAdmission) createEndpointJob(ctx context.Context, c client.Clie
 	return c.Create(ctx, job)
 }
 
-// checkEndpointTurn admits a new Job when its endpoint has a slot and no
-// finished work is ahead of it. While the slot is taken nothing idles.
+// checkEndpointTurn admits a new Job when its endpoint has a slot that no
+// finished work ahead of it needs. While every slot is taken nothing idles.
 func (a *EndpointAdmission) checkEndpointTurn(ctx context.Context, job *batchv1.Job) error {
 	target, err := a.jobProfile(job)
 	if err != nil {
 		return err
 	}
-	if err := a.checkEndpointJob(ctx, job, false); err != nil {
+	free, err := a.checkEndpointJob(ctx, job, false)
+	if err != nil {
 		if errors.Is(err, ErrEndpointCapacityExhausted) {
 			delete(a.idleSince, capacityKey(target))
 		}
 		return err
 	}
-	return a.checkFinishedFirst(ctx, job, target)
+	return a.checkFinishedFirst(ctx, job, target, free)
 }
 
 // createCommitted completes a recorded creation intent. The intent is the
@@ -280,7 +281,7 @@ func (a *EndpointAdmission) CheckExisting(ctx context.Context, job *batchv1.Job)
 		return err
 	}
 	if hasEndpointStamp(job) {
-		if err := a.checkEndpointJob(ctx, job, true); err != nil {
+		if _, err := a.checkEndpointJob(ctx, job, true); err != nil {
 			return err
 		}
 	}
@@ -373,32 +374,34 @@ func (a *EndpointAdmission) jobProfile(job *batchv1.Job) (dispatch.InferenceEndp
 	return e, a.checkProfile(e)
 }
 
-func (a *EndpointAdmission) checkEndpointJob(ctx context.Context, job *batchv1.Job, existingSlot bool) error {
+// checkEndpointJob checks that job may use its endpoint, and returns how many of
+// the endpoint's slots are free. A capacity group has one.
+func (a *EndpointAdmission) checkEndpointJob(ctx context.Context, job *batchv1.Job, existingSlot bool) (free int, err error) {
 	if a.WatchNamespace != "" && job.Namespace != a.WatchNamespace {
-		return errors.New("endpoint Job is outside the installation namespace")
+		return 0, errors.New("endpoint Job is outside the installation namespace")
 	}
 	e, err := a.jobProfile(job)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	var secret corev1.Secret
 	if err := a.Reader.Get(ctx, client.ObjectKey{Namespace: job.Namespace, Name: e.SecretName}, &secret); err != nil {
-		return errors.New("inference endpoint credential unavailable")
+		return 0, errors.New("inference endpoint credential unavailable")
 	}
 	if len(secret.Data[e.SecretKey]) == 0 {
-		return errors.New("inference endpoint credential key missing")
+		return 0, errors.New("inference endpoint credential key missing")
 	}
 	if e.CASecretName != "" {
 		if err := a.Reader.Get(ctx, client.ObjectKey{Namespace: job.Namespace, Name: e.CASecretName}, &secret); err != nil || len(secret.Data["ca.crt"]) == 0 {
-			return errors.New("inference endpoint trust bundle unavailable")
+			return 0, errors.New("inference endpoint trust bundle unavailable")
 		}
 	}
 	var jobs batchv1.JobList
 	if err := a.Reader.List(ctx, &jobs, a.providerInventoryOptions()...); err != nil {
-		return err
+		return 0, err
 	}
 	if len(jobs.Items) > 4096 || jobs.Continue != "" {
-		return errors.New("endpoint admission Job scan exceeded bound")
+		return 0, errors.New("endpoint admission Job scan exceeded bound")
 	}
 	if e.CapacityGroup != "" {
 		var retained *batchv1.Job
@@ -406,7 +409,7 @@ func (a *EndpointAdmission) checkEndpointJob(ctx context.Context, job *batchv1.J
 			retained = job
 		}
 		if _, err := a.checkProviderSlots(ctx, e, &jobs, retained); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	active := 0
@@ -423,22 +426,26 @@ func (a *EndpointAdmission) checkEndpointJob(ctx context.Context, job *batchv1.J
 	}
 	obligations, err := budget.ProjectedObligations(ctx, a.Reader, scopedJobs, job)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	var reserved int64
 	for _, o := range obligations {
 		if o.Cents < 0 || o.Cents > math.MaxInt64-reserved {
-			return errors.New("inference endpoint reservation budget overflow")
+			return 0, errors.New("inference endpoint reservation budget overflow")
 		}
 		reserved += o.Cents
 	}
 	if active > e.MaxConcurrent || !existingSlot && active == e.MaxConcurrent {
-		return ErrEndpointCapacityExhausted
+		return 0, ErrEndpointCapacityExhausted
 	}
 	if err := checkEndpointProjectBudget(ctx, a.Reader, job, projectUID, reserved); err != nil {
-		return err
+		return 0, err
 	}
-	return nil
+	free = e.MaxConcurrent - active
+	if e.CapacityGroup != "" {
+		free = min(free, 1)
+	}
+	return free, nil
 }
 
 func checkEndpointProjectBudget(ctx context.Context, reader client.Reader, job *batchv1.Job, projectUID string, reserved int64) error {

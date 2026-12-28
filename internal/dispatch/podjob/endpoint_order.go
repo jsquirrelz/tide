@@ -55,16 +55,16 @@ type finishedTask struct {
 	at   time.Time
 }
 
-// checkFinishedFirst holds a Job that has a free slot while a Task that finished
-// before it waits for its check on the same endpoint. Every waiting dispatch
-// polls on its own, so without this the slot goes to whichever asks first. A
-// finished Task then waits for work that began later, and is checked twice when
+// checkFinishedFirst holds a Job while the Tasks that finished before it and wait
+// for their checks on the same endpoint need every free slot. Every waiting
+// dispatch polls on its own, so without this a slot goes to whichever asks first.
+// A finished Task then waits for work that began later, and is checked twice when
 // that work moves the run branch meanwhile.
 //
 // The hold is a preference and never a lock: after finishedWorkGrace of idle
 // time the Job goes ahead, and those Tasks hold nothing again. The caller owns
 // the admission lock and has checked the capacity.
-func (a *EndpointAdmission) checkFinishedFirst(ctx context.Context, job *batchv1.Job, target dispatch.InferenceEndpoint) error {
+func (a *EndpointAdmission) checkFinishedFirst(ctx context.Context, job *batchv1.Job, target dispatch.InferenceEndpoint, free int) error {
 	switch role := job.Labels["tideproject.k8s/role"]; {
 	case role == "executor" || role == "planner":
 	case role == "verifier" && job.Labels["tideproject.k8s/level"] == "task":
@@ -78,6 +78,9 @@ func (a *EndpointAdmission) checkFinishedFirst(ctx context.Context, job *batchv1
 	key := capacityKey(target)
 	if len(waiting) == 0 {
 		delete(a.idleSince, key)
+		return nil
+	}
+	if len(waiting) < free {
 		return nil
 	}
 	now := time.Now()
