@@ -36,8 +36,24 @@ func VerifyTaskCheckCapacity(ctx context.Context, reader client.Reader, task *ti
 	})
 }
 
+// Beside the ceilings, a Project checks one Task at a time. Every check integrates
+// its Task into the run branch, so the first of several to finish outdates the
+// others, and they are checked again. A check that has begun goes on.
 func checkTaskVerifierCapacity(task *tidev1.Task, ancestry *Ancestry, inventory *ProjectInventory, projectLimit int) error {
-	return checkVerifierCapacity(tidev1.ScopeRef{Kind: kindTask, Name: task.Name, UID: string(task.UID)}, ancestry, inventory, projectLimit)
+	candidate := tidev1.ScopeRef{Kind: kindTask, Name: task.Name, UID: string(task.UID)}
+	if err := checkVerifierCapacity(candidate, ancestry, inventory, projectLimit); err != nil {
+		return err
+	}
+	_, occupied, err := readVerifierOccupancy(ancestry.Project, inventory)
+	if err != nil || occupied[candidate] {
+		return err
+	}
+	for owner := range occupied {
+		if owner.Kind == kindTask {
+			return fmt.Errorf("check of Task %s integrates first: %w", owner.Name, ErrVerifierCapacityFull)
+		}
+	}
+	return nil
 }
 
 func taskCheckOccupied(task *tidev1.Task) (bool, error) {
