@@ -128,6 +128,8 @@ of a Job lets as many requests through at once, and one from an older version le
 install the proxy and the worker together.
 
 A finished Task that waits for its check keeps one slot for that check. New work takes the others.
+A Project checks one Task at a time, because each check integrates into the same run branch and
+outdates the ones beside it. Its executors, planners and Stage checks run beside it.
 
 `executorConcurrency` in the chart is a separate limit. It bounds the running executors of the whole
 installation, whatever their endpoint, because they build and test and need memory.

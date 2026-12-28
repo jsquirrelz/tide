@@ -53,7 +53,7 @@ func taskCheckCapacityFixture(t *testing.T, uid string, parent *tidev1.TaskStage
 
 func TestTaskCheckAncestorCapacity(t *testing.T) {
 	t.Parallel()
-	for _, scenario := range []string{"outer full", "local full", "Project full", "available", "existing candidate", "unknown sibling", "settled sibling", "deleting sibling", "other root", "missing historical parent", "active settled", "changed executor", "cycle"} {
+	for _, scenario := range []string{"outer full", "local full", "Project full", "another Task check", "existing candidate", "unknown sibling", "settled sibling", "deleting sibling", "other root", "missing historical parent", "active settled", "changed executor", "cycle"} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Parallel()
 			root := tidev1.ScopeRef{Kind: kindProject, UID: "project"}
@@ -75,11 +75,13 @@ func TestTaskCheckAncestorCapacity(t *testing.T) {
 			case "Project full":
 				outer.Spec.Concurrency.Verifier = new(int32(2))
 				projectLimit = 1
-			case "available", "existing candidate":
+			case "another Task check":
+				// Incident: both integrate into the run branch. The first to finish outdated
+				// the other, and with several siblings the last one ran out of attempts.
 				outer.Spec.Concurrency.Verifier = new(int32(2))
-				if scenario == "existing candidate" {
-					task = taskCheckCapacityFixture(t, "candidate", task.Spec.StageRef)
-				}
+			case "existing candidate":
+				outer.Spec.Concurrency.Verifier = new(int32(2))
+				task = taskCheckCapacityFixture(t, "candidate", task.Spec.StageRef)
 				wantError = false
 			case "unknown sibling", "settled sibling":
 				e := sibling.Status.StageCheckExecution
@@ -92,8 +94,8 @@ func TestTaskCheckAncestorCapacity(t *testing.T) {
 			case "deleting sibling":
 				sibling.DeletionTimestamp = new(metav1.NewTime(time.Unix(1005, 0)))
 			case "other root":
+				// Another Stage of the Project integrates into the same run branch.
 				historical.Spec.ParentRef = root
-				wantError = false
 			case "missing historical parent":
 				historical.UID = "replacement"
 			case "active settled":
