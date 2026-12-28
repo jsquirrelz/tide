@@ -78,8 +78,10 @@ GIT_READ_TIMEOUT_SECONDS = 30
 # unknown. gate_command_timeout() grants more from the wall clock.
 GATE_COMMAND_TIMEOUT_SECONDS = 60
 
-# Kept back from the Job's wall clock for the model calls after the gate commands.
-GATE_MODEL_RESERVE_SECONDS = 180
+# Kept back from the Job's wall clock for the model calls after the gate commands: a
+# third of it within these bounds. A check records what it observes for each requirement
+# and compares it, which takes a slow model minutes for each criterion of a Stage.
+MIN_GATE_MODEL_RESERVE_SECONDS, MAX_GATE_MODEL_RESERVE_SECONDS = 180, 1200
 
 # Phase 60 D-10: deliberately its OWN constant, never reused from
 # GATE_COMMAND_TIMEOUT_SECONDS, so the two are independently tunable — a
@@ -156,7 +158,8 @@ def gate_command_timeout() -> float:
     budget = run_budget.current()
     if not budget.seconds:
         return GATE_COMMAND_TIMEOUT_SECONDS
-    allowed = max(GATE_COMMAND_TIMEOUT_SECONDS, round(budget.left() - GATE_MODEL_RESERVE_SECONDS))
+    reserve = max(MIN_GATE_MODEL_RESERVE_SECONDS, min(MAX_GATE_MODEL_RESERVE_SECONDS, budget.seconds / 3))
+    allowed = max(GATE_COMMAND_TIMEOUT_SECONDS, round(budget.left() - reserve))
     return budget.within(allowed) if budget.finish else allowed
 
 

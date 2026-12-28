@@ -126,7 +126,7 @@ class TaskCheck:
             error = error.__cause__
         return None
 
-    def finish(self, commands: list[tuple[str, int, str]], gate: list[tuple[str, int, str]]) -> dict[str, Any]:
+    def finish(self, commands: list[tuple[str, int, str]], gate: list[tuple[str, int, str]], requirements: list[dict[str, Any]]) -> dict[str, Any]:
         self.validate_checkpoint()
         if _artifacts(self.worktree, self.checkpoint, self.paths) != self.artifacts:
             raise CheckError("committed artifact evidence changed")
@@ -136,7 +136,7 @@ class TaskCheck:
         result.update(
             jobUID=self.job_uid, checkedCommit=self.checkpoint,
             commands=[{"command": command, "exitCode": code} for command, code, _ in commands],
-            artifacts=self.artifacts,
+            artifacts=self.artifacts, requirements=requirements,
         )
         if "integrationGate" in self.context:
             if len(gate) != 1 or gate[0][0] != self.context["integrationGate"]:
@@ -152,7 +152,7 @@ def begin(env: EnvelopeIn, worktree: str) -> TaskCheck | None:
         return None
     context = env.raw["stageTaskCheck"]
     required = {"version", "id", "executorID", "executorJobUID", "inputDigest", "baseCommit", "candidateCommit"}
-    if not isinstance(context, dict) or not required <= context.keys() or context.keys() - required - {"integrationGate"}:
+    if not isinstance(context, dict) or not required <= context.keys() or context.keys() - required - {"integrationGate", "criteria"}:
         raise CheckError("invalid Stage Task check context")
     if type(context["version"]) is not int or context["version"] != 1 or env.role != "verifier" or env.level != "task" or env.rung:
         raise CheckError("invalid Stage Task check role or version")
@@ -166,6 +166,10 @@ def begin(env: EnvelopeIn, worktree: str) -> TaskCheck | None:
         raise CheckError("Stage Task check envelope identity changed")
     if "integrationGate" in context and not _text(context["integrationGate"], 4096):
         raise CheckError("invalid Stage Task integration gate")
+    criteria = context.get("criteria", [])
+    if not isinstance(criteria, list) or len(criteria) > 32 or any(
+            not isinstance(item, dict) or item.keys() != {"id", "description"} or not _text(item["id"], 64) or not _text(item["description"], 4096) for item in criteria):
+        raise CheckError("invalid Stage Task check criteria")
     verify = env.verify
     if not isinstance(verify, dict):
         raise CheckError("Stage Task check requires a verification contract")

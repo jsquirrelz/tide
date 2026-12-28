@@ -10,7 +10,7 @@ import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 
-from verifier.tests.conftest import _repo_root
+from verifier.tests.conftest import _repo_root, agreeing, observe_everything
 
 
 def git(worktree, *args):
@@ -212,7 +212,6 @@ def run_outcome(path, body, *, mutate=None, prompts=None):
         for criterion in plan["acceptance"]:
             assert criterion["description"] in prompt
         assert "Exact criterion IDs: " + json.dumps([c["id"] for c in plan["acceptance"]], ensure_ascii=False) in prompt
-        assert '"reason"' in prompt and "copy each ID verbatim" in prompt
         kwargs["usage_sink"].update(input_tokens=7, output_tokens=3, iterations=1)
         decision = {"verdict": "APPROVED", "summary": "checked", "findings": [], "criteria": [
             {"id": c["id"], "verdict": "APPROVED", "reason": "Checked this exact criterion against integrated work"}
@@ -222,7 +221,7 @@ def run_outcome(path, body, *, mutate=None, prompts=None):
             mutate(decision)
         return json.dumps(decision)
 
-    return entrypoint.main(in_path=str(path), termination_message_path=str(path.with_name("termination-log")), build_model=lambda env: object(), run_agent_fn=infer)
+    return entrypoint.main(in_path=str(path), termination_message_path=str(path.with_name("termination-log")), build_model=lambda env: object(), run_agent_fn=agreeing(infer))
 
 
 def add_no_work_evidence(subject, worktree):
@@ -339,7 +338,6 @@ def test_stage_outcome_failure_dominates_model_approval(outcome_input, failed):
 # Each rejection names what the decision supplied, so a live failure is
 # diagnosable from the termination message alone.
 DECISION_DIAGNOSTICS = {
-    "missing criteria": ["invalid independent Stage outcome decision", "criteria: Field required"],
     "duplicate criteria": ['expected ["both"]', 'duplicate ["both"]'],
     "foreign criterion": ['expected ["both"]', 'missing ["both"]', 'unexpected ["foreign"]'],
     "index criterion": ['missing ["both"]', 'unexpected ["1"]'],
@@ -354,9 +352,7 @@ DECISION_DIAGNOSTICS = {
 def test_outcome_rejects_incomplete_decisions_and_retains_consumed_usage(outcome_input, fault):
     path, _, body = outcome_input
     def mutate(d):
-        if fault == "missing criteria":
-            del d["criteria"]
-        elif fault == "duplicate criteria":
+        if fault == "duplicate criteria":
             d["criteria"].append(d["criteria"][0])
         elif fault == "foreign criterion":
             d["criteria"][0]["id"] = "foreign"
@@ -445,6 +441,14 @@ def test_outcome_holds_conflicting_input_before_inference(outcome_input, monkeyp
     assert "stageOutcomeCheck" not in out and out["exitCode"] == 1
 
 
+def test_outcome_derives_each_criterion_from_its_records(outcome_input):
+    path, _, body = outcome_input
+    assert run_outcome(path, body, mutate=lambda d: d.pop("criteria")) == 0
+    criteria = json.loads(path.with_name("out.json").read_text())["stageOutcomeCheck"]["criteria"]
+    assert [(c["id"], c["verdict"]) for c in criteria] == [("both", "APPROVED")]
+    assert "1 sentences, 1 observed results (1 untested), 1 compared" in criteria[0]["reason"]
+
+
 def test_outcome_criterion_diagnostic_stays_bounded(outcome_input):
     path, _, body = outcome_input
     foreign = [{"id": "\xe9" * 60 + f"{n:04}", "verdict": "APPROVED", "reason": " "} for n in range(32)]
@@ -468,12 +472,26 @@ class _DecisionModel(GenericFakeChatModel):
         return super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
 
 
-def _decision_reply(n, criterion_id):
-    args = {"verdict": "APPROVED", "summary": "checked", "findings": [],
-            "criteria": [{"id": criterion_id, "verdict": "APPROVED", "reason": "Checked against integrated work"}]}
-    return AIMessage(content="", tool_calls=[{"name": "StageOutcomeDecision", "args": args, "id": f"call-{n}"}],
+def _reply(name, args, n):
+    return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": f"call-{n}"}],
                      usage_metadata={"input_tokens": 11, "output_tokens": 5, "total_tokens": 16},
                      response_metadata={"model_name": "fixture-coder"})
+
+
+def _decision_reply(n, criterion_id):
+    return _reply("StageOutcomeDecision", {"verdict": "APPROVED", "summary": "checked", "findings": [],
+                  "criteria": [{"id": criterion_id, "verdict": "APPROVED", "reason": "Checked against integrated work"}]}, n)
+
+
+def _record_reply(body, worktree):
+    accepted = body["stageOutcomeCheck"]["subject"]["scope"]["priorPlan"]["acceptance"][0]
+    path = body["verify"]["requiredArtifacts"][0]
+    return _reply("record_observations", {"requirement": accepted["id"], "observations": [{
+        "sentences": [1], "situation": "the finished work", "result": "the file is there", "kind": "untested",
+        "path": path, "quote": git(worktree, "show", f"HEAD:{path}")}]}, 0)
+
+
+COMPARED = _reply("Comparison", {"outcome": "agrees", "sentence": 1, "demanded": "the file"}, 9)
 
 
 def run_outcome_agent(path, replies):
@@ -485,24 +503,40 @@ def run_outcome_agent(path, replies):
 
 
 def test_outcome_repairs_one_changed_criterion_with_its_exact_error(outcome_input):
-    path, _, _ = outcome_input
-    code, requests, out = run_outcome_agent(path, [_decision_reply(1, "1"), _decision_reply(2, "both"), _decision_reply(3, "both")])
-    assert code == 0 and len(requests) == 2
-    repair = requests[1][-1]
+    path, worktree, body = outcome_input
+    code, requests, out = run_outcome_agent(path, [_record_reply(body, worktree), _decision_reply(1, "1"), _decision_reply(2, "both"), COMPARED])
+    assert code == 0 and len(requests) == 4
+    repair = requests[2][-1]
     assert isinstance(repair, ToolMessage)
     assert 'missing ["both"]' in repair.content and 'unexpected ["1"]' in repair.content
     assert out["stageOutcomeCheck"]["criteria"][0]["id"] == "both" and out["verdict"]["verdict"] == "APPROVED"
-    assert out["usage"]["inputTokens"] == 22 and out["usage"]["outputTokens"] == 10 and out["usage"]["costUnknown"] is False
+    assert out["usage"]["inputTokens"] == 44 and out["usage"]["outputTokens"] == 20 and out["usage"]["costUnknown"] is False
+
+
+def test_outcome_decision_waits_for_the_records(outcome_input):
+    path, worktree, body = outcome_input
+    code, requests, out = run_outcome_agent(path, [
+        _decision_reply(1, "both"), _decision_reply(2, "both"), _record_reply(body, worktree), _decision_reply(3, "both"), COMPARED])
+    assert code == 0 and out["verdict"]["verdict"] == "APPROVED"
+    for refused in (requests[1][-1], requests[2][-1]):
+        assert "The final call comes after the records." in refused.content and "requirement both" in refused.content
+    # The contract is the system prompt. The subject is sent once, with the first requirement after it.
+    system, subject, asked = requests[0]
+    assert system.content.startswith("You are the independent checker") and "Pinned Stage outcome subject" not in system.content
+    assert shown_evidence(subject.content) and asked.content.startswith("Record what you observe for requirement both")
+    # The comparison starts afresh: it has no tools and sees nothing of the work.
+    compared = requests[-1]
+    assert len(compared) == 2 and "Pinned Stage outcome subject" not in compared[1].content and "the file is there" in compared[1].content
 
 
 def test_outcome_fails_closed_after_one_repair(outcome_input):
-    path, _, _ = outcome_input
-    code, requests, out = run_outcome_agent(path, [_decision_reply(1, "1"), _decision_reply(2, "criterion-1"), _decision_reply(3, "both")])
-    assert code == 1 and len(requests) == 2
+    path, worktree, body = outcome_input
+    code, requests, out = run_outcome_agent(path, [_record_reply(body, worktree), _decision_reply(1, "1"), _decision_reply(2, "criterion-1"), _decision_reply(3, "both")])
+    assert code == 1 and len(requests) == 3
     assert out["terminalReason"] == "invalid_output" and "stageOutcomeCheck" not in out
     assert out["reason"].startswith("stage-outcome-check: Stage outcome decision stayed invalid after one repair")
     assert 'unexpected ["criterion-1"]' in out["reason"]
-    assert out["usage"]["inputTokens"] == 22 and out["usage"]["outputTokens"] == 10
+    assert out["usage"]["inputTokens"] == 33 and out["usage"]["outputTokens"] == 15
 
 
 def test_explicit_no_work_requires_separate_independent_judgment(outcome_input):
@@ -643,6 +677,55 @@ def commit_record(worktree, name, record):
     return {"path": name, "commit": commit, "sha256": hashlib.sha256(raw).hexdigest()}
 
 
+def retain_check(worktree, uid, verification, findings):
+    """Retain the output of the check that accepted a Task, as Go does."""
+    out = {"taskUID": uid, "attemptID": verification["id"], "verdict": {"verdict": verification["verdict"], "summary": "", "findings": findings}}
+    owner, attempt = (hashlib.sha256(text.encode()).hexdigest() for text in (uid, verification["id"]))
+    git(worktree, "update-ref", f"refs/tide/task-check-outputs/{owner}/{attempt}", commit_record(worktree, "out.json", out)["commit"])
+
+
+@pytest.mark.parametrize("fault", ["", "missing", "another Task", "another check", "another verdict"])
+def test_outcome_compares_what_the_checks_of_its_children_let_pass(outcome_input, fault):
+    # Incident: a Task's check found the defect, called it advisory and approved. The Task's
+    # acceptance only keeps the verdict, so the Stage's check never heard of the finding.
+    path, worktree, body = outcome_input
+    child = body["stageOutcomeCheck"]["subject"]["children"][0]
+    from verifier.stage_outcome_check import _committed_bytes
+    verification = json.loads(_committed_bytes(str(worktree), child["acceptance"]))["verification"]
+    uid = child["binding"]["Scope"]["uid"]
+    owner, attempt = (hashlib.sha256(text.encode()).hexdigest() for text in (uid, verification["id"]))
+    name = f"refs/tide/task-check-outputs/{owner}/{attempt}"
+    harmless = {"dimension": "fidelity", "severity": "advisory", "confidence": "medium", "evidence": "The first file ends without a line break."}
+    if fault == "missing":
+        git(worktree, "update-ref", "-d", name)
+    else:
+        out = {"taskUID": "foreign" if fault == "another Task" else uid, "attemptID": "foreign" if fault == "another check" else verification["id"],
+               "verdict": {"verdict": "BLOCKED" if fault == "another verdict" else verification["verdict"], "findings": [
+                   harmless, {**harmless, "dimension": "insufficient-verification", "evidence": "Only reading the code shows it."}]}}
+        git(worktree, "update-ref", name, commit_record(worktree, "out.json", out)["commit"])
+    asked, prompts = [], []
+
+    def infer(model, prompt, **kwargs):
+        if kwargs["role"] != "compare":
+            prompts.append(prompt)
+            observe_everything(kwargs["checklist"])
+            return json.dumps({"verdict": "APPROVED", "criteria": [{"id": "both", "verdict": "APPROVED", "reason": "fine"}]})
+        asked.append(prompt)
+        if "Somebody claims" in prompt:
+            return '{"holds": true}'
+        return json.dumps({"outcome": "conflicts" if "line break" in prompt else "agrees", "sentence": 1, "demanded": "a line break"})
+
+    from verifier import __main__ as entrypoint
+    code = entrypoint.main(in_path=str(path), termination_message_path=str(path.with_name("termination-log")), build_model=lambda env: object(), run_agent_fn=infer)
+    out = json.loads(path.with_name("out.json").read_text())
+    if fault:
+        assert code == 1 and prompts == [] and "stageOutcomeCheck" not in out
+        return
+    assert code == 0 and out["verdict"]["verdict"] == "REPAIRABLE" and "line break" in out["verdict"]["findings"][0]["evidence"]
+    assert out["stageOutcomeCheck"]["criteria"][0]["verdict"] == "REPAIRABLE"
+    assert harmless["evidence"] in prompts[0] and not any("Only reading the code" in question for question in asked)
+
+
 def grow_children(worktree, subject, count, instructions):
     """Give the Stage count accepted Tasks that each had these instructions."""
     from verifier.stage_outcome_check import _committed_bytes
@@ -660,6 +743,7 @@ def grow_children(worktree, subject, count, instructions):
         execution["parent"]["childKey"] = child["binding"]["ChildKey"] = f"child-{n}"
         record["task"] = child["binding"]["Scope"] = scope
         child["acceptance"] = {**commit_record(worktree, "acceptance.json", record), "sourceUID": scope["uid"], "executionID": execution["id"]}
+        retain_check(worktree, scope["uid"], record["verification"], [])
         subject["children"].append(child)
 
 

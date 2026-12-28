@@ -39,7 +39,8 @@ artifact = result["artifacts"][0]
 assert artifact["path"] == "result.txt"
 data = subprocess.run(["git", "-C", str(root / "repo.git"), "show", checkpoint + ":result.txt"], check=True, capture_output=True).stdout
 assert artifact["sha256"] == hashlib.sha256(data).hexdigest()
-assert out["usage"]["inputTokens"] == 16 and out["usage"]["outputTokens"] == 4
+# One reply reads the change, one lists the requirements, one records what it observed and one decides.
+assert out["usage"]["inputTokens"] == 32 and out["usage"]["outputTokens"] == 8
 assert out["usage"]["costUnknown"] is False and out["usage"]["estimatedCostCents"] == 1
 source.pop("signedToken", None)
 print(json.dumps({"qualification": "independent worker only; synthetic executor; no Task acceptance", "input": source, "output": out}, sort_keys=True))

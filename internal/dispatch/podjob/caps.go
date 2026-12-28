@@ -35,7 +35,7 @@ type JobKind string
 const (
 	JobKindExecutor JobKind = "executor" // Phase 2 task dispatch — 7200s floor
 	JobKindPlanner  JobKind = "planner"  // Phase 3 planner dispatch — 1800s floor
-	JobKindVerifier JobKind = "verifier" // Phase 51 verifier dispatch — 900s floor (TASK-04)
+	JobKindVerifier JobKind = "verifier" // Phase 51 verifier dispatch — 3600s floor (TASK-04)
 )
 
 // executorCapsFloorSeconds is the wall-clock limit of an executor Job when caps
@@ -75,7 +75,11 @@ const plannerCapsFloorSeconds int32 = 1800
 // a live run shows verifier Jobs hitting DeadlineExceeded, mirroring how
 // executorCapsFloorSeconds and plannerCapsFloorSeconds were each raised
 // after a real run surfaced kills.
-const verifierCapsFloorSeconds int32 = 900
+//
+// Raised 900→3600 when a check began to record what it observes for every
+// requirement and to compare each doubtful result by itself: one check of a
+// Stage with eight criteria on a slow local model used all 900 seconds.
+const verifierCapsFloorSeconds int32 = 3600
 
 // DefaultCaps returns a *Caps with the Kind-appropriate wall-clock floor
 // applied. If caps is non-nil and WallClockSeconds > 0, returns caps unchanged

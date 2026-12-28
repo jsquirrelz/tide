@@ -63,6 +63,20 @@ fixture's writable initialization directory and generated test trust material ar
 local test provisioning, not production deployment defaults. Runtime Jobs retain
 the production command sandbox, protected Git metadata and evidence boundaries.
 
+## How well a model checks
+
+`check_probe.py` runs the variants of a small synthetic Project through the real check worker, as a
+Task and as a Stage, against an OpenAI-compatible endpoint. Every variant passes its own tests. Some
+give the wrong reason for a refusal, and in one of them the test expects that reason too. It prints
+one line for each check, with the verdict that the variant deserves, the time and the tokens.
+
+```bash
+cmd/tide-langgraph-verifier/.venv/bin/python hack/probe-inference/check_probe.py \
+  --url http://127.0.0.1:11434/v1 --model <name> --runs 3
+```
+
+`--worker <checkout>/cmd/tide-langgraph-verifier` runs another version of the worker on the same variants.
+
 ## Native Stage Task check worker
 
 The additional `stage-check-setup`, `stage-check-jobs`, and `stage-check-check`

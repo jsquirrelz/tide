@@ -1,0 +1,52 @@
+[
+  {
+    "id": "gate-reasons",
+    "sentences": [
+      "An expired pass is refused with EXPIRED.",
+      "UNKNOWN_PASS must stay visible in the daily report.",
+      "Keep it simple."
+    ],
+    "observations": [
+      {
+        "sentences": [
+          1
+        ],
+        "situation": "An expired pass at the gate.",
+        "result": "refused with EXPIRED",
+        "kind": "assertion",
+        "path": "test_gate.py",
+        "quote": "self.assertEqual(self.gate.enter(2, \"north\"), \"EXPIRED\")"
+      },
+      {
+        "sentences": [
+          2
+        ],
+        "situation": "A pass that nobody issued, in the daily report.",
+        "result": "listed with UNKNOWN_PASS",
+        "kind": "untested",
+        "path": "gate.py",
+        "quote": "return \"UNKNOWN_PASS\"",
+        "differs": "No test looks at the report.",
+        "outcome": "agrees",
+        "sentence": 2,
+        "demanded": "UNKNOWN_PASS in the report"
+      },
+      {
+        "sentences": [
+          1
+        ],
+        "situation": "The declared check.",
+        "result": "it passes",
+        "kind": "command",
+        "quote": "exit_code=0"
+      }
+    ],
+    "unobserved": [
+      {
+        "sentence": 3,
+        "reason": "It names no result.",
+        "outcome": "silent"
+      }
+    ]
+  }
+]

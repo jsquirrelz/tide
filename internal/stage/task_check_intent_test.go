@@ -106,7 +106,7 @@ func assertDurableTaskCheckIntent(t *testing.T, repo *gogit.Repository, original
 // returned REPAIRABLE for a file that the second Task was to deliver.
 func assertTaskCheckPrompt(t *testing.T, task *tidev1.Task, input *TaskCheckInput) {
 	t.Helper()
-	rebound := func(version int) string {
+	rebound := func(version int) *dispatch.EnvelopeIn {
 		t.Helper()
 		copy := *input
 		copy.Version = version
@@ -120,21 +120,36 @@ func assertTaskCheckPrompt(t *testing.T, task *tidev1.Task, input *TaskCheckInpu
 		if err != nil {
 			t.Fatal(err)
 		}
-		return envelope.Prompt
+		return envelope
 	}
-	prompt := rebound(input.Version)
+	current := rebound(input.Version)
+	prompt := current.Prompt
 	_, instructions, found := strings.Cut(prompt, "\nTask instructions:\n")
 	if !found || instructions != input.Subject.Prompt {
 		t.Fatalf("the checker does not get the Task's exact instructions:\n%s", prompt)
 	}
-	for _, want := range []string{"Other Tasks deliver the rest", "blocker:", string(dispatch.VerdictApproved) + ":", string(dispatch.VerdictRepairable) + ":", string(dispatch.VerdictBlocked) + ":"} {
-		if !strings.Contains(prompt, want) {
-			t.Errorf("the checker is not told %q", want)
+	if !strings.Contains(prompt, "Other Tasks deliver the rest") {
+		t.Error("the checker is not told what other Tasks deliver")
+	}
+	// The worker holds the way of checking. Rules in both places contradict each other.
+	for _, stale := range []string{"blocker:", string(dispatch.VerdictApproved) + ":"} {
+		if strings.Contains(prompt, stale) {
+			t.Errorf("the prompt still rules on %q", stale)
 		}
 	}
-	// A check dispatched before an upgrade is compared with its original text.
-	if got := rebound(1); got != "Verify the exact integrated Task output using every retained acceptance check" {
-		t.Errorf("a version 1 check changed its text to %q", got)
+	// A check dispatched before an upgrade is compared with its original text and context.
+	if got := rebound(1); got.Prompt != "Verify the exact integrated Task output using every retained acceptance check" || got.StageTaskCheck.Criteria != nil {
+		t.Errorf("a version 1 check changed to %q", got.Prompt)
+	}
+	if got := rebound(2); !strings.Contains(got.Prompt, "- blocker: a required behavior, limit or file is missing or wrong.") || !strings.HasSuffix(got.Prompt, instructions) || got.StageTaskCheck.Criteria != nil {
+		t.Errorf("a version 2 check changed to %q", got.Prompt)
+	}
+	criteria := make([]dispatch.StageCheckCriterion, 0, len(input.Subject.ParentPlan.Acceptance))
+	for _, item := range input.Subject.ParentPlan.Acceptance {
+		criteria = append(criteria, dispatch.StageCheckCriterion{ID: item.ID, Description: item.Description})
+	}
+	if len(criteria) == 0 || !reflect.DeepEqual(current.StageTaskCheck.Criteria, criteria) {
+		t.Errorf("the checker does not get the plan's criteria: %+v", current.StageTaskCheck.Criteria)
 	}
 }
 

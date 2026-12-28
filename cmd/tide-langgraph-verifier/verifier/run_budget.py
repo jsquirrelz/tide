@@ -222,12 +222,38 @@ def _spoken(seconds: float) -> str:
 
 
 _current = RunBudget()
+_beside = threading.local()
+_merging = threading.Lock()
 _terminated = False
 _interruptible = False
 
 
 def current() -> RunBudget:
-    return _current
+    return getattr(_beside, "budget", None) or _current
+
+
+@contextmanager
+def beside() -> Iterator[None]:
+    """For requests of this thread that run beside others of the same dispatch.
+
+    They have the dispatch's clock and limits and books of their own, since the books
+    know one open request. What they hold is added to the dispatch's when they end."""
+    whole = _current
+    own = _beside.budget = RunBudget(whole.seconds, whole.finish)
+    own.started, own.limits, own.price, own.replies = whole.started, whole.limits, whole.price, list(whole.replies)
+    known = len(own.replies)
+    try:
+        yield
+    finally:
+        _beside.budget = None
+        own.stop()
+        with _merging:
+            whole.replies += own.replies[known:]
+            whole.model_seconds += own.model_seconds
+            whole.waited_seconds += own.waited_seconds
+            for key, count in own.tokens.items():
+                whole.tokens[key] += count
+            whole.count_tokens()
 
 
 def begin(seconds: object, finish: int = 0) -> RunBudget:

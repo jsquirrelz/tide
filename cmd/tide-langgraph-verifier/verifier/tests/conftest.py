@@ -53,6 +53,34 @@ API_VERSION = "dispatch.tideproject.k8s/v1alpha1"
 KIND_TASK_ENVELOPE_IN = "TaskEnvelopeIn"
 
 
+def observe_everything(checklist: Any) -> None:
+    """Record one observation for each sentence, quoted from a committed file."""
+    from verifier.stage_task_check import _git
+    path = _git(checklist.worktree, "ls-tree", "-r", "--name-only", checklist.checkpoint, limit=1 << 20).decode().splitlines()[0]
+    quote = _git(checklist.worktree, "show", f"{checklist.checkpoint}:{path}", limit=1 << 20).decode().strip().splitlines()[0]
+    if not checklist.listed:
+        checklist.list([] if checklist.requirements else [checklist.instructions])
+    from verifier.observations import Observation
+    for item in checklist.requirements.values():
+        for start in range(0, len(item.sentences), 8):
+            numbers = list(range(start + 1, min(start + 8, len(item.sentences)) + 1))
+            checklist.record(item.id, [Observation(sentences=numbers, situation="the finished work", result="as demanded", kind="untested", path=path, quote=quote)])
+
+
+def agreeing(infer: Callable[..., str]) -> Callable[..., str]:
+    """A checker that observes everything and whose every record agrees with the requirement."""
+    def run(model: Any, prompt: str, **kwargs: Any) -> str:
+        if kwargs.get("role") == "compare":
+            kwargs["usage_sink"].update(input_tokens=0, output_tokens=0, iterations=1, usage_complete=True)
+            return '{"outcome": "agrees", "sentence": 1, "demanded": "this"}'
+        result = infer(model, prompt, **kwargs)
+        if kwargs.get("checklist") is not None:
+            observe_everything(kwargs["checklist"])
+        return result
+
+    return run
+
+
 def _repo_root() -> Path:
     """Walk up from this file until go.mod is found (repo root marker).
 

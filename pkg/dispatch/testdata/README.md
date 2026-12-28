@@ -20,6 +20,8 @@ drift via independently-typed literals (the repo's one-golden convention).
   `endedBy` value, and the name of an attempt's checkpoint reference.
 - `gate_decision_golden.json` — verifier GateDecision verdict parity.
 - `message_redaction_golden.json` — redaction-boundary parity.
+- `stage_check_evidence_golden.json` — what a check records for each requirement
+  (`requirements` of a Task's or a Stage's check). The worker's test builds the same records.
 - `stage_replacement_anchor_cases.json` — the decisions of Go's
   `replacementAnchor` (integrated base or retained rescope proposal) over the
   outcome subject repository; the outcome worker must decide each case alike.

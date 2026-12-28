@@ -260,6 +260,8 @@ class Faults:
         hold = key + '.check' if task.check_hold else None
         if rounds <= task.check_rounds:
             return Action('reply', ('git_read', {'git_args': 'log --oneline -2'}), hold)
+        if record := self.reviewed['check_records'](messages):
+            return Action('reply', record, hold)
         decision = {'verdict': verdict, 'summary': f'fixture {verdict.lower()} for {key}', 'findings': []}
         if verdict != 'APPROVED':
             decision['findings'] = [{'severity': 'blocker', 'summary': 'Operator resolution required', 'detail': key}]
@@ -292,6 +294,8 @@ class Faults:
         scope = pinned['subject']['scope']
         if not owned_goal(scope.get('goal', '')):
             return DELEGATE
+        if record := self.reviewed['check_records'](messages):
+            return Action('reply', record)
         criteria = [item['id'] for item in scope['priorPlan']['acceptance']]
         first = pinned['subject']['admission']['key']['revision'] == 1
         verdict = 'REPAIRABLE' if REPAIRABLE_CRITERION in criteria and first else 'APPROVED'
