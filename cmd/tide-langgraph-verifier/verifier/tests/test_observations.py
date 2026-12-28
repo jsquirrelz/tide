@@ -429,7 +429,7 @@ def checklist(fixture_worktree):
     (seen([9], "s", "r", "import unittest"), "has no sentence 9"),
     (seen([1], "s", "r", "import unittest", path="missing.py"), "not a committed file"),
     (seen([1], "s", "r", 'self.assertEqual(self.gate.enter(9, "south"), "LOST")'), "the quote is not in test_gate.py"),
-    (seen([1], "s", "r", "OK", kind="command", path=""), "no declared check or list of files or commits printed that quote"),
+    (seen([1], "s", "r", "OK", kind="command", path=""), "no declared check or list of changed files or commits printed that quote"),
     (seen([1], "s" * 401, "r", "import unittest"), "its situation hold several facts"),
     (seen([1], "s", "r", "not there", path=""), "name the file that holds the quote"),
 ])
@@ -501,9 +501,11 @@ def test_the_checker_is_led_through_the_requirements(checklist):
 
 
 @pytest.mark.parametrize("command, shows", [
-    ("diff --name-only HEAD~1 HEAD", True), ("show --stat --format= HEAD", True), ("ls-files", True), ("ls-tree -r --name-only HEAD", True),
+    ("diff --name-only HEAD~1 HEAD", True), ("show --stat --format= HEAD", True), ("log --name-only --format= -1", True),
+    # What was there before is no fault of the work. A README.md in this list once refused it.
+    ("ls-files", False), ("ls-tree -r --name-only HEAD", False),
     ("show HEAD:gate.py", False), ("diff HEAD~1 HEAD", False), ("status", False)])
-def test_a_list_of_files_or_commits_can_be_quoted(checklist, fixture_worktree, monkeypatch, command, shows):
+def test_a_list_of_changed_files_or_commits_can_be_quoted(checklist, fixture_worktree, monkeypatch, command, shows):
     # A checker that did look at the changed files had no way to record them.
     from verifier import agent
     from verifier.tests.test_agent import FakeToolCallingModel
