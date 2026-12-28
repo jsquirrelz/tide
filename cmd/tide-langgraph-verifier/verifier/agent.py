@@ -707,6 +707,7 @@ def build_agent_for_role(
     if checklist is not None:
         if role != "verifier":
             raise ValueError("only a check records observations")
+        tools = [checklist.reading(tool) if tool is git_read else tool for tool in tools]
         tools, response_format = [*tools, *checklist.tools()], _after_records(response_format, checklist)
     if role == COMPARE:
         model = _for_short_answers(model)

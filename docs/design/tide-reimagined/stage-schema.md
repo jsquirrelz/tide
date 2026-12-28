@@ -70,7 +70,8 @@ becomes a remark. Both checks therefore keep observing apart from judging.
 1. **Requirements.** Code splits a Stage's criteria into sentences. A Task answers for
    the sentences of its plan's criteria that its instructions repeat, and its checker
    lists the others word for word. Each sentence needs a record, or a reason why there
-   is nothing to observe. The final call is refused before that.
+   is nothing to observe. The first such reason is answered with the request to look for
+   it. The final call is refused before that.
 2. **Records.** For each requirement the checker records a situation, the exact result,
    and the line that shows it: an assertion, a loose assertion that would accept other
    results too, a file's content, a command's output, or `untested` where it followed
