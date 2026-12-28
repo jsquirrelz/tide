@@ -587,6 +587,10 @@ The assembled document is the same one a single call would carry:
   for a nonempty manifest. This is proposed evidence, not acceptance.
 - `taskPrompts`: exactly one complete prompt per Task promptPath, with unique
   relative paths and at most 64 KiB UTF-8 per prompt. Absent or empty for Stages.
+  A plan within these limits can also run and be checked: a longer envelope reaches
+  the worker in several variables, and the Stage's check reads and verifies every
+  record of its accepted children. Its model sees at most 128 KiB of them, the longest
+  texts shortened first and marked as such.
 
 The full proposal is bounded to 1 MiB. Proposal models project authored fields
 from generated CRD schemas, exclude server membership fields, and use symbolic
@@ -1926,6 +1930,11 @@ Pod inventory with terminal phases, unambiguous controller identity, object
 UID/resourceVersion fences and a second membership observation. An appearing Pod
 invalidates stopped-work or absence authority. These checks recur at output,
 status and archive boundaries; they do not establish future absence guarantees.
+
+A new revision counts check attempts from 1 again, and the Pods of the replaced
+revision's check remain. A Pod is another run's only if its controlling Job and all
+four labels that the Job controller sets name that other Stage or Task Job. With one
+of them missing, or naming this run, it is ambiguous and holds the run.
 
 Retained Git output wins over runtime transport. Missing or invalid runtime
 transport for a terminal original Job retains a failed output with conservative

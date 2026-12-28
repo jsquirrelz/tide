@@ -85,9 +85,9 @@ func stageJobEnvelope(job *batchv1.Job) (*dispatch.EnvelopeIn, error) {
 	if err != nil {
 		return nil, err
 	}
-	value, err := stageJobLiteralEnv(writer, "ENVELOPE_IN_B64")
+	value, err := podjob.EnvelopeValue(writer)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("stage Job: %w", err)
 	}
 	if len(value) > 1024*1024 {
 		return nil, fmt.Errorf("stage Job envelope exceeds transport bound")

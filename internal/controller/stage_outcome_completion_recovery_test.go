@@ -23,6 +23,7 @@ import (
 	"reflect"
 	"testing"
 
+	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/budget"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	corev1 "k8s.io/api/core/v1"
@@ -148,4 +149,112 @@ func TestStageOutcomeCompletionWaitsForStoppedWork(t *testing.T) {
 			}
 		})
 	}
+}
+
+// earlierRunPod is the finished Pod of another run of the same Stage or Task. The
+// Job controller marks a Pod with its Job's name and UID; TIDE's own labels name the
+// owner and an attempt number, and a new revision counts attempts from 1 again.
+func earlierRunPod(namespace, jobName, ownerUID, role string) *corev1.Pod {
+	return &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: "earlier-run-pod", UID: "earlier-pod", ResourceVersion: "1",
+		OwnerReferences: []metav1.OwnerReference{{APIVersion: "batch/v1", Kind: "Job", Name: jobName, UID: "earlier-job", Controller: new(true)}},
+		Labels: map[string]string{"batch.kubernetes.io/job-name": jobName, "job-name": jobName, "batch.kubernetes.io/controller-uid": "earlier-job", "controller-uid": "earlier-job",
+			"tideproject.k8s/stage-uid": ownerUID, "tideproject.k8s/task-uid": ownerUID, "tideproject.k8s/role": role, "tideproject.k8s/attempt": "1"}},
+		Status: corev1.PodStatus{Phase: corev1.PodSucceeded}}
+}
+
+// Incident: a rescoped Stage never finished its new check. The Pod of the check of
+// its replaced revision was still there and also carried attempt 1.
+func TestStageOutcomeCompletesBesideTheCheckOfAnEarlierRevision(t *testing.T) {
+	t.Parallel()
+	for _, output := range []string{"retained", "missing"} {
+		t.Run(output, func(t *testing.T) {
+			t.Parallel()
+			r, p, s, _ := terminalSyntheticOutcome(t)
+			ctx := t.Context()
+			pod := earlierRunPod(s.Namespace, "tide-stage-outcome-0000000000000000000000000000000000000000", string(s.UID), "verifier")
+			pod.ResourceVersion = ""
+			if err := r.Create(ctx, pod); err != nil {
+				t.Fatal(err)
+			}
+			if output == "missing" {
+				if err := os.Remove(filepath.Join(r.WorkspaceRoot, string(p.UID), "workspace", "envelopes", s.Status.VerificationExecution.ID, "out.json")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for range 3 {
+				if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}); err != nil {
+					t.Fatal(err)
+				}
+				if err := r.Get(ctx, client.ObjectKeyFromObject(s), s); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if e := s.Status.VerificationExecution; !e.Settled || e.Output == nil {
+				t.Fatalf("the check did not settle: %+v", e)
+			}
+			if err := r.Get(ctx, client.ObjectKeyFromObject(pod), pod); err != nil {
+				t.Fatal("the earlier check's Pod was removed:", err)
+			}
+		})
+	}
+}
+
+// Every mark must name the other Job. A Pod with one that names this run, or with
+// none, stays ambiguous and holds the run.
+func TestRunsRecognizeThePodsOfAnotherRun(t *testing.T) {
+	t.Parallel()
+	const uid = "scope-uid"
+	run := tidev1.StagePlannerExecution{JobName: "tide-stage-outcome-this", Attempt: 1}
+	scope := &tidev1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", UID: uid}, Status: tidev1.StageStatus{VerificationExecution: &tidev1.StageOutcomeExecution{StagePlannerExecution: run}}}
+	task := &tidev1.Task{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", UID: uid}, Status: tidev1.TaskStatus{
+		StageExecution:      &tidev1.StageTaskExecution{JobName: run.JobName, Attempt: 1},
+		StageCheckExecution: &tidev1.StageTaskCheckExecution{JobName: run.JobName, Attempt: 1}}}
+	for kind, identify := range map[string]func(*corev1.Pod) (string, bool, error){
+		"Stage check": func(pod *corev1.Pod) (string, bool, error) { return stageOutcomeAccountingPod(scope, pod, "this-job") },
+		"executor":    func(pod *corev1.Pod) (string, bool, error) { return stageTaskUnknownPodIdentity(task, pod, "this-job") },
+		"Task check": func(pod *corev1.Pod) (string, bool, error) {
+			return stageTaskCheckUnknownPodIdentity(task, pod, "this-job")
+		},
+	} {
+		for change, test := range map[string]struct {
+			edit func(*corev1.Pod)
+			own  bool
+			held bool
+		}{
+			"another run": {edit: func(*corev1.Pod) {}},
+			"this run": {own: true, edit: func(pod *corev1.Pod) {
+				*pod = *earlierRunPod("ns", run.JobName, uid, "verifier")
+				claimJob(pod, "this-job")
+			}},
+			"no owner":               {held: true, edit: func(pod *corev1.Pod) { pod.OwnerReferences = nil }},
+			"owner is no Job":        {held: true, edit: func(pod *corev1.Pod) { pod.OwnerReferences[0].Kind = "ReplicaSet" }},
+			"owner without UID":      {held: true, edit: func(pod *corev1.Pod) { pod.OwnerReferences[0].UID = "" }},
+			"Job of another program": {held: true, edit: func(pod *corev1.Pod) { *pod = *earlierRunPod("ns", "nightly-report", uid, "verifier") }},
+			"unmarked":               {held: true, edit: func(pod *corev1.Pod) { delete(pod.Labels, "batch.kubernetes.io/job-name") }},
+			"names this Job":         {held: true, edit: func(pod *corev1.Pod) { pod.Labels["job-name"] = run.JobName }},
+			"carries this Job's UID": {held: true, edit: func(pod *corev1.Pod) { pod.Labels["controller-uid"] = "this-job" }},
+			"owner has this UID":     {held: true, edit: func(pod *corev1.Pod) { claimJob(pod, "this-job") }},
+		} {
+			t.Run(kind+"/"+change, func(t *testing.T) {
+				pod := earlierRunPod("ns", "tide-stage-outcome-earlier", uid, "verifier")
+				test.edit(pod)
+				_, own, err := identify(pod)
+				if test.held {
+					if err == nil {
+						t.Fatal("ambiguous Pod was not held")
+					}
+					return
+				}
+				if err != nil || own != test.own {
+					t.Fatalf("own %v, want %v: %v", own, test.own, err)
+				}
+			})
+		}
+	}
+}
+
+// claimJob gives the Pod's owner and labels the UID of one Job.
+func claimJob(pod *corev1.Pod, uid types.UID) {
+	pod.OwnerReferences[0].UID = uid
+	pod.Labels["controller-uid"], pod.Labels["batch.kubernetes.io/controller-uid"] = string(uid), string(uid)
 }

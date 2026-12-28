@@ -1252,7 +1252,7 @@ func envelopeTransport(writer corev1.Container, stage bool) ([]corev1.Container,
 	}
 	for _, env := range writer.Env {
 		if env.Name == envelopeInBase64Env {
-			return nil, []corev1.EnvVar{env}
+			return nil, envelopeVariables(env.Value)
 		}
 	}
 	return nil, nil

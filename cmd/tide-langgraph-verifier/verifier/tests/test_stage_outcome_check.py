@@ -188,20 +188,22 @@ def test_nested_outcome_worker_reads_a_repaired_child(nested_outcome_input, faul
 
 @pytest.mark.parametrize("fault", ["depth", "cycle", "scope count", "aggregate bytes"])
 def test_nested_outcome_worker_bounds_retained_tree(nested_outcome_input, fault):
-    from verifier.stage_outcome_check import _child_evidence, CheckError
+    from verifier.stage_outcome_check import _child_evidence, CheckError, CHILD_EVIDENCE_LIMIT
     _, worktree, body = nested_outcome_input
     subject = body["stageOutcomeCheck"]["subject"]
-    budget = {"bytes": 131072 if fault == "aggregate bytes" else 0, "stages": 64 if fault == "scope count" else 1, "tasks": 0, "uids": {subject["stage"]["uid"]}}
+    budget = {"bytes": CHILD_EVIDENCE_LIMIT if fault == "aggregate bytes" else 0, "stages": 64 if fault == "scope count" else 1, "tasks": 0, "uids": {subject["stage"]["uid"]}}
     path = ("one", "two", "three", "four") if fault == "depth" else (subject["stage"]["uid"],) if fault == "cycle" else ()
     with pytest.raises(CheckError):
         _child_evidence(str(worktree), subject, "independent-nested-outcome-job-uid", _budget=budget, _path=path)
 
 
-def run_outcome(path, body, *, mutate=None):
+def run_outcome(path, body, *, mutate=None, prompts=None):
     from verifier import __main__ as entrypoint
 
     def infer(model, prompt, **kwargs):
         assert kwargs["level"] == "stage" and kwargs["role"] == "verifier"
+        if prompts is not None:
+            prompts.append(prompt)
         plan = body["stageOutcomeCheck"]["subject"]["scope"]["priorPlan"]
         if "noWork" in plan:
             assert "Include a separate noWork judgment" in prompt
@@ -629,3 +631,105 @@ def test_replacement_anchor_decides_each_go_emitted_case_alike(outcome_input, ca
     except CheckError:
         accepted = False
     assert accepted == case["accepted"]
+
+
+def commit_record(worktree, name, record):
+    """Commit one JSON record outside the branch, as Go retains its receipts."""
+    raw = json.dumps(record, ensure_ascii=False).encode()
+    run = lambda *args, data=None: subprocess.run(["git", "-C", str(worktree), *args], input=data, check=True, capture_output=True, timeout=30).stdout.decode().strip()
+    blob = run("hash-object", "-w", "--stdin", data=raw)
+    tree = run("mktree", data=f"100644 blob {blob}\t{name}\n".encode())
+    commit = run("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit-tree", tree, "-m", "record")
+    return {"path": name, "commit": commit, "sha256": hashlib.sha256(raw).hexdigest()}
+
+
+def grow_children(worktree, subject, count, instructions):
+    """Give the Stage count accepted Tasks that each had these instructions."""
+    from verifier.stage_outcome_check import _committed_bytes
+    template = subject["children"][0]
+    accepted = json.loads(_committed_bytes(str(worktree), template["acceptance"]))
+    original = json.loads(_committed_bytes(str(worktree), accepted["execution"]["input"]))
+    subject["children"] = []
+    for n in range(count):
+        child, record, given = (json.loads(json.dumps(value)) for value in (template, accepted, original))
+        scope = {"kind": "Task", "name": f"task-{n}", "uid": f"task-uid-{n}"}
+        execution = record["execution"]
+        given.update(task=scope, prompt=f"Task {n} begins here.\n" + instructions)
+        execution["input"] = {**commit_record(worktree, "task-input.json", given), "sourceUID": scope["uid"]}
+        execution["id"] = f"{execution['id'][:-3]}{n:03d}"
+        execution["parent"]["childKey"] = child["binding"]["ChildKey"] = f"child-{n}"
+        record["task"] = child["binding"]["Scope"] = scope
+        child["acceptance"] = {**commit_record(worktree, "acceptance.json", record), "sourceUID": scope["uid"], "executionID": execution["id"]}
+        subject["children"].append(child)
+
+
+def shown_evidence(prompt):
+    return json.loads(prompt.split("\nPinned Stage outcome subject:\n", 1)[1])["acceptedChildEvidence"]
+
+
+# Incident: a Stage whose Tasks had long instructions was planned, approved, executed
+# and accepted Task by Task, and then its own check refused to read the records.
+@pytest.mark.parametrize("count, size, line", [
+    (2, 43314, 'if a < b && c > "d" { keep("e") }\n'),
+    (1, 65000, '"\n'),  # one record alone is above 128 KiB
+    (16, 65000, 'if a < b && c > "d" { keep("e") }\n'),
+])
+def test_outcome_worker_reads_every_record_of_a_large_plan(outcome_input, count, size, line):
+    from verifier.stage_outcome_check import MODEL_EVIDENCE_LIMIT
+    path, worktree, body = outcome_input
+    instructions = (line * (size // len(line) + 1))[:size]
+    grow_children(worktree, body["stageOutcomeCheck"]["subject"], count, instructions)
+    path.write_text(json.dumps(body))
+    prompts = []
+    assert run_outcome(path, body, prompts=prompts) == 0
+    out = json.loads(path.with_name("out.json").read_text())
+    assert out["verdict"]["verdict"] == "APPROVED" and out["stageOutcomeCheck"]["subject"] == body["stageOutcomeCheck"]["subject"]
+    shown = shown_evidence(prompts[0])
+    assert len(json.dumps(shown, ensure_ascii=False).encode()) <= MODEL_EVIDENCE_LIMIT
+    assert [item["acceptanceRef"] for item in shown] == [child["acceptance"] for child in body["stageOutcomeCheck"]["subject"]["children"]]
+    for n, item in enumerate(shown):
+        text = item["executorInput"]["prompt"]
+        whole = f"Task {n} begins here.\n" + instructions
+        if isinstance(text, dict):
+            assert whole.startswith(text["start"]) and text["start"].startswith(f"Task {n} begins here.")
+            assert text["shortenedFrom"] == len(whole.encode()) and text["sha256"] == hashlib.sha256(whole.encode()).hexdigest()
+            assert "shortenedFrom" in prompts[0].split("\nPinned Stage outcome subject:\n", 1)[0]
+        else:
+            assert text == whole
+
+
+def test_outcome_model_reads_a_small_plan_whole(outcome_input):
+    path, worktree, body = outcome_input
+    prompts = []
+    assert run_outcome(path, body, prompts=prompts) == 0
+    from verifier.stage_outcome_check import _child_evidence
+    evidence = _child_evidence(str(worktree), body["stageOutcomeCheck"]["subject"], "independent-outcome-job-uid")
+    assert shown_evidence(prompts[0]) == evidence and "shortenedFrom" not in prompts[0]
+
+
+@pytest.mark.parametrize("limit", [30000, 12000, 6000, 2000])
+def test_outcome_model_keeps_nested_results_in_a_brief_view(nested_outcome_input, limit):
+    from verifier.stage_outcome_check import _child_evidence, _model_evidence, _size
+    _, worktree, body = nested_outcome_input
+    evidence = _child_evidence(str(worktree), body["stageOutcomeCheck"]["subject"], "independent-nested-outcome-job-uid")
+    assert _size(evidence) > limit
+    shown = _model_evidence(evidence, limit)
+    assert _size(shown) <= limit and [item["acceptanceRef"] for item in shown] == [item["acceptanceRef"] for item in evidence]
+    if limit >= 6000:
+        for item, whole in zip(shown, evidence):
+            checked = whole["output"]["stageOutcomeCheck"]
+            assert item["result"]["verdict"] == whole["output"]["verdict"]
+            for key in ("checkedCommit", "commands", "integrationGateResult", "criteria", "noWork"):
+                assert item["result"].get(key) == checked.get(key)
+            assert item["goal"] == whole["outcomeInput"]["subject"]["scope"]["goal"]
+
+
+def test_outcome_model_gives_up_descendants_before_a_nested_result(nested_outcome_input):
+    from verifier.stage_outcome_check import _child_evidence, _model_evidence, _size
+    _, worktree, body = nested_outcome_input
+    evidence = _child_evidence(str(worktree), body["stageOutcomeCheck"]["subject"], "independent-nested-outcome-job-uid")
+    evidence[0]["acceptedChildEvidence"] *= 60
+    below = len(evidence[0]["acceptedChildEvidence"])
+    shown = _model_evidence(evidence, 24000)
+    assert _size(shown) <= 24000 and shown[0]["acceptedChildEvidence"] == {"notShown": below}
+    assert shown[0]["result"]["criteria"] == evidence[0]["output"]["stageOutcomeCheck"]["criteria"]

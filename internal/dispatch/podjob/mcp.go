@@ -26,6 +26,8 @@ import (
 	"errors"
 	"io"
 	"os"
+	"slices"
+	"strings"
 	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -244,10 +246,14 @@ func (a *EndpointAdmission) bindMCP(ctx context.Context, job *batchv1.Job, p *ti
 	if err != nil {
 		return nil, errors.New("invalid MCP dispatch encoding")
 	}
-	for i := range writer.Env {
-		if writer.Env[i].Name == envelopeInBase64Env {
-			writer.Env[i].Value = base64.StdEncoding.EncodeToString(encoded)
-		}
+	value := base64.StdEncoding.EncodeToString(encoded)
+	writer.Env = slices.DeleteFunc(writer.Env, func(env corev1.EnvVar) bool {
+		return env.Name == envelopeInBase64Env || strings.HasPrefix(env.Name, envelopeInBase64Env+"_")
+	})
+	if writer.Name == ContainerNameSubagent {
+		writer.Env = append(writer.Env, envelopeVariables(value)...)
+	} else {
+		writer.Env = append(writer.Env, corev1.EnvVar{Name: envelopeInBase64Env, Value: value})
 	}
 	runtime.Env = append(runtime.Env, corev1.EnvVar{Name: mcpTokenEnv, Value: token}, corev1.EnvVar{Name: "TIDE_MCP_CA_FILE", Value: mcpCAPath})
 	runtime.VolumeMounts = append(runtime.VolumeMounts, corev1.VolumeMount{Name: "mcp-ca", MountPath: "/etc/tide/mcp", ReadOnly: true})
@@ -278,20 +284,14 @@ func mcpEnvelope(job *batchv1.Job) (*corev1.Container, *corev1.Container, map[st
 			return nil, nil, nil, errors.New("MCP credentials must originate at admission")
 		}
 	}
-	var raw map[string]json.RawMessage
-	count := 0
-	for _, e := range writer.Env {
-		if e.Name != envelopeInBase64Env {
-			continue
-		}
-		count++
-		data, err := base64.StdEncoding.DecodeString(e.Value)
-		if err != nil || dispatch.RejectDuplicateJSONKeys(data) != nil || json.Unmarshal(data, &raw) != nil || raw == nil {
-			return nil, nil, nil, errors.New("invalid MCP dispatch envelope")
-		}
-	}
-	if count != 1 {
+	value, err := EnvelopeValue(writer)
+	if err != nil {
 		return nil, nil, nil, errors.New("ambiguous MCP dispatch envelope")
+	}
+	var raw map[string]json.RawMessage
+	data, err := base64.StdEncoding.DecodeString(value)
+	if err != nil || dispatch.RejectDuplicateJSONKeys(data) != nil || json.Unmarshal(data, &raw) != nil || raw == nil {
+		return nil, nil, nil, errors.New("invalid MCP dispatch envelope")
 	}
 	if _, exists := raw["mcp"]; exists {
 		return nil, nil, nil, errors.New("MCP grant must originate at admission")
