@@ -64,6 +64,15 @@ func (g *CapacityGroup) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// MaxRequestsPerJob bounds the requests that one Job may have open, whatever its
+// profile allows. The worker's MAX_COMPARISONS_AT_ONCE is the same number.
+const MaxRequestsPerJob = 8
+
+// RequestsPerJob is how many requests one Job may have open at this endpoint.
+func (e InferenceEndpoint) RequestsPerJob() int {
+	return max(1, min(e.MaxConcurrent, MaxRequestsPerJob))
+}
+
 // RequestTimeout is how many seconds the worker waits for a server that sends
 // nothing. Only omission keeps the worker's default. An explicit zero or null
 // must not remove the limit.
