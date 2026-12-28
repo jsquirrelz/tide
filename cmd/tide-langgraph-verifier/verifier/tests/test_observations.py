@@ -217,8 +217,9 @@ def test_a_sentence_without_any_observation_is_named_and_not_approved(prepared):
         observe(checklist, variant)
         item = checklist.requirements["gate-reasons"]
         item.observations = [o for o in item.observations if 3 not in o.sentences and 4 not in o.sentences]
-        checklist.record("gate-reasons", unobserved=[
-            Unobserved(sentence=3, reason="No test closes an account first."), Unobserved(sentence=4, reason="Not looked at.")])
+        for _ in range(2):
+            checklist.record("gate-reasons", unobserved=[
+                Unobserved(sentence=3, reason="No test closes an account first."), Unobserved(sentence=4, reason="Not looked at.")])
 
     def strict(question):
         return {"outcome": "open", "sentence": None} if "could observe nothing" in question else compare(question)
@@ -275,8 +276,9 @@ def test_a_sentence_that_asks_nothing_of_the_work_holds_nothing_up(prepared, vot
         observe(checklist, variant)
         item = checklist.requirements["gate-reasons"]
         item.observations = [o for o in item.observations if 3 not in o.sentences]
-        checklist.record("gate-reasons", [seen([4], BOTH_RULES, "refused with UNKNOWN_PASS", 'self.assertEqual(self.gate.enter(9, "south"), "UNKNOWN_PASS")')],
-                         [Unobserved(sentence=3, reason="It is background.")])
+        for _ in range(2):
+            checklist.record("gate-reasons", [seen([4], BOTH_RULES, "refused with UNKNOWN_PASS", 'self.assertEqual(self.gate.enter(9, "south"), "UNKNOWN_PASS")')],
+                             [Unobserved(sentence=3, reason="It is background.")])
 
     asked = []
     _, out = check(prepare("correct"), "correct", observer=partial, asked=asked, confirmed=votes,
@@ -427,7 +429,7 @@ def checklist(fixture_worktree):
     (seen([9], "s", "r", "import unittest"), "has no sentence 9"),
     (seen([1], "s", "r", "import unittest", path="missing.py"), "not a committed file"),
     (seen([1], "s", "r", 'self.assertEqual(self.gate.enter(9, "south"), "LOST")'), "the quote is not in test_gate.py"),
-    (seen([1], "s", "r", "OK", kind="command", path=""), "no declared check printed that quote"),
+    (seen([1], "s", "r", "OK", kind="command", path=""), "no declared check or list of changed files or commits printed that quote"),
     (seen([1], "s" * 401, "r", "import unittest"), "its situation hold several facts"),
     (seen([1], "s", "r", "not there", path=""), "name the file that holds the quote"),
 ])
@@ -490,7 +492,35 @@ def test_the_checker_is_led_through_the_requirements(checklist):
     assert "Record what you observe for requirement gate-reasons" in listed.next() and "4. UNKNOWN_PASS" in listed.next()
     reply = listed.record("gate-reasons", [seen([1, 2], "s", "r", "import unittest")])
     assert "still has sentences without a record:\n3. Do not let" in reply and "\n1. " not in reply and listed.missing().startswith("The final call comes after the records.")
-    assert "Make the final call." in listed.record("gate-reasons", unobserved=[Unobserved(sentence=3, reason="x"), Unobserved(sentence=4, reason="x")])
+    # Incident: "need to check the diff" was the reason, and work went back for want of an observation.
+    neither = [Unobserved(sentence=3, reason="Need to check the diff."), Unobserved(sentence=4, reason="x")]
+    reply = listed.record("gate-reasons", unobserved=neither)
+    assert "Look for sentences 3, 4 in the work now" in reply and "3. Do not let" in reply and listed.missing()
+    listed.record("gate-reasons", [seen([3], "s", "r", "import unittest")])
+    assert "Make the final call." in listed.record("gate-reasons", unobserved=neither) and set(listed.requirements["gate-reasons"].unobserved) == {4}
+
+
+@pytest.mark.parametrize("command, shows", [
+    ("diff --name-only HEAD~1 HEAD", True), ("show --stat --format= HEAD", True), ("log --name-only --format= -1", True),
+    # What was there before is no fault of the work. A README.md in this list once refused it.
+    ("ls-files", False), ("ls-tree -r --name-only HEAD", False),
+    ("show HEAD:gate.py", False), ("diff HEAD~1 HEAD", False), ("status", False)])
+def test_a_list_of_changed_files_or_commits_can_be_quoted(checklist, fixture_worktree, monkeypatch, command, shows):
+    # A checker that did look at the changed files had no way to record them.
+    from verifier import agent
+    from verifier.tests.test_agent import FakeToolCallingModel
+    from verifier.tools import git_read
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    ready = checklist()
+    listing = seen([1], "The files that the work changes.", "gate.py is one of them", "gate.py", kind="command", path="")
+    assert "no declared check or list" in ready.record("gate-reasons", [listing])
+    # The checker's agent gets the real tool, by its own name and with its own arguments.
+    graph = agent.build_agent_for_role(FakeToolCallingModel(messages=iter([])), "verifier", level="task", checklist=ready)
+    read = graph.nodes["tools"].bound.tools_by_name["git_read"]
+    assert (read.description, read.args) == (git_read.description, git_read.args)
+    assert read.invoke({"git_args": command}) == git_read.invoke({"git_args": command}) != ""
+    ready.record("gate-reasons", [listing])
+    assert (len(ready.requirements["gate-reasons"].observations) == 1) == shows
 
 
 def test_a_task_answers_for_the_criteria_that_its_instructions_repeat(checklist):
@@ -526,8 +556,9 @@ def test_the_records_match_what_go_reads(checklist):
     ready.requirements = {item["id"]: observations.Requirement(item["id"], item["sentences"]) for item in golden}
     answers = {}
     for item in golden:
-        ready.record(item["id"], [Observation(**{key: o[key] for key in o if key not in ("outcome", "sentence", "demanded")}) for o in item["observations"]],
-                     [Unobserved(sentence=u["sentence"], reason=u["reason"]) for u in item["unobserved"]])
+        for _ in range(2):
+            ready.record(item["id"], [Observation(**{key: o[key] for key in o if key not in ("outcome", "sentence", "demanded")}) for o in item["observations"]],
+                         [Unobserved(sentence=u["sentence"], reason=u["reason"]) for u in item["unobserved"]])
         answers |= {o["result"]: {key: o[key] for key in ("outcome", "sentence", "demanded")} for o in item["observations"] if "outcome" in o}
         answers |= {"The checker could observe nothing for it.": {"outcome": u["outcome"]} for u in item["unobserved"]}
     ready.compare(lambda system, question, form: form(**answers[question.partition("Result: ")[2].partition("\n")[0]]))

@@ -38,6 +38,7 @@ MAX_LISTED = 48  # sentences that a checker takes from a Task's instructions
 SENTENCES_PER_REQUIREMENT = 8
 UNCONFIRMED = "unconfirmed"  # a conflict that one answer saw and another look did not confirm
 LOOSE = "loose assertion"
+_LISTS = ("--stat", "--name-only", "--name-status", "--numstat")
 UNTESTED = "untested"  # what somebody called a conflict only tells of a missing test
 GAP = "insufficient-verification"  # the dimension of a finding about missing evidence, not about the work
 # What follows it in the prompt of a Task check is the Task's own instructions.
@@ -64,7 +65,7 @@ A record holds facts only:
 - One situation and one output, each in one short line. "The list and the report" are two records.
 - Every value, reason and error by the exact name that the work uses.
 - Not whether the result is right, safe, expected or harmless, and not why it is so. Names, comments and messages in tests say what the author believed. They are no facts.
-- The finished work only, not how it was made. TIDE commits what the author leaves, so the commit and a clean working tree say nothing about the author.
+- The finished work only, not how it was made. TIDE commits what the author leaves, so the commit and a clean working tree say nothing about the author. "Only these files" is about what the work changes, not about files that were there before.
 - One record for each sentence is enough where a test pins the result down. Add one for each further situation in which something else comes out.
 - differs: hold the result against the words of the sentences. Name every respect in which it is not literally what they ask for in this situation: another reason, another value, something hidden, something extra. Also if it is intended, explained, harmless or better. You do not decide whether that matters, somebody else does. Leave it empty only if there is no difference at all.
 
@@ -150,8 +151,8 @@ class Observation(pydantic.BaseModel):
     kind: Literal["assertion", "loose assertion", "untested", "content", "command"] = Field(description=(
         "assertion: a passing test accepts only this result. loose assertion: it would accept other results too, such as any error. "
         "untested: no assertion looks at this output in this situation, and you followed the code. "
-        "content: the text of a file is itself what is required. command: the output of a declared check shows it"))
-    path: str = Field(default="", description="The committed file. Empty for a command")
+        "content: the text of a file is itself what is required. command: the output of a declared check shows it, or a list of changed files (git diff --name-only) or commits from git_read"))
+    path: str = Field(default="", description="The committed file. Empty for kind command")
     quote: str = Field(min_length=1, description="The line of the assertion, code, text or output that shows it, copied exactly. One line is enough")
 
     def in_question(self) -> bool:
@@ -252,6 +253,7 @@ class Requirement:
     sentences: list[str]
     observations: list[Observation] = field(default_factory=list)
     unobserved: dict[int, str] = field(default_factory=dict)
+    looked_for: set[int] = field(default_factory=set)  # the checker was asked to look for these once more
     comparisons: dict[int, Comparison] = field(default_factory=dict)
     unanswered: dict[int, Comparison] = field(default_factory=dict)
 
@@ -304,6 +306,19 @@ class Checklist:
         return cls([(item["id"], sentences(item["description"])) for item in accepted], check.worktree, check.checkpoint, outputs=outputs, paths=check.paths)
 
     # What the checker does.
+
+    def reading(self, git_read: StructuredTool) -> StructuredTool:
+        """git_read for a check. Lists of changed files and of commits that it prints can be
+        quoted. A list of all files shows what was there before as well, and a file's text
+        is quoted from the commit itself, not from an older version or a diff."""
+        def read(git_args: str) -> str:
+            output = git_read.func(git_args)
+            command, *options = git_args.split() or [""]
+            if command == "log" or command in ("diff", "show") and any(option.split("=")[0] in _LISTS for option in options):
+                self.outputs += _packed(output)
+            return output
+
+        return git_read.model_copy(update={"func": read})
 
     def tools(self) -> list[StructuredTool]:
         def refused(error: Exception) -> str:
@@ -389,7 +404,7 @@ class Checklist:
         if unknown := [n for n in observation.sentences if not 1 <= n <= len(item.sentences)]:
             return f"requirement {item.id} has no sentence {', '.join(map(str, unknown))}"
         if observation.kind == "command":
-            return "" if _contains(self.outputs, observation.quote) else "no declared check printed that quote"
+            return "" if _contains(self.outputs, observation.quote) else "no declared check or list of changed files or commits printed that quote"
         if path := self._find(observation):
             observation.path = path
             return ""
@@ -409,11 +424,19 @@ class Checklist:
                 problems.append(f"observation {n}: {problem}")
             elif observation not in item.observations:
                 item.observations.append(observation)
+        unseen, observed = [], {n for o in item.observations for n in o.sentences}
         for gap in unobserved:
-            if 1 <= gap.sentence <= len(item.sentences):
+            if gap.sentence in item.looked_for - observed:
                 item.unobserved[gap.sentence] = gap.reason
+            elif 1 <= gap.sentence <= len(item.sentences) and gap.sentence not in observed:
+                unseen.append(gap.sentence)
+        item.looked_for |= set(unseen)
         kept = len(observations) - len(problems)
-        return (f"{kept} recorded. Send only these again: {'; '.join(problems)}.\n" if problems else "Recorded.\n") + self.next()
+        said = f"{kept} recorded. Send only these again: {'; '.join(problems)}.\n" if problems else "Recorded.\n"
+        if unseen:
+            said += (f"Look for sentence{'s' if len(unseen) > 1 else ''} {', '.join(map(str, unseen))} in the work now. A list of the changed files, a text "
+                     "and the output of a check can be observed too. Say it again only if nothing in the work can show it.\n")
+        return said + self.next()
 
     def summary(self, name: str) -> str:
         """What the approval of one requirement rests on."""
