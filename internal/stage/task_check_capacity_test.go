@@ -53,7 +53,7 @@ func taskCheckCapacityFixture(t *testing.T, uid string, parent *tidev1.TaskStage
 
 func TestTaskCheckAncestorCapacity(t *testing.T) {
 	t.Parallel()
-	for _, scenario := range []string{"outer full", "local full", "Project full", "another Task check", "existing candidate", "unknown sibling", "settled sibling", "deleting sibling", "other root", "missing historical parent", "active settled", "changed executor", "cycle"} {
+	for _, scenario := range []string{"outer full", "local full", "Project full", "another Task check", "existing candidate", "unknown sibling", "settled sibling", "sibling before its merge", "merged sibling", "sibling that never merges", "sibling sent back", "deleting sibling", "other root", "missing historical parent", "active settled", "changed executor", "cycle"} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Parallel()
 			root := tidev1.ScopeRef{Kind: kindProject, UID: "project"}
@@ -66,7 +66,7 @@ func TestTaskCheckAncestorCapacity(t *testing.T) {
 			parent = parent.DeepCopy()
 			parent.Name, parent.UID, parent.ChildKey = "old", "old", "sibling"
 			sibling := taskCheckCapacityFixture(t, "sibling", parent)
-			projectLimit, wantError := 2, true
+			projectLimit, wantError, now := 2, true, time.Unix(1030, 0)
 			switch scenario {
 			case "local full":
 				outer.Spec.Concurrency.Verifier = new(int32(5))
@@ -91,6 +91,27 @@ func TestTaskCheckAncestorCapacity(t *testing.T) {
 				if scenario == "settled sibling" {
 					e.Settled, e.SettledCostCents, wantError = true, new(int64(250)), false
 				}
+			case "sibling before its merge", "merged sibling", "sibling that never merges", "sibling sent back":
+				// Incident: the next check began 20 seconds after this one, and the merge took
+				// 35. It ran on the old run branch, and was run again.
+				e := sibling.Status.StageCheckExecution
+				e.Reservation = &tidev1.StagePlannerReservation{Cents: 250, ReservedAt: e.RequestedAt}
+				e.DispatchStartedAt = new(metav1.NewTime(time.Unix(1004, 0)))
+				e.JobUID, e.State, e.FinishedAt = "sibling-check-job", plannerCompleted, new(metav1.NewTime(time.Unix(1005, 0)))
+				output := e.Input
+				output.Path, output.ExecutionID = "out.json", e.ID
+				e.Output, e.Settled, e.SettledCostCents = &output, true, new(int64(40))
+				outer.Spec.Concurrency.Verifier = new(int32(2))
+				ready := metav1.Condition{Type: "StageReady", Status: metav1.ConditionFalse, Reason: "TaskAcceptancePending"}
+				switch scenario {
+				case "merged sibling":
+					ready.Status, ready.Reason, wantError = metav1.ConditionTrue, TaskAcceptedReason, false
+				case "sibling that never merges":
+					now, wantError = now.Add(taskMergeGrace), false
+				case "sibling sent back":
+					ready.Reason, wantError = "TaskCheckRepairable", false
+				}
+				sibling.Status.Conditions = []metav1.Condition{ready}
 			case "deleting sibling":
 				sibling.DeletionTimestamp = new(metav1.NewTime(time.Unix(1005, 0)))
 			case "other root":
@@ -107,7 +128,7 @@ func TestTaskCheckAncestorCapacity(t *testing.T) {
 			}
 			ancestry := &Ancestry{Project: &tidev1.Project{ObjectMeta: metav1.ObjectMeta{UID: "project"}}, Stages: []*tidev1.Stage{&outer, &local}}
 			inventory := &ProjectInventory{Stages: []tidev1.Stage{outer, local, historical}, Tasks: []tidev1.Task{task, sibling}}
-			err := checkTaskVerifierCapacity(&task, ancestry, inventory, projectLimit)
+			err := checkTaskVerifierCapacity(&task, ancestry, inventory, projectLimit, now)
 			if (err != nil) != wantError {
 				t.Fatalf("capacity err=%v wantError=%v", err, wantError)
 			}
@@ -135,7 +156,7 @@ func TestTaskCheckCountsStageOutcomeOccupancy(t *testing.T) {
 	task.Status.StageCheckExecution = nil
 	ancestry := &Ancestry{Project: &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "project", Namespace: "test", UID: "project"}}, Stages: []*tidev1.Stage{&outer, &local}}
 	inventory := &ProjectInventory{Stages: []tidev1.Stage{outer, local, sibling}, Tasks: []tidev1.Task{task}}
-	if err := checkTaskVerifierCapacity(&task, ancestry, inventory, 3); err == nil {
+	if err := checkTaskVerifierCapacity(&task, ancestry, inventory, 3, time.Unix(1030, 0)); err == nil {
 		t.Fatal("Task check ignored sibling Stage outcome's occupied ancestor verifier slot")
 	}
 }
