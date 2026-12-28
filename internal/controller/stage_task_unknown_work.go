@@ -189,7 +189,7 @@ func stageTaskUnknownPodIdentity(task *tidev1.Task, pod *corev1.Pod, uid string)
 	named := owner != nil && (owner.Name == e.JobName || uid != "" && string(owner.UID) == uid)
 	labels := pod.Labels
 	candidate := named || labels["batch.kubernetes.io/job-name"] == e.JobName || labels["job-name"] == e.JobName || labels["tideproject.k8s/task-uid"] == string(task.UID) && (labels["tideproject.k8s/attempt"] == "" || labels["tideproject.k8s/attempt"] == strconv.FormatInt(int64(e.Attempt), 10))
-	if !candidate {
+	if !candidate || podOfAnotherRun(pod, e.JobName, uid) {
 		return uid, false, nil
 	}
 	if pod.UID == "" || pod.ResourceVersion == "" || owner == nil || owner.APIVersion != batchv1.SchemeGroupVersion.String() || owner.Kind != stageAccountingJobKind || owner.Name != e.JobName || owner.UID == "" || uid != "" && string(owner.UID) != uid {

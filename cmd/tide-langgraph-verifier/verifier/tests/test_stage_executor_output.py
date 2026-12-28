@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from verifier import __main__ as entrypoint
-from verifier.tests.conftest import BILLING_HALT_GOLDEN_FIXTURE
+from verifier.tests.conftest import BILLING_HALT_GOLDEN_FIXTURE, _repo_root
 from verifier.tests.test_executor_dispatch import _executor_envelope
 
 BILLING_HALT = json.loads(BILLING_HALT_GOLDEN_FIXTURE.read_text())
@@ -148,6 +148,43 @@ def test_stage_worker_writes_transported_envelope_before_reading_it(
     assert in_path.read_bytes() == document
     assert seen == {"inherited": False}
     assert json.loads(in_path.with_name("out.json").read_text())["attemptID"] == body["attemptID"]
+
+
+def test_stage_worker_joins_an_envelope_that_needs_several_variables(
+    tmp_path, monkeypatch, fixture_worktree, envelope_in_dict,
+):
+    names = json.loads((_repo_root() / "pkg/dispatch/testdata/envelope_variables_golden.json").read_text())
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    body = _executor_envelope(envelope_in_dict, attemptID="tide-stage-task-" + "a" * 40)
+    body["loopRunID"], body["prompt"] = body["taskUID"], 'if a < b && c > "d" {}\n' * 9000
+    document = json.dumps(body).encode()
+    encoded = base64.b64encode(document).decode()
+    size = -(-len(encoded) // len(names))
+    for n, name in enumerate(names):
+        monkeypatch.setenv(name, encoded[n * size:(n + 1) * size])
+    in_path = tmp_path / "envelopes" / "attempt" / "in.json"
+    seen = {}
+
+    def infer(model, prompt, **kwargs):
+        seen.update(prompt=body["prompt"] in prompt, inherited=[name for name in names if name in os.environ])
+        (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").write_text("fixture result")
+        return "completed"
+
+    assert entrypoint.main(
+        in_path=str(in_path), termination_message_path=str(tmp_path / "termination-log"),
+        build_model=lambda env: object(), run_agent_fn=infer,
+    ) == 0
+    assert in_path.read_bytes() == document
+    assert seen == {"prompt": True, "inherited": []}
+
+
+@pytest.mark.parametrize("present", [["ENVELOPE_IN_B64", "ENVELOPE_IN_B64_3"], ["ENVELOPE_IN_B64_2"], ["ENVELOPE_IN_B64", "ENVELOPE_IN_B64_X"]])
+def test_stage_worker_refuses_an_incomplete_transport(tmp_path, monkeypatch, present):
+    for name in present:
+        monkeypatch.setenv(name, base64.b64encode(b"{}\n").decode())
+    stub_path = tmp_path / "termination-log"
+    assert entrypoint.main(in_path=str(tmp_path / "in.json"), termination_message_path=str(stub_path), build_model=lambda env: pytest.fail("model built")) == 1
+    assert "incomplete" in json.loads(stub_path.read_text())["reason"]
 
 
 @pytest.mark.parametrize("transported", ["not base64!", base64.b64encode(b"{}").decode()])

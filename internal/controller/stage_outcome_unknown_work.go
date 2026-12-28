@@ -20,6 +20,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 
 	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -104,13 +105,31 @@ func stageOutcomeAccountingPod(scope *tidev1.Stage, pod *corev1.Pod, uid string)
 	return stageAccountingPod(scope, &scope.Status.VerificationExecution.StagePlannerExecution, pod, uid, "planner")
 }
 
+// stageRunPrefix starts the name of every Job that runs a Stage or Task attempt. The
+// rest of the name is a digest of the attempt's own input.
+const stageRunPrefix = "tide-stage-"
+
+// podOfAnotherRun reports a Pod that another attempt's Job controls by every mark
+// that the Job controller gives it. TIDE's labels do not tell attempts apart: a new
+// revision counts them from 1 again while the Pods of the replaced one remain. A Pod
+// with one mark missing, or one that names this run, is not another run's.
+func podOfAnotherRun(pod *corev1.Pod, jobName, jobUID string) bool {
+	owner := metav1.GetControllerOf(pod)
+	if owner == nil || owner.APIVersion != batchv1.SchemeGroupVersion.String() || owner.Kind != stageAccountingJobKind || owner.UID == "" ||
+		owner.Name == jobName || string(owner.UID) == jobUID || !strings.HasPrefix(owner.Name, stageRunPrefix) {
+		return false
+	}
+	return pod.Labels["job-name"] == owner.Name && pod.Labels["batch.kubernetes.io/job-name"] == owner.Name &&
+		pod.Labels["controller-uid"] == string(owner.UID) && pod.Labels["batch.kubernetes.io/controller-uid"] == string(owner.UID)
+}
+
 func stageAccountingPod(scope *tidev1.Stage, e *tidev1.StagePlannerExecution, pod *corev1.Pod, uid, excludedRole string) (string, bool, error) {
 	owner := metav1.GetControllerOf(pod)
 	labels := pod.Labels
 	named := owner != nil && (owner.Name == e.JobName || uid != "" && string(owner.UID) == uid)
 	attempt := (labels["tideproject.k8s/stage-uid"] == string(scope.UID) || labels["tideproject.k8s/task-uid"] == string(scope.UID)) && labels["tideproject.k8s/role"] != excludedRole && (labels["tideproject.k8s/attempt"] == "" || labels["tideproject.k8s/attempt"] == strconv.FormatInt(int64(e.Attempt), 10))
 	candidate := named || attempt || labels["batch.kubernetes.io/job-name"] == e.JobName || labels["job-name"] == e.JobName || uid != "" && (labels["controller-uid"] == uid || labels["batch.kubernetes.io/controller-uid"] == uid)
-	if !candidate {
+	if !candidate || podOfAnotherRun(pod, e.JobName, uid) {
 		return uid, false, nil
 	}
 	if pod.UID == "" || pod.ResourceVersion == "" || pod.Namespace != scope.Namespace || owner == nil || owner.APIVersion != batchv1.SchemeGroupVersion.String() || owner.Kind != stageAccountingJobKind || owner.Name != e.JobName || owner.UID == "" || uid != "" && string(owner.UID) != uid {

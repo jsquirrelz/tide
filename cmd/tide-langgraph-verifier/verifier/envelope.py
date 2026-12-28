@@ -134,8 +134,28 @@ class EnvelopeIn:
 
 
 # The variable a Stage Job's worker receives its envelope in. The worker writes
-# in.json itself, in place of a legacy pod's envelope-writer init container.
+# in.json itself, in place of a legacy pod's envelope-writer init container. Linux
+# limits one variable to 128 KiB, so a longer envelope goes on in ENVELOPE_IN_B64_2,
+# ENVELOPE_IN_B64_3 and so on.
 ENVELOPE_IN_B64_ENV = "ENVELOPE_IN_B64"
+
+
+def take_transported(environ) -> str | None:
+    """Take the base64 envelope out of environ, or None if it carries none.
+
+    Every part leaves the environment before any subprocess can inherit it.
+
+    Raises:
+        EnvelopeError: a part is missing or has an unknown name.
+    """
+    names = [name for name in environ if name == ENVELOPE_IN_B64_ENV or name.startswith(ENVELOPE_IN_B64_ENV + "_")]
+    parts = {name: environ.pop(name) for name in names}
+    if not parts:
+        return None
+    order = [ENVELOPE_IN_B64_ENV, *(f"{ENVELOPE_IN_B64_ENV}_{n}" for n in range(2, len(parts) + 1))]
+    if set(order) != set(parts):
+        raise EnvelopeError(f"transported envelope is incomplete: {', '.join(sorted(parts))}")
+    return "".join(parts[name] for name in order)
 
 
 def write_envelope_in(path: str | os.PathLike[str], encoded: str) -> None:

@@ -19,6 +19,7 @@ package podjob
 import (
 	"encoding/base64"
 	"encoding/json"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -207,4 +208,97 @@ func subagentEnvValue(spec corev1.PodSpec, name string) string {
 		}
 	}
 	return ""
+}
+
+// Linux refuses to start a program when one variable, with its name and its final
+// zero byte, is longer than 128 KiB. A valid prompt of 64 KiB can exceed that alone.
+func TestStageWorkersReceiveAnEnvelopeOfAnySize(t *testing.T) {
+	const kernelLimit = 128 << 10
+	for name, prompt := range map[string]string{
+		"small":              "Do the work.",
+		"largest plan text":  strings.Repeat("if a < b && c > d { keep() }\n", 65536/29+1)[:65536],
+		"longest escapes":    strings.Repeat("<", 65536),
+		"one full variable":  strings.Repeat("a", envelopeVariableBytes/4*3-1000),
+		"just over one":      strings.Repeat("a", envelopeVariableBytes/4*3),
+		"several prior ones": strings.Repeat("a", 5*envelopeVariableBytes),
+	} {
+		t.Run(name, func(t *testing.T) {
+			opts := stageTaskTransportFixture()
+			var in dispatch.EnvelopeIn
+			if err := json.Unmarshal(opts.EnvelopeInJSON, &in); err != nil {
+				t.Fatal(err)
+			}
+			in.Prompt = prompt
+			raw, err := json.Marshal(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			opts.EnvelopeInJSON = raw
+			job, err := BuildJobSpecChecked(opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			spec := &job.Spec.Template.Spec
+			carrier, err := EnvelopeCarrier(spec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			variables := 0
+			for _, env := range carrier.Env {
+				if len(env.Name)+len("=")+len(env.Value)+1 > kernelLimit {
+					t.Errorf("%s has %d bytes", env.Name, len(env.Value))
+				}
+				if strings.HasPrefix(env.Name, envelopeInBase64Env) {
+					variables++
+				}
+			}
+			// A worker image that knows one variable keeps every envelope it could read.
+			encoded := base64.StdEncoding.EncodeToString(raw)
+			if want := (len(encoded) + envelopeVariableBytes - 1) / envelopeVariableBytes; variables != want {
+				t.Errorf("%d variables for %d bytes, want %d", variables, len(encoded), want)
+			}
+			if variables == 1 && subagentEnvValue(*spec, envelopeInBase64Env) != encoded {
+				t.Error("an envelope that fits one variable travels differently")
+			}
+			if got, err := EnvelopeValue(carrier); err != nil || got != encoded {
+				t.Errorf("the variables hold another envelope: %d of %d bytes, %v", len(got), len(encoded), err)
+			}
+		})
+	}
+}
+
+func TestEnvelopeValueRefusesAnIncompleteOrAmbiguousTransport(t *testing.T) {
+	part := func(name string) corev1.EnvVar { return corev1.EnvVar{Name: name, Value: "e30="} }
+	first, second, third := part(envelopeInBase64Env), part(envelopeInBase64Env+"_2"), part(envelopeInBase64Env+"_3")
+	indirect := corev1.EnvVar{Name: envelopeInBase64Env + "_2", ValueFrom: &corev1.EnvVarSource{FieldRef: &corev1.ObjectFieldSelector{FieldPath: "metadata.name"}}}
+	for name, env := range map[string][]corev1.EnvVar{
+		"absent": nil, "no first": {second}, "gap": {first, third}, "repeated first": {first, first}, "repeated second": {first, second, second},
+		"another number": {first, part(envelopeInBase64Env + "_02")}, "no number": {first, part(envelopeInBase64Env + "_X")}, "indirect": {first, indirect},
+	} {
+		if value, err := EnvelopeValue(&corev1.Container{Env: env}); err == nil {
+			t.Errorf("%s: read %q", name, value)
+		}
+	}
+	if value, err := EnvelopeValue(&corev1.Container{Env: []corev1.EnvVar{second, {Name: "OTHER", Value: "x"}, first}}); err != nil || value != "e30=e30=" {
+		t.Errorf("order in the Pod decided the envelope: %q %v", value, err)
+	}
+}
+
+// The worker reads the same names from this file.
+func TestEnvelopeVariableNamesMatchTheWorker(t *testing.T) {
+	raw, err := os.ReadFile("../../../pkg/dispatch/testdata/envelope_variables_golden.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	if err := json.Unmarshal(raw, &want); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(want))
+	for _, env := range envelopeVariables(strings.Repeat("a", 2*envelopeVariableBytes+1)) {
+		got = append(got, env.Name)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("variables %v, want %v", got, want)
+	}
 }
