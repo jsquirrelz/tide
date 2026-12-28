@@ -487,6 +487,27 @@ def test_a_requirement_takes_as_many_records_as_it_needs(checklist):
     assert listed.missing() == ""
 
 
+@pytest.mark.parametrize("said, known", [("differ", "differs"), ("diff", "differs"), ("difference", "differs"), ("situations", "situation"), ("sentence", "sentences")])
+def test_a_misspelt_field_is_understood(checklist, said, known):
+    # Incident: "differ" for "differs", three times in a row, ended a whole check.
+    ready = checklist()
+    fact = {"sentences": [4], "situation": "s", "result": "r", "differs": "another reason", "kind": "assertion", "path": "test_gate.py", "quote": "import unittest"}
+    fact[said] = fact.pop(known)
+    record = next(tool for tool in ready.tools() if tool.name == "record_observations")
+    assert record.invoke({"requirement": "gate-reasons", "observations": [fact]}).startswith("Recorded.")
+    kept = ready.requirements["gate-reasons"].observations[0]
+    assert (kept.sentences, kept.situation, kept.differs) == ([4], "s", "another reason")
+
+
+def test_an_unknown_field_is_refused_and_never_dropped(checklist):
+    ready = checklist()
+    fact = {"sentences": [4], "situation": "s", "result": "r", "kind": "assertion", "path": "test_gate.py", "quote": "import unittest", "but": "it is wrong"}
+    record = next(tool for tool in ready.tools() if tool.name == "record_observations")
+    reply = record.invoke({"requirement": "gate-reasons", "observations": [fact]})
+    assert "Nothing was recorded" in reply and "but" in reply and "differs" in reply
+    assert observations.read_answer('{"outcome": "conflicts", "sentences": 4, "demand": "x"}', Comparison) == Comparison(outcome="conflicts", sentence=4, demanded="x")
+
+
 def test_the_checker_is_led_through_the_requirements(checklist):
     listed = checklist()
     assert "Record what you observe for requirement gate-reasons" in listed.next() and "4. UNKNOWN_PASS" in listed.next()

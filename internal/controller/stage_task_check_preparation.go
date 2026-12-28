@@ -175,7 +175,7 @@ func (r *TaskReconciler) checkStageTaskCheckPreparationGates(ctx context.Context
 	if err := stageadmission.VerifyTaskExecutionHolds(ctx, r.Deps.CompletionReader, task); err != nil {
 		return err
 	}
-	if err := stageadmission.VerifyTaskCheckCapacity(ctx, r.Deps.CompletionReader, task, defaultVerifierConcurrencyCap); err != nil {
+	if err := stageadmission.VerifyTaskCheckCapacity(ctx, r.Deps.CompletionReader, task, defaultVerifierConcurrencyCap, r.stageTaskCheckNow()); err != nil {
 		return err
 	}
 	if err := verifyNativeVerifierWorkers(ctx, r.Deps.CompletionReader, project); err != nil {

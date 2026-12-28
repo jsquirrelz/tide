@@ -10,6 +10,7 @@ excused. Code derives the result from the answers, and that only ever lowers a v
 
 from __future__ import annotations
 
+import difflib
 import re
 from collections import Counter
 from collections.abc import Callable, Iterable
@@ -142,8 +143,29 @@ Check the claim against the text. It holds only if that sentence asks for someth
 - says how to go about the work, and the finished work cannot show whether it was done so."""
 
 
-class Observation(pydantic.BaseModel):
+class _Said(pydantic.BaseModel):
+    """What a model sends. A misspelt field, such as "differ" for "differs", is understood.
+    One that resembles none is refused by name: what it says must not get lost."""
+
     model_config = pydantic.ConfigDict(extra="forbid")
+
+    @pydantic.model_validator(mode="before")
+    @classmethod
+    def _spelt(cls, value: Any) -> Any:
+        if not isinstance(value, dict):
+            return value
+        free, said = [name for name in cls.model_fields if name not in value], {}
+        for key, content in value.items():
+            if key not in cls.model_fields:
+                near = difflib.get_close_matches(str(key), free, 1, 0.7)
+                if not near:
+                    raise ValueError(f"there is no field {key}. The fields are {', '.join(cls.model_fields)}")
+                free.remove(key := near[0])
+            said[key] = content
+        return said
+
+
+class Observation(_Said):
     sentences: list[int] = Field(min_length=1, max_length=SENTENCES_PER_REQUIREMENT * 4, description="Numbers of the sentences that it says something about")
     situation: str = Field(min_length=1, description="The state before, and the call or input. One short line")
     result: str = Field(min_length=1, description="What comes out, exactly, with every value and reason by its name. One short line")
@@ -160,16 +182,15 @@ class Observation(pydantic.BaseModel):
         records a wrong result that no test covers without a word about the difference."""
         return bool(self.differs.strip()) or self.kind in (LOOSE, "untested")
 
-    _decoded = pydantic.field_validator("sentences", mode="before")(decoded)
+    _decoded = pydantic.field_validator("sentences", mode="before")(lambda value: [value] if type(value) is int else decoded(value))
 
 
-class Unobserved(pydantic.BaseModel):
-    model_config = pydantic.ConfigDict(extra="forbid")
+class Unobserved(_Said):
     sentence: int
     reason: str = Field(min_length=1, max_length=400)
 
 
-class Record(pydantic.BaseModel):
+class Record(_Said):
     requirement: str = Field(description="The ID of the requirement that is asked for")
     observations: list[Observation] = Field(default_factory=list)
     unobserved: list[Unobserved] = Field(default_factory=list, max_length=SENTENCES_PER_REQUIREMENT * 4, description="Sentences that you can observe nothing for, and why")
@@ -177,10 +198,9 @@ class Record(pydantic.BaseModel):
     _decoded = pydantic.field_validator("observations", "unobserved", mode="before")(decoded)
 
 
-class Comparison(pydantic.BaseModel):
+class Comparison(_Said):
     """How one observed result compares with the written requirement."""
 
-    model_config = pydantic.ConfigDict(extra="forbid")
     outcome: Literal["agrees", "conflicts", "open", "silent"]
     sentence: int | None = Field(default=None, description="The number of the sentence that decides it")
     demanded: str = Field(default="", max_length=1200, description="What that sentence demands in this situation")
@@ -198,10 +218,9 @@ class Untested(Comparison):
     outcome: Literal["untested"] = UNTESTED
 
 
-class Claim(pydantic.BaseModel):
+class Claim(_Said):
     """Whether a claimed conflict holds against the text."""
 
-    model_config = pydantic.ConfigDict(extra="forbid")
     holds: bool
     only_untested: bool = Field(default=False, description=(
         "true if the result only tells that a test, an assertion or an observation is missing. "
