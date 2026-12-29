@@ -35,6 +35,21 @@
         "sentences": [
           1
         ],
+        "situation": "An expired pass at a gate on another system.",
+        "result": "refused with EXPIRED",
+        "kind": "not run",
+        "path": "gate.py",
+        "quote": "return \"EXPIRED\"",
+        "outcome": "agrees",
+        "sentence": 1,
+        "demanded": "EXPIRED",
+        "outside": "the city's register",
+        "source": "An expired pass is refused with EXPIRED."
+      },
+      {
+        "sentences": [
+          1
+        ],
         "situation": "The declared check.",
         "result": "it passes",
         "kind": "command",

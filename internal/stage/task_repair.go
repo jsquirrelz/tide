@@ -242,6 +242,9 @@ func rejectedTaskRepair(ctx context.Context, repo *gogit.Repository, prior *tide
 	if executed.Git == nil || executed.Git.HeadSHA != out.StageTaskCheck.CandidateCommit {
 		return nil, fmt.Errorf("task repair candidate differs from the checked one")
 	}
+	if UnstatedValue(out) != "" {
+		return nil, fmt.Errorf("%w: check %s found a value that the plan has to state", ErrTaskNotRepairable, check.ID)
+	}
 	findings := taskCheckCauses(out)
 	if source.version == taskRepairInputVersion {
 		findings = taskCheckFindings(out)
@@ -278,8 +281,27 @@ func taskCheckCauses(out dispatch.EnvelopeOut) []dispatch.RepairFinding {
 	return causes
 }
 
-// gateCommandDimension marks the worker's own finding about a failed command.
-const gateCommandDimension = "gate-command"
+const (
+	// gateCommandDimension marks the worker's own finding about a failed command.
+	gateCommandDimension = "gate-command"
+	// unstatedValueDimension marks a result that somebody outside the work decides
+	// and that nothing but the work itself states.
+	unstatedValueDimension = "unstated-value"
+)
+
+// UnstatedValue returns what a check found the work to have guessed, or nothing.
+// Another attempt could only guess again: the plan has to state the value.
+func UnstatedValue(out dispatch.EnvelopeOut) string {
+	if out.Verdict == nil {
+		return ""
+	}
+	for _, finding := range out.Verdict.Findings {
+		if finding.Dimension == unstatedValueDimension && strings.EqualFold(finding.Severity, "blocker") {
+			return finding.Evidence
+		}
+	}
+	return ""
+}
 
 func failedCommand(kind string, result dispatch.StageTaskCommandResult) []dispatch.RepairFinding {
 	if result.ExitCode == 0 {

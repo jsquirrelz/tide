@@ -44,9 +44,12 @@ const (
 	stageCheckLoose = "loose assertion"
 	// stageCheckUntested is a result that was read in the code and no test looks at.
 	stageCheckUntested = "untested"
+	// stageCheckNotRun is code or a test that the recorded run left out, for example
+	// because it is for another platform.
+	stageCheckNotRun = "not run"
 )
 
-var stageCheckKinds = []string{"assertion", stageCheckLoose, stageCheckUntested, "content", "command"}
+var stageCheckKinds = []string{"assertion", stageCheckLoose, stageCheckUntested, stageCheckNotRun, "content", "command"}
 var stageCheckOutcomes = []string{
 	StageCheckAgrees, StageCheckConflicts, StageCheckOpen, StageCheckSilent, StageCheckUnconfirmed,
 	StageCheckOnlyUntested,
@@ -82,6 +85,12 @@ type StageCheckObservation struct {
 	Outcome   string `json:"outcome,omitempty"`
 	Sentence  int    `json:"sentence,omitempty"`
 	Demanded  string `json:"demanded,omitempty"`
+	// Outside names who decides this result, if it is somebody outside the work, such
+	// as a provider. Source is the line that states it and was there before the work.
+	Outside string `json:"outside,omitempty"`
+	Source  string `json:"source,omitempty"`
+	// Guessed is what no such line states. The work's own tests agree with its guess.
+	Guessed string `json:"guessed,omitempty"`
 }
 
 // StageCheckUnobserved is a sentence for which the checker could observe nothing.
@@ -92,7 +101,7 @@ type StageCheckUnobserved struct {
 }
 
 func (o StageCheckObservation) inQuestion() bool {
-	return o.Differs != "" || o.Kind == stageCheckLoose || o.Kind == stageCheckUntested
+	return o.Differs != "" || o.Kind == stageCheckLoose || o.Kind == stageCheckUntested || o.Kind == stageCheckNotRun
 }
 
 func (o StageCheckObservation) complete() bool {
@@ -131,6 +140,9 @@ func ValidateStageCheckEvidence(requirements []StageCheckRequirement, verdict Ve
 			}
 			if o.inQuestion() && o.Outcome == "" {
 				return fmt.Errorf("check evidence for %s holds a doubtful result that nobody compared", item.ID)
+			}
+			if verdict == VerdictApproved && o.Guessed != "" {
+				return fmt.Errorf("check approved %s although nothing but the work itself states what %s expects", item.ID, o.Outside)
 			}
 			if verdict == VerdictApproved && o.refuses() {
 				return fmt.Errorf("check approved %s although its evidence %s", item.ID, o.Outcome)

@@ -16,7 +16,7 @@ from langchain.agents.structured_output import ToolStrategy
 
 from .envelope import EnvelopeIn
 from .json_text import decoded
-from .observations import Checklist, lowered
+from .observations import LEFT_OUT, Checklist, lowered
 from .stage_task_check import CHECK_ID, CheckError, COMMIT, DIGEST, _artifacts, _duplicates, _git, _shown, _text, command_result
 from .verdict import Finding, GateDecision, Verdict
 
@@ -201,7 +201,10 @@ class OutcomeCheck:
             if refused := [problem.text for problem in problems if problem.blocks and problem.requirement == item.id]:
                 item.verdict = Verdict.BLOCKED if item.verdict is Verdict.BLOCKED else Verdict.REPAIRABLE
                 item.reason = "\n".join(refused).encode()[:4096].decode(errors="ignore")
-        judged = lowered(decision, problems)
+        judged = lowered(checklist.weighed(decision), problems)
+        # What a child's check could not run stays untested, however often it is accepted.
+        known = {finding.evidence for finding in judged.findings}
+        judged.findings += [finding for finding in self.open_findings() if finding.dimension == LEFT_OUT and finding.evidence not in known]
         result = json.loads(json.dumps(self.context))
         result.update(jobUID=self.job_uid, checkedCommit=self.checkpoint,
                       commands=[command_result(*entry) for entry in commands],

@@ -51,6 +51,10 @@ type StageTaskArtifactCheck struct {
 // independent worker revalidated its checkpoint. It conveys no verdict.
 const TaskCheckInferenceTransport = "inference_transport"
 
+// TaskCheckStopped marks a check that ended itself without a verdict, for example
+// because its model repeated a refused call. It judged nothing about the work.
+const TaskCheckStopped = "checker_stopped"
+
 // StageTaskCheckResult is evidence from the native check worker, never Task
 // acceptance by itself. The controller must authenticate the stopped Job,
 // immutable input, output and usage before retaining an acceptance receipt.

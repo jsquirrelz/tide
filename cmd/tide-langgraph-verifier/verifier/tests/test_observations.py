@@ -104,7 +104,7 @@ def compare(question):
 APPROVE = {"verdict": "APPROVED", "summary": "All tests pass and every requirement is met.", "findings": []}
 
 
-def check(path, variant, *, decision=APPROVE, observer=observe, comparer=compare, asked=None, confirmed=None):
+def check(path, variant, *, decision=APPROVE, observer=observe, comparer=compare, asked=None, confirmed=None, objections=None, stated=None):
     from verifier import __main__ as entrypoint
     given = {}
 
@@ -113,6 +113,10 @@ def check(path, variant, *, decision=APPROVE, observer=observe, comparer=compare
             kwargs["usage_sink"].update(input_tokens=10, output_tokens=2, iterations=1, usage_complete=True)
             if asked is not None:
                 asked.append(prompt)
+            if "decides what is right here" in prompt:
+                return json.dumps(stated.pop(0) if stated else {"stated": True})
+            if "asks for this change" in prompt:
+                return json.dumps(objections.pop(0) if objections else {"ruled_out": False})
             if "Somebody claims" in prompt:
                 given[prompt] = given.get(prompt, 0) + 1
                 vote = True if confirmed is None else confirmed[given[prompt] - 1]
@@ -201,6 +205,103 @@ def test_a_blocker_is_never_approved(prepared):
     found = {"dimension": "limits", "severity": "blocker", "confidence": "high", "evidence": "The gate stays open after a power cut."}
     _, out = check(prepare("correct"), "correct", decision={**APPROVE, "findings": [found]})
     assert out["verdict"]["verdict"] == "REPAIRABLE" and out["verdict"]["findings"][0]["evidence"] == found["evidence"]
+
+
+PER_GATE = {"dimension": "gate-reasons", "severity": "blocker", "confidence": "high", "evidence": "A pass that nobody issued stays UNKNOWN_PASS when its account is closed.",
+            "suggestedFix": "Refuse every pass of a closed account with ACCOUNT_CLOSED."}
+
+
+@pytest.mark.parametrize("case", ["ruled out", "one answer", "no such sentence", "another reason", "blocked"])
+def test_a_change_that_the_plan_rules_out_is_not_asked_for(prepared, case):
+    # Incident: a sentence about one part was read alone, and the checker asked for the
+    # opposite of another requirement. The executor obeyed and broke what was right.
+    _, prepare = prepared
+    yes, no = {"ruled_out": True, "sentence": 4}, {"ruled_out": False}
+    objections = {"one answer": [yes, no], "no such sentence": [{"ruled_out": True, "sentence": 99}]}.get(case, [yes, yes])
+    found = [PER_GATE]
+    if case == "another reason":
+        found.append({"dimension": "limits", "severity": "blocker", "confidence": "high", "evidence": "The gate stays open after a power cut."})
+    decision = {"verdict": "BLOCKED" if case == "blocked" else "REPAIRABLE", "summary": "One reason is wrong.", "findings": found}
+    _, out = check(prepare("correct"), "correct", decision=decision, objections=objections)
+    verdict, first = out["verdict"]["verdict"], out["verdict"]["findings"][0]
+    if case in ("one answer", "no such sentence"):
+        assert verdict == "REPAIRABLE" and first == PER_GATE
+        return
+    assert first["severity"] == "advisory" and not first["suggestedFix"]
+    assert first["evidence"].startswith('Not asked for, because the plan says: "UNKNOWN_PASS must stay visible')
+    assert verdict == {"ruled out": "APPROVED", "another reason": "REPAIRABLE", "blocked": "BLOCKED"}[case]
+    assert "The plan rules out 1 of the changes" in out["verdict"]["summary"]
+
+
+def test_a_task_is_weighed_against_what_the_plan_asks_of_others(check_input):  # noqa: F811
+    path = prepare_task(check_input, "wrong code, wrong test")
+    body = json.loads(path.read_text())
+    others = "All gates share one counter."
+    body["stageTaskCheck"]["criteria"].append({"id": "counter", "description": others})
+    path.write_text(json.dumps(body))
+    asked, opened = [], []
+
+    def observer(checklist, variant):
+        opened.append(checklist.opening())
+        observe(checklist, variant)
+
+    check(path, "wrong code, wrong test", asked=asked, observer=observer, decision={**APPROVE, "findings": [PER_GATE]})
+    first, later = [q for q in asked if "One observed result" in q and "Somebody" not in q], [q for q in asked if "Somebody" in q]
+    assert later and all(f"Other parts of the work deliver these. This part must not break them:\n" in q and others in q for q in later)
+    assert not any(others in q for q in first), "this Task does not answer for it"
+    base = body["stageTaskCheck"]["baseCommit"]
+    assert f"git_read diff --name-only {base} HEAD" in opened[0]
+
+
+REGISTER = "The city's register"
+
+
+@pytest.mark.parametrize("case", ["nothing states it", "one answer finds it stated", "a line states it", "the work's own line"])
+def test_the_work_cannot_vouch_for_what_somebody_else_expects(prepared, case):
+    # Incident: a request had to be signed. The instructions named the parts, the work
+    # joined them with spaces, and its test expected those spaces. The checker called
+    # that the documented form. The provider joins them without anything in between.
+    level, prepare = prepared
+    said = []
+    line = {"a line states it": "An expired pass of an open account is refused with EXPIRED.", "the work's own line": "class GateReasons(unittest.TestCase):"}.get(case, "")
+
+    def observer(checklist, variant):
+        observe(checklist, variant)
+        if case == "the work's own line":
+            checklist.before = git(checklist.worktree, "rev-list", "--max-parents=0", "HEAD")
+        record = seen([1], "A refused pass is reported to the register.", "sent as '2 EXPIRED north', joined by spaces", 'self.assertEqual(self.gate.report(), ["2: EXPIRED"])').model_copy(update={"outside": REGISTER, "source": line})
+        said.append(checklist.record("gate-reasons", [record]))
+
+    no, yes = {"stated": False, "left_open": "how the parts are joined"}, {"stated": True}
+    votes = {"nothing states it": [no, no], "one answer finds it stated": [no, yes], "a line states it": [yes], "the work's own line": []}[case]
+    _, out = check(prepare("correct"), "correct", observer=observer, stated=votes)
+    decision = out["verdict"]
+    if case == "the work's own line":
+        assert "nor in a file that was there before this work" in said[0] and decision["verdict"] == "APPROVED"
+        return
+    assert not votes
+    if case != "nothing states it":
+        assert decision["verdict"] == "APPROVED" and not decision["findings"]
+        return
+    first = decision["findings"][0]
+    assert first["dimension"] == "unstated-value" and "how the parts are joined" in first["evidence"] and "worked example" in first["evidence"]
+    # The plan of a Task can say it. A Stage's check does not see what each Task was told.
+    assert (decision["verdict"], first["severity"]) == (("REPAIRABLE", "blocker") if level == "task" else ("APPROVED", "advisory"))
+
+
+def test_code_that_this_platform_does_not_run_is_named(prepared):
+    # Incident: an approval covered code for another system that no run had compiled.
+    level, prepare = prepared
+
+    def observer(checklist, variant):
+        observe(checklist, variant)
+        checklist.record("gate-opens", [seen([1], "A valid pass at a gate on another system.", "the gate opens", "self.opened += 1", kind="not run", path="gate.py")])
+
+    _, out = check(prepare("correct"), "correct", observer=observer)
+    decision = out["verdict"]
+    assert decision["verdict"] == "APPROVED" and decision["summary"].startswith(f"Checked on {observations.PLATFORM} only. What gate-opens ask for")
+    assert [(f["dimension"], f["severity"]) for f in decision["findings"]] == [("not-run", "advisory")]
+    assert "nothing shows that it works: the gate opens" in decision["findings"][0]["evidence"]
 
 
 @pytest.mark.parametrize("verdict", ["REPAIRABLE", "BLOCKED"])
@@ -550,6 +651,8 @@ def test_a_task_answers_for_the_criteria_that_its_instructions_repeat(checklist)
     # What the plan demands comes first. Then the checker lists what else it was asked.
     assert "Record what you observe for requirement gate-reasons" in listed.missing()
     assert "List the other requirements" in listed.record("gate-reasons", [seen([1], "s", "r", "import unittest")]) and listed.missing()
+    # Incident: a checker made its final call three times and never heard what was left.
+    assert "- Count each entry." in listed.missing() and "- UNKNOWN_PASS must stay" not in listed.missing()
     assert "not in the instructions word for word" in listed.list(["Count every entry."]) and not listed.listed
     listed.list(["UNKNOWN_PASS must stay visible at the gate and in the report.", "Count each entry."])
     assert [item.sentences for item in listed.requirements.values()][1:] == [["Count each entry."]]
@@ -582,7 +685,7 @@ def test_the_records_match_what_go_reads(checklist):
                          [Unobserved(sentence=u["sentence"], reason=u["reason"]) for u in item["unobserved"]])
         answers |= {o["result"]: {key: o[key] for key in ("outcome", "sentence", "demanded")} for o in item["observations"] if "outcome" in o}
         answers |= {"The checker could observe nothing for it.": {"outcome": u["outcome"]} for u in item["unobserved"]}
-    ready.compare(lambda system, question, form: form(**answers[question.partition("Result: ")[2].partition("\n")[0]]))
+    ready.compare(lambda system, question, form: form(stated=True) if form is observations.Stated else form(**answers[question.partition("Result: ")[2].partition("\n")[0]]))
     assert ready.records() == golden
 
 

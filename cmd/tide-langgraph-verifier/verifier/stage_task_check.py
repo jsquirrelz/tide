@@ -138,6 +138,13 @@ class TaskCheck:
             error = error.__cause__
         return None
 
+    def stopped(self) -> dict[str, Any]:
+        """The receipt of a check that ended itself without a verdict. It judged nothing, so
+        the work is not at fault and the controller may check it once more."""
+        self.validate_checkpoint()
+        return dict(self.context, jobUID=self.job_uid, checkedCommit=self.checkpoint,
+                    infrastructureFailure="checker_stopped", commands=[], artifacts=[])
+
     def finish(self, commands: list[tuple[str, int, str]], gate: list[tuple[str, int, str]], requirements: list[dict[str, Any]]) -> dict[str, Any]:
         self.validate_checkpoint()
         if _artifacts(self.worktree, self.checkpoint, self.paths) != self.artifacts:

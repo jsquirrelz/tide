@@ -129,6 +129,25 @@ func (r *TaskReconciler) verifyStageTaskCheckRetry(ctx context.Context, repo *go
 	return r.checkStageTaskTerminalTransport(ctx, task, input, false)
 }
 
+// stoppedTaskCheckAttempts bounds the checks of one executor attempt that end
+// themselves. A second one that also stops would most likely stop again.
+const stoppedTaskCheckAttempts = 2
+
+// taskCheckRepeats says why a failed check judged nothing, if that is what it was.
+// The work is not at fault then, and another check may look at it.
+func taskCheckRepeats(out dispatch.EnvelopeOut) (string, bool) {
+	if out.StageTaskCheck == nil {
+		return "", false
+	}
+	switch out.StageTaskCheck.InfrastructureFailure {
+	case dispatch.TaskCheckInferenceTransport:
+		return "Inference transport failed", true
+	case dispatch.TaskCheckStopped:
+		return "The checker stopped before it reached a verdict", true
+	}
+	return "", false
+}
+
 // The completion path above has acknowledged the predecessor and recovered its
 // archive. A retry changes only the verifier attempt. The executor, quality
 // iteration, original window and integration attempt ceiling stay in force.
@@ -147,7 +166,8 @@ func (r *TaskReconciler) reconcileStageTaskCheckFailure(ctx context.Context, tas
 	if err != nil {
 		return result, err
 	}
-	if out.StageTaskCheck == nil || out.StageTaskCheck.InfrastructureFailure != dispatch.TaskCheckInferenceTransport {
+	cause, repeatable := taskCheckRepeats(out)
+	if !repeatable {
 		integrated, err := stageadmission.TaskCheckIntegrated(ctx, repo, e.ID)
 		if err != nil {
 			return result, err
@@ -168,11 +188,15 @@ func (r *TaskReconciler) reconcileStageTaskCheckFailure(ctx context.Context, tas
 	if err != nil {
 		return result, err
 	}
-	if window.attempts >= window.maximum {
-		return result, r.recordStageCheckFailure(ctx, task, stageadmission.TaskInfrastructureExhaustedReason, fmt.Sprintf("Inference transport failed. All %d infrastructure attempts used", window.maximum))
+	limit := window.maximum
+	if out.StageTaskCheck.InfrastructureFailure == dispatch.TaskCheckStopped {
+		limit = min(limit, stoppedTaskCheckAttempts)
+	}
+	if window.attempts >= limit {
+		return result, r.recordStageCheckFailure(ctx, task, stageadmission.TaskInfrastructureExhaustedReason, fmt.Sprintf("%s. All %d infrastructure attempts used. %s", cause, limit, stageTaskReplacement(e.Parent)))
 	}
 	if !r.StageTaskDispatchEnabled {
-		return result, r.recordStageCheckFailure(ctx, task, "StageDispatchDisabled", "Inference transport failed. Retry dispatch is disabled")
+		return result, r.recordStageCheckFailure(ctx, task, "StageDispatchDisabled", cause+". Retry dispatch is disabled")
 	}
 	lease, err := acquireStageWork(ctx, "task-check-retry", r.Deps.CompletionReader, r.Client, project)
 	if err == stageadmission.ErrAdmissionLeaseBusy { //nolint:errorlint // joined cleanup failures must remain errors
@@ -186,7 +210,7 @@ func (r *TaskReconciler) reconcileStageTaskCheckFailure(ctx context.Context, tas
 		if err != nil {
 			return err
 		}
-		return r.recordStageCheckFailure(ctx, next, "TaskInfrastructureRetry", fmt.Sprintf("Inference transport failed for %s. Prepared check %d of %d", e.ID, next.Status.StageCheckExecution.Attempt, window.maximum))
+		return r.recordStageCheckFailure(ctx, next, "TaskInfrastructureRetry", fmt.Sprintf("%s in %s. Prepared check %d of %d", cause, e.ID, next.Status.StageCheckExecution.Attempt, limit))
 	})
 	return ctrl.Result{RequeueAfter: time.Second}, err
 }

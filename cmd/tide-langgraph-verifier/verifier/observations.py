@@ -11,6 +11,7 @@ excused. Code derives the result from the answers, and that only ever lowers a v
 from __future__ import annotations
 
 import difflib
+import platform
 import re
 from collections import Counter
 from collections.abc import Callable, Iterable
@@ -41,11 +42,16 @@ UNCONFIRMED = "unconfirmed"  # a conflict that one answer saw and another look d
 LOOSE = "loose assertion"
 _LISTS = ("--stat", "--name-only", "--name-status", "--numstat")
 UNTESTED = "untested"  # what somebody called a conflict only tells of a missing test
+NOT_RUN = "not run"  # code or a test that the recorded run left out, for example for another platform
+PLATFORM = f"{platform.system()} {platform.machine()}"
 GAP = "insufficient-verification"  # the dimension of a finding about missing evidence, not about the work
+LEFT_OUT = "not-run"  # and of one about code that the check's platform does not run
+_DIMENSIONS = {"contradiction": "requirement", "gap": GAP, "guess": "unstated-value", "not run": LEFT_OUT}
 # What follows it in the prompt of a Task check is the Task's own instructions.
 TASK_INSTRUCTIONS = "\nTask instructions:\n"
 MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_FINDING_BYTES = 1100  # a repair keeps 1200 bytes of a finding
+MAX_ASKED = 24_000  # characters of a Task's instructions in one question
 
 CHECKER = """You are the independent checker of finished work. You did not write it.
 
@@ -67,6 +73,8 @@ A record holds facts only:
 - Every value, reason and error by the exact name that the work uses.
 - Not whether the result is right, safe, expected or harmless, and not why it is so. Names, comments and messages in tests say what the author believed. They are no facts.
 - The finished work only, not how it was made. TIDE commits what the author leaves, so the commit and a clean working tree say nothing about the author. "Only these files" is about what the work changes, not about files that were there before.
+- What this platform does not run was not checked. If code or a test is compiled or run only on another system, or is skipped, record it as "not run" with the condition that leaves it out, whatever its test expects.
+- The work may choose its own names, structures and messages. It may not choose what somebody outside it expects: the bytes that a provider wants signed, the names and the format of a request, a unit, an order. Record such a thing exactly as the work sends or reads it, separators included. Say in outside who decides it, and copy into source the line that states it. The work's own code, comments and tests are no source, however sure they sound.
 - One record for each sentence is enough where a test pins the result down. Add one for each further situation in which something else comes out.
 - differs: hold the result against the words of the sentences. Name every respect in which it is not literally what they ask for in this situation: another reason, another value, something hidden, something extra. Also if it is intended, explained, harmless or better. You do not decide whether that matters, somebody else does. Leave it empty only if there is no difference at all.
 
@@ -110,6 +118,7 @@ Check the claim against the text, word for word. It holds only if the text speak
 - the sentence asks to leave the changes uncommitted: TIDE commits them afterwards, so a commit and a clean working tree are as they should be,
 - the sentence states a general rule, and no sentence says what this special case has to give,
 - another sentence asks for this result in this situation,
+- the work would break another sentence by giving what is claimed, also one that another part of the work delivers: the sentences belong to one plan and are meant to hold together,
 - the result is one of the ways to do what the sentence asks, or does more than it asks,
 - the result leaves open whether the demand is met.
 That the result is safe, intended or explained is no reason against the claim."""
@@ -143,6 +152,27 @@ Check the claim against the text. It holds only if that sentence asks for someth
 - says how to go about the work, and the finished work cannot show whether it was done so."""
 
 
+_OBJECTION = """Requirements of one plan, one numbered sentence after another. Read them together:
+%s
+
+Somebody went through the finished work and asks for this change:
+%s
+
+Check the change against the text. Does a sentence rule it out, so that the work would break that sentence by making the change? The sentences belong to one plan and are meant to hold together, so one of them can settle how another one is meant. Say no if the text leaves the change open, if the change is only unnecessary, or if you would have to guess. Give the number of the sentence that rules it out."""
+
+
+_STATED = """What was asked for:
+%s
+
+One result that was observed in the finished work.
+Situation: %s
+Result: %s
+
+%s decides what is right here, not the work. The work rests on this line: %s
+
+Compare the result with the line and with what was asked for. Do they state this result exactly? They do if everything in it that the other side would notice follows from their words or their examples: each part, the order, how the parts are joined, the names, the units. They do not if somebody else could follow the same words and send or read something different. What is commonly known of a public standard that the text names counts as stated."""
+
+
 class _Said(pydantic.BaseModel):
     """What a model sends. A misspelt field, such as "differ" for "differs", is understood.
     One that resembles none is refused by name: what it says must not get lost."""
@@ -170,17 +200,20 @@ class Observation(_Said):
     situation: str = Field(min_length=1, description="The state before, and the call or input. One short line")
     result: str = Field(min_length=1, description="What comes out, exactly, with every value and reason by its name. One short line")
     differs: str = Field(default="", description="Every respect in which the result is not literally what the sentences ask for in this situation. Empty if there is none")
-    kind: Literal["assertion", "loose assertion", "untested", "content", "command"] = Field(description=(
+    kind: Literal["assertion", "loose assertion", "untested", "not run", "content", "command"] = Field(description=(
         "assertion: a passing test accepts only this result. loose assertion: it would accept other results too, such as any error. "
         "untested: no assertion looks at this output in this situation, and you followed the code. "
+        "not run: the recorded run left out this code or its test, for example because it is for another system. "
         "content: the text of a file is itself what is required. command: the output of a declared check shows it, or a list of changed files (git diff --name-only) or commits from git_read"))
     path: str = Field(default="", description="The committed file. Empty for kind command")
     quote: str = Field(min_length=1, description="The line of the assertion, code, text or output that shows it, copied exactly. One line is enough")
+    outside: str = Field(default="", max_length=200, description="Who decides this exact value, format, name, unit or order, if it is somebody outside the work, such as a provider or a protocol. Empty if the work may choose it")
+    source: str = Field(default="", max_length=1000, description="Only with outside: the line that states it, copied exactly from the instructions or from a file that was there before this work. Empty if there is none")
 
     def in_question(self) -> bool:
         """Whether somebody who does not know the work has to compare it. A checker often
         records a wrong result that no test covers without a word about the difference."""
-        return bool(self.differs.strip()) or self.kind in (LOOSE, "untested")
+        return bool(self.differs.strip()) or self.kind in (LOOSE, "untested", NOT_RUN)
 
     _decoded = pydantic.field_validator("sentences", mode="before")(lambda value: [value] if type(value) is int else decoded(value))
 
@@ -228,7 +261,22 @@ class Claim(_Said):
     why: str = Field(default="", max_length=600, description="One short sentence")
 
 
-Answer = TypeVar("Answer", Comparison, Claim)
+class Objection(_Said):
+    """Whether the plan rules out what a checker asks for."""
+
+    ruled_out: bool
+    sentence: int | None = Field(default=None, description="The number of the sentence that rules it out")
+    why: str = Field(default="", max_length=600, description="One short sentence")
+
+
+class Stated(_Said):
+    """Whether what was asked for states a result that somebody outside the work decides."""
+
+    stated: bool
+    left_open: str = Field(default="", max_length=300, description="What the words leave open, if they do not state it exactly")
+
+
+Answer = TypeVar("Answer", Comparison, Claim, Objection, Stated)
 # Asks one question in a context of its own and returns the answer in this form.
 Ask = Callable[[str, str, type[Answer]], Answer]
 
@@ -275,6 +323,7 @@ class Requirement:
     looked_for: set[int] = field(default_factory=set)  # the checker was asked to look for these once more
     comparisons: dict[int, Comparison] = field(default_factory=dict)
     unanswered: dict[int, Comparison] = field(default_factory=dict)
+    guessed: dict[int, str] = field(default_factory=dict)  # what nothing but the work itself states
 
     def open(self) -> list[int]:
         seen = {n for item in self.observations for n in item.sentences} | set(self.unobserved)
@@ -289,13 +338,13 @@ class Problem:
     """Why the work cannot be approved as it is, or what its check could not show."""
 
     requirement: str
-    kind: Literal["contradiction", "gap"]
+    kind: Literal["contradiction", "gap", "guess", "not run"]
     blocks: bool
     text: str
 
     def finding(self) -> Finding:
         text = f"{self.requirement}: {self.text}".encode()[:MAX_FINDING_BYTES].decode(errors="ignore")
-        return Finding(dimension="requirement" if self.kind == "contradiction" else GAP,
+        return Finding(dimension=_DIMENSIONS[self.kind],
                        severity="blocker" if self.blocks else "advisory", confidence="high", evidence=text)
 
 
@@ -303,26 +352,44 @@ class Checklist:
     def __init__(self, requirements: list[tuple[str, list[str]]], worktree: str, checkpoint: str, *, instructions: str | None = None, outputs: str = "", paths: Iterable[str] = ()) -> None:
         self.requirements: dict[str, Requirement] = {}
         self.worktree, self.checkpoint, self.outputs, self.paths = worktree, checkpoint, _packed(outputs), tuple(paths)
+        self.written = instructions or ""
         self.instructions = None if instructions is None else plain(instructions)
         self.listed = instructions is None
+        # What the plan asks of others. This work does not answer for it and must not break it.
+        self.others: list[str] = []
+        self.scope = ""
+        self.before = ""  # the commit that the work started from: what it holds is no invention of this work
+        self.blocks_guesses = False
         self.reported: list[Problem] = []
+        self.ruled_out: dict[str, str] = {}
         self._files: dict[str, str | None] = {}
         for name, texts in requirements:
             # A Task answers for a criterion of its plan as far as its instructions repeat it.
-            if own := [text for text in texts if self.instructions is None or plain(text) in self.instructions]:
+            own = [text for text in texts if self.instructions is None or plain(text) in self.instructions]
+            if own:
                 self.requirements[name] = Requirement(name, own)
+            self.others += [text for text in texts if text not in own]
 
     @classmethod
     def of_task(cls, check: TaskCheck, prompt: str, outputs: str) -> Checklist:
         """The criteria of the plan that the instructions repeat. The checker lists the rest."""
         criteria = [(item["id"], sentences(item["description"])) for item in check.context.get("criteria", [])]
-        return cls(criteria, check.worktree, check.checkpoint, outputs=outputs, paths=check.paths, instructions=prompt.partition(TASK_INSTRUCTIONS)[2] or prompt)
+        checklist = cls(criteria, check.worktree, check.checkpoint, outputs=outputs, paths=check.paths, instructions=prompt.partition(TASK_INSTRUCTIONS)[2] or prompt)
+        base = checklist.before = check.context["baseCommit"]
+        checklist.blocks_guesses = True
+        # Incident: a checker took the file of another Task, which was merged before, for
+        # this one's, and sent the work back for changing two files.
+        checklist.scope = (f"The change to check is `git_read diff --name-only {base} HEAD`, and nothing else. "
+                           "Other Tasks delivered the rest of the repository, also what the history shows shortly before.\n\n")
+        return checklist
 
     @classmethod
     def of_stage(cls, check: OutcomeCheck, outputs: str) -> Checklist:
         """Every sentence of every criterion."""
         accepted = check.context["subject"]["scope"]["priorPlan"]["acceptance"]
-        return cls([(item["id"], sentences(item["description"])) for item in accepted], check.worktree, check.checkpoint, outputs=outputs, paths=check.paths)
+        checklist = cls([(item["id"], sentences(item["description"])) for item in accepted], check.worktree, check.checkpoint, outputs=outputs, paths=check.paths)
+        checklist.before = check.context["subject"]["baseCommit"]
+        return checklist
 
     # What the checker does.
 
@@ -377,12 +444,15 @@ class Checklist:
         self.listed = True
         return self.next()
 
+    def opening(self) -> str:
+        return self.scope + self.next()
+
     def next(self) -> str:
         """What the checker is asked to do now."""
         item = next((item for item in self.requirements.values() if item.open()), None)
         if item is None and not self.listed:
             others = "other " if self.requirements else ""
-            return f"List the {others}requirements of the instructions with list_requirements."
+            return f"List the {others}requirements of the instructions with list_requirements." + (" If they demand nothing else, send an empty list." if self.requirements else "")
         if item is None:
             return "Every requirement has its records. Make the final call."
         if len(item.open()) == len(item.sentences):
@@ -395,7 +465,15 @@ class Checklist:
         """Why the final call comes too early, or nothing."""
         if self.listed and self.requirements and not any(item.open() for item in self.requirements.values()):
             return ""
-        return "The final call comes after the records. " + self.next()
+        said = "The final call comes after the records. " + self.next()
+        if self.listed or not (left := self._unlisted()):
+            return said
+        return said + " These sentences are in none so far. List those of them that demand something of the finished work:\n" + "\n".join(f"- {text}" for text in left)
+
+    def _unlisted(self) -> list[str]:
+        """Sentences of the instructions that no requirement holds yet."""
+        known = {plain(text) for item in self.requirements.values() for text in item.sentences}
+        return [text for text in sentences(self.written) if plain(text) not in known][:MAX_LISTED]
 
     def _named(self, requirement: str) -> Requirement | None:
         """An ID that is written like its test, or with the sentence it begins."""
@@ -417,7 +495,25 @@ class Checklist:
         return next((path for path in dict.fromkeys([observation.path, *self.paths, *self._files])
                      if path and (body := self._body(path)) is not None and _contains(body, observation.quote)), "")
 
+    def _was_there(self, line: str) -> bool:
+        """Whether a line was written before this work and not by it."""
+        packed = _packed(line)
+        if not packed or packed in _packed(self.instructions or "") or any(packed in _packed(text) for text in self._plan().sentences):
+            return bool(packed)
+        longest = max(line.splitlines(), key=len).strip()
+        try:
+            return bool(self.before and _git(self.worktree, "grep", "-F", "-l", "-I", "-e", longest, self.before, "--"))
+        except CheckError:
+            return False  # git grep that finds nothing exits with 1
+
     def _unusable(self, item: Requirement, observation: Observation) -> str:
+        if observation.source.strip() and not observation.outside.strip():
+            return "say in outside who decides it, or leave source empty"
+        if observation.source.strip() and not self._was_there(observation.source):
+            return "its source is neither in the instructions nor in a file that was there before this work. Copy the line that states it exactly, or leave source empty if there is none"
+        return self._unquoted(item, observation)
+
+    def _unquoted(self, item: Requirement, observation: Observation) -> str:
         if long := [name for name in ("situation", "result") if len(getattr(observation, name)) > MAX_FACT]:
             return f"its {' and '.join(long)} hold several facts. Record each one by itself in at most {MAX_FACT} characters"
         if unknown := [n for n in observation.sentences if not 1 <= n <= len(item.sentences)]:
@@ -469,6 +565,49 @@ class Checklist:
     def _whole(self) -> Requirement:
         return Requirement("", [text for item in self.requirements.values() for text in item.sentences])
 
+    def _plan(self) -> Requirement:
+        """Every requirement of the plan. Those that others deliver come last, so the numbers of the rest stay."""
+        return Requirement("", self._whole().sentences + self.others)
+
+    def _plan_text(self) -> str:
+        own = self._whole()
+        if not self.others:
+            return own.numbered()
+        rest = "\n".join(f"{n}. {text}" for n, text in enumerate(self.others, len(own.sentences) + 1))
+        return f"{own.numbered()}\nOther parts of the work deliver these. This part must not break them:\n{rest}"
+
+    def _objected(self, ask: Ask, finding: Finding) -> str:
+        """The sentence of the plan that rules out what a checker asks for, or nothing.
+
+        A checker that reads one sentence alone can ask for the opposite of another one,
+        and an executor does what it is told. Two answers have to agree on that."""
+        change = finding.evidence.strip()[:2000] + (f"\nThe change: {finding.suggested_fix.strip()[:1000]}" if finding.suggested_fix.strip() else "")
+        plan, sentence = self._plan(), ""
+        for _ in range(2):
+            vote = ask(COMPARER, _OBJECTION % (self._plan_text(), change), Objection)
+            if not vote.ruled_out or vote.sentence is None or not 1 <= vote.sentence <= len(plan.sentences):
+                return ""
+            sentence = sentence or plan.sentences[vote.sentence - 1]
+        return sentence
+
+    def weighed(self, decision: GateDecision) -> GateDecision:
+        """The checker's own decision without the changes that the plan rules out.
+
+        Such a change stays on record as a remark, with the sentence against it. If the
+        checker had no other reason to send the work back, there is none left."""
+        findings, overruled, left = [], 0, 0
+        for finding in decision.findings:
+            sentence = self.ruled_out.get(_asks(finding), "") if finding.severity == "blocker" else ""
+            overruled, left = overruled + bool(sentence), left + (finding.severity == "blocker" and not sentence)
+            findings.append(finding if not sentence else finding.model_copy(update={
+                "severity": "advisory", "suggested_fix": "",
+                "evidence": f"Not asked for, because the plan says: \"{sentence}\" The checker had asked for a change here: {finding.evidence}"}))
+        if not overruled:
+            return decision
+        lifted = decision.verdict is Verdict.REPAIRABLE and not left
+        return GateDecision(verdict=Verdict.APPROVED if lifted else decision.verdict, findings=findings,
+                            summary=f"The plan rules out {overruled} of the changes that the checker asked for. The checker's own summary: {decision.summary}")
+
     def _compared(self, ask: Ask, item: Requirement, situation: str, result: str, kind: str = "") -> Comparison:
         """One answer can misread the text, and a wrong conflict sends an executor after
         nothing. A conflict stands when two more answers confirm it: a clear one gets
@@ -483,7 +622,7 @@ class Checklist:
                 break
             before += len(other.sentences)
         claim = (_CLAIM if answer.outcome == "conflicts" else _WEAK) % (
-            self._whole().numbered(), situation, result, answer.sentence + before if answer.sentence else "?", answer.demanded or "it demands another result")
+            self._plan_text(), situation, result, answer.sentence + before if answer.sentence else "?", answer.demanded or "it demands another result")
         only_untested = answer.outcome == "conflicts"
         for _ in range(2):
             vote = ask(COMPARER, claim, Claim)
@@ -491,6 +630,20 @@ class Checklist:
                 return Unconfirmed(sentence=answer.sentence, demanded=answer.demanded)
             only_untested &= vote.only_untested
         return Untested(sentence=answer.sentence, demanded=answer.demanded) if only_untested else answer
+
+    def _guessed(self, ask: Ask, item: Requirement, o: Observation) -> str:
+        """What the work had to guess of a result that somebody outside decides, or nothing.
+
+        Tests that the work brings along agree with its guess, so they prove nothing. Two
+        answers have to agree that the words leave it open."""
+        asked = self.instructions if self.instructions is not None else item.numbered()
+        left_open = ""
+        for _ in range(2):
+            vote = ask(COMPARER, _STATED % (asked[:MAX_ASKED], o.situation, o.result, o.outside.strip(), f'"{o.source.strip()}"' if o.source.strip() else "none was found"), Stated)
+            if vote.stated:
+                return ""
+            left_open = left_open or " ".join(vote.left_open.split()) or "its exact form"
+        return left_open
 
     def _missed(self, ask: Ask, item: Requirement, number: int) -> Comparison:
         """Whether a sentence without an observation is a gap, confirmed as above."""
@@ -506,7 +659,8 @@ class Checklist:
         question depends on another record's, so at_once of them may be open. What the
         checker says about a difference is not part of any."""
         self.reported = []
-        jobs: list[Callable[[], Comparison]] = []
+        jobs: list[Callable[[], Any]] = []
+        reported = list(reported)
         records = [(item, n, o) for item in self.requirements.values() for n, o in enumerate(item.observations) if o.in_question()]
         jobs += [partial(self._compared, ask, item, o.situation, o.result, o.kind) for item, _, o in records]
         gaps = [(item, n) for item in self.requirements.values() for n in sorted(set(item.unobserved) - {n for o in item.observations for n in o.sentences})]
@@ -515,12 +669,22 @@ class Checklist:
         # does not say which requirement it touches, so it is compared with all of them.
         every = [(item, n) for item in self.requirements.values() for n in range(1, len(item.sentences) + 1)]
         whole = self._whole()
-        harmless = list(dict.fromkeys(f.evidence.strip() for f in reported if f.severity != "blocker" and f.dimension != GAP and f.evidence.strip()))[:MAX_REPORTED]
+        harmless = list(dict.fromkeys(f.evidence.strip() for f in reported if f.severity != "blocker" and f.dimension not in (GAP, LEFT_OUT) and f.evidence.strip()))[:MAX_REPORTED]
         jobs += [partial(self._compared, ask, whole, "As the result describes it", text[:2000]) for text in harmless]
+        outside = [(item, n, o) for item in self.requirements.values() for n, o in enumerate(item.observations) if o.outside.strip()]
+        jobs += [partial(self._guessed, ask, item, o) for item, _, o in outside]
+        wanted = {_asks(f): f for f in reported if f.severity == "blocker"}
+        jobs += [partial(self._objected, ask, finding) for finding in wanted.values()]
 
-        answers = iter(_all(jobs, at_once))
+        given = _all(jobs, at_once)
+        self.ruled_out = {key: sentence for key, sentence in zip(wanted, given[len(given) - len(wanted):], strict=True) if sentence}
+        given = given[:len(given) - len(wanted)]
         for item in self.requirements.values():
-            item.comparisons, item.unanswered = {}, {}
+            item.comparisons, item.unanswered, item.guessed = {}, {}, {}
+        for (item, n, _), left_open in zip(outside, given[len(given) - len(outside):], strict=True):
+            if left_open:
+                item.guessed[n] = left_open
+        answers = iter(given[:len(given) - len(outside)])
         for item, n, _ in records:
             item.comparisons[n] = next(answers)
         for item, n in gaps:
@@ -533,6 +697,11 @@ class Checklist:
     def problems(self) -> list[Problem]:
         found = [*self.reported]
         for item in self.requirements.values():
+            for n, left_open in item.guessed.items():
+                o = item.observations[n]
+                found.append(Problem(item.id, "guess", self.blocks_guesses, (
+                    f"{o.outside.strip()} decides this, and nothing but the work itself states it. Left open: {left_open}. Observed: {o.result} ({o.situation}). "
+                    "Tests that the work brings along agree with its own guess. State the exact value with a worked example in the instructions, or in a file of the repository.")))
             for n, o in enumerate(item.observations):
                 if (answer := item.comparisons.get(n)) is None:
                     continue
@@ -548,6 +717,8 @@ class Checklist:
                     # A test that looks at the case and cannot tell the result is one line
                     # to correct. What was only read may just be described too loosely.
                     found.append(Problem(item.id, "gap", answer.outcome == "open" and o.kind == LOOSE, said))
+                elif o.kind == NOT_RUN:
+                    found.append(Problem(item.id, "not run", False, f"Not run on {PLATFORM}, so nothing shows that it works: {o.result} ({o.situation}). In {o.path}: {' '.join(o.quote.split())[:240]}"))
                 elif answer.outcome == UNTESTED or answer.outcome == "agrees" and o.kind in (LOOSE, "untested"):
                     # The work is right as far as reading shows. Most such results are about
                     # structure and need no test, so the gap is on record and holds nothing up.
@@ -563,19 +734,24 @@ class Checklist:
             "id": item.id, "sentences": item.sentences,
             "observations": [{
                 "sentences": o.sentences, "situation": o.situation, "result": o.result, "kind": o.kind, "quote": o.quote,
-                **{key: value for key, value in (("path", o.path), ("differs", o.differs.strip())) if value},
+                **{key: value for key, value in (("path", o.path), ("differs", o.differs.strip()), ("outside", o.outside.strip()), ("source", o.source.strip())) if value},
+                **({"guessed": item.guessed[n]} if self.blocks_guesses and n in item.guessed else {}),
                 **(item.comparisons[n].model_dump(exclude_none=True) if n in item.comparisons else {}),
             } for n, o in enumerate(item.observations)],
             "unobserved": [{"sentence": n, "reason": item.unobserved[n], "outcome": answer.outcome} for n, answer in item.unanswered.items()],
         } for item in self.requirements.values()]
 
 
-def _all(jobs: list[Callable[[], Comparison]], at_once: int) -> list[Comparison]:
+def _asks(finding: Finding) -> str:
+    return f"{finding.evidence}\n{finding.suggested_fix}"
+
+
+def _all(jobs: list[Callable[[], Any]], at_once: int) -> list[Any]:
     """The results in the order of the jobs. The first failure ends the rest."""
     if at_once < 2 or len(jobs) < 2:
         return [job() for job in jobs]
 
-    def beside(job: Callable[[], Comparison]) -> Comparison:
+    def beside(job: Callable[[], Any]) -> Any:
         with run_budget.beside():
             return job()
 
@@ -594,7 +770,13 @@ def _all(jobs: list[Callable[[], Comparison]], at_once: int) -> list[Comparison]
 def lowered(decision: GateDecision, problems: list[Problem]) -> GateDecision:
     """The checker's decision after the comparison. It never gets better."""
     blocking = [problem for problem in problems if problem.blocks]
-    if decision.verdict is not Verdict.APPROVED:
+    guesses = [problem for problem in blocking if problem.kind == "guess"]
+    if guesses:
+        # Another attempt could only guess again, so the controller starts none
+        # (internal/stage/task_repair.go). It holds nothing but this Task.
+        verdict = Verdict.BLOCKED if decision.verdict is Verdict.BLOCKED else Verdict.REPAIRABLE
+        summary = f"{len(guesses)} results rest on a guess about what somebody outside the work expects. The checker's own summary: {decision.summary}"
+    elif decision.verdict is not Verdict.APPROVED:
         verdict, summary = decision.verdict, decision.summary
     elif blocking:
         wrong = sum(problem.kind == "contradiction" for problem in blocking)
@@ -604,8 +786,10 @@ def lowered(decision: GateDecision, problems: list[Problem]) -> GateDecision:
         verdict, summary = Verdict.REPAIRABLE, decision.summary
     else:
         verdict, summary = Verdict.APPROVED, decision.summary
+    if left_out := sorted({problem.requirement for problem in problems if problem.kind == "not run"}):
+        summary = f"Checked on {PLATFORM} only. What {', '.join(left_out)} ask for is partly code that does not run there. {summary}"
     # The first findings reach a repair: what is wrong, then what is not shown.
-    ranked = sorted(problems, key=lambda problem: (not problem.blocks, problem.kind != "contradiction"))
+    ranked = sorted(problems, key=lambda problem: (not problem.blocks, ("guess", "contradiction", "not run", "gap").index(problem.kind)))
     return GateDecision(verdict=verdict, summary=summary, findings=[problem.finding() for problem in ranked] + decision.findings)
 
 

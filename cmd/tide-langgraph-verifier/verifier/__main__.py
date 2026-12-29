@@ -1012,11 +1012,11 @@ def _build_default_model(env: EnvelopeIn) -> Any:
     if endpoint_kwargs is not None:
         kwargs.update(endpoint_kwargs)
 
-    return init_chat_model(
+    return inference.keep_thoughts(init_chat_model(
         f"{env.provider_vendor}:{env.provider_model}",
         api_key=api_key,
         **kwargs,
-    )
+    ))
 
 
 # init_chat_model's provider packages. Importing one costs seconds of CPU (the
@@ -1419,6 +1419,9 @@ def _dispatch(
     except stage_task_check.CheckError as exc:
         return _fail(resolved_in_path, stub_path, f"stage-outcome-check: {exc}", stage_env=env)
 
+    if task_check is not None or outcome_check is not None:
+        agent.begin_check_rounds()
+
     # MIG-01: read the prompt from promptPath when the envelope carries no
     # inline prompt. promptPath is manager-authored, never model-authored,
     # but is still resolved+confined against the workspace root before
@@ -1649,23 +1652,25 @@ def _dispatch(
             reported = verdict.parse_gate_decision(result_text).findings + (outcome_check.open_findings() if outcome_check is not None else [])
             _compare(checklist, _asker(model, run_agent_fn, raw_usage), reported, _comparisons_at_once(env), raw_usage)
     except Exception as exc:  # noqa: BLE001 — fail-closed: any agent-loop failure is a structured, nonzero exit
-        if checklist is not None and isinstance(exc, stage_task_check.CheckError):
-            kind = "stage-outcome-check" if outcome_check is not None else "stage-task-check"
-            return _fail(resolved_in_path, stub_path, f"{kind}: {exc}", usage=_assemble_usage(env, raw_usage), terminal_reason="invalid_output", stage_env=env)
+        incomplete = checklist is not None and isinstance(exc, stage_task_check.CheckError)
+        reason = f"{'stage-outcome-check' if outcome_check is not None else 'stage-task-check'}: {exc}" if incomplete else failures.reason(exc)
         failure = None
         if task_check is not None:
             try:
-                failure = task_check.transport_failure(exc)
+                if failure := task_check.transport_failure(exc):
+                    reason = "inference transport failed"
+                elif incomplete or isinstance(exc, (*agent.LOOP_ENDED, agent.UnreadReplyError)):
+                    failure = task_check.stopped()
             except stage_task_check.CheckError as changed:
-                exc = changed
+                exc, reason, incomplete = changed, failures.reason(changed), False
         usage = _assemble_usage(env, raw_usage)
         if failure and raw_usage.get("usage_complete") is not True:
             # Direct providers can report partial tokens before a timeout.
             # Preserve them and let settlement apply the reservation floor.
             usage["costUnknown"] = True
         return _fail(
-            resolved_in_path, stub_path, "inference transport failed" if failure else failures.reason(exc),
-            usage=usage, terminal_reason="" if failure else failures.terminal_reason(exc), stage_env=env, check_failure=failure,
+            resolved_in_path, stub_path, reason,
+            usage=usage, terminal_reason="" if failure else "invalid_output" if incomplete else failures.terminal_reason(exc), stage_env=env, check_failure=failure,
         )
 
     # Everything below is the verifier/system path — Phase 51's T-51-02
@@ -1677,7 +1682,7 @@ def _dispatch(
     elif command_results is not None:
         assembled = _assemble_verdict(result_text, integration_results + command_results)
         if task_check is not None:
-            assembled = observations.lowered(assembled, checklist.problems())
+            assembled = observations.lowered(checklist.weighed(assembled), checklist.problems())
         verdict_out = assembled.model_dump(by_alias=True)
     elif env.level == "system":
         # Phase 55 System-loop pure-judgment dispatch: env.verify is never

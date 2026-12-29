@@ -75,6 +75,10 @@ func TestStageCheckEvidenceDeniesApproval(t *testing.T) {
 			r.Observations[1].Kind, r.Observations[1].Outcome = "loose assertion", StageCheckOpen
 		}, "although its evidence open", false},
 		{"conflict of a test", func(r *StageCheckRequirement) { r.Observations[0].Outcome = StageCheckConflicts }, "although its evidence conflicts", false},
+		{"guessed value", func(r *StageCheckRequirement) {
+			r.Observations[1].Outside, r.Observations[1].Guessed = "the city's register", "how the parts are joined"
+		}, "nothing but the work itself states what the city's register expects", false},
+		{"code that was not run", func(r *StageCheckRequirement) { r.Observations[0].Kind = "not run" }, "nobody compared", true},
 		{"nothing observed", func(r *StageCheckRequirement) { r.Unobserved[0].Outcome = StageCheckOpen }, "nothing shows sentence 3", false},
 		{"never compared", func(r *StageCheckRequirement) { r.Observations[1].Outcome = "" }, "nobody compared", true},
 		{"admitted difference", func(r *StageCheckRequirement) { r.Observations[0].Differs = "another reason" }, "nobody compared", true},

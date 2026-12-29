@@ -413,11 +413,16 @@ func fixtureStageTaskCheckMerge(root string, task *tidev1.Task, check dispatch.S
 
 func fixtureStageTaskCheckTransportFailure(root string, task *tidev1.Task, job *batchv1.Job, check dispatch.StageTaskCheckContext, unknown bool) {
 	checkpoint := fixtureStageTaskCheckMerge(root, task, check)
+	// A checker that stopped by itself is repeated like one that lost its provider.
+	cause := dispatch.TaskCheckInferenceTransport
+	if unknown {
+		cause = dispatch.TaskCheckStopped
+	}
 	finished := metav1.NewTime(time.Now().UTC().Truncate(time.Second))
 	writeStageTaskCheckFixture(root, task, dispatch.EnvelopeOut{
 		APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(task.UID), LoopRunID: string(task.UID), AttemptID: check.ID,
 		ExitCode: 1, TerminalReason: dispatch.TerminalReasonToolFailure, CompletedAt: finished.Time, Usage: dispatch.Usage{InputTokens: 16, OutputTokens: 4, EstimatedCostCents: 13, CostUnknown: unknown},
-		StageTaskCheck: &dispatch.StageTaskCheckResult{StageTaskCheckContext: check, JobUID: string(job.UID), CheckedCommit: checkpoint.String(), InfrastructureFailure: dispatch.TaskCheckInferenceTransport},
+		StageTaskCheck: &dispatch.StageTaskCheckResult{StageTaskCheckContext: check, JobUID: string(job.UID), CheckedCommit: checkpoint.String(), InfrastructureFailure: cause},
 	})
 	failStageTaskJobFixture(job, task.Status.StageCheckExecution.DispatchStartedAt, finished)
 }
