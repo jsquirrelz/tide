@@ -178,7 +178,7 @@ MAX_COMPARISON_TOKENS = 6000
 # A server that cannot read the call its own model wrote may answer with a
 # server error. Only its wording tells that from a failure of the server. A
 # wrong guess costs MAX_OUTPUT_REMINDERS more requests and one repair attempt.
-_UNREAD_CALL = re.compile(r"(pars|invalid).*tool call|tool call.*(pars|invalid)", re.IGNORECASE | re.DOTALL)
+_UNREAD_CALL = re.compile(r"(pars|invalid).*tool call|tool call.*(pars|invalid)|XML syntax error", re.IGNORECASE | re.DOTALL)
 _UNREAD_REPLY = (
     "Your last reply was not read, and nothing in it was done. It was too long, or its tool call was not valid JSON. "
     "The same reply will fail again. Send a shorter one with one call. Write a long file in parts."
@@ -430,7 +430,7 @@ def _at_output_limit(reply: AIMessage) -> bool:
 
 def _only_thought(reply: AIMessage) -> str:
     """The thoughts that filled a reply up to its limit, or nothing if it held more."""
-    if not _at_output_limit(reply) or reply.text or reply.tool_calls or reply.invalid_tool_calls:
+    if not _at_output_limit(reply) or reply.tool_calls or reply.invalid_tool_calls:
         return ""
     draft = inference.thoughts().strip()
     if len(draft) < _THOUGHT_CHARS_PER_TOKEN * ((reply.usage_metadata or {}).get("output_tokens") or 1000):

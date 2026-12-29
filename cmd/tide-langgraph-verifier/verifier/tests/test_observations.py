@@ -116,7 +116,7 @@ def check(path, variant, *, decision=APPROVE, observer=observe, comparer=compare
             if "decides what is right here" in prompt:
                 return json.dumps(stated.pop(0) if stated else {"stated": True})
             if "asks for this change" in prompt:
-                return json.dumps(objections.pop(0) if objections else {"ruled_out": False})
+                return json.dumps(objections.pop(0) if objections else {"after": "The same."})
             if "Somebody claims" in prompt:
                 given[prompt] = given.get(prompt, 0) + 1
                 vote = True if confirmed is None else confirmed[given[prompt] - 1]
@@ -211,20 +211,21 @@ PER_GATE = {"dimension": "gate-reasons", "severity": "blocker", "confidence": "h
             "suggestedFix": "Refuse every pass of a closed account with ACCOUNT_CLOSED."}
 
 
-@pytest.mark.parametrize("case", ["ruled out", "one answer", "no such sentence", "another reason", "blocked"])
+@pytest.mark.parametrize("case", ["ruled out", "one answer", "two sentences", "nothing demanded", "no such sentence", "another reason", "blocked"])
 def test_a_change_that_the_plan_rules_out_is_not_asked_for(prepared, case):
     # Incident: a sentence about one part was read alone, and the checker asked for the
     # opposite of another requirement. The executor obeyed and broke what was right.
     _, prepare = prepared
-    yes, no = {"ruled_out": True, "sentence": 4}, {"ruled_out": False}
-    objections = {"one answer": [yes, no], "no such sentence": [{"ruled_out": True, "sentence": 99}]}.get(case, [yes, yes])
+    yes, no = {"breaks": 4, "demands": "UNKNOWN_PASS there"}, {"after": "It is refused with ACCOUNT_CLOSED."}
+    objections = {"one answer": [yes, no], "two sentences": [yes, {**yes, "breaks": 2}], "nothing demanded": [{"breaks": 4}],
+                  "no such sentence": [{**yes, "breaks": 99}]}.get(case, [yes, yes])
     found = [PER_GATE]
     if case == "another reason":
         found.append({"dimension": "limits", "severity": "blocker", "confidence": "high", "evidence": "The gate stays open after a power cut."})
     decision = {"verdict": "BLOCKED" if case == "blocked" else "REPAIRABLE", "summary": "One reason is wrong.", "findings": found}
     _, out = check(prepare("correct"), "correct", decision=decision, objections=objections)
     verdict, first = out["verdict"]["verdict"], out["verdict"]["findings"][0]
-    if case in ("one answer", "no such sentence"):
+    if case in ("one answer", "two sentences", "nothing demanded", "no such sentence"):
         assert verdict == "REPAIRABLE" and first == PER_GATE
         return
     assert first["severity"] == "advisory" and not first["suggestedFix"]
@@ -402,7 +403,9 @@ def test_a_check_that_did_not_finish_accepts_nothing(prepared, fault):
 
     asked, variant = [], "right code, no test"
     code, out = check(prepare(variant), variant, observer=observer, comparer=(lambda q: "I am not sure.") if fault == "no answer" else compare, asked=asked)
-    assert code == 1 and "verdict" not in out and out["terminalReason"] == "invalid_output"
+    # The Task's work is not at fault, so its check may be repeated once.
+    assert code == 1 and "verdict" not in out and out["terminalReason"] == ("tool_failure" if level == "task" else "invalid_output")
+    assert level == "stage" or out["stageTaskCheck"]["infrastructureFailure"] == "checker_stopped"
     assert out["reason"].startswith("stage-task-check: " if level == "task" else "stage-outcome-check: ")
     if fault == "no answer" and level == "stage":
         # Its endpoint allows several questions at once. Nobody waits for the ones that are
@@ -436,6 +439,20 @@ def test_a_conflict_stands_when_two_more_answers_confirm_it(prepared, votes, sta
     records = out["stageTaskCheck" if level == "task" else "stageOutcomeCheck"]["requirements"]
     assert {o["outcome"] for item in records for o in item["observations"] if "outcome" in o} == {"conflicts" if stands else "unconfirmed"}
     assert stands or "did not confirm this" in out["verdict"]["findings"][0]["evidence"]
+
+
+@pytest.mark.parametrize("ruled_out", [True, False])
+def test_a_confirmed_conflict_must_not_ask_for_what_the_plan_rules_out(prepared, ruled_out):
+    # Incident: two answers confirmed that each part must start by itself. Only the change
+    # that this asks for, a counter for each part, shows the clash with the shared counter.
+    _, prepare = prepared
+    variant, vote = "wrong code, wrong test", {"holds": True, "change": "Give the reason that the test does not expect."}
+    objections, asked = [{"breaks": 2, "demands": "EXPIRED"}] * 2 if ruled_out else [], []
+    _, out = check(prepare(variant), variant, confirmed=[vote] * 9, objections=objections, asked=asked)
+    assert any("Give the reason that the test does not expect." in q and "asks for this change" in q for q in asked)
+    # Two records conflict in this variant. The plan's objection concerns the first one.
+    said = [f["severity"] for f in out["verdict"]["findings"] if 'Not asked for, because the plan also says: "An expired pass of an open account' in f["evidence"]]
+    assert said == (["advisory"] if ruled_out else []) and out["verdict"]["verdict"] == "REPAIRABLE"
 
 
 def test_no_envelope_can_ask_for_the_comparison_itself(prepared):

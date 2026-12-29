@@ -57,7 +57,7 @@ func assertCheckedTaskRepair(t *testing.T, source client.Client, original *gogit
 	if err != nil {
 		t.Fatal(err)
 	}
-	if repair.StartCommit != out.Git.HeadSHA || len(repair.Findings) != 1 || !strings.HasPrefix(repair.Findings[0].Summary, "Failed check (exit 7): ") {
+	if repair.StartCommit != out.Git.HeadSHA || len(repair.Findings) != 1 || !strings.HasPrefix(repair.Findings[0].Summary, "Failed check (exit 7). Its output ends with:\nresult.txt: extra empty lines at EOF\n") {
 		t.Fatalf("repair lost the rejected commit or the failed command: %+v", repair)
 	}
 	for name, changed := range map[string]TaskRepairSource{
@@ -143,7 +143,7 @@ func assertRetainedTaskRepair(t *testing.T, source client.Client, original *gogi
 		t.Fatal(err)
 	}
 	stored, err := VerifyCurrentTaskInput(ctx, api, repo, current, input.Provider, input.Image, input.Caps)
-	if err != nil || stored.Version != taskRepairInputVersion {
+	if err != nil || stored.Version != taskRepairInputVersion || len(stored.Repair.Findings) != 2 || !strings.HasPrefix(stored.Repair.Findings[0].Summary, "Failed check (exit 7): ") {
 		t.Fatal("a repair from before the upgrade no longer rebuilds", err)
 	}
 	envelope, err := stored.Envelope(current.Status.StageExecution)
@@ -162,12 +162,12 @@ func assertTaskRepairDecoding(t *testing.T, input *TaskInput) {
 		t.Fatal(err)
 	}
 	for scenario, change := range map[string]func(*TaskInput){
-		"valid":            func(*TaskInput) {},
-		"unversioned":      func(in *TaskInput) { in.Version = 3 },
-		"missing":          func(in *TaskInput) { in.Version, in.Repair = taskRepairInputVersion, nil },
-		"no findings":      func(in *TaskInput) { in.Repair.Findings = nil },
-		"blank finding":    func(in *TaskInput) { in.Repair.Findings[0].Summary = " " },
-		"unbound finding":  func(in *TaskInput) { in.Repair.Findings[0].Summary = strings.Repeat("a", failedCommandMaxBytes+1) },
+		"valid":           func(*TaskInput) {},
+		"unversioned":     func(in *TaskInput) { in.Version = 3 },
+		"missing":         func(in *TaskInput) { in.Version, in.Repair = taskRepairInputVersion, nil },
+		"no findings":     func(in *TaskInput) { in.Repair.Findings = nil },
+		"blank finding":   func(in *TaskInput) { in.Repair.Findings[0].Summary = " " },
+		"unbound finding": func(in *TaskInput) { in.Repair.Findings[0].Summary = strings.Repeat("a", failedCommandMaxBytes+1) },
 		"earlier bound": func(in *TaskInput) {
 			in.Version, in.Repair.Findings[0].Summary = taskRepairInputVersion, strings.Repeat("a", taskRepairFindingMaxBytes+1)
 		},

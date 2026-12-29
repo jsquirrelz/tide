@@ -112,11 +112,12 @@ Result: %s
 
 Somebody claims that this conflicts with sentence %s: %s
 
-Check the claim against the text, word for word. It holds only if the text speaks about exactly this situation, and what it demands there is ruled out by this result. It does not hold if
+Check the claim against the text, word for word. Look first for the other sentences that are about the same things: what one sentence leaves out, another one may settle. The claim holds only if the text speaks about exactly this situation, and what it demands there is ruled out by this result. It does not hold if
 - the sentence speaks about another situation, another input or another thing than this result,
 - the sentence says how to go about the work, and not what the finished work has to do, to contain or to test,
 - the sentence asks to leave the changes uncommitted: TIDE commits them afterwards, so a commit and a clean working tree are as they should be,
 - the sentence states a general rule, and no sentence says what this special case has to give,
+- the words can be read in two ways, for example because they do not say which of two things they are about, and the result fits one of them,
 - another sentence asks for this result in this situation,
 - the work would break another sentence by giving what is claimed, also one that another part of the work delivers: the sentences belong to one plan and are meant to hold together,
 - the result is one of the ways to do what the sentence asks, or does more than it asks,
@@ -158,7 +159,8 @@ _OBJECTION = """Requirements of one plan, one numbered sentence after another. R
 Somebody went through the finished work and asks for this change:
 %s
 
-Check the change against the text. Does a sentence rule it out, so that the work would break that sentence by making the change? The sentences belong to one plan and are meant to hold together, so one of them can settle how another one is meant. Say no if the text leaves the change open, if the change is only unnecessary, or if you would have to guess. Give the number of the sentence that rules it out."""
+Imagine the work after this change. Which sentence would it then break that it does not break now, because that sentence demands something else? The sentences belong to one plan and are meant to hold together, so one of them can settle how another one is meant.
+Most changes break none. A sentence that asks for the change, that the change helps to meet, or that has nothing to do with it is not broken. Neither is one if the change is only unnecessary, or if you would have to guess."""
 
 
 _STATED = """What was asked for:
@@ -243,6 +245,7 @@ class Unconfirmed(Comparison):
     """A conflict that the first answer saw and another look did not confirm. No model gives this answer."""
 
     outcome: Literal["unconfirmed"] = UNCONFIRMED
+    against: str = Field(default="", exclude=True)  # the sentence that rules out what the claim asks for
 
 
 class Untested(Comparison):
@@ -254,19 +257,22 @@ class Untested(Comparison):
 class Claim(_Said):
     """Whether a claimed conflict holds against the text."""
 
+    related: str = Field(default="", max_length=1500, description=(
+        "Decide this first: every other sentence that is about the same things, by its number, and what it says about this case. Empty if there is none"))
     holds: bool
     only_untested: bool = Field(default=False, description=(
         "true if the result only tells that a test, an assertion or an observation is missing. "
         "false if it tells what the work does there, and that is not what is demanded"))
+    change: str = Field(default="", max_length=600, description="If it holds: the smallest change of the work that would give what is claimed, in one concrete sentence")
     why: str = Field(default="", max_length=600, description="One short sentence")
 
 
 class Objection(_Said):
-    """Whether the plan rules out what a checker asks for."""
+    """What the plan has against a change that a checker asks for."""
 
-    ruled_out: bool
-    sentence: int | None = Field(default=None, description="The number of the sentence that rules it out")
-    why: str = Field(default="", max_length=600, description="One short sentence")
+    after: str = Field(default="", max_length=600, description="What the work gives after the change, in one short sentence")
+    breaks: int | None = Field(default=None, description="The number of the sentence that the changed work breaks. Leave it out if it breaks none")
+    demands: str = Field(default="", max_length=600, description="What that sentence demands instead, which the changed work no longer gives")
 
 
 class Stated(_Said):
@@ -581,14 +587,18 @@ class Checklist:
 
         A checker that reads one sentence alone can ask for the opposite of another one,
         and an executor does what it is told. Two answers have to agree on that."""
-        change = finding.evidence.strip()[:2000] + (f"\nThe change: {finding.suggested_fix.strip()[:1000]}" if finding.suggested_fix.strip() else "")
-        plan, sentence = self._plan(), ""
+        return self._ruled_out(ask, finding.evidence.strip()[:2000] + (f"\nThe change: {finding.suggested_fix.strip()[:1000]}" if finding.suggested_fix.strip() else ""))
+
+    def _ruled_out(self, ask: Ask, change: str) -> str:
+        plan, broken = self._plan(), 0
         for _ in range(2):
             vote = ask(COMPARER, _OBJECTION % (self._plan_text(), change), Objection)
-            if not vote.ruled_out or vote.sentence is None or not 1 <= vote.sentence <= len(plan.sentences):
+            number = vote.breaks or 0
+            # Both have to name the same sentence: one that merely comes to mind differs.
+            if not vote.demands.strip() or not 1 <= number <= len(plan.sentences) or broken and number != broken:
                 return ""
-            sentence = sentence or plan.sentences[vote.sentence - 1]
-        return sentence
+            broken = number
+        return plan.sentences[broken - 1]
 
     def weighed(self, decision: GateDecision) -> GateDecision:
         """The checker's own decision without the changes that the plan rules out.
@@ -623,13 +633,20 @@ class Checklist:
             before += len(other.sentences)
         claim = (_CLAIM if answer.outcome == "conflicts" else _WEAK) % (
             self._plan_text(), situation, result, answer.sentence + before if answer.sentence else "?", answer.demanded or "it demands another result")
-        only_untested = answer.outcome == "conflicts"
+        only_untested, change = answer.outcome == "conflicts", ""
         for _ in range(2):
             vote = ask(COMPARER, claim, Claim)
             if not vote.holds:
                 return Unconfirmed(sentence=answer.sentence, demanded=answer.demanded)
             only_untested &= vote.only_untested
-        return Untested(sentence=answer.sentence, demanded=answer.demanded) if only_untested else answer
+            change = change or vote.change.strip()
+        if only_untested:
+            return Untested(sentence=answer.sentence, demanded=answer.demanded)
+        # A sentence read alone can ask for the opposite of another one, and that shows
+        # only once somebody says what the work would have to do instead.
+        if answer.outcome == "conflicts" and change and (against := self._ruled_out(ask, f"{change}\nThe work now gives: {result} ({situation})")):
+            return Unconfirmed(sentence=answer.sentence, demanded=answer.demanded, against=against)
+        return answer
 
     def _guessed(self, ask: Ask, item: Requirement, o: Observation) -> str:
         """What the work had to guess of a result that somebody outside decides, or nothing.
@@ -707,7 +724,7 @@ class Checklist:
                     continue
                 said = _said(item, answer, f"{o.result} ({o.situation})", also={
                     "conflicts": "The test expects the wrong result too, so correct both." if "assertion" in o.kind else "",
-                    UNCONFIRMED: "Another look at the text did not confirm this.",
+                    UNCONFIRMED: f"Not asked for, because the plan also says: \"{against}\"" if (against := getattr(answer, "against", "")) else "Another look at the text did not confirm this.",
                     "open": "This does not show which result it was. Assert the exact one.",
                 }.get(answer.outcome, "The test would accept other results too." if o.kind == LOOSE else "Only reading the code shows it. No assertion demands it."))
                 said += f" In {o.path}: {' '.join(o.quote.split())[:240]}" if o.path else ""

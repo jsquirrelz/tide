@@ -221,7 +221,10 @@ func (input *TaskCheckInput) criteria() []dispatch.StageCheckCriterion {
 
 // planCriteria are the approved requirements of the plan that a Task belongs to.
 func planCriteria(plan *tidev1.StagePlanBinding) []dispatch.StageCheckCriterion {
-	var criteria []dispatch.StageCheckCriterion
+	if len(plan.Acceptance) == 0 {
+		return nil // An empty list differs from the absent one that a receipt decodes to.
+	}
+	criteria := make([]dispatch.StageCheckCriterion, 0, len(plan.Acceptance))
 	for _, item := range plan.Acceptance {
 		criteria = append(criteria, dispatch.StageCheckCriterion{ID: item.ID, Description: item.Description})
 	}

@@ -269,7 +269,8 @@ def test_a_reply_that_was_all_thinking_is_not_lost(tmp_path, fixture_worktree, e
     45 minutes in all, ended like this and left nothing behind."""
     monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
     provider, requests = provider_fixture(), []
-    thought = {"role": "assistant", "content": "", "reasoning": DRAFT if case != "a lost call" else "Now the file."}
+    # A line of text can follow the thoughts before the limit ends the reply.
+    thought = {"role": "assistant", "content": "I'll write the ledger." if case == "setting refused" else "", "reasoning": DRAFT if case != "a lost call" else "Now the file."}
     writes = {"role": "assistant", "content": None, "tool_calls": [{"id": "w", "type": "function", "function": {"name": "write_file", "arguments": json.dumps({"path": "result.txt", "content": "part one"})}}]}
     plan = {"role": "assistant", "content": None, "tool_calls": [{"id": f"p{n}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}} for n, (name, args) in enumerate(plan_calls(STAGE_PROPOSAL))]}
 

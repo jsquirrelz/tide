@@ -116,6 +116,8 @@ func assertTaskCheckRetention(t *testing.T, source client.Client, originalRepo *
 			if scenario == "repairable" {
 				out.Verdict.Verdict = dispatch.VerdictRepairable
 				out.StageTaskCheck.Commands[0].ExitCode = 7
+				out.StageTaskCheck.Commands[0].OutputTail = "result.txt: extra empty lines at EOF"
+				out.Verdict.Findings = []dispatch.Finding{{Severity: "advisory", Evidence: "Another look at the text did not confirm this."}}
 			}
 			if scenario == "guessed value" {
 				// The executor cannot know what somebody outside expects, so no attempt follows.
