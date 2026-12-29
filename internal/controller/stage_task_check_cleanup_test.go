@@ -388,6 +388,44 @@ func TestStageTaskCheckArchivedUnknownCleanupAfterReplacement(t *testing.T) {
 	}
 }
 
+// Incident: every pass of a repaired Task took the Project's admission Lease to look
+// for old check work, accepted and superseded Tasks included. It was held for this
+// half of the time, and the next check of the Project waited minutes for its turn.
+func TestStageTaskCheckFinishedHistoryNeedsNoLease(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newStageTaskCheckCompletionFixture(t, false, "published output")
+	check := f.task.Status.StageCheckExecution
+	check.Settled, check.SettledCostCents = true, new(int64(13))
+	f.task.Status.LoopStatus.CostCents = 50
+	if err := f.api.Status().Update(ctx, f.task); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (stageadmission.TaskCheckSettlementWriter{Reader: f.api, Repository: f.repo, AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid", Check: func(context.Context, *tidev1.Task) error { return nil }}).Persist(ctx, f.task); err != nil {
+		t.Fatal(err)
+	}
+	input, err := stageadmission.ReadTaskCheckExecutionInput(ctx, f.repo, f.task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.task, err = (stageadmission.TaskCheckIntentWriter{Reader: f.api, Status: f.api.Status(), Repository: f.repo, AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid", Check: func(context.Context, *tidev1.Task, *stageadmission.TaskCheckInput) error { return nil }}).Ensure(ctx, f.task, input, 2, metav1.NewTime(time.Unix(1010, 0).UTC()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if handled, _, err := f.r.reconcileStageTaskCheckHistoryCleanup(ctx, f.task); handled || err != nil {
+		t.Fatalf("a finished history held up its Task: handled=%v err=%v", handled, err)
+	}
+	var leases coordinationv1.LeaseList
+	if err := f.api.List(ctx, &leases); err != nil || len(leases.Items) != 0 {
+		t.Fatalf("looking at a finished history took the Project's Lease: %d %v", len(leases.Items), err)
+	}
+	// A history with a gap still stops the Task.
+	f.task.Status.StageCheckExecution.Attempt = 3
+	if handled, _, err := f.r.reconcileStageTaskCheckHistoryCleanup(ctx, f.task); !handled || err == nil {
+		t.Fatalf("a missing predecessor was accepted: handled=%v err=%v", handled, err)
+	}
+}
+
 // Only the immutable setup is shared. The fence cases can delete Git
 // references, replace owners and lose Leases, so each needs private state.
 func (seed *stageTaskCheckDeletionFixture) copyForArchivedCleanup(t *testing.T) *stageTaskCheckDeletionFixture {

@@ -36,6 +36,9 @@ type StageTaskCheckContext struct {
 type StageTaskCommandResult struct {
 	Command  string `json:"command"`
 	ExitCode int    `json:"exitCode"`
+	// OutputTail is the end of a failed command's redacted output, which holds the
+	// reason. A command that passed carries none.
+	OutputTail string `json:"outputTail,omitempty"`
 }
 
 // StageTaskArtifactCheck hashes regular committed bytes at CheckedCommit.

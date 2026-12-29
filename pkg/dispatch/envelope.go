@@ -213,6 +213,10 @@ type EnvelopeIn struct {
 	// SharedContext/Dispatch/Dev.
 	RepairFindings []RepairFinding `json:"repairFindings,omitempty"`
 
+	// PlanCriteria are the requirements of the plan that an executor's Task belongs
+	// to. Other Tasks deliver most of them, but its work must contradict none.
+	PlanCriteria []StageCheckCriterion `json:"planCriteria,omitempty"`
+
 	// StartUnchecked says that this repair's worktree starts from the checkpoint
 	// of an attempt that was cut off. No check has seen that work, so it may be
 	// complete, and the executor may hand it in without adding anything.

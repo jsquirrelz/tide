@@ -154,6 +154,9 @@ _WRAP_UP = {
 # text fails closed. An executor whose finished work would be rejected is told
 # so as many times.
 MAX_OUTPUT_REMINDERS = 2
+# An executor that solves one problem and meets the next gets on. It is told of new
+# ones up to this many times in all.
+MAX_FINISH_REMINDERS = 8
 _REPEATED_TOOL_ERROR_TEXT_CHARS = 300
 
 # The internal role that compares one observation with the written requirement. No
@@ -895,8 +898,8 @@ def run_agent(
 
     finish_problem says what is wrong with the work of a role that has no
     structured output, once that role replies that it is done. The reply goes
-    back with the problem, so the model can still fix it, MAX_OUTPUT_REMINDERS
-    times at most.
+    back with the problem, so the model can still fix it: MAX_OUTPUT_REMINDERS
+    times with the same problem, and MAX_FINISH_REMINDERS times in all.
 
     checklist is the record of an independent check. Its contract is the system prompt,
     `prompt` and the first requirement go in as the user's messages.
@@ -995,6 +998,7 @@ def run_agent(
             # A message of its own: the subject may end in a document that somebody parses.
             messages.append({"role": "user", "content": checklist.next()})
         reminders = MAX_OUTPUT_REMINDERS
+        problems: list[str] = []
         result: dict[str, Any] | None = None
         progress = _ModelProgress(role)
         with get_usage_metadata_callback() as usage_callback:
@@ -1020,11 +1024,14 @@ def run_agent(
                         reminder = ""
                         if response_format:
                             reminder = _missing_output(response_format.schema, result, draft)
-                        elif finish_problem:
+                            reminders -= 1
+                        elif finish_problem and len(problems) < MAX_FINISH_REMINDERS:
                             reminder = finish_problem()
+                            problems.append(reminder)
+                            if problems[-MAX_OUTPUT_REMINDERS - 1:] == [reminder] * (MAX_OUTPUT_REMINDERS + 1):
+                                break  # The model knows it and cannot or will not solve it.
                         if not reminder:
                             break
-                        reminders -= 1
                         messages = _with_reminder(result["messages"], reminder)
                         # A failure from here on has no complete transcript.
                         result = None

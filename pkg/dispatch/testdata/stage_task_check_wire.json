@@ -95,7 +95,8 @@
         "integrationGate": "exit 7",
         "integrationGateResult": {
           "command": "exit 7",
-          "exitCode": 7
+          "exitCode": 7,
+          "outputTail": "exit_code=7\nstdout:\n\nstderr:"
         },
         "jobUID": "5846f16c-7ad3-4004-b886-9b5b5cace272",
         "version": 1

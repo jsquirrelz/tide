@@ -216,8 +216,13 @@ func (input *TaskCheckInput) criteria() []dispatch.StageCheckCriterion {
 	if input.Version < 3 {
 		return nil
 	}
+	return planCriteria(input.Subject.ParentPlan)
+}
+
+// planCriteria are the approved requirements of the plan that a Task belongs to.
+func planCriteria(plan *tidev1.StagePlanBinding) []dispatch.StageCheckCriterion {
 	var criteria []dispatch.StageCheckCriterion
-	for _, item := range input.Subject.ParentPlan.Acceptance {
+	for _, item := range plan.Acceptance {
 		criteria = append(criteria, dispatch.StageCheckCriterion{ID: item.ID, Description: item.Description})
 	}
 	return criteria

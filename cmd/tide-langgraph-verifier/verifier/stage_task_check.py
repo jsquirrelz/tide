@@ -83,6 +83,18 @@ def _artifacts(worktree: str, checkpoint: str, paths: list[str], limit: int = 2 
     return artifacts
 
 
+# The end of a failed command's output holds the reason. Whoever repairs the work gets
+# no other copy of it (pkg/dispatch.StageTaskCommandResult).
+OUTPUT_TAIL_BYTES = 2048
+
+
+def command_result(command: str, code: int, output: str) -> dict[str, Any]:
+    result: dict[str, Any] = {"command": command, "exitCode": code}
+    if code and (tail := output.encode(errors="ignore")[-OUTPUT_TAIL_BYTES:].decode(errors="ignore").strip()):
+        result["outputTail"] = tail
+    return result
+
+
 @dataclass
 class TaskCheck:
     context: dict[str, Any]
@@ -135,13 +147,13 @@ class TaskCheck:
         result = dict(self.context)
         result.update(
             jobUID=self.job_uid, checkedCommit=self.checkpoint,
-            commands=[{"command": command, "exitCode": code} for command, code, _ in commands],
+            commands=[command_result(*entry) for entry in commands],
             artifacts=self.artifacts, requirements=requirements,
         )
         if "integrationGate" in self.context:
             if len(gate) != 1 or gate[0][0] != self.context["integrationGate"]:
                 raise CheckError("integration gate evidence is missing")
-            result["integrationGateResult"] = {"command": gate[0][0], "exitCode": gate[0][1]}
+            result["integrationGateResult"] = command_result(*gate[0])
         elif gate:
             raise CheckError("undeclared integration gate evidence")
         return result

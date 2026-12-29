@@ -17,7 +17,7 @@ from langchain.agents.structured_output import ToolStrategy
 from .envelope import EnvelopeIn
 from .json_text import decoded
 from .observations import Checklist, lowered
-from .stage_task_check import CHECK_ID, CheckError, COMMIT, DIGEST, _artifacts, _duplicates, _git, _shown, _text
+from .stage_task_check import CHECK_ID, CheckError, COMMIT, DIGEST, _artifacts, _duplicates, _git, _shown, _text, command_result
 from .verdict import Finding, GateDecision, Verdict
 
 OUTCOME_ID = re.compile(r"tide-stage-outcome-[a-f0-9]{40}\Z")
@@ -204,14 +204,14 @@ class OutcomeCheck:
         judged = lowered(decision, problems)
         result = json.loads(json.dumps(self.context))
         result.update(jobUID=self.job_uid, checkedCommit=self.checkpoint,
-                      commands=[{"command": cmd, "exitCode": code} for cmd, code, _ in commands],
+                      commands=[command_result(*entry) for entry in commands],
                       artifacts=self.artifacts, criteria=[item.model_dump(mode="json") for item in decision.criteria], requirements=checklist.records())
         if decision.no_work is not None:
             result["noWork"] = decision.no_work.model_dump(mode="json")
         if "integrationGate" in self.context:
             if len(gate) != 1 or gate[0][0] != self.context["integrationGate"]:
                 raise CheckError("Stage outcome integration gate evidence is missing")
-            result["integrationGateResult"] = {"command": gate[0][0], "exitCode": gate[0][1]}
+            result["integrationGateResult"] = command_result(*gate[0])
         elif gate:
             raise CheckError("undeclared Stage outcome integration gate")
         verdicts = [judged.verdict, *(item.verdict for item in decision.criteria)]

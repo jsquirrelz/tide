@@ -251,7 +251,7 @@ def sentences(text: str) -> list[str]:
     return [part for part in parts if re.search(r"\w", part)]
 
 
-def _plain(text: str) -> str:
+def plain(text: str) -> str:
     return " ".join(re.sub(r"[`*]", "", text).split())
 
 
@@ -303,13 +303,13 @@ class Checklist:
     def __init__(self, requirements: list[tuple[str, list[str]]], worktree: str, checkpoint: str, *, instructions: str | None = None, outputs: str = "", paths: Iterable[str] = ()) -> None:
         self.requirements: dict[str, Requirement] = {}
         self.worktree, self.checkpoint, self.outputs, self.paths = worktree, checkpoint, _packed(outputs), tuple(paths)
-        self.instructions = None if instructions is None else _plain(instructions)
+        self.instructions = None if instructions is None else plain(instructions)
         self.listed = instructions is None
         self.reported: list[Problem] = []
         self._files: dict[str, str | None] = {}
         for name, texts in requirements:
             # A Task answers for a criterion of its plan as far as its instructions repeat it.
-            if own := [text for text in texts if self.instructions is None or _plain(text) in self.instructions]:
+            if own := [text for text in texts if self.instructions is None or plain(text) in self.instructions]:
                 self.requirements[name] = Requirement(name, own)
 
     @classmethod
@@ -364,11 +364,11 @@ class Checklist:
         return [listing, record]
 
     def list(self, sentences: list[str]) -> str:
-        known = {_plain(text) for item in self.requirements.values() for text in item.sentences}
-        foreign = [text for text in sentences if _plain(text) not in (self.instructions or "")]
+        known = {plain(text) for item in self.requirements.values() for text in item.sentences}
+        foreign = [text for text in sentences if plain(text) not in (self.instructions or "")]
         if foreign:
             return f"Nothing was listed. These are not in the instructions word for word: {_shown(foreign)}"
-        new = [text for text in dict.fromkeys(sentences) if _plain(text) and _plain(text) not in known]
+        new = [text for text in dict.fromkeys(sentences) if plain(text) and plain(text) not in known]
         if not new and not self.requirements:
             return "Nothing was listed. The instructions demand something of the work: list it."
         for start in range(0, len(new), SENTENCES_PER_REQUIREMENT):

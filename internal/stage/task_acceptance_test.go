@@ -157,7 +157,7 @@ func assertTaskAcceptancePipeline(t *testing.T, api client.Client, repo *gogit.R
 		if err != nil || fresh.BaseCommit != candidate {
 			t.Fatal("accepted prerequisite did not become the dependent's exact Git base", err)
 		}
-		if fresh.Version != 3 || len(fresh.Prerequisites) != 1 || fresh.Prerequisites[0].Scope != fresh.Task || fresh.Prerequisites[0].Acceptance != *receipt || fresh.Prerequisites[0].IntegratedCommit != candidate {
+		if fresh.Version != taskInputVersion || len(fresh.Prerequisites) != 1 || fresh.Prerequisites[0].Scope != fresh.Task || fresh.Prerequisites[0].Acceptance != *receipt || fresh.Prerequisites[0].IntegratedCommit != candidate {
 			t.Fatal("dependent input did not pin its exact accepted prerequisite")
 		}
 		assertTaskInputPrerequisiteBindings(t, fresh)

@@ -17,8 +17,10 @@ limitations under the License.
 package stage
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -61,7 +63,63 @@ func checkTaskVerifierCapacity(task *tidev1.Task, ancestry *Ancestry, inventory 
 			return fmt.Errorf("task %s is merged first: %w", sibling.Name, ErrVerifierCapacityFull)
 		}
 	}
+	if first := checkedBefore(task, inventory, now); first != nil {
+		return fmt.Errorf("task %s finished first: %w", first.Name, ErrVerifierCapacityFull)
+	}
 	return nil
+}
+
+// checkedBefore returns the Task that waits longest for its check, if it finished
+// before this one. Every waiting Task asks on its own, so without an order the turn
+// goes to whichever asks first when a check ends.
+//
+// It is an order and never a lock: when nothing was checked for taskTurnGrace,
+// that Task is held by something unseen here, and this one goes ahead.
+func checkedBefore(task *tidev1.Task, inventory *ProjectInventory, now time.Time) *tidev1.Task {
+	first, idleSince := task, time.Time{}
+	for i := range inventory.Tasks {
+		sibling := &inventory.Tasks[i]
+		if e := sibling.Status.StageCheckExecution; e != nil && e.FinishedAt != nil && e.FinishedAt.After(idleSince) {
+			idleSince = e.FinishedAt.Time
+		}
+		if sibling.UID != task.UID && waitsForItsTurn(sibling, inventory) && finishedBefore(sibling, first) {
+			first = sibling
+		}
+	}
+	if first == task {
+		return nil
+	}
+	if at := first.Status.StageExecution.FinishedAt; at.After(idleSince) {
+		idleSince = at.Time
+	}
+	if now.Sub(idleSince) >= taskTurnGrace {
+		return nil
+	}
+	return first
+}
+
+// taskTurnGrace is well above the minute or two that the admission of a check takes.
+const taskTurnGrace = 5 * time.Minute
+
+func finishedBefore(left, right *tidev1.Task) bool {
+	l, r := left.Status.StageExecution, right.Status.StageExecution
+	if r == nil || r.FinishedAt == nil {
+		return true
+	}
+	return cmp.Or(l.FinishedAt.Compare(r.FinishedAt.Time), cmp.Compare(left.UID, right.UID)) < 0
+}
+
+// waitsForItsTurn reports finished work of a current revision that nothing else
+// holds. A lasting hold is published as the Waiting condition; this one is too short.
+func waitsForItsTurn(task *tidev1.Task, inventory *ProjectInventory) bool {
+	if !AwaitsTaskCheck(task) || !task.DeletionTimestamp.IsZero() || task.Spec.Culled != nil || meta.IsStatusConditionTrue(task.Status.Conditions, "Waiting") {
+		return false
+	}
+	ref := task.Spec.StageRef
+	return ref != nil && slices.ContainsFunc(inventory.Stages, func(scope tidev1.Stage) bool {
+		plan := scope.Spec.Plan
+		return string(scope.UID) == ref.UID && plan != nil && plan.Revision == ref.Revision && plan.Digest == ref.PlanDigest
+	})
 }
 
 // awaitsMerge reports a Task whose check has just completed and is neither merged

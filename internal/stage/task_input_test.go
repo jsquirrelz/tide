@@ -25,7 +25,7 @@ import (
 
 func assertTaskInputDecoding(t *testing.T, input *TaskInput) {
 	t.Helper()
-	if input.Version != 3 {
+	if input.Version != taskInputVersion {
 		t.Fatalf("new Task input lacks versioned historical ancestry: version %d", input.Version)
 	}
 	raw, err := encodeTaskInput(input)

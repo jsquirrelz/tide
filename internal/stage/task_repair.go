@@ -29,10 +29,22 @@ import (
 )
 
 const (
-	taskRepairInputVersion    = 4
-	repairFindingsMaxCount    = 10
-	taskRepairFindingMaxBytes = 1200
-	defaultTaskAttempts       = 3
+	// taskInputVersion 5 tells an executor the plan's checks and requirements, and
+	// its repair every cause first. Versions 3, a first attempt, and 4, a repair,
+	// did not. A retained input is rebuilt and rendered as its own version, so an
+	// attempt that began before an upgrade still equals its retained Job.
+	taskInputVersion       = 5
+	taskRepairInputVersion = 4
+
+	repairFindingsMaxCount = 10
+	// Every blocker of a check goes to the repair: one that is left out costs an
+	// attempt, and the independent check that finds it again.
+	taskRepairFindingsMaxCount = 32
+	taskRepairFindingMaxBytes  = 1200
+	// failedCommandMaxBytes holds the end of a command's output and the command.
+	failedCommandMaxBytes      = 3000
+	failedCommandMaxShownBytes = 600
+	defaultTaskAttempts        = 3
 )
 
 // ErrTaskNotRepairable marks a settled attempt that another one cannot repair:
@@ -77,6 +89,8 @@ type TaskRepairSource struct {
 	ExecutorID string
 	CheckID    string
 	Attempt    int32
+	// version is that of the retained input to rebuild, or zero for a new attempt.
+	version int
 }
 
 // TaskRepair is what an attempt after the first starts from. BaseCommit of the
@@ -161,9 +175,9 @@ func ReadTaskRepair(ctx context.Context, repo *gogit.Repository, task *tidev1.Ta
 		if err != nil && !errors.Is(err, errTaskProgressUnusable) {
 			return nil, err
 		}
-		return failedTaskRepair(input, e, out, progress)
+		return failedTaskRepair(input, e, out, progress, source.version)
 	}
-	return rejectedTaskRepair(ctx, repo, prior, owner, source.CheckID, out)
+	return rejectedTaskRepair(ctx, repo, prior, owner, source, out)
 }
 
 // A failed attempt leaves no candidate. The next one starts from its checkpoint,
@@ -172,7 +186,7 @@ func ReadTaskRepair(ctx context.Context, repo *gogit.Repository, task *tidev1.Ta
 // An attempt may follow only a failure of the work or of the worker's own limits.
 // A provider's failure stays with the operator, whatever was saved. A worker that
 // was killed reported nothing, so only its verified checkpoint shows that it ran.
-func failedTaskRepair(input *TaskInput, e tidev1.StageTaskExecution, out dispatch.EnvelopeOut, progress *TaskProgress) (*TaskRepair, error) {
+func failedTaskRepair(input *TaskInput, e tidev1.StageTaskExecution, out dispatch.EnvelopeOut, progress *TaskProgress, version int) (*TaskRepair, error) {
 	if failedOutsideItsWork(out, progress) {
 		return nil, fmt.Errorf("%w: executor %s failed outside its own work", ErrTaskNotRepairable, e.ID)
 	}
@@ -193,11 +207,16 @@ func failedTaskRepair(input *TaskInput, e tidev1.StageTaskExecution, out dispatc
 	if input.Repair != nil {
 		findings = append(findings, input.Repair.Findings...)
 	}
-	repair.Findings = findings[:min(len(findings), repairFindingsMaxCount)]
+	maxCount := taskRepairFindingsMaxCount
+	if version == taskRepairInputVersion {
+		maxCount = repairFindingsMaxCount
+	}
+	repair.Findings = findings[:min(len(findings), maxCount)]
 	return repair, nil
 }
 
-func rejectedTaskRepair(ctx context.Context, repo *gogit.Repository, prior *tidev1.Task, owner tidev1.ScopeRef, checkID string, executed dispatch.EnvelopeOut) (*TaskRepair, error) {
+func rejectedTaskRepair(ctx context.Context, repo *gogit.Repository, prior *tidev1.Task, owner tidev1.ScopeRef, source TaskRepairSource, executed dispatch.EnvelopeOut) (*TaskRepair, error) {
+	checkID := source.CheckID
 	if checkID == "" {
 		return nil, fmt.Errorf("completed Task executor requires its independent check")
 	}
@@ -223,9 +242,94 @@ func rejectedTaskRepair(ctx context.Context, repo *gogit.Repository, prior *tide
 	if executed.Git == nil || executed.Git.HeadSHA != out.StageTaskCheck.CandidateCommit {
 		return nil, fmt.Errorf("task repair candidate differs from the checked one")
 	}
-	return &TaskRepair{ExecutorID: check.ExecutorID, CheckID: check.ID, StartCommit: executed.Git.HeadSHA, Findings: taskCheckFindings(out)}, nil
+	findings := taskCheckCauses(out)
+	if source.version == taskRepairInputVersion {
+		findings = taskCheckFindings(out)
+	}
+	return &TaskRepair{ExecutorID: check.ExecutorID, CheckID: check.ID, StartCommit: executed.Git.HeadSHA, Findings: findings}, nil
 }
 
+// taskCheckCauses are the reasons why a check sent the work back: what a failed
+// command printed, then every blocker. A remark is none. It may be one that another
+// look did not confirm, and an executor that is told to fix it breaks what was right.
+//
+// Incident 2026-12-29: a command failed on one empty line at the end of a file. The
+// repair was told the first 1200 bytes of the command and nine remarks, and not the
+// line that names the file and the reason. The next attempt failed on it as well.
+func taskCheckCauses(out dispatch.EnvelopeOut) []dispatch.RepairFinding {
+	result := out.StageTaskCheck
+	var causes []dispatch.RepairFinding
+	for _, command := range result.Commands {
+		causes = append(causes, failedCommand("Failed check", command)...)
+	}
+	if gate := result.IntegrationGateResult; gate != nil {
+		causes = append(causes, failedCommand("Failed integration gate", *gate)...)
+	}
+	var blockers []dispatch.Finding
+	for _, finding := range out.Verdict.Findings {
+		if strings.EqualFold(finding.Severity, "blocker") && finding.Dimension != gateCommandDimension {
+			blockers = append(blockers, withSuggestedFix(finding))
+		}
+	}
+	causes = append(causes, boundRepairFindings(blockers, taskRepairFindingMaxBytes, taskRepairFindingsMaxCount-len(causes))...)
+	if len(causes) == 0 {
+		return taskCheckFindings(out)
+	}
+	return causes
+}
+
+// gateCommandDimension marks the worker's own finding about a failed command.
+const gateCommandDimension = "gate-command"
+
+func failedCommand(kind string, result dispatch.StageTaskCommandResult) []dispatch.RepairFinding {
+	if result.ExitCode == 0 {
+		return nil
+	}
+	return []dispatch.RepairFinding{{Severity: "blocker", Summary: FailedCommandCause(kind, result, failedCommandMaxBytes)}}
+}
+
+// FailedCommandCause says in at most maxBytes why a command failed. The end of its
+// output comes first: it holds the reason, and a command alone can be longer than all
+// that a repair is told.
+func FailedCommandCause(kind string, result dispatch.StageTaskCommandResult, maxBytes int) string {
+	command := result.Command
+	output := strings.TrimSpace(result.OutputTail)
+	if output == "" {
+		return firstBytes(fmt.Sprintf("%s (exit %d): %s", kind, result.ExitCode, command), maxBytes)
+	}
+	if len(command) > failedCommandMaxShownBytes {
+		command = firstBytes(command, failedCommandMaxShownBytes) + " [...]"
+	}
+	head, foot := fmt.Sprintf("%s (exit %d). Its output ends with:\n", kind, result.ExitCode), "\nThe command: "+command
+	if room := maxBytes - len(head) - len(foot); room < maxBytes/2 {
+		foot = ""
+	}
+	return head + lastBytes(output, maxBytes-len(head)-len(foot)) + foot
+}
+
+func firstBytes(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	return strings.ToValidUTF8(text[:limit], "")
+}
+
+func lastBytes(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	return strings.ToValidUTF8(text[len(text)-limit:], "")
+}
+
+func withSuggestedFix(finding dispatch.Finding) dispatch.Finding {
+	if finding.Evidence != "" && finding.SuggestedFix != "" {
+		finding.Evidence += " Suggested fix: " + finding.SuggestedFix
+	}
+	return finding
+}
+
+// taskCheckFindings is what a repair of version 4 is told, and one whose check names
+// no cause: every finding, in the check's order.
 func taskCheckFindings(out dispatch.EnvelopeOut) []dispatch.RepairFinding {
 	result := out.StageTaskCheck
 	findings := make([]dispatch.Finding, 0, len(out.Verdict.Findings)+len(result.Commands)+1)
@@ -238,10 +342,7 @@ func taskCheckFindings(out dispatch.EnvelopeOut) []dispatch.RepairFinding {
 		findings = append(findings, dispatch.Finding{Evidence: fmt.Sprintf("Failed integration gate (exit %d): %s", gate.ExitCode, gate.Command)})
 	}
 	for _, finding := range out.Verdict.Findings {
-		if finding.Evidence != "" && finding.SuggestedFix != "" {
-			finding.Evidence += " Suggested fix: " + finding.SuggestedFix
-		}
-		findings = append(findings, finding)
+		findings = append(findings, withSuggestedFix(finding))
 	}
 	if bounded := BoundRepairFindings(findings, taskRepairFindingMaxBytes); len(bounded) != 0 {
 		return bounded
@@ -253,6 +354,10 @@ func taskCheckFindings(out dispatch.EnvelopeOut) []dispatch.RepairFinding {
 // repair prompt renders. Each summary comes from Evidence, else SuggestedFix.
 // A finding without either tells a model nothing and is left out.
 func BoundRepairFindings(findings []dispatch.Finding, maxBytes int) []dispatch.RepairFinding {
+	return boundRepairFindings(findings, maxBytes, repairFindingsMaxCount)
+}
+
+func boundRepairFindings(findings []dispatch.Finding, maxBytes, maxCount int) []dispatch.RepairFinding {
 	var out []dispatch.RepairFinding
 	for _, f := range findings {
 		summary := strings.TrimSpace(f.Evidence)
@@ -262,30 +367,31 @@ func BoundRepairFindings(findings []dispatch.Finding, maxBytes int) []dispatch.R
 		if summary == "" {
 			continue
 		}
-		if len(out) == repairFindingsMaxCount {
+		if len(out) >= maxCount {
 			break
 		}
-		if len(summary) > maxBytes {
-			summary = strings.ToValidUTF8(summary[:maxBytes], "")
-		}
-		out = append(out, dispatch.RepairFinding{Severity: f.Severity, Confidence: f.Confidence, Summary: summary})
+		out = append(out, dispatch.RepairFinding{Severity: f.Severity, Confidence: f.Confidence, Summary: firstBytes(summary, maxBytes)})
 	}
 	return out
 }
 
 func validateTaskInputRepair(input *TaskInput) error {
 	repair := input.Repair
-	if (repair != nil) != (input.Version == taskRepairInputVersion) {
+	if input.Version < taskInputVersion && (repair != nil) != (input.Version == taskRepairInputVersion) {
 		return fmt.Errorf("task input version differs from its repair")
 	}
 	if repair == nil {
 		return nil
 	}
-	if !boundedText(repair.ExecutorID, 253) || repair.CheckID != "" && !boundedText(repair.CheckID, 253) || !validRootCommit(repair.StartCommit) || len(repair.Findings) < 1 || len(repair.Findings) > repairFindingsMaxCount {
+	maxCount, maxBytes := repairFindingsMaxCount, taskRepairFindingMaxBytes
+	if input.Version >= taskInputVersion {
+		maxCount, maxBytes = taskRepairFindingsMaxCount, failedCommandMaxBytes
+	}
+	if !boundedText(repair.ExecutorID, 253) || repair.CheckID != "" && !boundedText(repair.CheckID, 253) || !validRootCommit(repair.StartCommit) || len(repair.Findings) < 1 || len(repair.Findings) > maxCount {
 		return fmt.Errorf("invalid Task repair")
 	}
 	for _, finding := range repair.Findings {
-		if strings.TrimSpace(finding.Summary) == "" || len(finding.Summary) > taskRepairFindingMaxBytes || !utf8.ValidString(finding.Summary) {
+		if strings.TrimSpace(finding.Summary) == "" || len(finding.Summary) > maxBytes || !utf8.ValidString(finding.Summary) {
 			return fmt.Errorf("invalid Task repair finding")
 		}
 	}

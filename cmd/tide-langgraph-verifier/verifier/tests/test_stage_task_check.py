@@ -229,7 +229,7 @@ def test_transport_failure_requires_intact_checkpoint_and_typed_cause(check_inpu
 
 def test_native_kind_wire_is_shared_with_go(tmp_path):
     from verifier.tests.conftest import _repo_root
-    from verifier import envelope
+    from verifier import envelope, stage_task_check
 
     cases = json.loads((_repo_root() / "pkg/dispatch/testdata/stage_task_check_wire.json").read_text())
     for name, fixture in cases.items():
@@ -241,3 +241,8 @@ def test_native_kind_wire_is_shared_with_go(tmp_path):
         out_path = tmp_path / (name + "-out.json")
         envelope.write_envelope_out(out_path, exit_code=0, result="wire proof", stage_task_check=result)
         assert json.loads(out_path.read_text())["stageTaskCheck"] == result
+    # Why a command failed is on the wire, and only that.
+    failed = cases["negative"]["output"]["stageTaskCheck"]["integrationGateResult"]
+    assert stage_task_check.command_result("exit 7", 7, "exit_code=7\nstdout:\n\nstderr:\n") == failed
+    assert stage_task_check.command_result("true", 0, "exit_code=0\nstdout:\nfine\nstderr:\n") == {"command": "true", "exitCode": 0}
+    assert stage_task_check.command_result("x", 1, "é" * 5000 + "why")["outputTail"].endswith("éwhy")
