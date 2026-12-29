@@ -42,9 +42,7 @@
         "quote": "return \"EXPIRED\"",
         "outcome": "agrees",
         "sentence": 1,
-        "demanded": "EXPIRED",
-        "outside": "the city's register",
-        "source": "An expired pass is refused with EXPIRED."
+        "demanded": "EXPIRED"
       },
       {
         "sentences": [

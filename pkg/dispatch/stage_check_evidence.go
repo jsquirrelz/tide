@@ -85,11 +85,10 @@ type StageCheckObservation struct {
 	Outcome   string `json:"outcome,omitempty"`
 	Sentence  int    `json:"sentence,omitempty"`
 	Demanded  string `json:"demanded,omitempty"`
-	// Outside names who decides this result, if it is somebody outside the work, such
-	// as a provider. Source is the line that states it and was there before the work.
+	// Outside names who decides this result, such as a provider, when nothing but the
+	// work itself states it. Guessed is what was left open. The work's own tests agree
+	// with its guess, so they do not show that it is right.
 	Outside string `json:"outside,omitempty"`
-	Source  string `json:"source,omitempty"`
-	// Guessed is what no such line states. The work's own tests agree with its guess.
 	Guessed string `json:"guessed,omitempty"`
 }
 

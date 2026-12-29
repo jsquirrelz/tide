@@ -104,7 +104,7 @@ def compare(question):
 APPROVE = {"verdict": "APPROVED", "summary": "All tests pass and every requirement is met.", "findings": []}
 
 
-def check(path, variant, *, decision=APPROVE, observer=observe, comparer=compare, asked=None, confirmed=None, objections=None, stated=None):
+def check(path, variant, *, decision=APPROVE, observer=observe, comparer=compare, asked=None, confirmed=None, objections=None, parties=None, stated=None):
     from verifier import __main__ as entrypoint
     given = {}
 
@@ -113,8 +113,10 @@ def check(path, variant, *, decision=APPROVE, observer=observe, comparer=compare
             kwargs["usage_sink"].update(input_tokens=10, output_tokens=2, iterations=1, usage_complete=True)
             if asked is not None:
                 asked.append(prompt)
-            if "decides what is right here" in prompt:
-                return json.dumps(stated.pop(0) if stated else {"stated": True})
+            if "Name such a thing only if" in prompt:
+                return json.dumps({"things": parties if parties and "refuses a pass that has expired" in prompt else []})
+            if "decides this, not the work" in prompt:
+                return json.dumps(stated.pop(0))
             if "asks for this change" in prompt:
                 return json.dumps(objections.pop(0) if objections else {"after": "The same."})
             if "Somebody claims" in prompt:
@@ -254,40 +256,46 @@ def test_a_task_is_weighed_against_what_the_plan_asks_of_others(check_input):  #
     assert f"git_read diff --name-only {base} HEAD" in opened[0]
 
 
-REGISTER = "The city's register"
+REGISTER = {"who": "The city's register", "what": "the line that reports a refused pass"}
 
 
-@pytest.mark.parametrize("case", ["nothing states it", "one answer finds it stated", "a line states it", "the work's own line"])
+@pytest.mark.parametrize("case", ["nobody states it", "one answer finds it stated", "no result shows it", "nobody outside"])
 def test_the_work_cannot_vouch_for_what_somebody_else_expects(prepared, case):
     # Incident: a request had to be signed. The instructions named the parts, the work
     # joined them with spaces, and its test expected those spaces. The checker called
     # that the documented form. The provider joins them without anything in between.
     level, prepare = prepared
-    said = []
-    line = {"a line states it": "An expired pass of an open account is refused with EXPIRED.", "the work's own line": "class GateReasons(unittest.TestCase):"}.get(case, "")
-
-    def observer(checklist, variant):
-        observe(checklist, variant)
-        if case == "the work's own line":
-            checklist.before = git(checklist.worktree, "rev-list", "--max-parents=0", "HEAD")
-        record = seen([1], "A refused pass is reported to the register.", "sent as '2 EXPIRED north', joined by spaces", 'self.assertEqual(self.gate.report(), ["2: EXPIRED"])').model_copy(update={"outside": REGISTER, "source": line})
-        said.append(checklist.record("gate-reasons", [record]))
-
-    no, yes = {"stated": False, "left_open": "how the parts are joined"}, {"stated": True}
-    votes = {"nothing states it": [no, no], "one answer finds it stated": [no, yes], "a line states it": [yes], "the work's own line": []}[case]
-    _, out = check(prepare("correct"), "correct", observer=observer, stated=votes)
+    asked = []
+    no = {"result": 1, "form": "'2 EXPIRED north'", "stated": False, "left_open": "how the parts are joined"}
+    votes = {"nobody states it": [no, no], "one answer finds it stated": [no, {"result": 1, "stated": True}], "no result shows it": [{**no, "result": 0}]}.get(case, [])
+    _, out = check(prepare("correct"), "correct", parties=[] if case == "nobody outside" else [REGISTER], stated=votes, asked=asked)
     decision = out["verdict"]
-    if case == "the work's own line":
-        assert "nor in a file that was there before this work" in said[0] and decision["verdict"] == "APPROVED"
+    if level == "stage":
+        # Its criteria do not repeat what each Task was told, so it cannot tell a guess.
+        assert decision["verdict"] == "APPROVED" and not any("Name such a thing only if" in q for q in asked)
         return
     assert not votes
-    if case != "nothing states it":
+    if case != "nobody states it":
         assert decision["verdict"] == "APPROVED" and not decision["findings"]
         return
+    assert "Use the standard library only." in next(q for q in asked if "decides this, not the work" in q), "the whole instructions count"
     first = decision["findings"][0]
-    assert first["dimension"] == "unstated-value" and "how the parts are joined" in first["evidence"] and "worked example" in first["evidence"]
-    # The plan of a Task can say it. A Stage's check does not see what each Task was told.
-    assert (decision["verdict"], first["severity"]) == (("REPAIRABLE", "blocker") if level == "task" else ("APPROVED", "advisory"))
+    assert decision["verdict"] == "REPAIRABLE" and (first["dimension"], first["severity"]) == ("unstated-value", "blocker")
+    assert first["evidence"].startswith("gate-reasons: The city's register decides this") and "how the parts are joined" in first["evidence"] and "worked example" in first["evidence"]
+    guessed = [o for item in out["stageTaskCheck"]["requirements"] for o in item["observations"] if "guessed" in o]
+    assert [(o["outside"], o["guessed"]) for o in guessed] == [(REGISTER["who"], "how the parts are joined")]
+
+
+def test_a_document_that_the_instructions_name_can_state_it(checklist, fixture_worktree):
+    (fixture_worktree / "docs").mkdir()
+    (fixture_worktree / "docs/register.md").write_text("A report is the number, the reason and the account, joined by nothing.")
+    git(fixture_worktree, "add", "docs/register.md")
+    git(fixture_worktree, "commit", "-q", "-m", "Describe the register")
+    ready = checklist(instructions="Report a refused pass as docs/register.md says. Write docs/report.md. An expired pass is refused with EXPIRED.")
+    ready.before = git(fixture_worktree, "rev-parse", "HEAD")
+    (fixture_worktree / "docs/register.md").write_text("joined by spaces, says the work")
+    text = ready._asked_for()
+    assert "The document docs/register.md:\nA report is the number" in text and "joined by spaces" not in text and "The document docs/report.md" not in text
 
 
 def test_code_that_this_platform_does_not_run_is_named(prepared):
@@ -530,10 +538,11 @@ def test_one_failed_question_ends_the_others(checklist):
 
 
 def test_every_question_counts_in_the_usage(prepared):
-    _, prepare = prepared
+    level, prepare = prepared
     asked, variant = [], "right code, no test"
     _, out = check(prepare(variant), variant, asked=asked)
-    assert len(asked) == 2 and out["usage"]["inputTokens"] == 100 + 10 * len(asked) and out["usage"]["iterations"] == 1 + len(asked)
+    # Two results are in question. A Task's check also asks for each requirement who decides it.
+    assert len(asked) == (2 if level == "stage" else 5) and out["usage"]["inputTokens"] == 100 + 10 * len(asked) and out["usage"]["iterations"] == 1 + len(asked)
     assert out["usage"]["costUnknown"] is False if "costUnknown" in out["usage"] else True
 
 
@@ -702,7 +711,7 @@ def test_the_records_match_what_go_reads(checklist):
                          [Unobserved(sentence=u["sentence"], reason=u["reason"]) for u in item["unobserved"]])
         answers |= {o["result"]: {key: o[key] for key in ("outcome", "sentence", "demanded")} for o in item["observations"] if "outcome" in o}
         answers |= {"The checker could observe nothing for it.": {"outcome": u["outcome"]} for u in item["unobserved"]}
-    ready.compare(lambda system, question, form: form(stated=True) if form is observations.Stated else form(**answers[question.partition("Result: ")[2].partition("\n")[0]]))
+    ready.compare(lambda system, question, form: form(**answers[question.partition("Result: ")[2].partition("\n")[0]]))
     assert ready.records() == golden
 
 

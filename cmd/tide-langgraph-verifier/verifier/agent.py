@@ -37,7 +37,7 @@ from verifier.inference import REQUEST_TIMEOUT_SECONDS
 from verifier.run_budget import DeadlineReached, SpendingLimitReached
 from contextlib import nullcontext
 
-from verifier.observations import CHECKER, Checklist, Claim, Comparison, Objection, Stated
+from verifier.observations import CHECKER, Checklist, Claim, Comparison, Objection, Parties, Stated
 from verifier.stage_emission import SYSTEM_PROMPT as STAGE_PLANNER_SYSTEM_PROMPT
 from verifier.stage_emission import FinalCall, PlanDraft, StagePlannerEmission
 
@@ -747,7 +747,7 @@ def build_agent_for_role(
     tools, registered_format = ROLE_REGISTRY[role][0], _registered_format(role, level)
     if response_format is None:
         response_format = registered_format
-    elif role == COMPARE and response_format.schema in (Comparison, Claim, Objection, Stated):
+    elif role == COMPARE and response_format.schema in (Comparison, Claim, Objection, Parties, Stated):
         pass  # its questions, each with its own form of answer
     elif not (level == "stage" and role in ("planner", "verifier") and isinstance(response_format, ToolStrategy)
               and isinstance(response_format.schema, type) and issubclass(response_format.schema, registered_format.schema)):

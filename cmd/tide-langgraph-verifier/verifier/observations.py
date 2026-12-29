@@ -51,7 +51,8 @@ _DIMENSIONS = {"contradiction": "requirement", "gap": GAP, "guess": "unstated-va
 TASK_INSTRUCTIONS = "\nTask instructions:\n"
 MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_FINDING_BYTES = 1100  # a repair keeps 1200 bytes of a finding
-MAX_ASKED = 24_000  # characters of a Task's instructions in one question
+MAX_ASKED = 24_000  # characters of a Task's instructions, or of a document that they name, in one question
+_DOCUMENT = re.compile(r"(?<![\w/.-])[\w.-]+(?:/[\w.-]+)*\.(?:md|txt|rst|adoc)\b")
 
 CHECKER = """You are the independent checker of finished work. You did not write it.
 
@@ -74,7 +75,7 @@ A record holds facts only:
 - Not whether the result is right, safe, expected or harmless, and not why it is so. Names, comments and messages in tests say what the author believed. They are no facts.
 - The finished work only, not how it was made. TIDE commits what the author leaves, so the commit and a clean working tree say nothing about the author. "Only these files" is about what the work changes, not about files that were there before.
 - What this platform does not run was not checked. If code or a test is compiled or run only on another system, or is skipped, record it as "not run" with the condition that leaves it out, whatever its test expects.
-- The work may choose its own names, structures and messages. It may not choose what somebody outside it expects: the bytes that a provider wants signed, the names and the format of a request, a unit, an order. Record such a thing exactly as the work sends or reads it, separators included. Say in outside who decides it, and copy into source the line that states it. The work's own code, comments and tests are no source, however sure they sound.
+- Where the work talks to somebody outside the repository, record the exact form that it builds or reads: the bytes that are signed, with their separators, the field names, the units.
 - One record for each sentence is enough where a test pins the result down. Add one for each further situation in which something else comes out.
 - differs: hold the result against the words of the sentences. Name every respect in which it is not literally what they ask for in this situation: another reason, another value, something hidden, something extra. Also if it is intended, explained, harmless or better. You do not decide whether that matters, somebody else does. Leave it empty only if there is no difference at all.
 
@@ -163,16 +164,24 @@ Imagine the work after this change. Which sentence would it then break that it d
 Most changes break none. A sentence that asks for the change, that the change helps to meet, or that has nothing to do with it is not broken. Neither is one if the change is only unnecessary, or if you would have to guess."""
 
 
+_PARTIES = """What was asked for, one numbered sentence after another:
+%s
+
+Work can be wrong in a way that its own tests never show: where the finished work talks to somebody else. A provider, a protocol or another program decides which bytes are signed, how the parts of a message are joined, what a field is called, which unit counts. The work cannot choose that.
+
+Name such a thing only if a sentence above makes the work itself build, sign, encode or parse it. At most two, in few words. Its own types, functions, reasons, files, storage and tests, stand-ins that the tests bring along, and values that a caller or a configuration hands in are none. Most requirements have none, and then the list is empty."""
+
 _STATED = """What was asked for:
 %s
 
-One result that was observed in the finished work.
-Situation: %s
-Result: %s
+What was observed of the finished work:
+%s
 
-%s decides what is right here, not the work. The work rests on this line: %s
+%s decides this, not the work: %s
 
-Compare the result with the line and with what was asked for. Do they state this result exactly? They do if everything in it that the other side would notice follows from their words or their examples: each part, the order, how the parts are joined, the names, the units. They do not if somebody else could follow the same words and send or read something different. What is commonly known of a public standard that the text names counts as stated."""
+1. Which observed result shows the exact form that the work gives it? Take one that names the bytes, the parts with their separators, the field names or the units. If the work only hands the parts on by themselves, for somebody else to put together, or if no result shows the form, the answer is 0, and nothing more is asked.
+2. Would two careful people who have only what was asked for, and no idea of the finished work, build the same form? Then it is stated. An example that shows the form states it. So does a public standard that the text names, such as an RFC or an algorithm. It is not stated if the text names the parts and leaves open how they are joined, ordered or called. That the finished work chose something does not make it stated.
+Answer in few words."""
 
 
 class _Said(pydantic.BaseModel):
@@ -209,8 +218,6 @@ class Observation(_Said):
         "content: the text of a file is itself what is required. command: the output of a declared check shows it, or a list of changed files (git diff --name-only) or commits from git_read"))
     path: str = Field(default="", description="The committed file. Empty for kind command")
     quote: str = Field(min_length=1, description="The line of the assertion, code, text or output that shows it, copied exactly. One line is enough")
-    outside: str = Field(default="", max_length=200, description="Who decides this exact value, format, name, unit or order, if it is somebody outside the work, such as a provider or a protocol. Empty if the work may choose it")
-    source: str = Field(default="", max_length=1000, description="Only with outside: the line that states it, copied exactly from the instructions or from a file that was there before this work. Empty if there is none")
 
     def in_question(self) -> bool:
         """Whether somebody who does not know the work has to compare it. A checker often
@@ -275,14 +282,29 @@ class Objection(_Said):
     demands: str = Field(default="", max_length=600, description="What that sentence demands instead, which the changed work no longer gives")
 
 
+class Party(_Said):
+    who: str = Field(min_length=1, max_length=200, description="Who outside the work decides it, by name")
+    what: str = Field(min_length=1, max_length=400, description="What has to match, in few words")
+
+
+class Parties(_Said):
+    """What a requirement makes the work share with somebody outside the repository."""
+
+    things: list[Party] = Field(default_factory=list, max_length=8, description="At most two. Empty if there is none")
+
+    _decoded = pydantic.field_validator("things", mode="before")(decoded)
+
+
 class Stated(_Said):
-    """Whether what was asked for states a result that somebody outside the work decides."""
+    """Whether what was asked for states a form that somebody outside the work decides."""
 
-    stated: bool
-    left_open: str = Field(default="", max_length=300, description="What the words leave open, if they do not state it exactly")
+    result: int = Field(description="The number of the result that shows the exact form. 0 if none does")
+    form: str = Field(default="", max_length=600, description="That form, in few words")
+    stated: bool = Field(description="Whether what was asked for states it")
+    left_open: str = Field(default="", max_length=400, description="What is left open, in few words, if it is not stated")
 
 
-Answer = TypeVar("Answer", Comparison, Claim, Objection, Stated)
+Answer = TypeVar("Answer", Comparison, Claim, Objection, Parties, Stated)
 # Asks one question in a context of its own and returns the answer in this form.
 Ask = Callable[[str, str, type[Answer]], Answer]
 
@@ -329,7 +351,7 @@ class Requirement:
     looked_for: set[int] = field(default_factory=set)  # the checker was asked to look for these once more
     comparisons: dict[int, Comparison] = field(default_factory=dict)
     unanswered: dict[int, Comparison] = field(default_factory=dict)
-    guessed: dict[int, str] = field(default_factory=dict)  # what nothing but the work itself states
+    guessed: dict[int, tuple[str, str]] = field(default_factory=dict)  # who decides a result, and what nobody stated of it
 
     def open(self) -> list[int]:
         seen = {n for item in self.observations for n in item.sentences} | set(self.unobserved)
@@ -365,7 +387,7 @@ class Checklist:
         self.others: list[str] = []
         self.scope = ""
         self.before = ""  # the commit that the work started from: what it holds is no invention of this work
-        self.blocks_guesses = False
+        self.finds_guesses = False
         self.reported: list[Problem] = []
         self.ruled_out: dict[str, str] = {}
         self._files: dict[str, str | None] = {}
@@ -382,7 +404,7 @@ class Checklist:
         criteria = [(item["id"], sentences(item["description"])) for item in check.context.get("criteria", [])]
         checklist = cls(criteria, check.worktree, check.checkpoint, outputs=outputs, paths=check.paths, instructions=prompt.partition(TASK_INSTRUCTIONS)[2] or prompt)
         base = checklist.before = check.context["baseCommit"]
-        checklist.blocks_guesses = True
+        checklist.finds_guesses = True
         # Incident: a checker took the file of another Task, which was merged before, for
         # this one's, and sent the work back for changing two files.
         checklist.scope = (f"The change to check is `git_read diff --name-only {base} HEAD`, and nothing else. "
@@ -393,9 +415,7 @@ class Checklist:
     def of_stage(cls, check: OutcomeCheck, outputs: str) -> Checklist:
         """Every sentence of every criterion."""
         accepted = check.context["subject"]["scope"]["priorPlan"]["acceptance"]
-        checklist = cls([(item["id"], sentences(item["description"])) for item in accepted], check.worktree, check.checkpoint, outputs=outputs, paths=check.paths)
-        checklist.before = check.context["subject"]["baseCommit"]
-        return checklist
+        return cls([(item["id"], sentences(item["description"])) for item in accepted], check.worktree, check.checkpoint, outputs=outputs, paths=check.paths)
 
     # What the checker does.
 
@@ -501,25 +521,7 @@ class Checklist:
         return next((path for path in dict.fromkeys([observation.path, *self.paths, *self._files])
                      if path and (body := self._body(path)) is not None and _contains(body, observation.quote)), "")
 
-    def _was_there(self, line: str) -> bool:
-        """Whether a line was written before this work and not by it."""
-        packed = _packed(line)
-        if not packed or packed in _packed(self.instructions or "") or any(packed in _packed(text) for text in self._plan().sentences):
-            return bool(packed)
-        longest = max(line.splitlines(), key=len).strip()
-        try:
-            return bool(self.before and _git(self.worktree, "grep", "-F", "-l", "-I", "-e", longest, self.before, "--"))
-        except CheckError:
-            return False  # git grep that finds nothing exits with 1
-
     def _unusable(self, item: Requirement, observation: Observation) -> str:
-        if observation.source.strip() and not observation.outside.strip():
-            return "say in outside who decides it, or leave source empty"
-        if observation.source.strip() and not self._was_there(observation.source):
-            return "its source is neither in the instructions nor in a file that was there before this work. Copy the line that states it exactly, or leave source empty if there is none"
-        return self._unquoted(item, observation)
-
-    def _unquoted(self, item: Requirement, observation: Observation) -> str:
         if long := [name for name in ("situation", "result") if len(getattr(observation, name)) > MAX_FACT]:
             return f"its {' and '.join(long)} hold several facts. Record each one by itself in at most {MAX_FACT} characters"
         if unknown := [n for n in observation.sentences if not 1 <= n <= len(item.sentences)]:
@@ -648,19 +650,35 @@ class Checklist:
             return Unconfirmed(sentence=answer.sentence, demanded=answer.demanded, against=against)
         return answer
 
-    def _guessed(self, ask: Ask, item: Requirement, o: Observation) -> str:
-        """What the work had to guess of a result that somebody outside decides, or nothing.
+    def _asked_for(self) -> str:
+        """The instructions and the documents that they name, as they were before the work."""
+        text = self.written[:MAX_ASKED]
+        for path in dict.fromkeys(_DOCUMENT.findall(self.written)):
+            try:
+                found = _git(self.worktree, "show", f"{self.before}:{path}", limit=MAX_FILE_BYTES).decode("utf-8", "replace")
+            except CheckError:
+                continue  # it names a file that the work was to write
+            text += f"\n\nThe document {path}:\n{found[:MAX_ASKED]}"
+        return text[:3 * MAX_ASKED]
 
-        Tests that the work brings along agree with its guess, so they prove nothing. Two
-        answers have to agree that the words leave it open."""
-        asked = self.instructions if self.instructions is not None else item.numbered()
-        left_open = ""
-        for _ in range(2):
-            vote = ask(COMPARER, _STATED % (asked[:MAX_ASKED], o.situation, o.result, o.outside.strip(), f'"{o.source.strip()}"' if o.source.strip() else "none was found"), Stated)
-            if vote.stated:
-                return ""
-            left_open = left_open or " ".join(vote.left_open.split()) or "its exact form"
-        return left_open
+    def _guesses(self, ask: Ask, item: Requirement) -> dict[int, tuple[str, str]]:
+        """What the work had to guess because somebody outside decides it and nobody told.
+
+        Tests that the work brings along agree with its guess, so they prove nothing. The
+        checker does not see it either: what the code does and its own comments say looks
+        settled to it. Two answers have to agree that the words leave the form open."""
+        found = {}
+        shown = "\n".join(f"{n}. {o.result} ({o.situation})" for n, o in enumerate(item.observations, 1))
+        for party in ask(COMPARER, _PARTIES % item.numbered(), Parties).things[:2]:
+            left_open = ""
+            for _ in range(2):
+                vote = ask(COMPARER, _STATED % (self._asked_for(), shown, party.who, party.what), Stated)
+                if vote.stated or not 1 <= vote.result <= len(item.observations):
+                    break
+                left_open = left_open or " ".join(vote.left_open.split()) or "its exact form"
+            else:
+                found[vote.result - 1] = (" ".join(party.who.split()), left_open)
+        return found
 
     def _missed(self, ask: Ask, item: Requirement, number: int) -> Comparison:
         """Whether a sentence without an observation is a gap, confirmed as above."""
@@ -688,8 +706,10 @@ class Checklist:
         whole = self._whole()
         harmless = list(dict.fromkeys(f.evidence.strip() for f in reported if f.severity != "blocker" and f.dimension not in (GAP, LEFT_OUT) and f.evidence.strip()))[:MAX_REPORTED]
         jobs += [partial(self._compared, ask, whole, "As the result describes it", text[:2000]) for text in harmless]
-        outside = [(item, n, o) for item in self.requirements.values() for n, o in enumerate(item.observations) if o.outside.strip()]
-        jobs += [partial(self._guessed, ask, item, o) for item, _, o in outside]
+        # Only a Task's check knows the instructions, which can state what a criterion leaves out.
+        # What only a command's output shows is no form that the work builds.
+        outside = [item for item in self.requirements.values() if self.finds_guesses and any(o.kind != "command" for o in item.observations)]
+        jobs += [partial(self._guesses, ask, item) for item in outside]
         wanted = {_asks(f): f for f in reported if f.severity == "blocker"}
         jobs += [partial(self._objected, ask, finding) for finding in wanted.values()]
 
@@ -698,9 +718,8 @@ class Checklist:
         given = given[:len(given) - len(wanted)]
         for item in self.requirements.values():
             item.comparisons, item.unanswered, item.guessed = {}, {}, {}
-        for (item, n, _), left_open in zip(outside, given[len(given) - len(outside):], strict=True):
-            if left_open:
-                item.guessed[n] = left_open
+        for item, guessed in zip(outside, given[len(given) - len(outside):], strict=True):
+            item.guessed = guessed
         answers = iter(given[:len(given) - len(outside)])
         for item, n, _ in records:
             item.comparisons[n] = next(answers)
@@ -714,10 +733,10 @@ class Checklist:
     def problems(self) -> list[Problem]:
         found = [*self.reported]
         for item in self.requirements.values():
-            for n, left_open in item.guessed.items():
+            for n, (who, left_open) in item.guessed.items():
                 o = item.observations[n]
-                found.append(Problem(item.id, "guess", self.blocks_guesses, (
-                    f"{o.outside.strip()} decides this, and nothing but the work itself states it. Left open: {left_open}. Observed: {o.result} ({o.situation}). "
+                found.append(Problem(item.id, "guess", True, (
+                    f"{who} decides this, and nothing but the work itself states it. Left open: {left_open}. Observed: {o.result} ({o.situation}). "
                     "Tests that the work brings along agree with its own guess. State the exact value with a worked example in the instructions, or in a file of the repository.")))
             for n, o in enumerate(item.observations):
                 if (answer := item.comparisons.get(n)) is None:
@@ -751,8 +770,8 @@ class Checklist:
             "id": item.id, "sentences": item.sentences,
             "observations": [{
                 "sentences": o.sentences, "situation": o.situation, "result": o.result, "kind": o.kind, "quote": o.quote,
-                **{key: value for key, value in (("path", o.path), ("differs", o.differs.strip()), ("outside", o.outside.strip()), ("source", o.source.strip())) if value},
-                **({"guessed": item.guessed[n]} if self.blocks_guesses and n in item.guessed else {}),
+                **{key: value for key, value in (("path", o.path), ("differs", o.differs.strip())) if value},
+                **(dict(zip(("outside", "guessed"), item.guessed[n], strict=True)) if n in item.guessed else {}),
                 **(item.comparisons[n].model_dump(exclude_none=True) if n in item.comparisons else {}),
             } for n, o in enumerate(item.observations)],
             "unobserved": [{"sentence": n, "reason": item.unobserved[n], "outcome": answer.outcome} for n, answer in item.unanswered.items()],
