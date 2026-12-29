@@ -55,10 +55,22 @@ The Task input binds the predecessor's archived receipts, the bounded findings
 and the commit the attempt starts from: the rejected one, the failed attempt's
 checkpoint, or where that attempt started. The base commit, prompt, paths and criteria stay the approved
 ones, so no approval is asked again, and a new independent check judges the
-whole change. A `BLOCKED` verdict, an Unknown receipt, a provider or billing
+whole change. A repair is told why each failed command failed, from the end of its
+output, and every blocker of the check. It is not told remarks, which may be ones that
+another look did not confirm. A `BLOCKED` verdict, an Unknown receipt, a provider or billing
 failure and a hold request nothing. A killed executor without a result requests
 an attempt only when it left a valid checkpoint. Tasks that a Stage repair planned keep one
 attempt, because that Stage's loop membership records one executor for each.
+
+An executor also gets the plan's requirements that its instructions do not repeat, so
+that it contradicts none, and the checks that the plan declares for its Task. When it
+says that it is done, its worker runs those checks on a copy of the work and gives a
+failure back. That run is help and no evidence: the independent check runs them again.
+It replaces neither a formatter nor a linter, but whatever the plan's own command looks
+at, the executor now learns in the attempt that caused it.
+
+Rejected: correcting the format of a file in TIDE, because only the repository knows
+its rules, and a changed byte that nobody asked for can be wrong in a test fixture.
 
 ### What a check records
 
