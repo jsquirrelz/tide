@@ -113,7 +113,9 @@ Result: %s
 
 Somebody claims that this conflicts with sentence %s: %s
 
-Check the claim against the text, word for word. Look first for the other sentences that are about the same things: what one sentence leaves out, another one may settle. The claim holds only if the text speaks about exactly this situation, and what it demands there is ruled out by this result. It does not hold if
+Check the claim against the text, word for word. Look first for the other sentences that are about the same things: what one sentence leaves out, another one may settle.
+Separate what the product must do from what the tests must show. If delivery is required, trace each value all the way to the recipient on the real path. Name the step that delivers it there. A test double can receive a value on a different path while the real sender validates it and drops it. That is a conflict even if the test passes. A value passed separately still counts if the real sender receives it. Invent no step beyond the observed result.
+The claim holds only if the text speaks about exactly this situation, and what it demands there is ruled out by this result. It does not hold if
 - the sentence speaks about another situation, another input or another thing than this result,
 - the sentence says how to go about the work, and not what the finished work has to do, to contain or to test,
 - the sentence asks to leave the changes uncommitted: TIDE commits them afterwards, so a commit and a clean working tree are as they should be,
@@ -179,7 +181,7 @@ What was observed of the finished work:
 
 %s decides this, not the work: %s
 
-1. Which observed result shows the exact form that the work gives it? Take one that names the bytes, the parts with their separators, the field names or the units. If the work only hands the parts on by themselves, for somebody else to put together, or if no result shows the form, the answer is 0, and nothing more is asked.
+1. Which observed result shows the exact form that the work gives it? Take one that names the bytes, the parts with their separators, the field names or the units. One concrete form is enough even if the result leaves other forms open. Count a form only where the work signs, encodes or parses it. Internal field names, an in-memory value, a calculation on an already converted value or a test clock do not show what was sent or parsed. For these answer 0. Use the number printed beside that result. If the work only hands the parts on by themselves, for somebody else to put together, or if no result shows the form, the answer is 0, and nothing more is asked.
 2. Would two careful people who have only what was asked for, and no idea of the finished work, build the same form? Then it is stated. An example that shows the form states it. So does a public standard that the text names, such as an RFC or an algorithm. It is not stated if the text names the parts and leaves open how they are joined, ordered or called. That the finished work chose something does not make it stated.
 Answer in few words."""
 
@@ -591,13 +593,17 @@ class Checklist:
         and an executor does what it is told. Two answers have to agree on that."""
         return self._ruled_out(ask, finding.evidence.strip()[:2000] + (f"\nThe change: {finding.suggested_fix.strip()[:1000]}" if finding.suggested_fix.strip() else ""))
 
-    def _ruled_out(self, ask: Ask, change: str) -> str:
+    def _ruled_out(self, ask: Ask, change: str, *, demand: str = "") -> str:
         plan, broken = self._plan(), 0
         for _ in range(2):
             vote = ask(COMPARER, _OBJECTION % (self._plan_text(), change), Objection)
             number = vote.breaks or 0
             # Both have to name the same sentence: one that merely comes to mind differs.
             if not vote.demands.strip() or not 1 <= number <= len(plan.sentences) or broken and number != broken:
+                return ""
+            # A confirmed conflict needs a different requirement to overturn it.
+            # A reviewer can cite the very sentence the change would satisfy.
+            if demand and plain(plan.sentences[number - 1]) == plain(demand):
                 return ""
             broken = number
         return plan.sentences[broken - 1]
@@ -633,8 +639,12 @@ class Checklist:
             if other is item or not item.id:
                 break
             before += len(other.sentences)
+        # A paraphrase can add a mechanism the contract never required. That
+        # can hide a genuine omission when the reviewer rejects the mechanism.
+        number = answer.sentence or 0
+        demand = item.sentences[number - 1] if 1 <= number <= len(item.sentences) else "see the plan above"
         claim = (_CLAIM if answer.outcome == "conflicts" else _WEAK) % (
-            self._plan_text(), situation, result, answer.sentence + before if answer.sentence else "?", answer.demanded or "it demands another result")
+            self._plan_text(), situation, result, number + before if number else "?", demand)
         only_untested, change = answer.outcome == "conflicts", ""
         for _ in range(2):
             vote = ask(COMPARER, claim, Claim)
@@ -646,7 +656,9 @@ class Checklist:
             return Untested(sentence=answer.sentence, demanded=answer.demanded)
         # A sentence read alone can ask for the opposite of another one, and that shows
         # only once somebody says what the work would have to do instead.
-        if answer.outcome == "conflicts" and change and (against := self._ruled_out(ask, f"{change}\nThe work now gives: {result} ({situation})")):
+        if answer.outcome == "conflicts" and change and (
+            against := self._ruled_out(ask, f"{change}\nThe work now gives: {result} ({situation})", demand=demand)
+        ):
             return Unconfirmed(sentence=answer.sentence, demanded=answer.demanded, against=against)
         return answer
 
@@ -668,16 +680,21 @@ class Checklist:
         checker does not see it either: what the code does and its own comments say looks
         settled to it. Two answers have to agree that the words leave the form open."""
         found = {}
-        shown = "\n".join(f"{n}. {o.result} ({o.situation})" for n, o in enumerate(item.observations, 1))
+        results = [f"{n}. {o.result} ({o.situation})" for n, o in enumerate(item.observations, 1)]
         for party in ask(COMPARER, _PARTIES % item.numbered(), Parties).things[:2]:
-            left_open = ""
-            for _ in range(2):
-                vote = ask(COMPARER, _STATED % (self._asked_for(), shown, party.who, party.what), Stated)
-                if vote.stated or not 1 <= vote.result <= len(item.observations):
-                    break
-                left_open = left_open or " ".join(vote.left_open.split()) or "its exact form"
-            else:
-                found[vote.result - 1] = (" ".join(party.who.split()), left_open)
+            instructions = self._asked_for()
+            first = ask(COMPARER, _STATED % (instructions, "\n".join(results), party.who, party.what), Stated)
+            if first.stated or not 1 <= first.result <= len(results):
+                continue
+            # Confirm the same observation without revealing the first answer.
+            # Searching the whole list again can lose it or pick a different form.
+            index = first.result - 1
+            observed = item.observations[index]
+            evidence = f"{results[index]}\nQuoted evidence from {observed.path or observed.kind}: {observed.quote[:MAX_FACT]}"
+            second = ask(COMPARER, _STATED % (instructions, evidence, party.who, party.what), Stated)
+            if not second.stated and second.result == first.result:
+                left_open = " ".join(first.left_open.split()) or " ".join(second.left_open.split()) or "its exact form"
+                found[index] = (" ".join(party.who.split()), left_open)
         return found
 
     def _missed(self, ask: Ask, item: Requirement, number: int) -> Comparison:
@@ -747,14 +764,14 @@ class Checklist:
                     "open": "This does not show which result it was. Assert the exact one.",
                 }.get(answer.outcome, "The test would accept other results too." if o.kind == LOOSE else "Only reading the code shows it. No assertion demands it."))
                 said += f" In {o.path}: {' '.join(o.quote.split())[:240]}" if o.path else ""
+                if o.kind == NOT_RUN:
+                    found.append(Problem(item.id, "not run", False, f"Not run on {PLATFORM}, so nothing shows that it works: {o.result} ({o.situation}). In {o.path}: {' '.join(o.quote.split())[:240]}"))
                 if answer.outcome == "conflicts" or answer.outcome == UNCONFIRMED and o.kind != LOOSE:
                     found.append(Problem(item.id, "contradiction", answer.outcome == "conflicts", said))
                 elif answer.outcome in ("open", UNCONFIRMED):
                     # A test that looks at the case and cannot tell the result is one line
                     # to correct. What was only read may just be described too loosely.
                     found.append(Problem(item.id, "gap", answer.outcome == "open" and o.kind == LOOSE, said))
-                elif o.kind == NOT_RUN:
-                    found.append(Problem(item.id, "not run", False, f"Not run on {PLATFORM}, so nothing shows that it works: {o.result} ({o.situation}). In {o.path}: {' '.join(o.quote.split())[:240]}"))
                 elif answer.outcome == UNTESTED or answer.outcome == "agrees" and o.kind in (LOOSE, "untested"):
                     # The work is right as far as reading shows. Most such results are about
                     # structure and need no test, so the gap is on record and holds nothing up.

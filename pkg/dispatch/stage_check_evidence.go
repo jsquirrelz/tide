@@ -141,7 +141,8 @@ func ValidateStageCheckEvidence(requirements []StageCheckRequirement, verdict Ve
 				return fmt.Errorf("check evidence for %s holds a doubtful result that nobody compared", item.ID)
 			}
 			if verdict == VerdictApproved && o.Guessed != "" {
-				return fmt.Errorf("check approved %s although nothing but the work itself states what %s expects", item.ID, o.Outside)
+				return fmt.Errorf("check approved %s although nothing but the work itself states what %s expects",
+					item.ID, o.Outside)
 			}
 			if verdict == VerdictApproved && o.refuses() {
 				return fmt.Errorf("check approved %s although its evidence %s", item.ID, o.Outcome)
