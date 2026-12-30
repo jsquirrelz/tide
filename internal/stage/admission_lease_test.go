@@ -665,3 +665,57 @@ func TestAdmissionLeaseWakesAWaiterThatMissedTheRelease(t *testing.T) {
 		t.Fatalf("a context with no wake was woken: %d", woken)
 	}
 }
+
+// A fast sibling polling just after release must not take the turn of a
+// completed check that has been waiting for the same Project.
+func TestAdmissionLeaseReleaseReservesCheckTurn(t *testing.T) {
+	store, _, project, _ := admissionLeaseFixture(t)
+	resetAdmissionLeaseWakes(t, project.UID)
+	recorder := &leaseWakeRecorder{woken: map[string]int{}}
+	holder, err := store.Acquire(context.Background(), project, "holder")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.AcquireForCleanup(recorder.ctx("check"), project, "completion"); !errors.Is(err, ErrAdmissionLeaseBusy) {
+		t.Fatalf("check did not queue: %v", err)
+	}
+	if err = holder.Release(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if recorder.take()["check"] != 1 {
+		t.Fatal("completion did not wake")
+	}
+	// Concurrent polls must rejoin behind the waiting completion, even
+	// when multiple reconciles race for the released Lease.
+	var polls sync.WaitGroup
+	for _, key := range []string{"dispatch", "planner", "cleanup"} {
+		polls.Go(func() {
+			if _, err := store.Acquire(recorder.ctx(key), project, key); !errors.Is(err, ErrAdmissionLeaseBusy) {
+				t.Errorf("%s jumped the queue: %v", key, err)
+			}
+		})
+	}
+	polls.Wait()
+	lease, err := store.AcquireForCleanup(recorder.ctx("check"), project, "completion")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for remaining := 3; remaining > 0; remaining-- {
+		if err := lease.Release(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		woken := recorder.take()
+		if len(woken) != 1 {
+			t.Fatalf("expected one waiting reconcile, got %v", woken)
+		}
+		for key := range woken {
+			lease, err = store.Acquire(recorder.ctx(key), project, key)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := lease.Release(context.Background()); err != nil || len(recorder.take()) != 0 {
+		t.Fatalf("queue did not drain: %v", err)
+	}
+}

@@ -66,6 +66,7 @@ func (r *TaskReconciler) expireStageTaskActivation(ctx context.Context, repo *go
 	}
 	next := e.DeepCopy()
 	next.State = stageExecutionUnknown
+	next.ActivationExpired = true
 	finished := metav1.NewTime(time.Now().UTC().Truncate(time.Second))
 	next.FinishedAt = &finished
 	terminal, err := (stageadmission.TaskExecutionStore{Reader: r.Deps.CompletionReader, Status: r.Status(), Check: check}).Write(ctx, task, next)

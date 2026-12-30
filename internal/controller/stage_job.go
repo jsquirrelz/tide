@@ -35,7 +35,7 @@ import (
 
 // stageJobActivationWindow permits bounded suspended creation/binding recovery.
 // Expiry is never extended by retrying an existing Job.
-const stageJobActivationWindow = 5 * time.Minute
+const stageJobActivationWindow = stageadmission.TaskActivationWindow
 const stageMemoryDisabled = "off"
 
 // buildStagePlannerJob constructs the immutable attempt transport. The caller

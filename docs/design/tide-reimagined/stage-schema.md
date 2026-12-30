@@ -111,6 +111,16 @@ becomes a remark. Both checks therefore keep observing apart from judging.
    advisory when two answers name the same sentence it would break. This also
    applies to the checker's own blockers. Removing the last such blocker can
    lift `REPAIRABLE`, but never `BLOCKED`.
+
+   When the first comparison finds a contradiction, disagreement alone leaves
+   it disputed. Both follow-up answers can refute the claim by quoting the
+   entire recorded result and explaining how it meets the requirement. For a
+   path inferred from code alone they can instead cite the same condition in
+   the recorded situation or result and explain why it excludes the path.
+   A split decision about whether a proposed fix violates a plan sentence
+   also blocks automation. A general rule still covers malformed members of a
+   collection unless the plan makes an exception. A disputed result blocks
+   the check even if a different finding would justify an automated repair.
 5. **Outside values.** A Task check asks which forms an outside party decides
    and the Task itself must build or read. It checks the observed form against
    the instructions and the documents they name at the base commit. An example
@@ -128,11 +138,12 @@ becomes a remark. Both checks therefore keep observing apart from judging.
 |---|---|---|
 | An outside value left open | `unstated-value`, blocker | Refused. No further Task attempt starts |
 | `not run`, even alongside a conflict | `not-run`, advisory | The summary names the platform and limits the claim to what ran |
+| `disputed` | `disputed-requirement`, blocker | `BLOCKED` until the conflict is resolved. No repair is prescribed |
 | `conflicts` | `requirement`, blocker | Refused. The work is wrong, or its test expects the wrong result |
 | `open` for a test, or a demanded sentence without a record | `insufficient-verification`, blocker | Refused. Nothing shows which result it is |
 | `agrees`, but only read in the code or shown by a test that accepts more, or `open` and only read | `insufficient-verification`, advisory | Accepted, with the gap on record |
 | `untested` | `insufficient-verification`, advisory | Accepted, with the gap on record |
-| `unconfirmed` | `requirement`, or `insufficient-verification` for a test, advisory | Accepted, with the doubt on record |
+| `unconfirmed` | `requirement`, or `insufficient-verification` for a test, advisory | A refuted conflict or an unconfirmed verification gap stays visible. Historical checks keep their recorded verdict |
 | `agrees` or `silent` | none | |
 
 A comparison gets up to three attempts to produce a usable answer. An unanswered
@@ -1410,6 +1421,20 @@ stageTaskJobBinder now persists dispatch-start intent before creating a suspende
 All build/create/check dependencies are mandatory. The caller supplies renewable Project ownership, current input/full Job/credential/PVC verification, holds, capacity, financial and prerequisite gates; creation must use endpoint admission. Callbacks receive detached objects. Project/Job version fences protect receipt writes, and Task storage retains its own version checks. Lost responses escape for later observation. Recovery reads an existing Job before building or creating, never renews credentials, and refuses to replace missing or changed Jobs once dispatch intent exists. Active Jobs are rejected by this binder; activation and active-Job recovery remain separate unfinished work.
 
 Fake-client fault cases cover before/after intent/create/binding writes, unsafe creation, changed/deleted Jobs and idempotent retries. A real API fixture publishes a protected reservation under a Lease, commits then loses the Job-create response, commits then loses the UID-binding response, and recovers exactly one suspended Job without rewriting the receipt. Its transport and admission callbacks are fixture-only and its artifact reference is synthetic; it does not qualify current-input authority or Pod execution. Normal Task dispatch remains unintegrated and production gates remain disabled.
+
+### Retrying a Task that never activated
+
+After the activation window, the controller can record `activationExpired`
+on a bound executor only while its original Job is still suspended and there
+is no activation receipt, start, Pod or output. Cleanup stops the original
+work, settles its `Unknown` receipt and archives it. Evidence of late work
+prevents automatic replacement. An ordinary missing Job or an older
+`Unknown` receipt without this marker cannot authorize a retry.
+
+The next attempt uses the original starting commit and any existing repair
+instructions. It consumes an attempt under the same revision and Project
+limits. Normal admission must issue a new identity and reservation. It cannot
+extend the old Job's activation authority.
 
 ### Bound Task Job activation and recovery (2026-09-23)
 

@@ -257,6 +257,9 @@ func TestStageTaskActivationExpiryWaitsForStoppingAndLatePod(t *testing.T) {
 	if err := api.Get(ctx, client.ObjectKeyFromObject(project), project); err != nil || project.Status.Budget.CostSpentCents != 250 || !task.Status.StageExecution.Settled {
 		t.Fatal("stopped original not settled", err)
 	}
+	if stageTaskRepairSource(task) != nil {
+		t.Fatal("deleting a late executor Pod must not restore retry eligibility")
+	}
 }
 
 func TestStageTaskActivationExpiryLostWrites(t *testing.T) {
@@ -341,5 +344,43 @@ func TestStageTaskActivationExpiryLateOutputCannotRevokeUnknown(t *testing.T) {
 	}
 	if err := api.Get(ctx, client.ObjectKeyFromObject(project), project); err != nil || project.Status.Budget.CostSpentCents != 250 {
 		t.Fatal("late output fabricated refund", err)
+	}
+	if err := r.checkExpiredTaskRetry(ctx, repo, task); err == nil {
+		t.Fatal("late output must prevent replacement")
+	}
+}
+
+func TestStageTaskActivationExpiryRetainsRetryEvidence(t *testing.T) {
+	r, api, task, _, _, repo := stageTaskExpiryFixture(t)
+	if stageTaskRepairSource(task) != nil {
+		t.Fatal("a running attempt may not be replaced")
+	}
+	reconcileTaskExpiry(t, r, api, task, 4)
+	source := stageTaskRepairSource(task)
+	if source == nil {
+		t.Fatal("no retry for a settled executor whose original Job never activated")
+	}
+	if err := r.checkExpiredTaskRetry(t.Context(), repo, task); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"settled", "expiry"} {
+		unsafe := task.DeepCopy()
+		if field == "settled" {
+			unsafe.Status.StageExecution.Settled = false
+		} else {
+			unsafe.Status.StageExecution.ActivationExpired = false
+		}
+		if stageTaskRepairSource(unsafe) != nil {
+			t.Fatalf("allowed retry without %s", field)
+		}
+	}
+	repair, err := stageadmission.ReadTaskRepair(context.Background(), repo, task, *source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input, err := stageadmission.ReadTaskExecutionInput(context.Background(), repo, task)
+	if err != nil || repair.StartCommit != input.StartCommit() || repair.ExecutorID != task.Status.StageExecution.ID ||
+		repair.CheckID != "" || len(repair.Findings) == 0 {
+		t.Fatalf("unsafe retry source: %+v, %v", repair, err)
 	}
 }

@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/jsquirrelz/tide/internal/stage"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 )
 
@@ -91,6 +92,30 @@ func TestManagerShutdownOptionsDrainDispatchCommit(t *testing.T) {
 		}
 		if *opts.GracefulShutdownTimeout >= time.Duration(seconds)*time.Second {
 			t.Errorf("%s kills the manager after %ds, before its %s drain ends", path, seconds, *opts.GracefulShutdownTimeout)
+		}
+	}
+}
+
+func TestManagerCacheDiscardsFieldManagementHistory(t *testing.T) {
+	for _, namespace := range []string{"", "test"} {
+		transform := managerCacheOptions(namespace).DefaultTransform
+		if transform == nil {
+			t.Fatal("manager retains field ownership history on every cached object")
+		}
+		obj := &metav1.PartialObjectMetadata{ObjectMeta: metav1.ObjectMeta{
+			ResourceVersion: "37", ManagedFields: []metav1.ManagedFieldsEntry{{Manager: "writer"}},
+		}}
+		got, err := transform(obj)
+		if err != nil || got != obj || obj.ResourceVersion != "37" || len(obj.ManagedFields) != 0 {
+			t.Fatalf("cache changed object identity or retained field ownership: %v, %v", got, err)
+		}
+	}
+}
+
+func TestManagerMemoryTarget(t *testing.T) {
+	for raw, want := range map[string]int64{"536870912\n": 384 << 20, "max": 0, "9223372036854771712": 0, "-1": 0, "0": 0, "": 0} {
+		if got := managerMemoryTarget(raw); got != want {
+			t.Fatalf("cgroup limit %q: got %d, want %d", raw, got, want)
 		}
 	}
 }

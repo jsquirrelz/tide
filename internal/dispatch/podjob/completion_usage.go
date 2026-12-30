@@ -28,12 +28,13 @@ import (
 )
 
 // UnknownCompletionUsage retains the dispatch-time reservation when a completed
-// Job has no receipt. This is an estimate, never a claim about provider billing.
+// Job has no receipt, unless every validated pin guarantees a zero cost.
 // Jobs must belong to one dispatch reservation. Panel seats repeat the whole
 // shared estimate, but each pinned endpoint contributes its own minimum reserve.
 // The caller must verify the source, attempt and terminal state of that cohort.
 func UnknownCompletionUsage(jobs []*batchv1.Job) (dispatch.Usage, error) {
 	u := dispatch.Usage{CostUnknown: true, CostSource: "reservation-unsettled"}
+	allFree := len(jobs) > 0
 	var endpointFloor int64
 	for i, job := range jobs {
 		if job == nil {
@@ -61,12 +62,17 @@ func UnknownCompletionUsage(jobs []*batchv1.Job) (dispatch.Usage, error) {
 		} else if job.Labels[EndpointLabel] != "" {
 			return dispatch.Usage{}, errors.New("missing pinned completion endpoint")
 		}
+		allFree = allFree && e.FixedZeroRate()
 		if i == 0 {
 			u.EndpointName, u.EndpointDigest = e.Name, e.Digest
 		} else if u.EndpointName != e.Name || u.EndpointDigest != e.Digest {
 			u.EndpointName, u.EndpointDigest = "", ""
 			u.CostSource = "mixed-endpoints"
 		}
+	}
+	if allFree {
+		u.CostUnknown, u.EstimatedCostCents, u.CostSource = false, 0, "endpoint-fixed-rate"
+		return u, nil
 	}
 	u.EstimatedCostCents = max(u.EstimatedCostCents, endpointFloor)
 	if u.EstimatedCostCents == 0 {

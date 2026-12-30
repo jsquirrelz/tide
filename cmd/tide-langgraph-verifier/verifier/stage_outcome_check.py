@@ -199,7 +199,8 @@ class OutcomeCheck:
             CriterionDecision(id=name, verdict=Verdict.APPROVED, reason=checklist.summary(name)) for name in self.criterion_ids]
         for item in decision.criteria:
             if refused := [problem.text for problem in problems if problem.blocks and problem.requirement == item.id]:
-                item.verdict = Verdict.BLOCKED if item.verdict is Verdict.BLOCKED else Verdict.REPAIRABLE
+                disputed = any(p.kind == "dispute" and p.requirement == item.id for p in problems)
+                item.verdict = Verdict.BLOCKED if disputed or item.verdict is Verdict.BLOCKED else Verdict.REPAIRABLE
                 item.reason = "\n".join(refused).encode()[:4096].decode(errors="ignore")
         judged = lowered(checklist.weighed(decision), problems)
         # What a child's check could not run stays untested, however often it is accepted.

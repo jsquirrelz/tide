@@ -25,6 +25,8 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"runtime/debug"
+	"strconv"
 	"strings"
 	"time"
 
@@ -140,6 +142,7 @@ func hmacSelfTest(signingKey []byte) error {
 
 //nolint:gocyclo // manager entrypoint wires flags, TLS, otel, and all reconcilers; setup complexity is inherent
 func main() {
+	configureManagerMemory()
 	var configPath string
 	var leaderElect bool
 	var watchNamespace string
@@ -953,6 +956,33 @@ func managerShutdownOptions(o ctrl.Options) ctrl.Options {
 	return o
 }
 
+// Keep room for non-Go allocations, file cache and transient reconciliation
+// peaks under a container limit. An explicit operator setting takes precedence.
+func configureManagerMemory() {
+	if _, set := os.LookupEnv("GOMEMLIMIT"); set {
+		return
+	}
+	for _, path := range []string{"/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"} {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		if limit := managerMemoryTarget(string(raw)); limit > 0 {
+			debug.SetMemoryLimit(limit)
+		}
+		return
+	}
+}
+
+func managerMemoryTarget(raw string) int64 {
+	limit, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	// cgroup v2 uses "max" and v1 a page-aligned value near MaxInt64.
+	if err != nil || limit <= 0 || limit >= 1<<60 {
+		return 0
+	}
+	return limit - limit/4
+}
+
 // managerCacheOptions honors --watch-namespace at the CACHE, which is what
 // charts/tide/values.yaml has documented since Phase 1 ("wires it through to
 // the Manager's cache.ByObject namespace filter") but the manager never did:
@@ -964,10 +994,11 @@ func managerShutdownOptions(o ctrl.Options) ctrl.Options {
 // Empty means all namespaces (the documented cluster-scoped posture, AUTH-02).
 // The predicates stay in place as defense in depth.
 func managerCacheOptions(watchNamespace string) cache.Options {
-	if watchNamespace == "" {
-		return cache.Options{}
+	opts := cache.Options{DefaultTransform: cache.TransformStripManagedFields()}
+	if watchNamespace != "" {
+		opts.DefaultNamespaces = map[string]cache.Config{watchNamespace: {}}
 	}
-	return cache.Options{DefaultNamespaces: map[string]cache.Config{watchNamespace: {}}}
+	return opts
 }
 
 // managerMetricsOptions serves metrics over TLS, which is how the chart has

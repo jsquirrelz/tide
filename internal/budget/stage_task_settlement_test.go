@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -343,6 +344,58 @@ func TestStageTaskSettledCostRecovery(t *testing.T) {
 			}
 			if scenario == "historical receipt" && cost != nil {
 				t.Fatal("historical receipt acquired invented attribution")
+			}
+		})
+	}
+}
+
+func TestUnknownStageSettlementRequiresPinnedZeroRates(t *testing.T) {
+	raw, err := os.ReadFile("../../pkg/dispatch/testdata/inference_endpoint_golden.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var provider pkgdispatch.ProviderSpec
+	if err := json.Unmarshal(raw, &provider); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []string{"fixed zero", "paid", "legacy", "tampered"} {
+		t.Run(tc, func(t *testing.T) {
+			base, project, task := newStageTaskSettlementFixture(t)
+			e := task.Status.StageExecution
+			ep := *provider.Endpoint
+			ep.Namespaces = []string{project.Namespace}
+			ep.InputCentsPerMillion = new(int64(0))
+			if tc == "fixed zero" {
+				ep.OutputCentsPerMillion = new(int64(0))
+			}
+			ep = ep.WithDigest()
+			pin := &ep
+			if tc == "legacy" {
+				pin = nil
+			}
+			if tc == "tampered" {
+				ep.OutputCentsPerMillion = new(int64(0))
+			}
+			usage := pkgdispatch.Usage{CostUnknown: true, CostSource: "endpoint-fixed-rate", InputTokens: 5, EstimatedCostCents: 250}
+			for range 2 {
+				err := RollUpStageUsage(t.Context(), base, project, task, usage, e.ID, "executor", pin)
+				if tc == "tampered" {
+					if err == nil || task.Status.StageExecution.Settled {
+						t.Fatal("accepted unverified pricing")
+					}
+					return
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			cents, unknown := int64(250), int64(1)
+			if tc == "fixed zero" {
+				cents, unknown = 0, 0
+			}
+			b := project.Status.Budget
+			if b.PendingUsage != nil || !task.Status.StageExecution.Settled || b.TokensSpent != 5 || b.CostSpentCents != cents || b.UnknownCostDispatches != unknown {
+				t.Fatalf("incorrect settlement: %+v", b)
 			}
 		})
 	}

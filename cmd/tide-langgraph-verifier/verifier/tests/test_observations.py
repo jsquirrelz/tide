@@ -227,7 +227,11 @@ def test_a_change_that_the_plan_rules_out_is_not_asked_for(prepared, case):
     decision = {"verdict": "BLOCKED" if case == "blocked" else "REPAIRABLE", "summary": "One reason is wrong.", "findings": found}
     _, out = check(prepare("correct"), "correct", decision=decision, objections=objections)
     verdict, first = out["verdict"]["verdict"], out["verdict"]["findings"][0]
-    if case in ("one answer", "two sentences", "nothing demanded", "no such sentence"):
+    if case in ("one answer", "two sentences"):
+        assert verdict == "BLOCKED" and first["dimension"] == "disputed-requirement"
+        assert all(not f.get("suggestedFix") for f in out["verdict"]["findings"])
+        return
+    if case in ("nothing demanded", "no such sentence"):
         assert verdict == "REPAIRABLE" and first == PER_GATE
         return
     assert first["severity"] == "advisory" and not first["suggestedFix"]
@@ -275,7 +279,8 @@ def test_a_test_double_and_the_real_sender_can_receive_different_values(received
         assert "Put the number inside the route." not in question
         assert "test double" in question.partition("Check the claim")[2]
         assert result in question and f"sentence 2: {demand}" in question
-        return form(holds=not received, change="Deliver the number with the report.")
+        return form(holds=not received, change="Deliver the number with the report.",
+                    satisfied_by=result if received else "", why="The sender received the required number." if received else "")
 
     answer = listed._compared(ask, listed.requirements["report"], "Reporting a pass.", result)
     assert answer.outcome == ("unconfirmed" if received else "conflicts")
@@ -379,16 +384,16 @@ def test_a_sentence_without_any_observation_is_named_and_not_approved(prepared):
 @pytest.mark.parametrize("both", [True, False])
 def test_a_remark_that_a_case_is_untested_is_a_gap_and_no_contradiction(prepared, both):
     # Incident: "no assertion covers this path" was compared like a wrong result, and work was refused that did it right.
-    # A wrong result that nothing tests is worded much the same, so a doubt keeps the conflict.
+    # A split vote cannot justify either approval or a change.
     level, prepare = prepared
     variant = "right code, no test"
     votes = [{"holds": True, "only_untested": True}, {"holds": True, "only_untested": both}]
     _, out = check(prepare(variant), variant, comparer=lambda q: {**compare(q), "outcome": "conflicts"}, confirmed=votes)
-    assert out["verdict"]["verdict"] == ("APPROVED" if both else "REPAIRABLE")
-    kind = ("insufficient-verification", "advisory") if both else ("requirement", "blocker")
+    assert out["verdict"]["verdict"] == ("APPROVED" if both else "BLOCKED")
+    kind = ("insufficient-verification", "advisory") if both else ("disputed-requirement", "blocker")
     assert {(f["dimension"], f["severity"]) for f in out["verdict"]["findings"]} == {kind}
     records = out["stageTaskCheck" if level == "task" else "stageOutcomeCheck"]["requirements"]
-    assert {o["outcome"] for item in records for o in item["observations"] if "outcome" in o} == {"untested" if both else "conflicts"}
+    assert {o["outcome"] for item in records for o in item["observations"] if "outcome" in o} == {"untested" if both else "disputed"}
 
 
 @pytest.mark.parametrize("votes, stands", [([True, True], True), ([True, False], False), ([False], False)])
@@ -480,11 +485,11 @@ def test_a_conflict_stands_when_two_more_answers_confirm_it(prepared, votes, sta
     _, out = check(prepare(variant), variant, asked=asked, confirmed=votes)
     claims = [q for q in asked if "Somebody claims" in q]
     assert len(claims) == 2 * len(votes) and all("sentence 4: UNKNOWN_PASS must stay visible at the gate and in the report." in q for q in claims)
-    assert out["verdict"]["verdict"] == ("REPAIRABLE" if stands else "APPROVED")
-    assert {f["severity"] for f in out["verdict"]["findings"]} == {"blocker" if stands else "advisory"}
+    assert out["verdict"]["verdict"] == ("REPAIRABLE" if stands else "BLOCKED")
+    assert {f["severity"] for f in out["verdict"]["findings"]} == {"blocker"}
     records = out["stageTaskCheck" if level == "task" else "stageOutcomeCheck"]["requirements"]
-    assert {o["outcome"] for item in records for o in item["observations"] if "outcome" in o} == {"conflicts" if stands else "unconfirmed"}
-    assert stands or "did not confirm this" in out["verdict"]["findings"][0]["evidence"]
+    assert {o["outcome"] for item in records for o in item["observations"] if "outcome" in o} == {"conflicts" if stands else "disputed"}
+    assert stands or "disputed" in out["verdict"]["findings"][0]["evidence"]
 
 
 @pytest.mark.parametrize("ruled_out", [True, False])
@@ -788,3 +793,55 @@ def test_a_comparison_is_read_strictly():
     for text in ("", "conflicts", '{"outcome": "fine"}', '{"outcome": "unconfirmed"}', '{"outcome": "agrees", "excuse": "it is safe"}'):
         assert observations.read_answer(text, Comparison) is None
     assert observations.read_answer('{"holds": false}', observations.Claim).holds is False and observations.read_answer('{"why": "x"}', observations.Claim) is None
+
+
+@pytest.mark.parametrize("corroborated", [False, True])
+def test_an_impossible_branch_needs_two_specific_refutations(prepared, corroborated):
+    _, prepare = prepared
+    reason = "This case requires an open account, but the branch runs only on closed accounts."
+    variant = "right code, no test"
+    votes = [{"holds": False, "unreachable": proof, "guard": "closed"} for proof in (reason, reason if corroborated else "")]
+    _, out = check(prepare(variant), variant, confirmed=votes, comparer=lambda q: {**compare(q), "outcome": "conflicts"})
+    assert out["verdict"]["verdict"] == ("APPROVED" if corroborated else "BLOCKED")
+    if corroborated:
+        assert all(reason in f["evidence"] for f in out["verdict"]["findings"])
+
+
+def test_disputed_code_path_cannot_approve_or_order_a_repair(prepared):
+    level, prepare = prepared
+    variant = "wrong code, no test"
+    _, out = check(prepare(variant), variant, confirmed=[False])
+    assert out["verdict"]["verdict"] == "BLOCKED"
+    assert any(f["dimension"] == "disputed-requirement" for f in out["verdict"]["findings"])
+    assert not any(f.get("suggested_fix") for f in out["verdict"]["findings"])
+    if level != "task":
+        assert any(c["verdict"] == "BLOCKED" for c in out["stageOutcomeCheck"]["criteria"])
+
+
+@pytest.mark.parametrize("quote", ["", "The sender receives it", "read"])
+def test_a_dissent_without_a_specific_matching_result_is_not_a_refutation(quote):
+    listed = Checklist([("entry", ["Refuse a malformed list."])], "", "")
+
+    def ask(system, question, form):
+        if form is Comparison:
+            return form(outcome="conflicts", sentence=1, demanded="Reject malformed input.")
+        return form(holds=False, satisfied_by=quote, why="It seems reasonable.")
+
+    answer = listed._compared(ask, listed.requirements["entry"], "Mixed elements.", "It accepts read and drops the number.", "untested")
+    assert answer.outcome == "disputed"
+
+
+def test_an_unrelated_guard_cannot_refute_a_bad_result():
+    claim = observations.Claim(holds=False, unreachable="The branch cannot run.", guard="unrelated situation")
+    assert claim.refutation("untested", "The account is closed.", "The gate opens.") is None
+    claim.guard = "closed"
+    assert claim.refutation("assertion", "The account is closed.", "The gate opens.") is None
+
+
+def test_a_disputed_repair_cannot_be_prescribed(prepared):
+    _, prepare = prepared
+    variant = "wrong code, wrong test"
+    vote = {"holds": True, "change": "Change the result for closed accounts."}
+    objections = [{"breaks": 2, "demands": "EXPIRED"}, {}]
+    _, out = check(prepare(variant), variant, confirmed=[vote, vote], objections=objections)
+    assert out["verdict"]["verdict"] == "BLOCKED"

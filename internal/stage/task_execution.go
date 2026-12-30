@@ -82,10 +82,7 @@ func (s TaskExecutionStore) Write(ctx context.Context, expected *tidev1.Task, ne
 	if current.ResourceVersion != expected.ResourceVersion {
 		return nil, fmt.Errorf("task changed before execution update")
 	}
-	if old := current.Status.StageExecution; old != nil && old.ID == next.ID && old.SettledCostCents != nil && (next.SettledCostCents == nil || *old.SettledCostCents != *next.SettledCostCents) {
-		return nil, fmt.Errorf("settled Task attempt cost changed")
-	}
-	if err := validatePlannerTransition(taskExecutionReceipt(current.Status.StageExecution), taskExecutionReceipt(next)); err != nil {
+	if err := validateTaskTransition(current.Status.StageExecution, next); err != nil {
 		return nil, err
 	}
 	if err := s.checkReplacementArchive(ctx, current, next); err != nil {
@@ -138,6 +135,22 @@ func (s TaskExecutionStore) read(ctx context.Context, expected *tidev1.Task) (*t
 	return &current, nil
 }
 
+func validateTaskTransition(old, next *tidev1.StageTaskExecution) error {
+	if old != nil && old.ID == next.ID {
+		if old.SettledCostCents != nil && (next.SettledCostCents == nil || *old.SettledCostCents != *next.SettledCostCents) {
+			return fmt.Errorf("settled Task attempt cost changed")
+		}
+		if old.ActivationExpired != next.ActivationExpired && (old.State != plannerRunning || old.JobUID == "" || old.JobUID != next.JobUID) {
+			return fmt.Errorf("task activation expiry requires the original running receipt")
+		}
+	}
+	return validatePlannerTransition(taskExecutionReceipt(old), taskExecutionReceipt(next))
+}
+
+// TaskActivationWindow is the original dispatch-to-activation allowance.
+// A replacement never extends the old Job's authority.
+const TaskActivationWindow = 5 * time.Minute
+
 func validateTaskExecution(task *tidev1.Task, next *tidev1.StageTaskExecution) error {
 	if task.Spec.ProjectRef == nil || task.Spec.ProjectRef.Kind != kindProject || task.Spec.ProjectRef.UID == "" || task.Spec.StageRef == nil || task.Spec.PlanRef != "" || next == nil || next.Parent != *task.Spec.StageRef {
 		return fmt.Errorf("task execution membership changed")
@@ -154,6 +167,11 @@ func validateTaskExecution(task *tidev1.Task, next *tidev1.StageTaskExecution) e
 	}
 	if next.State == plannerRunning && (next.Reservation == nil || next.DispatchStartedAt == nil) {
 		return fmt.Errorf("running Task execution requires dispatch and reservation receipts")
+	}
+	if next.ActivationExpired && (next.State != plannerUnknown || next.Output != nil || next.JobUID == "" ||
+		next.DispatchStartedAt == nil || next.FinishedAt == nil ||
+		next.FinishedAt.Time.Before(next.DispatchStartedAt.Add(TaskActivationWindow))) {
+		return fmt.Errorf("task activation expiry lacks a bound expired attempt")
 	}
 	if next.SettledCostCents != nil && (!next.Settled || *next.SettledCostCents < 0) {
 		return fmt.Errorf("task charged cost requires nonnegative settlement acknowledgement")

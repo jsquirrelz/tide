@@ -98,9 +98,6 @@ func (r *StageReconciler) recoverMissingStageJob(ctx context.Context, expected *
 		if err := check(workCtx, terminal, next); err != nil {
 			return err
 		}
-		if err := budget.RollUpPlannerUsage(workCtx, r.Client, &project, terminal, dispatch.Usage{CostUnknown: true}, next.ID); err != nil {
-			return err
-		}
 		return r.finishMissingStagePlannerSettlement(workCtx, terminal, &project, lease)
 	})
 	return true, err
@@ -122,6 +119,18 @@ func (r *StageReconciler) stagePlannerWorkActive(ctx context.Context, scope *tid
 }
 
 func (r *StageReconciler) finishMissingStagePlannerSettlement(ctx context.Context, terminal *tidev1.Stage, project *tidev1.Project, lease *stageadmission.AdmissionLease) error {
+	// An unavailable archive must not strand accounting. Only a verified
+	// input may lower the fallback. Archive publication below still requires
+	// that input and keeps the reservation protected on failure.
+	var pin *dispatch.InferenceEndpoint
+	if repo, err := r.stageRepository(terminal); err == nil {
+		if input, err := stageadmission.ReadPlannerExecutionInput(ctx, repo, terminal); err == nil {
+			pin = input.Provider.Endpoint
+		}
+	}
+	if err := budget.RollUpStageUsage(ctx, r.Client, project, terminal, dispatch.Usage{CostUnknown: true}, terminal.Status.PlannerExecution.ID, "", pin); err != nil {
+		return err
+	}
 	if err := r.archiveStagePlannerSettlement(ctx, terminal, project, lease); err != nil {
 		return err
 	}

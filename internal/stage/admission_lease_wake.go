@@ -103,6 +103,21 @@ func (w *leaseWakes) queue(uid types.UID) *leaseWakeQueue {
 	return q
 }
 
+// yieldTurn lets the controller reconcile just woken by release reach the
+// Lease before a polling sibling takes it. The timer in next bounds the wait
+// even when the selected reconcile has no more work. External callers do
+// not participate. The API server still arbitrates every real acquisition.
+func (w *leaseWakes) yieldTurn(ctx context.Context, uid types.UID) bool {
+	waiter, ok := ctx.Value(admissionLeaseWakeKey{}).(admissionLeaseWake)
+	if !ok || waiter.wake == nil {
+		return false
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	q := w.queues[uid]
+	return q != nil && q.turn != nil && q.turn.key != waiter.key
+}
+
 // wait registers the wake of ctx for a release of uid. seen is the release
 // count read before the acquisition read the Lease; a release since then
 // wakes the waiter now. A waiter woken since it last registered rejoins at the

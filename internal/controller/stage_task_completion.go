@@ -177,6 +177,7 @@ func (r *TaskReconciler) completeStageTaskOutput(ctx context.Context, repo *gogi
 	if task.Status.StageExecution.JobUID == "" || task.Status.StageExecution.State == stageExecutionUnknown && task.Status.StageExecution.Output == nil {
 		return r.settleMissingStageTaskOutput(ctx, repo, task, project, lease)
 	}
+	var pin *dispatch.InferenceEndpoint
 	check := func(ctx context.Context, current *tidev1.Task, out dispatch.EnvelopeOut) error {
 		owner, err := r.stageTaskCompletionProject(ctx, current)
 		if err != nil {
@@ -192,6 +193,7 @@ func (r *TaskReconciler) completeStageTaskOutput(ctx context.Context, repo *gogi
 		if err := stageadmission.ValidateTaskOutputInput(input, current, out); err != nil {
 			return err
 		}
+		pin = input.Provider.Endpoint
 		return r.checkStageTaskOutputStopped(ctx, current)
 	}
 	_, _, err := stageadmission.RecoverTaskOutput(ctx, repo, task)
@@ -220,7 +222,7 @@ func (r *TaskReconciler) completeStageTaskOutput(ctx context.Context, repo *gogi
 	if err := haltProjectOnBillingExhaustion(ctx, r.Deps.CompletionReader, r.Status(), terminal.Namespace, *terminal.Spec.ProjectRef, e.ID, e.DispatchStartedAt, out); err != nil {
 		return err
 	}
-	if err := budget.RollUpExecutorUsage(ctx, r.Client, project, terminal, out.Usage, terminal.Status.StageExecution.ID); err != nil {
+	if err := budget.RollUpStageUsage(ctx, r.Client, project, terminal, out.Usage, e.ID, "executor", pin); err != nil {
 		return err
 	}
 	return r.archiveStageTaskSettlement(ctx, repo, terminal, project, lease)

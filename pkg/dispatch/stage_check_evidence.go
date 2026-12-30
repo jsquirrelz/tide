@@ -35,6 +35,8 @@ const (
 	StageCheckSilent = "silent"
 	// StageCheckUnconfirmed means one answer saw a conflict and another look did not confirm it.
 	StageCheckUnconfirmed = "unconfirmed"
+	// StageCheckDisputed needs adjudication before either approval or repair.
+	StageCheckDisputed = "disputed"
 	// StageCheckOnlyUntested means what looked like a conflict only tells of a missing test.
 	StageCheckOnlyUntested = "untested"
 )
@@ -52,7 +54,7 @@ const (
 var stageCheckKinds = []string{"assertion", stageCheckLoose, stageCheckUntested, stageCheckNotRun, "content", "command"}
 var stageCheckOutcomes = []string{
 	StageCheckAgrees, StageCheckConflicts, StageCheckOpen, StageCheckSilent, StageCheckUnconfirmed,
-	StageCheckOnlyUntested,
+	StageCheckOnlyUntested, StageCheckDisputed,
 }
 
 // StageCheckCriterion is one acceptance criterion of the plan that a Task belongs
@@ -140,6 +142,9 @@ func ValidateStageCheckEvidence(requirements []StageCheckRequirement, verdict Ve
 			if o.inQuestion() && o.Outcome == "" {
 				return fmt.Errorf("check evidence for %s holds a doubtful result that nobody compared", item.ID)
 			}
+			if o.Outcome == StageCheckDisputed && verdict != VerdictBlocked {
+				return fmt.Errorf("check of %s must be blocked while its result is disputed", item.ID)
+			}
 			if verdict == VerdictApproved && o.Guessed != "" {
 				return fmt.Errorf("check approved %s although nothing but the work itself states what %s expects",
 					item.ID, o.Outside)
@@ -155,7 +160,8 @@ func ValidateStageCheckEvidence(requirements []StageCheckRequirement, verdict Ve
 			}
 		}
 		for _, u := range item.Unobserved {
-			known := u.Sentence >= 1 && u.Sentence <= len(recorded) && slices.Contains(stageCheckOutcomes, u.Outcome)
+			known := u.Sentence >= 1 && u.Sentence <= len(recorded) &&
+				u.Outcome != StageCheckDisputed && slices.Contains(stageCheckOutcomes, u.Outcome)
 			if !known || strings.TrimSpace(u.Reason) == "" {
 				return fmt.Errorf("check evidence for %s holds an incomplete gap", item.ID)
 			}

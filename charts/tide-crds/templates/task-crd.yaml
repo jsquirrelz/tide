@@ -1421,6 +1421,12 @@ spec:
                 description: StageExecution is the bounded current executor attempt
                   for Stage-owned Tasks.
                 properties:
+                  activationExpired:
+                    description: |-
+                      ActivationExpired records that the original suspended Job exhausted its
+                      activation window with no Pod, start, output or activation marker. It
+                      permits a fresh attempt only after cleanup and durable settlement.
+                    type: boolean
                   attempt:
                     format: int32
                     maximum: 2147483647

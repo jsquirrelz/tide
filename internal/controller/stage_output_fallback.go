@@ -49,7 +49,7 @@ func (r *StageReconciler) readStageCompletionOutput(ctx context.Context, scope *
 }
 
 // Unknown terminal output is a conservative failure receipt. It never guesses
-// success or zero usage from a missing, truncated or malformed runtime file.
+// success from an unusable runtime file. Only pinned zero rates prove zero cost.
 func (r *StageReconciler) unknownStageTerminalOutput(ctx context.Context, scope *tidev1.Stage) (dispatch.EnvelopeOut, error) {
 	var out dispatch.EnvelopeOut
 	e := scope.Status.PlannerExecution
@@ -67,7 +67,7 @@ func (r *StageReconciler) unknownStageTerminalOutput(ctx context.Context, scope 
 	if err != nil {
 		return out, err
 	}
-	if string(job.UID) != e.JobUID || usage.EstimatedCostCents < e.Reservation.Cents {
+	if string(job.UID) != e.JobUID || usage.CostUnknown && usage.EstimatedCostCents < e.Reservation.Cents {
 		return out, fmt.Errorf("stage terminal fallback identity or estimate changed")
 	}
 	finished := time.Now().UTC().Truncate(time.Second)

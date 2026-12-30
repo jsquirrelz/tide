@@ -26,6 +26,7 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -119,6 +120,28 @@ func (r *TaskReconciler) stopStageTaskUnknownWork(ctx context.Context, task *tid
 	work, err := r.stageTaskUnknownWork(ctx, task)
 	if err != nil {
 		return err
+	}
+	// Persist late activity before cleanup can erase the last sign of a
+	// running executor. Never rewrite an archived accounting receipt.
+	if task.Status.StageExecution.ActivationExpired && !meta.IsStatusConditionTrue(task.Status.Conditions, taskActivationUncertain) {
+		for _, observed := range work {
+			if job, ok := observed.(*batchv1.Job); ok && stageTaskExecutorNeverActivated(job) {
+				continue
+			}
+			if err := check(ctx); err != nil {
+				return err
+			}
+			before := task.DeepCopy()
+			meta.SetStatusCondition(&task.Status.Conditions, metav1.Condition{
+				Type: taskActivationUncertain, Status: metav1.ConditionTrue, Reason: "LateActivity",
+				ObservedGeneration: task.Generation,
+				Message:            "Work appeared after activation expired. Automatic replacement is unsafe.",
+			})
+			if err := r.Status().Patch(ctx, task, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{})); err != nil {
+				return err
+			}
+			return errStageTaskExecutionActive
+		}
 	}
 	for _, observed := range work {
 		if err := check(ctx); err != nil {

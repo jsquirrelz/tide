@@ -124,3 +124,14 @@ func TestStageCheckEvidenceDeniesApproval(t *testing.T) {
 		t.Fatal("a check from before the evidence existed lost its verdict", err)
 	}
 }
+
+func TestDisputedObservationRequiresBlockedVerdict(t *testing.T) {
+	evidence := stageCheckEvidenceFixture(t)
+	evidence[0].Observations[1].Outcome = "disputed"
+	for _, verdict := range []Verdict{VerdictApproved, VerdictRepairable, VerdictBlocked} {
+		err := ValidateStageCheckEvidence(evidence, verdict)
+		if (err == nil) != (verdict == VerdictBlocked) {
+			t.Fatalf("dispute with verdict %s: %v", verdict, err)
+		}
+	}
+}
