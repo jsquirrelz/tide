@@ -635,7 +635,7 @@ def drain_command_trace() -> list[str]:
     return [entry[:MAX_RUN_EVIDENCE_COMMAND_BYTES] for entry in bounded]
 
 
-def _record_command_trace(redacted_command: str, exit_code: int, duration_seconds: float) -> None:
+def record_command(redacted_command: str, exit_code: int, duration_seconds: float) -> None:
     """Append one compact record — the caller has ALREADY redacted
     `redacted_command` via redact.string (redact-before-record, D-09's
     ordering discipline: a secret echoed in a model-chosen command must
@@ -714,7 +714,7 @@ def run_command(command: str) -> str:
         # 126 = "command invoked cannot execute" — recorded so the floor
         # judge sees the model ATTEMPTED a git mutation (WR-04's integrity
         # signal), never a silent drop from the evidence trace.
-        _record_command_trace(redacted_command, 126, 0.0)
+        record_command(redacted_command, 126, 0.0)
         return (
             "exit_code=1\nstdout:\nstderr:\nrun_command refuses git state "
             "mutation; the orchestrator commits your worktree "
@@ -735,14 +735,14 @@ def run_command(command: str) -> str:
     except subprocess.TimeoutExpired:
         # See run_gate_command's identical handler above: TimeoutExpired is
         # not an OSError and must never escape the tool layer.
-        _record_command_trace(redacted_command, 124, time.monotonic() - started_at)
+        record_command(redacted_command, 124, time.monotonic() - started_at)
         return (
             "exit_code=124\nstdout:\nstderr:\n"
             f"command timed out after {timeout:.0f}s"
             + ("" if timeout == RUN_COMMAND_TIMEOUT_SECONDS else ": this run has no more time than that")
         )
     except OSError as exc:
-        _record_command_trace(redacted_command, 1, time.monotonic() - started_at)
+        record_command(redacted_command, 1, time.monotonic() - started_at)
         return f"exit_code=1\nstdout:\nstderr:\ncould not run command in {worktree_dir!r}: {exc}"
-    _record_command_trace(redacted_command, result.returncode, time.monotonic() - started_at)
+    record_command(redacted_command, result.returncode, time.monotonic() - started_at)
     return f"exit_code={result.returncode}\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"

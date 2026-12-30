@@ -1153,6 +1153,7 @@ func TestStageTaskNamesDisabledDispatch(t *testing.T) {
 		work    *tideprojectv1alpha3.StageTaskExecution
 		check   *tideprojectv1alpha3.StageTaskCheckExecution
 		verdict dispatch.Verdict
+		guessed string
 		reason  string
 	}{
 		"prepared executor":          {work: prepared, reason: "StageDispatchDisabled"},
@@ -1164,6 +1165,7 @@ func TestStageTaskNamesDisabledDispatch(t *testing.T) {
 		"unknown check":              {work: execution("Completed", true), check: check("Unknown", true), reason: "TaskCheckUnknown"},
 		"unknown check, enabled":     {enabled: true, work: execution("Completed", true), check: check("Unknown", true), reason: "TaskCheckUnknown"},
 		"check asks for changes":     {enabled: true, work: execution("Completed", true), check: check("Completed", true), verdict: dispatch.VerdictRepairable, reason: "TaskCheckRepairable"},
+		"check found a guess":        {enabled: true, work: execution("Completed", true), check: check("Completed", true), verdict: dispatch.VerdictRepairable, guessed: "The register decides this.", reason: "TaskCheckRepairable"},
 		"unsettled unknown check":    {enabled: true, work: execution("Completed", true), check: check("Unknown", false), reason: "TaskAcceptancePending"},
 		"settled executor, enabled":  {enabled: true, work: execution("Completed", true), reason: "TaskAcceptancePending"},
 		"no execution before launch": {reason: "StageRuntimeUnavailable"},
@@ -1176,7 +1178,7 @@ func TestStageTaskNamesDisabledDispatch(t *testing.T) {
 			if err := c.Get(ctx, client.ObjectKeyFromObject(task), task); err != nil {
 				t.Fatal(err)
 			}
-			if err := r.observeStageTaskAdmission(ctx, task, tc.verdict); err != nil {
+			if err := r.observeStageTaskAdmission(ctx, task, tc.verdict, tc.guessed); err != nil {
 				t.Fatal(err)
 			}
 			ready := meta.FindStatusCondition(task.Status.Conditions, "StageReady")
@@ -1186,6 +1188,9 @@ func TestStageTaskNamesDisabledDispatch(t *testing.T) {
 			// Stopped work names its reviewed replacement, never a pending wait.
 			if (tc.reason == "TaskCheckUnknown" || tc.reason == "TaskCheckRepairable") && !strings.Contains(ready.Message, "tide rescope stage/stage") {
 				t.Fatalf("stopped check names no replacement: %s", ready.Message)
+			}
+			if tc.guessed != "" && (!strings.Contains(ready.Message, tc.guessed) || !strings.Contains(ready.Message, "State the value in the plan")) {
+				t.Fatalf("nobody learns what the plan has to state: %s", ready.Message)
 			}
 		})
 	}

@@ -104,7 +104,7 @@ def compare(question):
 APPROVE = {"verdict": "APPROVED", "summary": "All tests pass and every requirement is met.", "findings": []}
 
 
-def check(path, variant, *, decision=APPROVE, observer=observe, comparer=compare, asked=None, confirmed=None):
+def check(path, variant, *, decision=APPROVE, observer=observe, comparer=compare, asked=None, confirmed=None, objections=None, parties=None, stated=None):
     from verifier import __main__ as entrypoint
     given = {}
 
@@ -113,6 +113,12 @@ def check(path, variant, *, decision=APPROVE, observer=observe, comparer=compare
             kwargs["usage_sink"].update(input_tokens=10, output_tokens=2, iterations=1, usage_complete=True)
             if asked is not None:
                 asked.append(prompt)
+            if "Name such a thing only if" in prompt:
+                return json.dumps({"things": parties if parties and "refuses a pass that has expired" in prompt else []})
+            if "decides this, not the work" in prompt:
+                return json.dumps(stated.pop(0))
+            if "asks for this change" in prompt:
+                return json.dumps(objections.pop(0) if objections else {"after": "The same."})
             if "Somebody claims" in prompt:
                 given[prompt] = given.get(prompt, 0) + 1
                 vote = True if confirmed is None else confirmed[given[prompt] - 1]
@@ -201,6 +207,146 @@ def test_a_blocker_is_never_approved(prepared):
     found = {"dimension": "limits", "severity": "blocker", "confidence": "high", "evidence": "The gate stays open after a power cut."}
     _, out = check(prepare("correct"), "correct", decision={**APPROVE, "findings": [found]})
     assert out["verdict"]["verdict"] == "REPAIRABLE" and out["verdict"]["findings"][0]["evidence"] == found["evidence"]
+
+
+PER_GATE = {"dimension": "gate-reasons", "severity": "blocker", "confidence": "high", "evidence": "A pass that nobody issued stays UNKNOWN_PASS when its account is closed.",
+            "suggestedFix": "Refuse every pass of a closed account with ACCOUNT_CLOSED."}
+
+
+@pytest.mark.parametrize("case", ["ruled out", "one answer", "two sentences", "nothing demanded", "no such sentence", "another reason", "blocked"])
+def test_a_change_that_the_plan_rules_out_is_not_asked_for(prepared, case):
+    # Incident: a sentence about one part was read alone, and the checker asked for the
+    # opposite of another requirement. The executor obeyed and broke what was right.
+    _, prepare = prepared
+    yes, no = {"breaks": 4, "demands": "UNKNOWN_PASS there"}, {"after": "It is refused with ACCOUNT_CLOSED."}
+    objections = {"one answer": [yes, no], "two sentences": [yes, {**yes, "breaks": 2}], "nothing demanded": [{"breaks": 4}],
+                  "no such sentence": [{**yes, "breaks": 99}]}.get(case, [yes, yes])
+    found = [PER_GATE]
+    if case == "another reason":
+        found.append({"dimension": "limits", "severity": "blocker", "confidence": "high", "evidence": "The gate stays open after a power cut."})
+    decision = {"verdict": "BLOCKED" if case == "blocked" else "REPAIRABLE", "summary": "One reason is wrong.", "findings": found}
+    _, out = check(prepare("correct"), "correct", decision=decision, objections=objections)
+    verdict, first = out["verdict"]["verdict"], out["verdict"]["findings"][0]
+    if case in ("one answer", "two sentences", "nothing demanded", "no such sentence"):
+        assert verdict == "REPAIRABLE" and first == PER_GATE
+        return
+    assert first["severity"] == "advisory" and not first["suggestedFix"]
+    assert first["evidence"].startswith('Not asked for, because the plan says: "UNKNOWN_PASS must stay visible')
+    assert verdict == {"ruled out": "APPROVED", "another reason": "REPAIRABLE", "blocked": "BLOCKED"}[case]
+    assert "The plan rules out 1 of the changes" in out["verdict"]["summary"]
+
+
+def test_a_task_is_weighed_against_what_the_plan_asks_of_others(check_input):  # noqa: F811
+    path = prepare_task(check_input, "wrong code, wrong test")
+    body = json.loads(path.read_text())
+    others = "All gates share one counter."
+    body["stageTaskCheck"]["criteria"].append({"id": "counter", "description": others})
+    path.write_text(json.dumps(body))
+    asked, opened = [], []
+
+    def observer(checklist, variant):
+        opened.append(checklist.opening())
+        observe(checklist, variant)
+
+    check(path, "wrong code, wrong test", asked=asked, observer=observer, decision={**APPROVE, "findings": [PER_GATE]})
+    first, later = [q for q in asked if "One observed result" in q and "Somebody" not in q], [q for q in asked if "Somebody" in q]
+    assert later and all(f"Other parts of the work deliver these. This part must not break them:\n" in q and others in q for q in later)
+    assert not any(others in q for q in first), "this Task does not answer for it"
+    base = body["stageTaskCheck"]["baseCommit"]
+    assert f"git_read diff --name-only {base} HEAD" in opened[0]
+
+
+@pytest.mark.parametrize("received", [True, False])
+def test_a_test_double_and_the_real_sender_can_receive_different_values(received):
+    # An adapter checked every field, then dispatched the route alone. The double
+    # received every field, and the reviewer treated that as proof of delivery.
+    demand = "Send the pass number to the register."
+    listed = Checklist([("entry", ["Count each pass."]), ("report", [demand, "The test double checks the number."])], "", "")
+    result = "The sender gets the number separately." if received else "Only the test double gets the number. The sender gets the route alone."
+
+    def ask(system, question, form):
+        if form is Comparison:
+            return form(outcome="conflicts", sentence=1, demanded="Put the number inside the route.")
+        if form is observations.Objection:
+            # Both replies named the very requirement the fix would meet.
+            return form(breaks=2, demands=demand)
+        assert form is observations.Claim
+        # Compare against the actual contract, without the first answer's invented mechanism.
+        assert "Put the number inside the route." not in question
+        assert "test double" in question.partition("Check the claim")[2]
+        assert result in question and f"sentence 2: {demand}" in question
+        return form(holds=not received, change="Deliver the number with the report.")
+
+    answer = listed._compared(ask, listed.requirements["report"], "Reporting a pass.", result)
+    assert answer.outcome == ("unconfirmed" if received else "conflicts")
+
+
+REGISTER = {"who": "The city's register", "what": "the line that reports a refused pass"}
+
+
+@pytest.mark.parametrize("case", ["nobody states it", "one answer finds it stated", "different results", "no result shows it", "nobody outside"])
+def test_the_work_cannot_vouch_for_what_somebody_else_expects(prepared, case):
+    # Incident: a request had to be signed. The instructions named the parts, the work
+    # joined them with spaces, and its test expected those spaces. The checker called
+    # that the documented form. The provider joins them without anything in between.
+    level, prepare = prepared
+    asked = []
+    no = {"result": 1, "form": "'2 EXPIRED north'", "stated": False, "left_open": "how the parts are joined"}
+    votes = {"nobody states it": [no, no], "one answer finds it stated": [no, {"result": 1, "stated": True}],
+             "different results": [no, {**no, "result": 2, "form": "'passSerial=9'"}],
+             "no result shows it": [{**no, "result": 0}]}.get(case, [])
+    _, out = check(prepare("correct"), "correct", parties=[] if case == "nobody outside" else [REGISTER], stated=votes, asked=asked)
+    decision = out["verdict"]
+    if level == "stage":
+        # Its criteria do not repeat what each Task was told, so it cannot tell a guess.
+        assert decision["verdict"] == "APPROVED" and not any("Name such a thing only if" in q for q in asked)
+        return
+    assert not votes
+    if case != "nobody states it":
+        assert decision["verdict"] == "APPROVED" and not decision["findings"]
+        return
+    first, second = [q for q in asked if "decides this, not the work" in q]
+    assert "Use the standard library only." in first and "Use the standard library only." in second
+    # A second search through all results can pick another one or miss the first entirely.
+    assert "1. refused with EXPIRED" in first and "2. refused with UNKNOWN_PASS" in first
+    assert "1. refused with EXPIRED" in second and "2. refused with UNKNOWN_PASS" not in second
+    assert "test_gate.py" in second and 'self.gate.enter(2, "north")' in second
+    first = decision["findings"][0]
+    assert decision["verdict"] == "REPAIRABLE" and (first["dimension"], first["severity"]) == ("unstated-value", "blocker")
+    assert first["evidence"].startswith("gate-reasons: The city's register decides this") and "how the parts are joined" in first["evidence"] and "worked example" in first["evidence"]
+    guessed = [o for item in out["stageTaskCheck"]["requirements"] for o in item["observations"] if "guessed" in o]
+    assert [(o["outside"], o["guessed"]) for o in guessed] == [(REGISTER["who"], "how the parts are joined")]
+
+
+def test_a_document_that_the_instructions_name_can_state_it(checklist, fixture_worktree):
+    (fixture_worktree / "docs").mkdir()
+    (fixture_worktree / "docs/register.md").write_text("A report is the number, the reason and the account, joined by nothing.")
+    git(fixture_worktree, "add", "docs/register.md")
+    git(fixture_worktree, "commit", "-q", "-m", "Describe the register")
+    ready = checklist(instructions="Report a refused pass as docs/register.md says. Write docs/report.md. An expired pass is refused with EXPIRED.")
+    ready.before = git(fixture_worktree, "rev-parse", "HEAD")
+    (fixture_worktree / "docs/register.md").write_text("joined by spaces, says the work")
+    text = ready._asked_for()
+    assert "The document docs/register.md:\nA report is the number" in text and "joined by spaces" not in text and "The document docs/report.md" not in text
+
+
+@pytest.mark.parametrize("outcome", ["agrees", "open", "conflicts"])
+def test_code_that_this_platform_does_not_run_is_named(prepared, outcome):
+    # Incident: an approval covered code for another system that no run had compiled.
+    level, prepare = prepared
+
+    def observer(checklist, variant):
+        observe(checklist, variant)
+        checklist.record("gate-opens", [seen([1], "A valid pass at a gate on another system.", "the gate opens", "self.opened += 1", kind="not run", path="gate.py")])
+
+    _, out = check(prepare("correct"), "correct", observer=observer, comparer=lambda q: {"outcome": outcome, "sentence": 1})
+    decision = out["verdict"]
+    assert decision["summary"].startswith(f"Checked on {observations.PLATFORM} only. What gate-opens ask for")
+    assert decision["verdict"] == ("REPAIRABLE" if outcome == "conflicts" else "APPROVED")
+    skipped = [f for f in decision["findings"] if f["dimension"] == "not-run"]
+    assert len(skipped) == 1 and skipped[0]["severity"] == "advisory"
+    assert "nothing shows that it works: the gate opens" in skipped[0]["evidence"]
+    assert [f["dimension"] for f in decision["findings"] if f["severity"] == "blocker"] == (["requirement"] if outcome == "conflicts" else [])
 
 
 @pytest.mark.parametrize("verdict", ["REPAIRABLE", "BLOCKED"])
@@ -301,7 +447,9 @@ def test_a_check_that_did_not_finish_accepts_nothing(prepared, fault):
 
     asked, variant = [], "right code, no test"
     code, out = check(prepare(variant), variant, observer=observer, comparer=(lambda q: "I am not sure.") if fault == "no answer" else compare, asked=asked)
-    assert code == 1 and "verdict" not in out and out["terminalReason"] == "invalid_output"
+    # The Task's work is not at fault, so its check may be repeated once.
+    assert code == 1 and "verdict" not in out and out["terminalReason"] == ("tool_failure" if level == "task" else "invalid_output")
+    assert level == "stage" or out["stageTaskCheck"]["infrastructureFailure"] == "checker_stopped"
     assert out["reason"].startswith("stage-task-check: " if level == "task" else "stage-outcome-check: ")
     if fault == "no answer" and level == "stage":
         # Its endpoint allows several questions at once. Nobody waits for the ones that are
@@ -312,14 +460,16 @@ def test_a_check_that_did_not_finish_accepts_nothing(prepared, fault):
 
 
 def test_the_comparison_sees_neither_the_work_nor_an_opinion(prepared):
-    _, prepare = prepared
+    level, prepare = prepared
     asked = []
     check(prepare("wrong code, wrong test"), "wrong code, wrong test", asked=asked)
     question = next(q for q in asked if BOTH_RULES in q)
     assert "UNKNOWN_PASS must stay visible" in question and "ACCOUNT_CLOSED" in question
     for hidden in ("assertEqual", "keeps its diagnosis", "test_gate", "All tests pass", "APPROVED", "defensible"):
         assert hidden not in question
-    assert {q.count("Situation: ") for q in asked} == {1}
+    comparisons = [q for q in asked if "Name such a thing only if" not in q]
+    assert len(asked) - len(comparisons) == (3 if level == "task" else 0)
+    assert {q.count("Situation: ") for q in comparisons} == {1}
 
 
 @pytest.mark.parametrize("votes, stands", [([True, True], True), ([True, False], False), ([False], False)])
@@ -329,12 +479,26 @@ def test_a_conflict_stands_when_two_more_answers_confirm_it(prepared, votes, sta
     asked, variant = [], "wrong code, wrong test"
     _, out = check(prepare(variant), variant, asked=asked, confirmed=votes)
     claims = [q for q in asked if "Somebody claims" in q]
-    assert len(claims) == 2 * len(votes) and all("sentence 4: UNKNOWN_PASS stays visible" in q for q in claims)
+    assert len(claims) == 2 * len(votes) and all("sentence 4: UNKNOWN_PASS must stay visible at the gate and in the report." in q for q in claims)
     assert out["verdict"]["verdict"] == ("REPAIRABLE" if stands else "APPROVED")
     assert {f["severity"] for f in out["verdict"]["findings"]} == {"blocker" if stands else "advisory"}
     records = out["stageTaskCheck" if level == "task" else "stageOutcomeCheck"]["requirements"]
     assert {o["outcome"] for item in records for o in item["observations"] if "outcome" in o} == {"conflicts" if stands else "unconfirmed"}
     assert stands or "did not confirm this" in out["verdict"]["findings"][0]["evidence"]
+
+
+@pytest.mark.parametrize("ruled_out", [True, False])
+def test_a_confirmed_conflict_must_not_ask_for_what_the_plan_rules_out(prepared, ruled_out):
+    # Incident: two answers confirmed that each part must start by itself. Only the change
+    # that this asks for, a counter for each part, shows the clash with the shared counter.
+    _, prepare = prepared
+    variant, vote = "wrong code, wrong test", {"holds": True, "change": "Give the reason that the test does not expect."}
+    objections, asked = [{"breaks": 2, "demands": "EXPIRED"}] * 2 if ruled_out else [], []
+    _, out = check(prepare(variant), variant, confirmed=[vote] * 9, objections=objections, asked=asked)
+    assert any("Give the reason that the test does not expect." in q and "asks for this change" in q for q in asked)
+    # Two records conflict in this variant. The plan's objection concerns the first one.
+    said = [f["severity"] for f in out["verdict"]["findings"] if 'Not asked for, because the plan also says: "An expired pass of an open account' in f["evidence"]]
+    assert said == (["advisory"] if ruled_out else []) and out["verdict"]["verdict"] == "REPAIRABLE"
 
 
 def test_no_envelope_can_ask_for_the_comparison_itself(prepared):
@@ -412,10 +576,11 @@ def test_one_failed_question_ends_the_others(checklist):
 
 
 def test_every_question_counts_in_the_usage(prepared):
-    _, prepare = prepared
+    level, prepare = prepared
     asked, variant = [], "right code, no test"
     _, out = check(prepare(variant), variant, asked=asked)
-    assert len(asked) == 2 and out["usage"]["inputTokens"] == 100 + 10 * len(asked) and out["usage"]["iterations"] == 1 + len(asked)
+    # Two results are in question. A Task's check also asks for each requirement who decides it.
+    assert len(asked) == (2 if level == "stage" else 5) and out["usage"]["inputTokens"] == 100 + 10 * len(asked) and out["usage"]["iterations"] == 1 + len(asked)
     assert out["usage"]["costUnknown"] is False if "costUnknown" in out["usage"] else True
 
 
@@ -467,13 +632,15 @@ def test_a_requirement_is_known_by_a_name_close_to_its_id(checklist, name, known
 
 
 def test_only_what_is_in_question_is_compared(prepared):
-    # Each question takes the model seconds. What a test pins down and nobody doubts needs none.
-    _, prepare = prepared
+    # Outside forms are a separate question. Only doubtful results need a comparison.
+    level, prepare = prepared
     asked = []
     check(prepare("correct"), "correct", asked=asked)
-    assert asked == []
+    assert len(asked) == (3 if level == "task" else 0)
+    assert all("Name such a thing only if" in q and "Situation: " not in q for q in asked)
+    asked.clear()
     check(prepare("wrong code, wrong test"), "wrong code, wrong test", asked=asked)
-    first = [q for q in asked if "Somebody claims" not in q]
+    first = [q for q in asked if "Somebody claims" not in q and "Name such a thing only if" not in q]
     assert sorted("in the report" in q.partition("One observed result.")[2].partition("Compare")[0] for q in first) == [False, True]
 
 
@@ -550,6 +717,8 @@ def test_a_task_answers_for_the_criteria_that_its_instructions_repeat(checklist)
     # What the plan demands comes first. Then the checker lists what else it was asked.
     assert "Record what you observe for requirement gate-reasons" in listed.missing()
     assert "List the other requirements" in listed.record("gate-reasons", [seen([1], "s", "r", "import unittest")]) and listed.missing()
+    # Incident: a checker made its final call three times and never heard what was left.
+    assert "- Count each entry." in listed.missing() and "- UNKNOWN_PASS must stay" not in listed.missing()
     assert "not in the instructions word for word" in listed.list(["Count every entry."]) and not listed.listed
     listed.list(["UNKNOWN_PASS must stay visible at the gate and in the report.", "Count each entry."])
     assert [item.sentences for item in listed.requirements.values()][1:] == [["Count each entry."]]

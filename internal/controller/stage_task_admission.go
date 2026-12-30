@@ -89,12 +89,13 @@ func (r *TaskReconciler) reconcileStageTaskAdmission(ctx context.Context, expect
 		}
 		return result, nil
 	}
-	return ctrl.Result{RequeueAfter: 30 * time.Second}, r.observeStageTaskAdmission(ctx, &current, "")
+	return ctrl.Result{RequeueAfter: 30 * time.Second}, r.observeStageTaskAdmission(ctx, &current, "", "")
 }
 
 // A settled, authenticated check supersedes transient status write errors.
 // Releasing a halt never converts its verdict into acceptance.
-func (r *TaskReconciler) observeStageTaskAdmission(ctx context.Context, current *tidev1.Task, verdict dispatch.Verdict) error {
+// unstated is what the check found the work to have guessed, if that ended it.
+func (r *TaskReconciler) observeStageTaskAdmission(ctx context.Context, current *tidev1.Task, verdict dispatch.Verdict, unstated string) error {
 	before := current.DeepCopy()
 	condition := metav1.Condition{Type: "ContainingAdmissionReady", Status: metav1.ConditionFalse, Reason: "ContainingAdmissionUnverified", ObservedGeneration: current.Generation}
 	if err := r.verifyStageTaskAdmission(ctx, current); err != nil {
@@ -123,6 +124,9 @@ func (r *TaskReconciler) observeStageTaskAdmission(ctx context.Context, current 
 		markStageTaskCheckObserved(current, verdict)
 		if verdict == dispatch.VerdictRepairable {
 			ready.Reason, ready.Message = taskCheckRepairable, fmt.Sprintf("Check %s asks for changes to executor attempt %d, and no further attempt started. %s", current.Status.StageCheckExecution.ID, current.Status.StageExecution.Attempt, stageTaskReplacement(current.Status.StageCheckExecution.Parent))
+			if unstated != "" {
+				ready.Message = fmt.Sprintf("Check %s: %s No further attempt starts: it could only guess again. State the value in the plan. %s", current.Status.StageCheckExecution.ID, failureText(unstated), stageTaskReplacement(current.Status.StageCheckExecution.Parent))
+			}
 		} else if halt := meta.FindStatusCondition(current.Status.Conditions, tidev1.ConditionVerifyHalt); halt != nil && halt.Status == metav1.ConditionFalse && halt.Reason == stageadmission.VerificationResolved && halt.ObservedGeneration == current.Generation {
 			ready.Reason, ready.Message = halt.Reason, halt.Message
 		}

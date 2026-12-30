@@ -72,6 +72,8 @@ def agreeing(infer: Callable[..., str]) -> Callable[..., str]:
     def run(model: Any, prompt: str, **kwargs: Any) -> str:
         if kwargs.get("role") == "compare":
             kwargs["usage_sink"].update(input_tokens=0, output_tokens=0, iterations=1, usage_complete=True)
+            if "Name such a thing only if" in prompt:
+                return '{"things": []}'
             return '{"outcome": "agrees", "sentence": 1, "demanded": "this"}'
         result = infer(model, prompt, **kwargs)
         if kwargs.get("checklist") is not None:

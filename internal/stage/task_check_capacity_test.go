@@ -53,7 +53,7 @@ func taskCheckCapacityFixture(t *testing.T, uid string, parent *tidev1.TaskStage
 
 func TestTaskCheckAncestorCapacity(t *testing.T) {
 	t.Parallel()
-	for _, scenario := range []string{"outer full", "local full", "Project full", "another Task check", "existing candidate", "unknown sibling", "settled sibling", "sibling before its merge", "merged sibling", "sibling that never merges", "sibling sent back", "deleting sibling", "other root", "missing historical parent", "active settled", "changed executor", "cycle"} {
+	for _, scenario := range []string{"outer full", "local full", "Project full", "another Task check", "existing candidate", "unknown sibling", "settled sibling", "sibling before its merge", "merged sibling", "sibling that never merges", "sibling sent back", "sibling finished first", "sibling finished later", "sibling of a replaced revision", "sibling held otherwise", "sibling never checked", "deleting sibling", "other root", "missing historical parent", "active settled", "changed executor", "cycle"} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Parallel()
 			root := tidev1.ScopeRef{Kind: kindProject, UID: "project"}
@@ -112,6 +112,25 @@ func TestTaskCheckAncestorCapacity(t *testing.T) {
 					ready.Reason, wantError = "TaskCheckRepairable", false
 				}
 				sibling.Status.Conditions = []metav1.Condition{ready}
+			case "sibling finished first", "sibling finished later", "sibling of a replaced revision", "sibling held otherwise", "sibling never checked":
+				// Incident: a Task waited 42 minutes for its check, and one that had finished
+				// 13 minutes after it went first. Both had asked again and again, and the
+				// other one happened to ask right after the check before them ended.
+				outer.Spec.Concurrency.Verifier = new(int32(2))
+				historical.Spec.Plan = &tidev1.StagePlanBinding{Revision: 1, Digest: strings.Repeat("a", 64)}
+				sibling.Status.StageCheckExecution = nil
+				task.Status.StageExecution.FinishedAt = new(metav1.NewTime(time.Unix(1010, 0)))
+				switch scenario {
+				case "sibling finished later":
+					sibling.Status.StageExecution.FinishedAt, wantError = new(metav1.NewTime(time.Unix(1011, 0))), false
+				case "sibling of a replaced revision":
+					historical.Spec.Plan.Revision, wantError = 2, false
+				case "sibling held otherwise":
+					sibling.Status.Conditions = []metav1.Condition{{Type: "Waiting", Status: metav1.ConditionTrue, Reason: "ExecutionHeld"}}
+					wantError = false
+				case "sibling never checked":
+					now, wantError = now.Add(taskTurnGrace), false
+				}
 			case "deleting sibling":
 				sibling.DeletionTimestamp = new(metav1.NewTime(time.Unix(1005, 0)))
 			case "other root":

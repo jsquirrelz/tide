@@ -320,6 +320,90 @@ def test_executor_hears_what_its_finish_step_would_reject(
     assert ("__pycache__/ledger.pyc" if scenario == "stray file" else "You have changed nothing") in asked
 
 
+NO_EMPTY_LAST_LINES = "python3 -c \"import sys; sys.exit(open('EXECUTOR_WROTE_THIS.txt').read().endswith('\\n\\n') and 'extra empty lines at EOF' or 0)\""
+
+
+@pytest.mark.parametrize("scenario", ["corrected", "passes", "cannot pass", "never the same", "no time left", "second check"])
+def test_executor_hears_that_a_declared_check_fails(
+    tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict, scenario: str
+) -> None:
+    """Incident 2026-12-29: a file ended in one empty line too many. The executor had
+    run its tests, but nobody had told it of the plan's own check, which also looks at
+    the format. Three attempts, each with a check of 10 to 20 minutes, ended on that."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    monkeypatch.delenv(tools.GATE_COMMAND_ENV, raising=False)
+    counter = tmp_path / "runs"
+    commands = {
+        "cannot pass": ["echo 'needs the work of another Task'; exit 3"],
+        "never the same": [f"echo x >> {counter}; wc -l < {counter}; exit 1"],
+        "second check": ["true", NO_EMPTY_LAST_LINES],
+    }.get(scenario, [NO_EMPTY_LAST_LINES])
+    if scenario == "no time left":
+        monkeypatch.setattr(entrypoint, "MIN_SECONDS_FOR_CHECKS", 10_000)
+    long = _tool("write_file", path="EXECUTOR_WROTE_THIS.txt", content="done\n\n")
+    right = _tool("write_file", path="EXECUTOR_WROTE_THIS.txt", content="done\n")
+    done = AIMessage(content="Finished.")
+    replies = {"passes": [right, done], "corrected": [long, done, right, done], "second check": [long, done, right, done]}.get(scenario, [long] + [done] * 20)
+    seen: list[list] = []
+
+    class Model(FakeToolCallingModel):
+        def _generate(self, messages, *args, **kwargs):
+            seen.append(messages)
+            return super()._generate(messages, *args, **kwargs)
+
+    body = _executor_envelope(envelope_in_dict, attemptID="tide-stage-task-" + "a" * 40, caps={"iterations": 40, "wallClockSeconds": 7200},
+                              verify={"gateCommand": commands[0], "commands": commands})
+    body["loopRunID"] = body["taskUID"]
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(body))
+    exit_code = entrypoint.main(
+        in_path=str(in_path),
+        termination_message_path=str(tmp_path / "termination-log"),
+        build_model=lambda env: Model(messages=iter(replies)),
+    )
+    out = json.loads((tmp_path / "out.json").read_text())
+
+    # Whatever this says, only the independent check decides about the work.
+    assert exit_code == 0 and out["terminalReason"] == "completed", out
+    assert "checks that the plan declares for this Task" in seen[0][-1].text
+    asked = [m.text for m in seen[-1] if m.type == "human"][1:]
+    if scenario in ("corrected", "second check"):
+        assert len(seen) == 4 and len(asked) == 1
+        assert "extra empty lines at EOF" in asked[0] and "exit 1" in asked[0]
+        assert (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").read_text() == "done\n"
+        assert any(c.endswith("| exit=1 | " + c.rsplit(" ", 1)[-1]) for c in out["runEvidence"]["commands"])
+    elif scenario == "cannot pass":
+        # The same failure twice, with nothing changed: it runs once and is said twice.
+        assert len(asked) == agent.MAX_OUTPUT_REMINDERS and all("needs the work of another Task" in text for text in asked)
+        assert len(out["runEvidence"]["commands"]) == 1
+    elif scenario == "never the same":
+        assert len(asked) <= agent.MAX_FINISH_REMINDERS
+    else:
+        assert len(seen) == 2 and not asked
+
+
+def test_executor_knows_the_requirements_of_the_whole_plan(tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict) -> None:
+    """Incident 2026-12-29: a check read "seed each shelf from its own list" alone and
+    asked for a counter per shelf. The plan has one counter for all shelves, in a
+    requirement that another Task was to finish. The executor did not know of it."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    seen: list[str] = []
+
+    def run(model, prompt, **_kwargs):  # noqa: ARG001
+        seen.append(prompt)
+        (fixture_worktree / "EXECUTOR_WROTE_THIS.txt").write_text("done\n")
+        return "done"
+
+    in_path = tmp_path / "in.json"
+    in_path.write_text(json.dumps(_executor_envelope(
+        envelope_in_dict, prompt="Build the shelves.\n- seed — Seed each shelf from its own list.", repairFindings=REPAIR_FINDINGS,
+        planCriteria=[{"id": "seed", "description": "Seed each shelf from its own list."}, {"id": "count", "description": "One counter is shared by all shelves."}])))
+    entrypoint.main(in_path=str(in_path), termination_message_path=str(tmp_path / "termination-log"), build_model=lambda env: object(), run_agent_fn=run)
+    assert "  - count: One counter is shared by all shelves.\n" in seen[0]
+    assert "  - seed:" not in seen[0], "the instructions hold this one already"
+    assert "keep to the requirements" in seen[0]
+
+
 @pytest.mark.parametrize("scenario", ["round limit", "repeats itself", "changed nothing", "undeclared file", "no Stage Task"])
 def test_work_left_by_a_stopped_loop_goes_to_the_check(
     tmp_path: Path, monkeypatch, fixture_worktree: Path, envelope_in_dict, scenario: str

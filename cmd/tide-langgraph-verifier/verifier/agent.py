@@ -31,13 +31,13 @@ from langchain_core.callbacks import BaseCallbackHandler, get_usage_metadata_cal
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.errors import GraphRecursionError
 
-from verifier import failures, redact, run_budget
+from verifier import failures, inference, redact, run_budget
 from verifier.executor_prompt import render_executor_system_prompt
 from verifier.inference import REQUEST_TIMEOUT_SECONDS
 from verifier.run_budget import DeadlineReached, SpendingLimitReached
 from contextlib import nullcontext
 
-from verifier.observations import CHECKER, Checklist, Claim, Comparison
+from verifier.observations import CHECKER, Checklist, Claim, Comparison, Objection, Parties, Stated
 from verifier.stage_emission import SYSTEM_PROMPT as STAGE_PLANNER_SYSTEM_PROMPT
 from verifier.stage_emission import FinalCall, PlanDraft, StagePlannerEmission
 
@@ -87,6 +87,17 @@ def begin_model_rounds(iterations: object) -> None:
 
 def round_limit() -> int:
     return _model_rounds
+
+
+# A check reads the work, then records what it sees, requirement by requirement. The 50
+# rounds of its input date from when it judged in one go, and that input is pinned.
+# What ends a check that gets nowhere is its repetition, its time and its spending.
+MIN_CHECK_ROUNDS = 300
+
+
+def begin_check_rounds() -> None:
+    global _model_rounds
+    _model_rounds = max(_model_rounds, MIN_CHECK_ROUNDS)
 
 
 def recursion_limit(messages: Sequence = ()) -> int:
@@ -154,6 +165,9 @@ _WRAP_UP = {
 # text fails closed. An executor whose finished work would be rejected is told
 # so as many times.
 MAX_OUTPUT_REMINDERS = 2
+# An executor that solves one problem and meets the next gets on. It is told of new
+# ones up to this many times in all.
+MAX_FINISH_REMINDERS = 8
 _REPEATED_TOOL_ERROR_TEXT_CHARS = 300
 
 # The internal role that compares one observation with the written requirement. No
@@ -164,11 +178,21 @@ MAX_COMPARISON_TOKENS = 6000
 # A server that cannot read the call its own model wrote may answer with a
 # server error. Only its wording tells that from a failure of the server. A
 # wrong guess costs MAX_OUTPUT_REMINDERS more requests and one repair attempt.
-_UNREAD_CALL = re.compile(r"(pars|invalid).*tool call|tool call.*(pars|invalid)", re.IGNORECASE | re.DOTALL)
+_UNREAD_CALL = re.compile(r"(pars|invalid).*tool call|tool call.*(pars|invalid)|XML syntax error", re.IGNORECASE | re.DOTALL)
 _UNREAD_REPLY = (
     "Your last reply was not read, and nothing in it was done. It was too long, or its tool call was not valid JSON. "
     "The same reply will fail again. Send a shorter one with one call. Write a long file in parts."
 )
+_ONLY_THOUGHT = (
+    "Your last reply reached its limit while you were still thinking, so nothing in it was done. You had worked out this much:\n\n"
+    "%s\n\nDo not work it out again. Act on it now: put the first part into the file with one call, at most about 150 lines, and "
+    "the next parts after it. What is still open can be settled once the code is there."
+)
+_STILL_THINKING = "they reached the output limit while the model was still thinking"
+# The start holds the design, the end the newest of the draft.
+DRAFT_HEAD_CHARS, DRAFT_TAIL_CHARS = 20_000, 60_000
+# Fewer characters of thought for each token of a reply mean that it held something else.
+_THOUGHT_CHARS_PER_TOKEN = 2
 
 
 class UnknownRoleError(Exception):
@@ -404,6 +428,22 @@ def _at_output_limit(reply: AIMessage) -> bool:
     return ended.get("finish_reason") == "length" or ended.get("stop_reason") == "max_tokens"
 
 
+def _only_thought(reply: AIMessage) -> str:
+    """The thoughts that filled a reply up to its limit, or nothing if it held more."""
+    if not _at_output_limit(reply) or reply.tool_calls or reply.invalid_tool_calls:
+        return ""
+    draft = inference.thoughts().strip()
+    if len(draft) < _THOUGHT_CHARS_PER_TOKEN * ((reply.usage_metadata or {}).get("output_tokens") or 1000):
+        return ""
+    if len(draft) <= DRAFT_HEAD_CHARS + DRAFT_TAIL_CHARS:
+        return draft
+    return f"{draft[:DRAFT_HEAD_CHARS]}\n[...]\n{draft[-DRAFT_TAIL_CHARS:]}"
+
+
+def _setting_refused(error: Exception) -> bool:
+    return getattr(getattr(error, "response", None), "status_code", None) in (400, 422)
+
+
 def _answer_unread(reply: AIMessage) -> tuple[AIMessage, list[ToolMessage]]:
     """The reply with its unreadable calls made readable, and an error for each.
     A server rejects a broken call sent back to it, and a call without an answer."""
@@ -426,7 +466,11 @@ class _UnreadReplies(AgentMiddleware):
     looks like a final answer, or the server refuses the reply with an error.
 
     A reply without any call is sent back here only for a role without a
-    structured output. The other roles are reminded of theirs."""
+    structured output. The other roles are reminded of theirs.
+
+    A reply that was all thinking comes back to any role with its own thoughts: they
+    hold what the model worked out, and it would only begin again. For the one reply
+    that follows it is asked not to think, where the server knows how."""
 
     def __init__(self, structured: bool) -> None:
         super().__init__()
@@ -434,30 +478,36 @@ class _UnreadReplies(AgentMiddleware):
 
     def wrap_model_call(self, request: Any, handler: Any) -> Any:
         lost: list = []
+        draft, quiet = "", {}
         reminders = min(MAX_OUTPUT_REMINDERS, _model_rounds - _rounds_used(request.messages) - 1)
         while True:
             refusal = ""
             try:
-                response = handler(request.override(messages=[*request.messages, *lost]))
+                response = handler(request.override(messages=[*request.messages, *lost], model_settings={**request.model_settings, **quiet}))
             except Exception as exc:  # noqa: BLE001 — any other error is raised again
+                if quiet and _setting_refused(exc):
+                    quiet = {}
+                    continue
                 if not _refused_call(exc):
                     raise
                 # No usage: what the refused reply cost stays unknown.
                 response, refusal = ModelResponse(result=[AIMessage(content="")]), str(exc)
             reply, *answers = response.result
+            draft = "" if refusal else _only_thought(reply)
+            quiet = {"reasoning_effort": "none"} if draft else {}
             readable, unread = bool(reply.tool_calls), []
             if readable or not self.structured:
                 reply, unread = _answer_unread(reply)
-            if readable or not refusal and not unread and (self.structured or not _at_output_limit(reply)):
+            if readable or not refusal and not unread and not draft and (self.structured or not _at_output_limit(reply)):
                 return dataclasses.replace(response, result=[*lost, reply, *answers, *unread])
             if reminders <= 0:
                 break
             reminders -= 1
             if not unread:
                 reply = reply if reply.text else reply.model_copy(update={"content": "(no text)"})
-                unread = [HumanMessage(_UNREAD_REPLY)]
+                unread = [HumanMessage(_ONLY_THOUGHT % draft if draft else _UNREAD_REPLY)]
             lost += [reply, *unread]
-        raise UnreadReplyError(_rounds_used(lost) + 1, refusal or "a tool call was cut off or was not valid JSON")
+        raise UnreadReplyError(_rounds_used(lost) + 1, refusal or (_STILL_THINKING if draft else "a tool call was cut off or was not valid JSON"))
 
 
 class _PlanCalls(AgentMiddleware):
@@ -697,8 +747,8 @@ def build_agent_for_role(
     tools, registered_format = ROLE_REGISTRY[role][0], _registered_format(role, level)
     if response_format is None:
         response_format = registered_format
-    elif role == COMPARE and response_format.schema in (Comparison, Claim):
-        pass  # its two questions, each with its own form of answer
+    elif role == COMPARE and response_format.schema in (Comparison, Claim, Objection, Parties, Stated):
+        pass  # its questions, each with its own form of answer
     elif not (level == "stage" and role in ("planner", "verifier") and isinstance(response_format, ToolStrategy)
               and isinstance(response_format.schema, type) and issubclass(response_format.schema, registered_format.schema)):
         # A dispatch may only narrow its own schema: a Stage outcome check to
@@ -895,8 +945,8 @@ def run_agent(
 
     finish_problem says what is wrong with the work of a role that has no
     structured output, once that role replies that it is done. The reply goes
-    back with the problem, so the model can still fix it, MAX_OUTPUT_REMINDERS
-    times at most.
+    back with the problem, so the model can still fix it: MAX_OUTPUT_REMINDERS
+    times with the same problem, and MAX_FINISH_REMINDERS times in all.
 
     checklist is the record of an independent check. Its contract is the system prompt,
     `prompt` and the first requirement go in as the user's messages.
@@ -993,8 +1043,9 @@ def run_agent(
         messages: list = [{"role": "user", "content": prompt}]
         if checklist is not None:
             # A message of its own: the subject may end in a document that somebody parses.
-            messages.append({"role": "user", "content": checklist.next()})
+            messages.append({"role": "user", "content": checklist.opening()})
         reminders = MAX_OUTPUT_REMINDERS
+        problems: list[str] = []
         result: dict[str, Any] | None = None
         progress = _ModelProgress(role)
         with get_usage_metadata_callback() as usage_callback:
@@ -1020,11 +1071,14 @@ def run_agent(
                         reminder = ""
                         if response_format:
                             reminder = _missing_output(response_format.schema, result, draft)
-                        elif finish_problem:
+                            reminders -= 1
+                        elif finish_problem and len(problems) < MAX_FINISH_REMINDERS:
                             reminder = finish_problem()
+                            problems.append(reminder)
+                            if problems[-MAX_OUTPUT_REMINDERS - 1:] == [reminder] * (MAX_OUTPUT_REMINDERS + 1):
+                                break  # The model knows it and cannot or will not solve it.
                         if not reminder:
                             break
-                        reminders -= 1
                         messages = _with_reminder(result["messages"], reminder)
                         # A failure from here on has no complete transcript.
                         result = None

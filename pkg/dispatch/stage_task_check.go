@@ -36,6 +36,9 @@ type StageTaskCheckContext struct {
 type StageTaskCommandResult struct {
 	Command  string `json:"command"`
 	ExitCode int    `json:"exitCode"`
+	// OutputTail is the end of a failed command's redacted output, which holds the
+	// reason. A command that passed carries none.
+	OutputTail string `json:"outputTail,omitempty"`
 }
 
 // StageTaskArtifactCheck hashes regular committed bytes at CheckedCommit.
@@ -47,6 +50,10 @@ type StageTaskArtifactCheck struct {
 // TaskCheckInferenceTransport marks an interrupted model call after the
 // independent worker revalidated its checkpoint. It conveys no verdict.
 const TaskCheckInferenceTransport = "inference_transport"
+
+// TaskCheckStopped marks a check that ended itself without a verdict, for example
+// because its model repeated a refused call. It judged nothing about the work.
+const TaskCheckStopped = "checker_stopped"
 
 // StageTaskCheckResult is evidence from the native check worker, never Task
 // acceptance by itself. The controller must authenticate the stopped Job,

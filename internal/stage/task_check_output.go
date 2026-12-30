@@ -132,7 +132,7 @@ func validateTaskCheckResult(input *TaskCheckInput, e *tidev1.StageTaskCheckExec
 	if !reflect.DeepEqual(result.StageTaskCheckContext, *envelope.StageTaskCheck) || result.JobUID != e.JobUID || len(result.Commands) > 17 || len(result.Artifacts) > 64 {
 		return fmt.Errorf("task check output differs from retained independent input or Job")
 	}
-	if result.InfrastructureFailure != "" && !taskCheckTransportFailure(out) {
+	if result.InfrastructureFailure != "" && !taskCheckJudgedNothing(out) {
 		return fmt.Errorf("task check infrastructure failure conflicts with terminal evidence")
 	}
 	if out.ExitCode == 0 && (out.Verdict == nil || out.Verdict.Verdict != dispatch.VerdictApproved && out.Verdict.Verdict != dispatch.VerdictRepairable && out.Verdict.Verdict != dispatch.VerdictBlocked || !validRootCommit(result.CheckedCommit) || out.Git == nil || out.Git.HeadSHA != result.CheckedCommit) {
@@ -165,10 +165,11 @@ func ReadRuntimeTaskCheckOutput(ctx context.Context, workspace string, repo *gog
 }
 
 // A generic tool failure also covers invalid input and damaged worktrees.
-// Only the worker's bound transport failure may authorize another check.
-func taskCheckTransportFailure(out dispatch.EnvelopeOut) bool {
+// Only the worker's bound receipt of a failure that says nothing about the work
+// may authorize another check.
+func taskCheckJudgedNothing(out dispatch.EnvelopeOut) bool {
 	c := out.StageTaskCheck
-	return c != nil && c.InfrastructureFailure == dispatch.TaskCheckInferenceTransport &&
+	return c != nil && (c.InfrastructureFailure == dispatch.TaskCheckInferenceTransport || c.InfrastructureFailure == dispatch.TaskCheckStopped) &&
 		out.ExitCode == 1 && out.TerminalReason == dispatch.TerminalReasonToolFailure &&
 		out.Verdict == nil && out.Git == nil && c.IntegrationGateResult == nil &&
 		len(c.Commands) == 0 && len(c.Artifacts) == 0 && validRootCommit(c.CheckedCommit)
@@ -210,8 +211,8 @@ func VerifyTaskCheckRetry(ctx context.Context, repo *gogit.Repository, task *tid
 		if out.Usage.CostUnknown {
 			charge = max(charge, e.Reservation.Cents)
 		}
-		if !taskCheckTransportFailure(out) || charge != *e.SettledCostCents {
-			return false, fmt.Errorf("task check retry requires an exactly charged inference transport failure")
+		if !taskCheckJudgedNothing(out) || charge != *e.SettledCostCents {
+			return false, fmt.Errorf("task check retry requires an exactly charged failure that judged nothing")
 		}
 		c := out.StageTaskCheck
 		ref, err := observed.Reference(taskCheckpointRef(e.ID), false)

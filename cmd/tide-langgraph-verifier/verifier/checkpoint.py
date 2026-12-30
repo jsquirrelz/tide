@@ -95,6 +95,13 @@ class Progress:
                 seen.append((entry,))
         return seen
 
+    def state(self) -> list[tuple] | None:
+        """The declared files as they are now, to compare with a later look, or nothing."""
+        try:
+            return self._look()
+        except commit.CommitError:
+            return None
+
     def _changed(self) -> bool:
         """Whether the declared files changed since this was last asked."""
         if not self.touched():

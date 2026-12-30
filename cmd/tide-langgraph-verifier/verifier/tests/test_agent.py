@@ -429,6 +429,7 @@ def _server_error(status: int, message: str) -> openai.APIStatusError:
 # What becomes of a reply that reaches the output limit inside a tool call.
 UNREAD_REPLIES = {
     "refused by Ollama": _server_error(500, 'llama-server returned invalid tool call arguments for "run_command": unexpected end of JSON input'),
+    "refused by its XML reader": _server_error(500, "XML syntax error on line 13: unexpected EOF"),
     "refused by another parser": _server_error(500, "error parsing tool call: raw='{bad'"),
     "sent as it is": _reply(broken=("run_command", '{"command": "cat > led')),
     "left out by an OpenAI server": _reply().model_copy(update={"response_metadata": {"finish_reason": "length"}}),

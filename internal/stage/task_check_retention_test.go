@@ -85,7 +85,7 @@ func prepareTaskCheckRetention(t *testing.T, source client.Client, originalRepo 
 func assertTaskCheckRetention(t *testing.T, source client.Client, originalRepo *gogit.Repository, original *tidev1.Task, integration TaskIntegrationEvidence, verification TaskVerificationEvidence) {
 	t.Helper()
 	fixture := prepareTaskCheckRetention(t, source, originalRepo, original, integration.BaseCommit)
-	for _, scenario := range []string{"approved", "repairable", "tool failure", "Unknown", "lost output response", "lost archive response", "conflicting charge", "missing charge", "stale owner", "missing authority", "changed owner", "deleting owner", "missing executor archive", "missing output", "symbolic archive", "inventory changed", "union bound", "unarchived acknowledged", "deleted owner", "replacement", "intent replacement", "lost replacement response", "executor replacement", "lost publication response", "fractional completion", "unstarted failure"} {
+	for _, scenario := range []string{"approved", "repairable", "guessed value", "tool failure", "Unknown", "lost output response", "lost archive response", "conflicting charge", "missing charge", "stale owner", "missing authority", "changed owner", "deleting owner", "missing executor archive", "missing output", "symbolic archive", "inventory changed", "union bound", "unarchived acknowledged", "deleted owner", "replacement", "intent replacement", "lost replacement response", "executor replacement", "lost publication response", "fractional completion", "unstarted failure"} {
 		t.Run("check retention/"+scenario, func(t *testing.T) {
 			t.Parallel()
 			ctx := context.Background()
@@ -116,6 +116,13 @@ func assertTaskCheckRetention(t *testing.T, source client.Client, originalRepo *
 			if scenario == "repairable" {
 				out.Verdict.Verdict = dispatch.VerdictRepairable
 				out.StageTaskCheck.Commands[0].ExitCode = 7
+				out.StageTaskCheck.Commands[0].OutputTail = "result.txt: extra empty lines at EOF"
+				out.Verdict.Findings = []dispatch.Finding{{Severity: "advisory", Evidence: "Another look at the text did not confirm this."}}
+			}
+			if scenario == "guessed value" {
+				// The executor cannot know what somebody outside expects, so no attempt follows.
+				out.Verdict.Verdict = dispatch.VerdictRepairable
+				out.Verdict.Findings = []dispatch.Finding{{Severity: "blocker", Dimension: "requirement", Evidence: "sub adds"}, {Severity: "blocker", Dimension: "unstated-value", Evidence: "The register decides this."}}
 			}
 			if scenario == "tool failure" {
 				out.ExitCode = 1
@@ -265,7 +272,7 @@ func assertTaskCheckRetention(t *testing.T, source client.Client, originalRepo *
 				}
 				t.Fatalf("check archive exact evidence: ref=%t ancestry=%t execution=%t\nactual=%#v\nexpected=%#v", reflect.DeepEqual(saved, ref), reflect.DeepEqual(record.Ancestry, input.Ancestry), reflect.DeepEqual(record.Execution, *e), record.Execution, *e)
 			}
-			if scenario == "approved" || scenario == "repairable" || scenario == "tool failure" || scenario == "Unknown" {
+			if scenario == "approved" || scenario == "repairable" || scenario == "guessed value" || scenario == "tool failure" || scenario == "Unknown" {
 				assertCheckedTaskRepair(t, api, repo, task, input, scenario)
 			}
 			writer.AuthorName = "Changed configuration"

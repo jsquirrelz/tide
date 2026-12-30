@@ -57,7 +57,7 @@ func assertCheckedTaskRepair(t *testing.T, source client.Client, original *gogit
 	if err != nil {
 		t.Fatal(err)
 	}
-	if repair.StartCommit != out.Git.HeadSHA || len(repair.Findings) != 1 || !strings.HasPrefix(repair.Findings[0].Summary, "Failed check (exit 7): ") {
+	if repair.StartCommit != out.Git.HeadSHA || len(repair.Findings) != 1 || !strings.HasPrefix(repair.Findings[0].Summary, "Failed check (exit 7). Its output ends with:\nresult.txt: extra empty lines at EOF\n") {
 		t.Fatalf("repair lost the rejected commit or the failed command: %+v", repair)
 	}
 	for name, changed := range map[string]TaskRepairSource{
@@ -76,11 +76,12 @@ func assertCheckedTaskRepair(t *testing.T, source client.Client, original *gogit
 		t.Fatal("repair crossed a Stage revision", err)
 	}
 
-	next, err := newTaskInput(ctx, api, repo, task, input.Provider, input.Image, input.Caps, false, &rejected)
+	assertRetainedTaskRepair(t, source, original, settled, input, rejected)
+	next, err := newTaskInput(ctx, api, repo, task, input.Provider, input.Image, input.Caps, false, &rejected, taskInputVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if next.Version != taskRepairInputVersion || next.BaseCommit != input.BaseCommit || next.StartCommit() != out.Git.HeadSHA || input.StartCommit() != input.BaseCommit || next.Prompt != input.Prompt || !reflect.DeepEqual(next.Spec, input.Spec) {
+	if next.Version != taskInputVersion || next.BaseCommit != input.BaseCommit || next.StartCommit() != out.Git.HeadSHA || input.StartCommit() != input.BaseCommit || next.Prompt != input.Prompt || !reflect.DeepEqual(next.Spec, input.Spec) {
 		t.Fatal("repair input changed the approved Task or its base")
 	}
 	assertTaskRepairDecoding(t, next)
@@ -106,11 +107,51 @@ func assertCheckedTaskRepair(t *testing.T, source client.Client, original *gogit
 	if !reflect.DeepEqual(envelope.RepairFindings, repair.Findings) || envelope.Prompt != input.Prompt || envelope.Branch != input.Branch {
 		t.Fatal("repair findings did not reach the executor beside its approved prompt")
 	}
+	commands, _, err := TaskAcceptanceContract(stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if envelope.Verify == nil || envelope.Verify.GateCommand != commands[0] || !reflect.DeepEqual(envelope.Verify.Commands, commands) || len(envelope.PlanCriteria) != len(input.ParentPlan.Acceptance) {
+		t.Fatal("the executor does not know the checks and the requirements that decide about its work")
+	}
 	if err := repo.Storer.RemoveReference(taskCheckSettlementReference(string(task.UID), rejected.CheckID)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := VerifyCurrentTaskInput(ctx, api, repo, current, input.Provider, input.Image, input.Caps); err == nil {
 		t.Fatal("repair input verified without the check that asked for it")
+	}
+}
+
+// An upgrade must not strand a repair that began before it. Its retained input still
+// rebuilds to the same bytes, and its Job still gets the same envelope.
+func assertRetainedTaskRepair(t *testing.T, source client.Client, original *gogit.Repository, settled *tidev1.Task, input *TaskInput, rejected TaskRepairSource) {
+	t.Helper()
+	ctx := context.Background()
+	api, repo := isolateTaskAcceptanceFixture(t, source, original, input)
+	task := settled.DeepCopy()
+	if err := api.Get(ctx, client.ObjectKeyFromObject(task), task); err != nil {
+		t.Fatal(err)
+	}
+	rejected.version = taskRepairInputVersion
+	earlier, err := newTaskInput(ctx, api, repo, task, input.Provider, input.Image, input.Caps, false, &rejected, taskRepairInputVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := TaskIntentWriter{Reader: api, Status: api.Status(), Repository: repo, AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid", Check: func(context.Context, *tidev1.Task, *TaskInput) error { return nil }}
+	current, err := writer.Ensure(ctx, task, earlier, 2, metav1.NewTime(time.Unix(2900, 0)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := VerifyCurrentTaskInput(ctx, api, repo, current, input.Provider, input.Image, input.Caps)
+	if err != nil || stored.Version != taskRepairInputVersion || len(stored.Repair.Findings) != 2 || !strings.HasPrefix(stored.Repair.Findings[0].Summary, "Failed check (exit 7): ") {
+		t.Fatal("a repair from before the upgrade no longer rebuilds", err)
+	}
+	envelope, err := stored.Envelope(current.Status.StageExecution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if envelope.Verify != nil || envelope.PlanCriteria != nil {
+		t.Fatal("the envelope of a Job from before the upgrade changed")
 	}
 }
 
@@ -121,12 +162,15 @@ func assertTaskRepairDecoding(t *testing.T, input *TaskInput) {
 		t.Fatal(err)
 	}
 	for scenario, change := range map[string]func(*TaskInput){
-		"valid":            func(*TaskInput) {},
-		"unversioned":      func(in *TaskInput) { in.Version = 3 },
-		"missing":          func(in *TaskInput) { in.Repair = nil },
-		"no findings":      func(in *TaskInput) { in.Repair.Findings = nil },
-		"blank finding":    func(in *TaskInput) { in.Repair.Findings[0].Summary = " " },
-		"unbound finding":  func(in *TaskInput) { in.Repair.Findings[0].Summary = strings.Repeat("a", taskRepairFindingMaxBytes+1) },
+		"valid":           func(*TaskInput) {},
+		"unversioned":     func(in *TaskInput) { in.Version = 3 },
+		"missing":         func(in *TaskInput) { in.Version, in.Repair = taskRepairInputVersion, nil },
+		"no findings":     func(in *TaskInput) { in.Repair.Findings = nil },
+		"blank finding":   func(in *TaskInput) { in.Repair.Findings[0].Summary = " " },
+		"unbound finding": func(in *TaskInput) { in.Repair.Findings[0].Summary = strings.Repeat("a", failedCommandMaxBytes+1) },
+		"earlier bound": func(in *TaskInput) {
+			in.Version, in.Repair.Findings[0].Summary = taskRepairInputVersion, strings.Repeat("a", taskRepairFindingMaxBytes+1)
+		},
 		"missing executor": func(in *TaskInput) { in.Repair.ExecutorID = "" },
 		"start commit":     func(in *TaskInput) { in.Repair.StartCommit = "main" },
 	} {
@@ -166,13 +210,13 @@ func TestFailedTaskRepair(t *testing.T) {
 	}{
 		"reason":                {input: first, out: dispatch.EnvelopeOut{Reason: "declared-output-paths-violation: stray.txt", Usage: used}, start: "base", findings: 1, summary: "The previous attempt failed: declared-output-paths-violation: stray.txt"},
 		"terminal reason only":  {input: first, out: dispatch.EnvelopeOut{TerminalReason: dispatch.TerminalReasonToolFailure, Usage: used}, start: "base", findings: 1, summary: "The previous attempt failed: " + string(dispatch.TerminalReasonToolFailure)},
-		"after a rejected work": {input: second, out: dispatch.EnvelopeOut{Reason: "no changes", Usage: used}, start: "rejected", findings: repairFindingsMaxCount, summary: "The previous attempt failed: no changes"},
+		"after a rejected work": {input: second, out: dispatch.EnvelopeOut{Reason: "no changes", Usage: used}, start: "rejected", findings: repairFindingsMaxCount + 1, summary: "The previous attempt failed: no changes"},
 		"provider failure":      {input: first, out: dispatch.EnvelopeOut{Reason: dispatch.ProviderFailureReasonPrefix + " agent-error", Usage: used}},
 		"billing exhaustion":    {input: first, out: dispatch.EnvelopeOut{Reason: dispatch.BillingHaltReasonPrefix + " agent-error", Usage: used}},
 		"model never ran":       {input: first, out: dispatch.EnvelopeOut{Reason: "invalid envelope"}},
 
 		"out of time": {input: first, out: dispatch.EnvelopeOut{Reason: "wall-clock-exhausted: used 1140 of its 1200 seconds", Usage: used}, start: "base", findings: 1, summary: "The previous attempt failed: wall-clock-exhausted: used 1140 of its 1200 seconds"},
-		"out of time with a checkpoint": {input: second, progress: saved, out: dispatch.EnvelopeOut{Reason: "wall-clock-exhausted: used 1140 of its 1200 seconds", Usage: used}, start: "saved", findings: repairFindingsMaxCount,
+		"out of time with a checkpoint": {input: second, progress: saved, out: dispatch.EnvelopeOut{Reason: "wall-clock-exhausted: used 1140 of its 1200 seconds", Usage: used}, start: "saved", findings: repairFindingsMaxCount + 1,
 			summary: "The previous attempt was cut off and left unchecked changes to 2 declared files, which this one starts from. It ended with: wall-clock-exhausted: used 1140 of its 1200 seconds"},
 		"out of time again without new work": {input: third, out: dispatch.EnvelopeOut{Reason: "wall-clock-exhausted: x", Usage: used}, start: "saved", findings: 2, summary: "The previous attempt failed: wall-clock-exhausted: x"},
 		"killed with a checkpoint": {input: first, progress: saved, out: dispatch.EnvelopeOut{Reason: "terminal Stage Task has no usable output"}, start: "saved", findings: 1,
@@ -185,7 +229,7 @@ func TestFailedTaskRepair(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			tc.out.ExitCode = 1
-			repair, err := failedTaskRepair(tc.input, tidev1.StageTaskExecution{ID: "failed"}, tc.out, tc.progress)
+			repair, err := failedTaskRepair(tc.input, tidev1.StageTaskExecution{ID: "failed"}, tc.out, tc.progress, taskInputVersion)
 			if tc.start == "" {
 				if !errors.Is(err, ErrTaskNotRepairable) || repair != nil {
 					t.Fatal("a failure outside the work spent a repair", err)
@@ -198,11 +242,61 @@ func TestFailedTaskRepair(t *testing.T) {
 			if repair.ExecutorID != "failed" || repair.CheckID != "" || repair.StartCommit != tc.start || len(repair.Findings) != tc.findings || repair.Findings[0].Summary != tc.summary {
 				t.Fatalf("failed attempt's repair: %+v", repair)
 			}
+			if earlier, err := failedTaskRepair(tc.input, tidev1.StageTaskExecution{ID: "failed"}, tc.out, tc.progress, taskRepairInputVersion); err != nil || len(earlier.Findings) != min(tc.findings, repairFindingsMaxCount) {
+				t.Fatal("a repair from before the upgrade no longer rebuilds", err)
+			}
 			// Work that a check rejected may not be handed in again as it is.
 			if repair.Unchecked != (tc.start == "saved") {
 				t.Fatal("repair is wrong about whether a check saw its start", repair.Unchecked)
 			}
 		})
+	}
+}
+
+// Incident 2026-12-29: a format check failed on one empty line at the end of a file.
+// The repair heard of the command and of nine remarks, not of the line, and failed on
+// it again. Two of the remarks had not been confirmed and asked for wrong changes.
+func TestTaskCheckCauses(t *testing.T) {
+	t.Parallel()
+	command := "run " + strings.Repeat("c", 3000)
+	output := strings.Repeat("compiling\n", 300) + "items.txt: extra empty lines at EOF\nformat check failed"
+	remark := dispatch.Finding{Severity: "advisory", Dimension: "requirement", Evidence: "Another look at the text did not confirm this."}
+	out := dispatch.EnvelopeOut{
+		Verdict: &dispatch.GateDecision{Verdict: dispatch.VerdictRepairable, Findings: []dispatch.Finding{
+			remark, {Severity: "blocker", Dimension: "requirement", Evidence: "sub adds", SuggestedFix: "subtract"}, remark,
+			{Severity: "blocker", Dimension: "gate-command", Evidence: "command 'run' exited with exit_code=1"}}},
+		StageTaskCheck: &dispatch.StageTaskCheckResult{
+			Commands:              []dispatch.StageTaskCommandResult{{Command: "passes"}, {Command: command, ExitCode: 1, OutputTail: output}},
+			IntegrationGateResult: &dispatch.StageTaskCommandResult{Command: "gate", ExitCode: 3}},
+	}
+	got := taskCheckCauses(out)
+	if len(got) != 3 {
+		t.Fatalf("causes: %+v", got)
+	}
+	failed := got[0].Summary
+	if !strings.HasPrefix(failed, "Failed check (exit 1). Its output ends with:\n") || !strings.Contains(failed, "items.txt: extra empty lines at EOF\nformat check failed\nThe command: run ccc") || len(failed) > failedCommandMaxBytes {
+		t.Fatalf("the reason of the failure is not told: %d bytes, %q", len(failed), failed)
+	}
+	if got[1].Summary != "Failed integration gate (exit 3): gate" || got[2].Summary != "sub adds Suggested fix: subtract" {
+		t.Fatalf("causes: %+v", got[1:])
+	}
+	// The Stage's own repair has less room: the reason goes before the command.
+	if short := FailedCommandCause("Failed check", out.StageTaskCheck.Commands[1], 120); len(short) > 120 || !strings.HasSuffix(short, "format check failed") {
+		t.Fatalf("short cause: %q", short)
+	}
+
+	many := out
+	many.Verdict = &dispatch.GateDecision{Verdict: dispatch.VerdictRepairable}
+	for range taskRepairFindingsMaxCount + 5 {
+		many.Verdict.Findings = append(many.Verdict.Findings, dispatch.Finding{Severity: "blocker", Evidence: "wrong"})
+	}
+	if got := taskCheckCauses(many); len(got) != taskRepairFindingsMaxCount {
+		t.Fatalf("%d causes", len(got))
+	}
+	// A check that asks for changes without a blocker still says what it saw.
+	out.Verdict.Findings, out.StageTaskCheck = []dispatch.Finding{remark}, &dispatch.StageTaskCheckResult{}
+	if got := taskCheckCauses(out); len(got) != 1 || got[0].Summary != remark.Evidence {
+		t.Fatalf("remarks: %+v", got)
 	}
 }
 

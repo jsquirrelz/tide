@@ -66,31 +66,31 @@ type TaskInput struct {
 // NewTaskInput verifies current containing admission, approval and executable
 // base using an authoritative reader. The snapshot grants no dispatch authority.
 func NewTaskInput(ctx context.Context, reader client.Reader, repo *gogit.Repository, task *tidev1.Task, provider dispatch.ProviderSpec, image string, caps dispatch.Caps) (*TaskInput, error) {
-	return newTaskInput(ctx, reader, repo, task, provider, image, caps, false, nil)
+	return newTaskInput(ctx, reader, repo, task, provider, image, caps, false, nil, taskInputVersion)
 }
 
 // NewTaskExecutorInput also checks holds and every ancestor executor ceiling.
 // The caller must hold the Project Lease and separately verify financial
 // authority. No observation is shared between calls or across writes.
 func NewTaskExecutorInput(ctx context.Context, reader client.Reader, repo *gogit.Repository, task *tidev1.Task, provider dispatch.ProviderSpec, image string, caps dispatch.Caps) (*TaskInput, error) {
-	return newTaskInput(ctx, reader, repo, task, provider, image, caps, true, nil)
+	return newTaskInput(ctx, reader, repo, task, provider, image, caps, true, nil, taskInputVersion)
 }
 
 // NewTaskRepairInput is NewTaskExecutorInput for the attempt after source.
 func NewTaskRepairInput(ctx context.Context, reader client.Reader, repo *gogit.Repository, task *tidev1.Task, provider dispatch.ProviderSpec, image string, caps dispatch.Caps, source TaskRepairSource) (*TaskInput, error) {
-	return newTaskInput(ctx, reader, repo, task, provider, image, caps, true, &source)
+	return newTaskInput(ctx, reader, repo, task, provider, image, caps, true, &source, taskInputVersion)
 }
 
-func newTaskInput(ctx context.Context, reader client.Reader, repo *gogit.Repository, task *tidev1.Task, provider dispatch.ProviderSpec, image string, caps dispatch.Caps, executor bool, source *TaskRepairSource) (*TaskInput, error) {
+func newTaskInput(ctx context.Context, reader client.Reader, repo *gogit.Repository, task *tidev1.Task, provider dispatch.ProviderSpec, image string, caps dispatch.Caps, executor bool, source *TaskRepairSource, version int) (*TaskInput, error) {
 	return observeNativeRead(ctx, repo, func(observed *gogit.Repository) (*TaskInput, error) {
-		return newObservedTaskInput(ctx, reader, observed, task, provider, image, caps, executor, source)
+		return newObservedTaskInput(ctx, reader, observed, task, provider, image, caps, executor, source, version)
 	})
 }
 
 // One read-only construction shares bounded native proofs across recursive
 // prerequisites. Fresh API fences remain inside; native objects and references
 // are authenticated before success and retained only for this observation.
-func newObservedTaskInput(ctx context.Context, reader client.Reader, repo *gogit.Repository, task *tidev1.Task, provider dispatch.ProviderSpec, image string, caps dispatch.Caps, executor bool, source *TaskRepairSource) (*TaskInput, error) {
+func newObservedTaskInput(ctx context.Context, reader client.Reader, repo *gogit.Repository, task *tidev1.Task, provider dispatch.ProviderSpec, image string, caps dispatch.Caps, executor bool, source *TaskRepairSource, version int) (*TaskInput, error) {
 	ctx, _ = withAcceptanceReads(ctx)
 	ancestry, inventory, err := readTaskAdmission(ctx, reader, repo, task)
 	if err != nil {
@@ -108,7 +108,7 @@ func newObservedTaskInput(ctx context.Context, reader client.Reader, repo *gogit
 	if err != nil {
 		return nil, err
 	}
-	input := &TaskInput{Version: 3, Prerequisites: prerequisites, Namespace: task.Namespace, Task: tidev1.ScopeRef{Kind: kindTask, Name: task.Name, UID: string(task.UID)}, Spec: *task.Spec.DeepCopy(), ParentPlan: parent.Spec.Plan.DeepCopy(), Admission: parent.Status.AdmittedRevision.DeepCopy(), PromptRef: tidev1.StageArtifactRef{Path: task.Spec.PromptPath, Commit: parent.Spec.Plan.ChildrenManifest.Commit, SHA256: plannerInputDigest(prompt), SourceUID: string(parent.UID)}, Prompt: string(prompt), BaseCommit: base, Branch: ancestry.Project.Status.Git.BranchName, Policy: ResolvePolicy(ancestry.PolicyLayers()...), Provider: provider, Image: image, Caps: caps}
+	input := &TaskInput{Version: version, Prerequisites: prerequisites, Namespace: task.Namespace, Task: tidev1.ScopeRef{Kind: kindTask, Name: task.Name, UID: string(task.UID)}, Spec: *task.Spec.DeepCopy(), ParentPlan: parent.Spec.Plan.DeepCopy(), Admission: parent.Status.AdmittedRevision.DeepCopy(), PromptRef: tidev1.StageArtifactRef{Path: task.Spec.PromptPath, Commit: parent.Spec.Plan.ChildrenManifest.Commit, SHA256: plannerInputDigest(prompt), SourceUID: string(parent.UID)}, Prompt: string(prompt), BaseCommit: base, Branch: ancestry.Project.Status.Git.BranchName, Policy: ResolvePolicy(ancestry.PolicyLayers()...), Provider: provider, Image: image, Caps: caps}
 	for _, ancestor := range ancestry.Stages {
 		input.Ancestry = append(input.Ancestry, TaskInputAncestor{Stage: tidev1.ScopeRef{Kind: kindStage, Name: ancestor.Name, UID: string(ancestor.UID)}, Parent: ancestor.Spec.ParentRef})
 	}
@@ -122,7 +122,6 @@ func newObservedTaskInput(ctx context.Context, reader client.Reader, repo *gogit
 		if err := requireCommitContains(ctx, repo, input.Repair.StartCommit, base); err != nil {
 			return nil, fmt.Errorf("task repair start does not contain the Task base: %w", err)
 		}
-		input.Version = taskRepairInputVersion
 	}
 	raw, err := encodeTaskInput(input)
 	if err != nil {
@@ -232,7 +231,7 @@ func validateTaskInput(input *TaskInput) error {
 }
 
 func validTaskInputIdentity(input *TaskInput) bool {
-	return input != nil && input.Version >= 1 && input.Version <= taskRepairInputVersion && input.Task.Kind == kindTask && boundedText(input.Task.Name, 253) && boundedText(input.Task.UID, 128) && boundedText(input.Namespace, 63) && validRootCommit(input.BaseCommit) && boundedText(input.Branch, 253)
+	return input != nil && input.Version >= 1 && input.Version <= taskInputVersion && input.Task.Kind == kindTask && boundedText(input.Task.Name, 253) && boundedText(input.Task.UID, 128) && boundedText(input.Namespace, 63) && validRootCommit(input.BaseCommit) && boundedText(input.Branch, 253)
 }
 
 func validateTaskInputRuntime(input *TaskInput) error {

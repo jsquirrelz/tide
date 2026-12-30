@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from verifier import __main__ as entrypoint, envelope, inference
+from verifier import __main__ as entrypoint, agent, envelope, inference
 from .conftest import _repo_root, FIXTURE_BASE_BRANCH, plan_calls
 
 STAGE_PROPOSAL = {
@@ -256,6 +256,57 @@ def test_real_entrypoint_sdk_role_graphs(tmp_path, fixture_worktree, envelope_in
         assert out["stageProposal"] == STAGE_PROPOSAL
     else:
         assert out["verdict"]["verdict"] == "APPROVED"
+
+
+DRAFT = "The ledger needs three functions. " * 400 + "def total(rows): return sum(rows)"
+
+
+@pytest.mark.parametrize("case", ["acts on it", "setting refused", "a lost call", "only thinks", "a planner"])
+def test_a_reply_that_was_all_thinking_is_not_lost(tmp_path, fixture_worktree, envelope_in_dict, monkeypatch, case):
+    """Incident 2026-12-29: a model worked out a whole file in its thoughts and reached
+    the limit of a reply before it wrote a line. The worker took that for a broken tool
+    call and dropped the thoughts, so the model began again. Six replies of two attempts,
+    45 minutes in all, ended like this and left nothing behind."""
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    provider, requests = provider_fixture(), []
+    # A line of text can follow the thoughts before the limit ends the reply.
+    thought = {"role": "assistant", "content": "I'll write the ledger." if case == "setting refused" else "", "reasoning": DRAFT if case != "a lost call" else "Now the file."}
+    writes = {"role": "assistant", "content": None, "tool_calls": [{"id": "w", "type": "function", "function": {"name": "write_file", "arguments": json.dumps({"path": "result.txt", "content": "part one"})}}]}
+    plan = {"role": "assistant", "content": None, "tool_calls": [{"id": f"p{n}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}} for n, (name, args) in enumerate(plan_calls(STAGE_PROPOSAL))]}
+
+    def handle(request):
+        body = json.loads(request.content)
+        requests.append(body)
+        if case == "setting refused" and "reasoning_effort" in body:
+            return httpx.Response(400, json={"error": {"message": "unknown parameter reasoning_effort", "type": "invalid_request_error"}})
+        served = sum("reasoning_effort" not in r or case != "setting refused" for r in requests)
+        message, ended = (thought, "length") if served == 1 or case == "only thinks" else ((plan if case == "a planner" else writes), "tool_calls") if served == 2 else ({"role": "assistant", "content": "done"}, "stop")
+        return httpx.Response(200, json={"id": "fixture", "object": "chat.completion", "created": 1, "model": provider["model"], "choices": [{"index": 0, "message": message, "finish_reason": ended}],
+                                         "usage": {"prompt_tokens": 8, "completion_tokens": 3000 if ended == "length" else 2, "total_tokens": 3008}})
+
+    import langchain.chat_models
+    real_init = langchain.chat_models.init_chat_model
+    role = "planner" if case == "a planner" else "executor"
+    with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+        monkeypatch.setattr(langchain.chat_models, "init_chat_model", lambda *args, **kwargs: real_init(*args, **kwargs, http_client=client))
+        source, _ = load_env(tmp_path, envelope_in_dict, provider=provider, role=role, level="stage" if role == "planner" else "task", branch=FIXTURE_BASE_BRANCH, declaredOutputPaths=["result.txt"])
+        status = entrypoint.main(in_path=str(source), termination_message_path=str(tmp_path / "stub"))
+    out = json.loads((tmp_path / "out.json").read_text())
+    said = requests[1]["messages"][-1]["content"]
+    if case == "a lost call":
+        assert status == 0 and "Write a long file in parts" in said and "reasoning_effort" not in requests[1]
+        return
+    assert DRAFT in said and "Do not work it out again" in said
+    if case == "only thinks":
+        assert status == 1 and len(requests) == agent.MAX_OUTPUT_REMINDERS + 1
+        assert "still thinking" in out["reason"] and "tool call" not in out["reason"]
+        return
+    assert status == 0, out
+    assert requests[1]["reasoning_effort"] == "none"
+    if case == "setting refused":
+        assert "reasoning_effort" not in requests[2] and DRAFT in requests[2]["messages"][-1]["content"]
+    # The setting is for the one reply that has the thoughts already.
+    assert "reasoning_effort" not in requests[-1] or case == "a planner"
 
 
 @pytest.mark.parametrize("status", [401, 429, 500])

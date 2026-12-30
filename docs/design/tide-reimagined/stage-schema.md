@@ -48,17 +48,36 @@ iteration counts evaluator attempts starting at 1; effectiveMaxIterations is
 1 + resolved maxRepairAttempts. This explicit conversion must be covered by A07.
 Task's current VerificationSpec and its locking semantics remain unchanged.
 
-A Task repairs within its revision. A settled executor failure with a result,
-or a `REPAIRABLE` Task check, requests the next executor attempt until
-`Project.spec.maxAttemptsPerTask` (3 when unset, the first attempt included).
+A Task repairs within its revision. A settled executor failure with a result
+or a `REPAIRABLE` Task check normally requests another executor attempt.
+`Project.spec.maxAttemptsPerTask` counts the first attempt and defaults to 3.
+An `unstated-value` blocker stops further attempts even with a `REPAIRABLE`
+verdict. The plan must supply the missing information.
+
 The Task input binds the predecessor's archived receipts, the bounded findings
-and the commit the attempt starts from: the rejected one, the failed attempt's
-checkpoint, or where that attempt started. The base commit, prompt, paths and criteria stay the approved
-ones, so no approval is asked again, and a new independent check judges the
-whole change. A `BLOCKED` verdict, an Unknown receipt, a provider or billing
-failure and a hold request nothing. A killed executor without a result requests
-an attempt only when it left a valid checkpoint. Tasks that a Stage repair planned keep one
-attempt, because that Stage's loop membership records one executor for each.
+and the starting commit. A repair starts from the rejected commit, the failed
+attempt's checkpoint or that attempt's starting point. The approved base commit,
+prompt, paths and criteria stay fixed. A new independent check judges the whole
+change. The repair gets the end of each failed command's output and the check's
+blockers. Advisories stay out of the repair instructions.
+
+A `BLOCKED` verdict, an Unknown receipt, a provider or billing failure and a hold
+request no repair. A killed executor without a result needs a valid checkpoint
+to request another attempt. Tasks planned by a Stage repair get one attempt
+because the Stage loop records one executor for each.
+
+The executor receives the rest of the plan's requirements so it can preserve
+what other Tasks rely on. When it finishes with enough time left, its worker
+runs the Task's declared commands on a copy of the work and reports the first
+failure. This lets the executor fix a formatting error in the same attempt.
+Only the independent check's own run counts as evidence. TIDE leaves formatting
+to the repository's tools because even a whitespace change can break a fixture.
+
+A reply can reach its output limit while the model is still thinking. If the
+endpoint returns a substantial draft and no tool call, the worker gives the draft
+back to the same model for its next reply. It keeps up to 80,000 characters
+(the first 20,000 and last 60,000 for a longer draft). The draft authorizes no
+action and supplies no evidence. An unreadable tool call has to be sent again.
 
 ### What a check records
 
@@ -75,25 +94,40 @@ becomes a remark. Both checks therefore keep observing apart from judging.
 2. **Records.** For each requirement the checker records a situation, the exact result,
    and the line that shows it: an assertion, a loose assertion that would accept other
    results too, a file's content, a command's output, or `untested` where it followed
-   the code. Code finds each quote in the checked commit. The checker also names every
-   respect in which the result is not literally what is asked for. It does not say
-   whether that matters.
-3. **Comparison.** Each record that is in question goes into a question of its own: a
-   named difference, a loose assertion or an untested result. That question shows the
-   requirement, the situation and the result. It shows neither the work nor the
-   checker's opinion. Deviations that the checker, or the check of an accepted child,
-   reported and called harmless are compared the same way.
-4. **Confirmation.** One answer can misread the text. A conflict stands when two more
-   answers confirm it. They only have to say whether the named sentence speaks about exactly
-   this situation and rules this result out. A clear conflict got every vote in our
-   measurements, a misreading hardly any. The first "no" ends the question. They also say
-   whether the result only tells of a missing test: that is a gap and no contradiction. A
-   test that is called too weak and a sentence without a record are confirmed the same way:
-   a sentence that only asks for a failure names no reason, and background asks nothing.
-5. **Verdict.** Code derives it, and it only ever lowers the checker's own.
+   the code. The checker marks code or tests skipped by the recorded run as
+   `not run` and names the condition that excluded them. It records the exact
+   bytes, field names or units the work builds or reads for an outside party.
+   Code checks quotes against the checked commit or the recorded command output.
+3. **Comparison.** Each named difference, loose assertion, untested result or
+   `not run` record gets a separate question. It shows the requirement, situation
+   and result. It hides the code and the checker's opinion. Deviations dismissed
+   as harmless by the checker or an accepted child's check get the same comparison.
+4. **Confirmation.** Two further answers must confirm a conflict against the
+   whole plan, including requirements assigned to other Tasks. They see the
+   original sentence. Evidence from a test double cannot establish what the
+   real implementation delivered. A missing test
+   alone is a gap. A weak assertion or a missing observation needs confirmation
+   too. A proposed correction that would break another requirement becomes an
+   advisory when two answers name the same sentence it would break. This also
+   applies to the checker's own blockers. Removing the last such blocker can
+   lift `REPAIRABLE`, but never `BLOCKED`.
+5. **Outside values.** A Task check asks which forms an outside party decides
+   and the Task itself must build or read. It checks the observed form against
+   the instructions and the documents they name at the base commit. An example
+   or a named standard can settle it. Listing the parts of a message can leave
+   their order or separators open. A test added with the code can repeat the
+   same guess. The second answer checks the first observation and its quoted
+   evidence. Internal fields alone say nothing about the wire format.
+   If both answers find the same form unstated, the record names the
+   party in `outside` and what is missing in `guessed`. The Task waits for the
+   plan to state it. Another executor attempt would have to guess again.
+6. **Verdict.** The comparison can lower the remaining verdict. A passing
+   command cannot override a blocker.
 
 | Answer | Finding | Effect |
 |---|---|---|
+| An outside value left open | `unstated-value`, blocker | Refused. No further Task attempt starts |
+| `not run`, even alongside a conflict | `not-run`, advisory | The summary names the platform and limits the claim to what ran |
 | `conflicts` | `requirement`, blocker | Refused. The work is wrong, or its test expects the wrong result |
 | `open` for a test, or a demanded sentence without a record | `insufficient-verification`, blocker | Refused. Nothing shows which result it is |
 | `agrees`, but only read in the code or shown by a test that accepts more, or `open` and only read | `insufficient-verification`, advisory | Accepted, with the gap on record |
@@ -101,10 +135,14 @@ becomes a remark. Both checks therefore keep observing apart from judging.
 | `unconfirmed` | `requirement`, or `insufficient-verification` for a test, advisory | Accepted, with the doubt on record |
 | `agrees` or `silent` | none | |
 
-A comparison without a usable answer fails the check, like any other missing evidence. A
-transport failure stays an infrastructure failure and judges nothing. The result keeps
-the records under `requirements`. The controller refuses an approval that its own
-records contradict.
+A comparison gets up to three attempts to produce a usable answer. An unanswered
+comparison or a checker that exhausts its model rounds yields no verdict. With an intact
+Task checkpoint the worker records `checker_stopped`. After settlement the
+controller may repeat the check once, within the original time, cost and
+infrastructure attempt limits. It keeps the same executor result and quality
+iteration. A transport failure has its own receipt and uses the original
+infrastructure limit. The controller refuses an approval that contradicts
+the evidence retained under `requirements`.
 
 Rejected: a stricter prompt alone, because the model saw the deviation and excused it
 under every wording that asked for a verdict. Several records in one question, because

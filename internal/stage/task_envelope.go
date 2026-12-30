@@ -67,7 +67,19 @@ func (input *TaskInput) Envelope(execution *tidev1.StageTaskExecution) (dispatch
 	if copied.Repair != nil {
 		findings, unchecked = copied.Repair.Findings, copied.Repair.Unchecked
 	}
-	return dispatch.EnvelopeIn{RepairFindings: findings, StartUnchecked: unchecked, Dev: dev, APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeIn, TaskUID: copied.Task.UID, Role: "executor", Level: "task", Prompt: copied.Prompt, Branch: copied.Branch, FilesTouched: copied.Spec.FilesTouched, DependsOn: copied.Spec.DependsOn, DeclaredOutputPaths: copied.Spec.DeclaredOutputPaths, SharedContext: copied.Spec.SharedContext, Provider: copied.Provider, Caps: caps, LoopRunID: copied.Task.UID, AttemptID: execution.ID}, nil
+	var verify *dispatch.VerifyContext
+	var criteria []dispatch.StageCheckCriterion
+	if copied.Version >= taskInputVersion {
+		commands, _, err := TaskAcceptanceContract(copied)
+		if err != nil {
+			return dispatch.EnvelopeIn{}, err
+		}
+		if len(commands) != 0 {
+			verify = &dispatch.VerifyContext{GateCommand: commands[0], Commands: commands}
+		}
+		criteria = planCriteria(copied.ParentPlan)
+	}
+	return dispatch.EnvelopeIn{Verify: verify, PlanCriteria: criteria, RepairFindings: findings, StartUnchecked: unchecked, Dev: dev, APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeIn, TaskUID: copied.Task.UID, Role: "executor", Level: "task", Prompt: copied.Prompt, Branch: copied.Branch, FilesTouched: copied.Spec.FilesTouched, DependsOn: copied.Spec.DependsOn, DeclaredOutputPaths: copied.Spec.DeclaredOutputPaths, SharedContext: copied.Spec.SharedContext, Provider: copied.Provider, Caps: caps, LoopRunID: copied.Task.UID, AttemptID: execution.ID}, nil
 }
 
 // attemptSpendLimit is what the attempt's reservation lets it spend, or zero.

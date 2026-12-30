@@ -88,9 +88,9 @@ def test_failed_independent_command_dominates_approval(check_input, failed):
     assert out["verdict"]["verdict"] == "REPAIRABLE"
     result = out["stageTaskCheck"]
     if failed == "verification":
-        assert result["commands"] == [{"command": "exit 9", "exitCode": 9}]
+        assert result["commands"] == [{"command": "exit 9", "exitCode": 9, "outputTail": "exit_code=9\nstdout:\n\nstderr:"}]
     else:
-        assert result["integrationGateResult"] == {"command": "exit 7", "exitCode": 7}
+        assert result["integrationGateResult"] == {"command": "exit 7", "exitCode": 7, "outputTail": "exit_code=7\nstdout:\n\nstderr:"}
         assert result["commands"][0]["exitCode"] == 0
 
 
@@ -184,18 +184,25 @@ def test_checkpoint_changed_after_inference_preserves_usage_and_rejects_result(c
     assert out["usage"] == stub["usage"] and out["usage"]["inputTokens"] == 11
 
 
-@pytest.mark.parametrize("failure", ["connection", "timeout", "disconnected", "deadline", "ordinary", "local", "changed"])
+@pytest.mark.parametrize("failure", ["connection", "timeout", "disconnected", "deadline", "repeats itself", "no answer", "ordinary", "local", "changed", "changed and stopped"])
 def test_transport_failure_requires_intact_checkpoint_and_typed_cause(check_input, failure):
-    from verifier import __main__ as entrypoint, run_budget
+    from verifier import __main__ as entrypoint, agent, run_budget, stage_task_check
 
     in_path, worktree, body = check_input
 
     def infer(model, prompt, **kwargs):
         kwargs["usage_sink"].update(input_tokens=3, output_tokens=2, iterations=1)
+        assert agent.round_limit() == agent.MIN_CHECK_ROUNDS
+        if failure.startswith("changed"):
+            (worktree / "unexpected").write_text("changed")
+        if failure in ("repeats itself", "changed and stopped"):
+            # Incident: a checker made the same refused call three times. The work was not
+            # at fault, and its whole revision was lost.
+            raise agent.RepeatedToolError("GateDecision", "Error: The final call comes after the records.", 3)
+        if failure == "no answer":
+            raise stage_task_check.CheckError("no answer to a comparison after 3 attempts")
         if failure == "ordinary":
             raise RuntimeError("httpx.ConnectError: timeout")
-        if failure == "changed":
-            (worktree / "unexpected").write_text("changed")
         if failure == "timeout":
             raise httpx.ReadTimeout("timeout")
         if failure == "deadline":
@@ -215,7 +222,7 @@ def test_transport_failure_requires_intact_checkpoint_and_typed_cause(check_inpu
     out = json.loads(in_path.with_name("out.json").read_text())
     assert out["terminalReason"] == "tool_failure" and out["usage"]["inputTokens"] == 3
     assert out["attemptID"] == body["attemptID"] and "verdict" not in out
-    if failure in ("changed", "ordinary", "local"):
+    if failure in ("changed", "changed and stopped", "ordinary", "local"):
         assert "stageTaskCheck" not in out
     else:
         stub = json.loads(in_path.with_name("termination-log").read_text())
@@ -223,13 +230,14 @@ def test_transport_failure_requires_intact_checkpoint_and_typed_cause(check_inpu
         assert out["usage"]["costUnknown"] is True
         assert out["stageTaskCheck"] == dict(
             body["stageTaskCheck"], jobUID="checker-job-uid", checkedCommit=body["stageTaskCheck"]["candidateCommit"],
-            infrastructureFailure="inference_transport", commands=[], artifacts=[],
+            infrastructureFailure="checker_stopped" if failure in ("repeats itself", "no answer") else "inference_transport", commands=[], artifacts=[],
         )
+        assert ("same error 3 times" if failure == "repeats itself" else "no answer to a comparison" if failure == "no answer" else "inference transport failed") in out["reason"]
 
 
 def test_native_kind_wire_is_shared_with_go(tmp_path):
     from verifier.tests.conftest import _repo_root
-    from verifier import envelope
+    from verifier import envelope, stage_task_check
 
     cases = json.loads((_repo_root() / "pkg/dispatch/testdata/stage_task_check_wire.json").read_text())
     for name, fixture in cases.items():
@@ -241,3 +249,8 @@ def test_native_kind_wire_is_shared_with_go(tmp_path):
         out_path = tmp_path / (name + "-out.json")
         envelope.write_envelope_out(out_path, exit_code=0, result="wire proof", stage_task_check=result)
         assert json.loads(out_path.read_text())["stageTaskCheck"] == result
+    # Why a command failed is on the wire, and only that.
+    failed = cases["negative"]["output"]["stageTaskCheck"]["integrationGateResult"]
+    assert stage_task_check.command_result("exit 7", 7, "exit_code=7\nstdout:\n\nstderr:\n") == failed
+    assert stage_task_check.command_result("true", 0, "exit_code=0\nstdout:\nfine\nstderr:\n") == {"command": "true", "exitCode": 0}
+    assert stage_task_check.command_result("x", 1, "é" * 5000 + "why")["outputTail"].endswith("éwhy")

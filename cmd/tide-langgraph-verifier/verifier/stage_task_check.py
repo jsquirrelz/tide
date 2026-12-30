@@ -83,6 +83,18 @@ def _artifacts(worktree: str, checkpoint: str, paths: list[str], limit: int = 2 
     return artifacts
 
 
+# The end of a failed command's output holds the reason. Whoever repairs the work gets
+# no other copy of it (pkg/dispatch.StageTaskCommandResult).
+OUTPUT_TAIL_BYTES = 2048
+
+
+def command_result(command: str, code: int, output: str) -> dict[str, Any]:
+    result: dict[str, Any] = {"command": command, "exitCode": code}
+    if code and (tail := output.encode(errors="ignore")[-OUTPUT_TAIL_BYTES:].decode(errors="ignore").strip()):
+        result["outputTail"] = tail
+    return result
+
+
 @dataclass
 class TaskCheck:
     context: dict[str, Any]
@@ -126,6 +138,13 @@ class TaskCheck:
             error = error.__cause__
         return None
 
+    def stopped(self) -> dict[str, Any]:
+        """The receipt of a check that ended itself without a verdict. It judged nothing, so
+        the work is not at fault and the controller may check it once more."""
+        self.validate_checkpoint()
+        return dict(self.context, jobUID=self.job_uid, checkedCommit=self.checkpoint,
+                    infrastructureFailure="checker_stopped", commands=[], artifacts=[])
+
     def finish(self, commands: list[tuple[str, int, str]], gate: list[tuple[str, int, str]], requirements: list[dict[str, Any]]) -> dict[str, Any]:
         self.validate_checkpoint()
         if _artifacts(self.worktree, self.checkpoint, self.paths) != self.artifacts:
@@ -135,13 +154,13 @@ class TaskCheck:
         result = dict(self.context)
         result.update(
             jobUID=self.job_uid, checkedCommit=self.checkpoint,
-            commands=[{"command": command, "exitCode": code} for command, code, _ in commands],
+            commands=[command_result(*entry) for entry in commands],
             artifacts=self.artifacts, requirements=requirements,
         )
         if "integrationGate" in self.context:
             if len(gate) != 1 or gate[0][0] != self.context["integrationGate"]:
                 raise CheckError("integration gate evidence is missing")
-            result["integrationGateResult"] = {"command": gate[0][0], "exitCode": gate[0][1]}
+            result["integrationGateResult"] = command_result(*gate[0])
         elif gate:
             raise CheckError("undeclared integration gate evidence")
         return result

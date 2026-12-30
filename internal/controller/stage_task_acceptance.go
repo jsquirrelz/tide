@@ -65,7 +65,7 @@ func (r *TaskReconciler) reconcileStageTaskAcceptance(ctx context.Context, task 
 	}
 	switch out.Verdict.Verdict {
 	case dispatch.VerdictBlocked, dispatch.VerdictRepairable:
-		return true, result, r.observeStageTaskAdmission(ctx, task, out.Verdict.Verdict)
+		return true, result, r.observeStageTaskAdmission(ctx, task, out.Verdict.Verdict, stageadmission.UnstatedValue(out))
 	case dispatch.VerdictApproved:
 		if held, err := r.observeStageTidepoolCandidate(ctx, repo, task); held {
 			return true, result, err

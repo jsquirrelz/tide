@@ -62,6 +62,9 @@ func (r *TaskReconciler) reconcileStageTaskCheckHistoryCleanup(ctx context.Conte
 	if r.Deps.CompletionReader == nil || r.Client == nil {
 		return true, result, fmt.Errorf("historical Task check cleanup requires authoritative dependencies")
 	}
+	if r.stageTaskCheckHistoryFinished(ctx, task) {
+		return false, ctrl.Result{}, nil
+	}
 	project, err := r.stageTaskCompletionProject(ctx, task)
 	if err != nil {
 		return true, result, err
@@ -80,6 +83,37 @@ func (r *TaskReconciler) reconcileStageTaskCheckHistoryCleanup(ctx context.Conte
 		return true, result, nil
 	}
 	return err != nil, result, err
+}
+
+// stageTaskCheckHistoryFinished reports a complete history without work that could
+// still run. Every pass of a repaired Task asks this, long after its acceptance, so
+// the answer must not cost the Project's Lease, for which all of its other work
+// waits. A settled attempt never changes and a replaced one gets no successor, so
+// reading them needs no Lease. Whatever is unclear is left to the leased cleanup.
+func (r *TaskReconciler) stageTaskCheckHistoryFinished(ctx context.Context, task *tidev1.Task) bool {
+	if task.Spec.ProjectRef == nil || task.Spec.StageRef == nil {
+		return false
+	}
+	repo, err := openStageRepository(r.StageWorkspaceRoot, task.Spec.ProjectRef.UID)
+	if err != nil {
+		return false
+	}
+	owner := tidev1.ScopeRef{Kind: "Task", Name: task.Name, UID: string(task.UID)}
+	inventory, err := stageadmission.ReadTaskCheckSettlementInventoryForTask(ctx, repo, task.Namespace, *task.Spec.ProjectRef, owner, stageTaskCheckHistoryLimit)
+	if err != nil {
+		return false
+	}
+	records := inventory.Settlements()
+	return checkStageTaskCheckHistoryContinuity(task, records) == nil &&
+		!slices.ContainsFunc(records, func(record stageadmission.TaskCheckSettlement) bool { return stoppedWithoutResult(task, record) })
+}
+
+// stoppedWithoutResult reports a replaced check whose Job may have outlived it. The
+// current check has its own recovery.
+func stoppedWithoutResult(task *tidev1.Task, record stageadmission.TaskCheckSettlement) bool {
+	current := task.Status.StageExecution != nil && record.Execution.ExecutorID == task.Status.StageExecution.ID &&
+		task.Status.StageCheckExecution != nil && record.Execution.ID == task.Status.StageCheckExecution.ID
+	return record.Execution.State == stageExecutionUnknown && !current
 }
 
 func (r *TaskReconciler) stopStageTaskCheckHistoryWork(ctx context.Context, task *tidev1.Task, project *tidev1.Project, lease *stageadmission.AdmissionLease) error {
@@ -106,8 +140,7 @@ func (r *TaskReconciler) stopStageTaskCheckHistoryWork(ctx context.Context, task
 		return err
 	}
 	for _, record := range records {
-		currentSubject := task.Status.StageExecution != nil && record.Execution.ExecutorID == task.Status.StageExecution.ID
-		if record.Execution.State != stageExecutionUnknown || currentSubject && task.Status.StageCheckExecution != nil && record.Execution.ID == task.Status.StageCheckExecution.ID {
+		if !stoppedWithoutResult(task, record) {
 			continue
 		}
 		identity := func(ctx context.Context, _ *tidev1.Task) (*tidev1.Task, error) {

@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"testing"
 	"time"
 
 	gogit "github.com/go-git/go-git/v5"
@@ -43,6 +44,35 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+func TestStageRepairCommandFindings(t *testing.T) {
+	t.Parallel()
+	check := dispatch.StageTaskCommandResult{
+		Command: "format", ExitCode: 1, OutputTail: strings.Repeat("noise ", 100) + "line 8 needs indentation",
+	}
+	gate := dispatch.StageTaskCommandResult{Command: "build", ExitCode: 2, OutputTail: "missing module"}
+	legacy := dispatch.StageTaskCommandResult{Command: "lint", ExitCode: 3}
+	if got := stageCommandFinding("Failed check", legacy).Evidence; got != "Failed check: lint" {
+		t.Fatalf("changed the finding of a retained repair: %q", got)
+	}
+	out := dispatch.EnvelopeOut{
+		Verdict: &dispatch.GateDecision{},
+		StageOutcomeCheck: &dispatch.StageOutcomeCheckResult{
+			Commands:              []dispatch.StageTaskCommandResult{{Command: "passed"}, check},
+			IntegrationGateResult: &gate,
+		},
+	}
+	got := stageRepairFindings(out)
+	if len(got) != 2 {
+		t.Fatalf("want only the failed check and gate, got %+v", got)
+	}
+	if s := got[0].Summary; len(s) > repairFindingsMaxSummaryBytes || !strings.HasPrefix(s, "Failed check (exit 1)") || !strings.Contains(s, "line 8 needs indentation") {
+		t.Fatalf("lost the end of the failed check: %q", s)
+	}
+	if s := got[1].Summary; !strings.HasPrefix(s, "Failed integration gate (exit 2)") || !strings.Contains(s, "missing module") {
+		t.Fatalf("lost the integration failure: %q", s)
+	}
+}
 
 func repairRoundScenario(scenario string) bool {
 	return scenario == "Stage quality filter" || scenario == "Stage quality tournament"

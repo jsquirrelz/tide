@@ -350,6 +350,15 @@ func (r *StageReconciler) checkStageRepairProducer(ctx context.Context, repo *go
 	return r.checkStagePlannerSettlementStopped(ctx, prior)
 }
 
+// stageCommandFinding says why a command failed. Evidence from before the output was
+// kept names the command alone, as a repair that is under way was told.
+func stageCommandFinding(kind string, result dispatch.StageTaskCommandResult) dispatch.Finding {
+	if result.OutputTail == "" {
+		return dispatch.Finding{Evidence: kind + ": " + result.Command}
+	}
+	return dispatch.Finding{Evidence: stageadmission.FailedCommandCause(kind, result, repairFindingsMaxSummaryBytes)}
+}
+
 func stageRepairFindings(out dispatch.EnvelopeOut) []dispatch.RepairFinding {
 	result := out.StageOutcomeCheck
 	findings := make([]dispatch.Finding, 0, len(result.Criteria)+1)
@@ -363,11 +372,11 @@ func stageRepairFindings(out dispatch.EnvelopeOut) []dispatch.RepairFinding {
 	}
 	for _, command := range result.Commands {
 		if command.ExitCode != 0 {
-			findings = append(findings, dispatch.Finding{Evidence: "Failed check: " + command.Command})
+			findings = append(findings, stageCommandFinding("Failed check", command))
 		}
 	}
 	if gate := result.IntegrationGateResult; gate != nil && gate.ExitCode != 0 {
-		findings = append(findings, dispatch.Finding{Evidence: "Failed integration gate: " + gate.Command})
+		findings = append(findings, stageCommandFinding("Failed integration gate", *gate))
 	}
 	findings = append(findings, out.Verdict.Findings...)
 	if bounded := stageadmission.BoundRepairFindings(findings, repairFindingsMaxSummaryBytes); len(bounded) != 0 {

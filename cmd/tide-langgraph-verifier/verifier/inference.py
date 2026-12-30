@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 import socket
+import threading
 import time
 from urllib.parse import urlsplit
 
@@ -81,6 +82,38 @@ def model_kwargs(env):
         kwargs["extra_body"] = {"provider": {"order": [pin], "only": [pin],
                                   "allow_fallbacks": False, "require_parameters": True}}
     return kwargs
+
+
+_thoughts = threading.local()
+
+
+def _note_thoughts(response):
+    _thoughts.text = ""
+    if "json" not in response.headers.get("content-type", ""):
+        return
+    response.read()
+    try:
+        message = response.json()["choices"][0]["message"]
+        text = message.get("reasoning") or message.get("reasoning_content")
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        return
+    _thoughts.text = text if isinstance(text, str) else ""
+
+
+def keep_thoughts(model):
+    """Notes what a server reports of its model's thoughts beside each reply. The OpenAI
+    client drops them, and in a reply that ended while the model was thinking there is
+    nothing else."""
+    client = getattr(getattr(model, "root_client", None), "_client", None)
+    hooks = getattr(client, "event_hooks", None)
+    if hooks is not None and _note_thoughts not in hooks["response"]:
+        client.event_hooks = {**hooks, "response": [*hooks["response"], _note_thoughts]}
+    return model
+
+
+def thoughts():
+    """The thoughts of the last reply that this thread received, or nothing."""
+    return getattr(_thoughts, "text", "")
 
 
 def usage(env, raw):

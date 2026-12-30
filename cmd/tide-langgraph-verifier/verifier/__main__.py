@@ -582,15 +582,37 @@ def _repair_section(findings: list[dict[str, Any]], unchecked: bool = False) -> 
     return (
         "\n\nAn earlier attempt at these instructions was not accepted. The worktree may already hold its work, "
         "so read the files before you write. Fix every problem below, finish whatever is still missing, and keep "
-        f"what is already right:\n{problems}"
+        "what is already right. The requirements decide what is right, not the wording of a problem: where one asks "
+        "for something that a requirement rules out, keep to the requirements and say so in your summary.\n"
+        f"{problems}"
+    )
+
+
+def _plan_section(env: EnvelopeIn, prompt: str) -> str:
+    """The requirements of the plan that the Task's own instructions do not repeat. A
+    Task that knows only its part breaks what another one relies on."""
+    said = observations.plain(prompt)
+    others = [item for item in env.raw.get("planCriteria") or [] if observations.plain(item["description"]) not in said]
+    if not others:
+        return ""
+    return (
+        "\n\nThis Task is one part of a plan. The plan also has these requirements. Other Tasks deliver them, so do not "
+        "carry them out, but your work must not contradict any of them:\n"
+        + "".join(f"  - {item['id']}: {item['description']}\n" for item in others)
     )
 
 
 def _executor_prompt(env: EnvelopeIn, prompt: str) -> str:
     """The Task's instructions, what an earlier attempt got wrong, and the
     paths the commit is checked against."""
+    prompt += _plan_section(env, prompt)
     if findings := env.raw.get("repairFindings"):
         prompt += _repair_section(findings, bool(env.raw.get("startUnchecked")))
+    if env.verify is not None and env.verify.get("commands"):
+        prompt += (
+            "\n\nWhen you say that you are done, TIDE runs the checks that the plan declares for this Task on a copy of your "
+            "work. One that fails comes back to you with its output. run_gate_command runs the first of them at any time."
+        )
     budget = run_budget.current()
     if budget.seconds:
         prompt += (
@@ -628,6 +650,56 @@ def _executor_finish_problem(env: EnvelopeIn, start_sha: str) -> str:
             "If you run a check again, delete what it leaves behind. Then reply with your summary."
         )
     return ""
+
+
+class _DeclaredChecks:
+    """The checks that the plan declares for a Task, run on its executor's work before
+    anybody judges it.
+
+    An executor runs the tests it thinks of. What else the plan's own check looks at,
+    such as the format of a file, it would learn only from the next attempt, after an
+    independent check of many minutes. That check still runs them all by itself: a
+    result from here is advice for the executor and no evidence."""
+
+    def __init__(self, env: EnvelopeIn, progress: checkpoint.Progress | None) -> None:
+        self.commands = list((env.verify or {}).get("commands") or [])
+        self.progress = progress
+        self._judged: Any = None
+        self._said = ""
+
+    def problem(self) -> str:
+        """What the first failing check says, or nothing."""
+        budget = run_budget.current()
+        if not self.commands or budget.seconds and budget.working() < MIN_SECONDS_FOR_CHECKS:
+            return ""
+        state = self.progress.state() if self.progress is not None else None
+        if state is None or state != self._judged:
+            self._said, self._judged = self._run(), state
+        return self._said
+
+    def _run(self) -> str:
+        for command in self.commands:
+            started = run_budget.now()
+            _, code, output = _run_commands_out_of_band([command], tools._worktree_dir())[0]
+            tools.record_command(f"(declared check) {command}", code, run_budget.now() - started)
+            if code in (0, tools.STAGING_FAILED_EXIT_CODE):
+                continue
+            return (
+                f"Your work would be rejected. A check that the plan declares for this Task fails on it (exit {code}). "
+                f"Its output ends with:{_bounded_output_tail(output)}\n\nThe command: {_shortened(command)}\n\n"
+                "Correct the cause, then reply with your summary. If the check cannot pass with the files that this Task may "
+                "change, say in your summary what is missing."
+            )
+        return ""
+
+
+# A check that has less time than this tells nothing about the work.
+MIN_SECONDS_FOR_CHECKS = 120
+MAX_SHOWN_COMMAND_CHARS = 1500
+
+
+def _shortened(command: str) -> str:
+    return command if len(command) <= MAX_SHOWN_COMMAND_CHARS else command[:MAX_SHOWN_COMMAND_CHARS] + " [...]"
 
 
 def _execution_report(
@@ -940,11 +1012,11 @@ def _build_default_model(env: EnvelopeIn) -> Any:
     if endpoint_kwargs is not None:
         kwargs.update(endpoint_kwargs)
 
-    return init_chat_model(
+    return inference.keep_thoughts(init_chat_model(
         f"{env.provider_vendor}:{env.provider_model}",
         api_key=api_key,
         **kwargs,
-    )
+    ))
 
 
 # init_chat_model's provider packages. Importing one costs seconds of CPU (the
@@ -1347,6 +1419,9 @@ def _dispatch(
     except stage_task_check.CheckError as exc:
         return _fail(resolved_in_path, stub_path, f"stage-outcome-check: {exc}", stage_env=env)
 
+    if task_check is not None or outcome_check is not None:
+        agent.begin_check_rounds()
+
     # MIG-01: read the prompt from promptPath when the envelope carries no
     # inline prompt. promptPath is manager-authored, never model-authored,
     # but is still resolved+confined against the workspace root before
@@ -1402,8 +1477,8 @@ def _dispatch(
         gate_command = env.verify.get("gateCommand", "")
         if gate_command:
             os.environ[tools.GATE_COMMAND_ENV] = gate_command
-        commands = env.verify.get("commands") or []
-        command_results = _run_commands_out_of_band(commands, tools._worktree_dir())
+        if role != "executor":  # Its worktree does not hold its work yet.
+            command_results = _run_commands_out_of_band(env.verify.get("commands") or [], tools._worktree_dir())
         if role == "verifier":
             for command, _exit_code, output in command_results:
                 tools.record_gate_result(command, output)
@@ -1482,9 +1557,10 @@ def _dispatch(
             if env.raw.get("repairFindings"):
                 start_sha = commit.worktree_head_sha(tools._worktree_dir())
             hooks = {} if progress is None else {"after_round": progress.after_round}
+            checks = _DeclaredChecks(env, progress)
             with run_budget.interruptible():
                 result_text = run_agent_fn(model, _executor_prompt(env, prompt), role=role, level=env.level, usage_sink=raw_usage,
-                                           finish_problem=lambda: _executor_finish_problem(env, start_sha), **hooks)
+                                           finish_problem=lambda: _executor_finish_problem(env, start_sha) or checks.problem(), **hooks)
         except run_budget.Interrupt as stop:
             error = stop.error
         except Exception as exc:  # noqa: BLE001 — fail-closed: any executor agent-loop failure is a structured, nonzero exit
@@ -1576,23 +1652,25 @@ def _dispatch(
             reported = verdict.parse_gate_decision(result_text).findings + (outcome_check.open_findings() if outcome_check is not None else [])
             _compare(checklist, _asker(model, run_agent_fn, raw_usage), reported, _comparisons_at_once(env), raw_usage)
     except Exception as exc:  # noqa: BLE001 — fail-closed: any agent-loop failure is a structured, nonzero exit
-        if checklist is not None and isinstance(exc, stage_task_check.CheckError):
-            kind = "stage-outcome-check" if outcome_check is not None else "stage-task-check"
-            return _fail(resolved_in_path, stub_path, f"{kind}: {exc}", usage=_assemble_usage(env, raw_usage), terminal_reason="invalid_output", stage_env=env)
+        incomplete = checklist is not None and isinstance(exc, stage_task_check.CheckError)
+        reason = f"{'stage-outcome-check' if outcome_check is not None else 'stage-task-check'}: {exc}" if incomplete else failures.reason(exc)
         failure = None
         if task_check is not None:
             try:
-                failure = task_check.transport_failure(exc)
+                if failure := task_check.transport_failure(exc):
+                    reason = "inference transport failed"
+                elif incomplete or isinstance(exc, (*agent.LOOP_ENDED, agent.UnreadReplyError)):
+                    failure = task_check.stopped()
             except stage_task_check.CheckError as changed:
-                exc = changed
+                exc, reason, incomplete = changed, failures.reason(changed), False
         usage = _assemble_usage(env, raw_usage)
         if failure and raw_usage.get("usage_complete") is not True:
             # Direct providers can report partial tokens before a timeout.
             # Preserve them and let settlement apply the reservation floor.
             usage["costUnknown"] = True
         return _fail(
-            resolved_in_path, stub_path, "inference transport failed" if failure else failures.reason(exc),
-            usage=usage, terminal_reason="" if failure else failures.terminal_reason(exc), stage_env=env, check_failure=failure,
+            resolved_in_path, stub_path, reason,
+            usage=usage, terminal_reason="" if failure else "invalid_output" if incomplete else failures.terminal_reason(exc), stage_env=env, check_failure=failure,
         )
 
     # Everything below is the verifier/system path — Phase 51's T-51-02
@@ -1604,7 +1682,7 @@ def _dispatch(
     elif command_results is not None:
         assembled = _assemble_verdict(result_text, integration_results + command_results)
         if task_check is not None:
-            assembled = observations.lowered(assembled, checklist.problems())
+            assembled = observations.lowered(checklist.weighed(assembled), checklist.problems())
         verdict_out = assembled.model_dump(by_alias=True)
     elif env.level == "system":
         # Phase 55 System-loop pure-judgment dispatch: env.verify is never
