@@ -32,16 +32,18 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
+const taskActivationUncertain = "TaskActivationUncertain"
+
 // stageTaskRepairSource names the settled attempt that another one may repair:
-// an executor that failed with a result, or one whose own check settled. Only
+// an executor that never activated, failed with a result, or had its own check settle. Only
 // its archived evidence decides whether a repair is due.
 func stageTaskRepairSource(task *tidev1.Task) *stageadmission.TaskRepairSource {
 	e := task.Status.StageExecution
-	if e == nil || !e.Settled || e.Output == nil || task.Spec.Tidepool != nil || task.Spec.Culled != nil || currentTaskAcceptedCondition(task) != nil {
+	if e == nil || !e.Settled || e.Output == nil && !e.ActivationExpired || task.Spec.Tidepool != nil || task.Spec.Culled != nil || currentTaskAcceptedCondition(task) != nil {
 		return nil
 	}
 	source := &stageadmission.TaskRepairSource{ExecutorID: e.ID, Attempt: e.Attempt}
-	if e.State == stageExecutionFailed {
+	if e.State == stageExecutionFailed || e.State == stageExecutionUnknown && e.ActivationExpired && !meta.IsStatusConditionTrue(task.Status.Conditions, taskActivationUncertain) {
 		return source
 	}
 	check := stageadmission.CurrentTaskCheck(task)
@@ -100,6 +102,9 @@ func (r *TaskReconciler) reconcileStageTaskRepair(ctx context.Context, task *tid
 func (r *TaskReconciler) recordStageTaskRepair(ctx context.Context, task *tidev1.Task, repair *stageadmission.TaskRepair, attempt, limit int32) error {
 	condition := metav1.Condition{Type: "TaskRepair", Status: metav1.ConditionTrue, Reason: "ExecutorFailed", ObservedGeneration: task.Generation,
 		Message: fmt.Sprintf("Attempt %d of %d repairs attempt %d and starts from commit %s. %s", attempt+1, limit, attempt, repair.StartCommit, repair.Findings[0].Summary)}
+	if task.Status.StageExecution.ActivationExpired {
+		condition.Reason = "ActivationExpired"
+	}
 	if repair.CheckID != "" {
 		condition.Reason = "CheckAskedForChanges"
 	}
@@ -139,6 +144,11 @@ func (r *TaskReconciler) prepareStageTaskRepair(ctx context.Context, repo *gogit
 		return fmt.Errorf("task repair clock precedes its settled predecessor")
 	}
 	build := func(ctx context.Context, task *tidev1.Task) (*stageadmission.TaskInput, *tidev1.Project, error) {
+		if e := task.Status.StageExecution; e != nil && e.ID == source.ExecutorID && e.ActivationExpired {
+			if err := r.checkExpiredTaskRetry(ctx, repo, task); err != nil {
+				return nil, nil, err
+			}
+		}
 		return r.stageTaskPreparationInput(ctx, repo, task, lease, requested.Time, &source)
 	}
 	// The shared input builder also refuses held work and full capacity.
@@ -164,4 +174,25 @@ func (r *TaskReconciler) prepareStageTaskRepair(ctx context.Context, repo *gogit
 	}
 	_, err = writer.Ensure(ctx, task, input, source.Attempt+1, requested)
 	return err
+}
+
+// Check again under the admission Lease, including at the intent write. A
+// late result or any Pod of the original Job invalidates automatic recovery.
+func (r *TaskReconciler) checkExpiredTaskRetry(ctx context.Context, repo *gogit.Repository, task *tidev1.Task) error {
+	if meta.IsStatusConditionTrue(task.Status.Conditions, taskActivationUncertain) {
+		return fmt.Errorf("late activity prevents Task replacement")
+	}
+	if err := r.checkBoundStageTaskJobAbsent(ctx, task); err != nil {
+		return err
+	}
+	if err := r.checkStageTaskActivationPodsAbsent(ctx, task); err != nil {
+		return err
+	}
+	if _, _, err := stageadmission.RecoverTaskOutput(ctx, repo, task); !errors.Is(err, stageadmission.ErrTaskOutputMissing) {
+		if err != nil {
+			return err
+		}
+		return fmt.Errorf("task output appeared after activation expiry")
+	}
+	return nil
 }

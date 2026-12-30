@@ -67,7 +67,7 @@ func validateStageSettlementProject(source client.Object, project *tidev1.Projec
 	return nil
 }
 
-func stageSettlementUsage(source client.Object, usage pkgdispatch.Usage, lane string) (pkgdispatch.Usage, error) {
+func stageSettlementUsage(source client.Object, usage pkgdispatch.Usage, lane string, pin *pkgdispatch.InferenceEndpoint) (pkgdispatch.Usage, error) {
 	state, cents, ok := stageSettlementReceipt(source, lane)
 	if !ok {
 		return usage, nil
@@ -79,6 +79,16 @@ func stageSettlementUsage(source client.Object, usage pkgdispatch.Usage, lane st
 		usage.CostUnknown = true
 	}
 	if usage.CostUnknown {
+		if pin != nil {
+			if err := pin.ValidateResolved(source.GetNamespace()); err != nil {
+				return usage, err
+			}
+			if pin.FixedZeroRate() {
+				usage.CostUnknown, usage.EstimatedCostCents, usage.CostSource = false, 0, "endpoint-fixed-rate"
+				return usage, nil
+			}
+			cents = max(cents, pin.ReserveCents)
+		}
 		usage.EstimatedCostCents = max(usage.EstimatedCostCents, cents)
 	}
 	return usage, nil

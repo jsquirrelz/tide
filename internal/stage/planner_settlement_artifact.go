@@ -303,7 +303,7 @@ func validatePlannerSettlement(
 	if _, err := input.Envelope(e); err != nil {
 		return err
 	}
-	if err := validatePlannerSettlementCoverage(e); err != nil {
+	if err := validatePlannerSettlementCoverage(e, input.Provider.Endpoint, record.Namespace); err != nil {
 		return err
 	}
 	if e.Output != nil {
@@ -332,7 +332,7 @@ func validPlannerSettlementProject(ref tidev1.ScopeRef) bool {
 	return ref.Kind == kindProject && boundedText(ref.Name, 253) && boundedText(ref.UID, 128) && len(validation.IsDNS1123Subdomain(ref.Name)) == 0
 }
 
-func validatePlannerSettlementCoverage(e *tidev1.StagePlannerExecution) error {
+func validatePlannerSettlementCoverage(e *tidev1.StagePlannerExecution, pin *dispatch.InferenceEndpoint, namespace string) error {
 	cost := *e.SettledCostCents
 	if e.Reservation == nil {
 		if cost != 0 || e.DispatchStartedAt != nil || e.JobUID != "" || e.Output != nil {
@@ -341,6 +341,9 @@ func validatePlannerSettlementCoverage(e *tidev1.StagePlannerExecution) error {
 		return nil
 	}
 	if e.DispatchStartedAt != nil && (e.State == plannerUnknown || e.Output == nil) && cost < e.Reservation.Cents {
+		if e.State == plannerUnknown && e.Output == nil && cost == 0 && pin.FixedZeroRate() && pin.ValidateResolved(namespace) == nil {
+			return nil
+		}
 		return fmt.Errorf("uncertain started planner archive loses conservative coverage")
 	}
 	return nil

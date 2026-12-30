@@ -82,12 +82,8 @@ func (r *StageReconciler) settleMissingStageOutcomeOutput(ctx context.Context, r
 	if err := check(ctx, terminal, next); err != nil {
 		return err
 	}
-	usage := dispatch.Usage{CostUnknown: true, CostSource: "reservation-unsettled", EstimatedCostCents: e.Reservation.Cents}
-	if endpoint := input.Provider.Endpoint; endpoint != nil {
-		usage.EndpointName, usage.EndpointDigest = endpoint.Name, endpoint.Digest
-		usage.EstimatedCostCents = max(usage.EstimatedCostCents, endpoint.ReserveCents)
-	}
-	if err := budget.RollUpVerifierUsage(ctx, r.Client, project, terminal, usage, e.ID); err != nil {
+	usage := dispatch.Usage{CostUnknown: true}
+	if err := budget.RollUpStageUsage(ctx, r.Client, project, terminal, usage, e.ID, "verifier", input.Provider.Endpoint); err != nil {
 		return err
 	}
 	return r.archiveStageOutcomeSettlement(ctx, repo, terminal, project, lease)

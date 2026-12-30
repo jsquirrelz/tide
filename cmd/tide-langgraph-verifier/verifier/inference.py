@@ -127,7 +127,9 @@ def usage(env, raw):
     for key, count in counts.items():
         if type(count) is not int or count < 0:
             counts[key] = 0
-    known = e["usageMode"] == "fixed" and raw.get("usage_complete") is True
+    # Missing token counts do not make the bill uncertain when both rates are explicitly zero.
+    free = e.get("inputCentsPerMillion") == 0 and e.get("outputCentsPerMillion") == 0
+    known = e["usageMode"] == "fixed" and (free or raw.get("usage_complete") is True)
     if known:
         # Named rates include cached tokens at the stated input rate. Never
         # consult a service/vendor table for an API-compatible endpoint.

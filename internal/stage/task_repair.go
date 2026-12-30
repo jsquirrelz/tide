@@ -151,7 +151,7 @@ func ReadTaskRepair(ctx context.Context, repo *gogit.Repository, task *tidev1.Ta
 	if e.Attempt != source.Attempt || e.Parent != *task.Spec.StageRef {
 		return nil, fmt.Errorf("task repair source is not the previous attempt of this revision")
 	}
-	if e.Output == nil || e.State != plannerFailed && e.State != plannerCompleted {
+	if !e.ActivationExpired && (e.Output == nil || e.State != plannerFailed && e.State != plannerCompleted) {
 		return nil, fmt.Errorf("%w: executor %s left no result", ErrTaskNotRepairable, e.ID)
 	}
 	prior := task.DeepCopy()
@@ -159,6 +159,20 @@ func ReadTaskRepair(ctx context.Context, repo *gogit.Repository, task *tidev1.Ta
 	input, err := ReadTaskExecutionInput(ctx, repo, prior)
 	if err != nil {
 		return nil, err
+	}
+	if e.ActivationExpired {
+		if source.CheckID != "" {
+			return nil, fmt.Errorf("an unstarted executor cannot have a check")
+		}
+		// Preserve the original work and existing repair instructions. No
+		// new candidate or checkpoint could have been produced.
+		retry := &TaskRepair{ExecutorID: e.ID, StartCommit: input.StartCommit()}
+		if input.Repair != nil {
+			retry.Unchecked, retry.Findings = input.Repair.Unchecked, input.Repair.Findings
+		} else {
+			retry.Findings = []dispatch.RepairFinding{{Summary: "The previous Job never started. Perform the original Task."}}
+		}
+		return retry, nil
 	}
 	out, err := ReadTaskOutput(ctx, repo, prior, *e.Output)
 	if err != nil {

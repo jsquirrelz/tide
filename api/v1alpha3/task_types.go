@@ -693,6 +693,11 @@ type TournamentPanelUsage struct {
 // +kubebuilder:validation:XValidation:rule="!has(self.settledCostCents) || (has(self.settled) && self.settled)",message="charged cost requires settlement acknowledgement"
 // +kubebuilder:validation:XValidation:rule="self.id != oldSelf.id || !has(oldSelf.settledCostCents) || (has(self.settledCostCents) && self.settledCostCents == oldSelf.settledCostCents)",message="settled attempt cost is immutable"
 type StageTaskExecution struct {
+	// ActivationExpired records that the original suspended Job exhausted its
+	// activation window with no Pod, start, output or activation marker. It
+	// permits a fresh attempt only after cleanup and durable settlement.
+	// +optional
+	ActivationExpired bool `json:"activationExpired,omitempty"`
 	// Reservation is absent for an unreserved prepared intent.
 	// +optional
 	Reservation *StagePlannerReservation `json:"reservation,omitempty"`

@@ -505,9 +505,11 @@ func terminationMessageWithUsage(pod *corev1.Pod, term *corev1.ContainerStateTer
 	if err := json.Unmarshal(out["usage"], &usage); err == nil && string(fields["estimatedCostCents"]) != "null" && len(fields["estimatedCostCents"]) > 0 &&
 		usage.EstimatedCostCents >= 0 && usage.InputTokens >= 0 && usage.OutputTokens >= 0 &&
 		(legacy || (usage.EndpointName == fallback.EndpointName && usage.EndpointDigest == fallback.EndpointDigest && usage.CostSource != "")) {
-		if usage.CostUnknown && usage.EstimatedCostCents < fallback.EstimatedCostCents {
-			// An explicitly unreconciled runtime report must retain the
-			// dispatch estimate even when the endpoint's own floor was lower.
+		if usage.CostUnknown && (!fallback.CostUnknown || usage.EstimatedCostCents < fallback.EstimatedCostCents) {
+			if !fallback.CostUnknown {
+				usage.CostUnknown, usage.CostSource = false, fallback.CostSource
+			}
+			// Retain the estimate unless the pin proves zero cost.
 			usage.EstimatedCostCents = fallback.EstimatedCostCents
 			out["usage"], _ = json.Marshal(usage)
 			encoded, _ := json.Marshal(out)

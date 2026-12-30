@@ -141,6 +141,12 @@ func rollUpProjectVerifierUsage(ctx context.Context, c client.Client, project, s
 }
 
 func rollUpSourceUsage(ctx context.Context, c client.Client, project *tidev1alpha3.Project, source client.Object, usage pkgdispatch.Usage, dispatchID, lane string) error {
+	return RollUpStageUsage(ctx, c, project, source, usage, dispatchID, lane, nil)
+}
+
+// RollUpStageUsage accepts a pricing pin only from the verified execution input.
+// Legacy callers without a pin retain conservative reservation coverage.
+func RollUpStageUsage(ctx context.Context, c client.Client, project *tidev1alpha3.Project, source client.Object, usage pkgdispatch.Usage, dispatchID, lane string, pin *pkgdispatch.InferenceEndpoint) error {
 	if project == nil || source == nil || project.UID == "" || source.GetUID() == "" ||
 		project.Namespace != source.GetNamespace() || dispatchID == "" {
 		return fmt.Errorf("budget: settlement requires scoped Project, source and dispatch identities")
@@ -149,7 +155,7 @@ func rollUpSourceUsage(ctx context.Context, c client.Client, project *tidev1alph
 	if err != nil {
 		return err
 	}
-	usage, err = stageSettlementUsage(source, usage, lane)
+	usage, err = stageSettlementUsage(source, usage, lane, pin)
 	if err != nil {
 		return err
 	}

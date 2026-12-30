@@ -38,6 +38,7 @@ MAX_FACT = 400  # characters of a situation or a result: a longer one holds seve
 MAX_REPORTED = 32  # deviations that somebody called harmless
 MAX_LISTED = 48  # sentences that a checker takes from a Task's instructions
 SENTENCES_PER_REQUIREMENT = 8
+DISPUTED = "disputed"
 UNCONFIRMED = "unconfirmed"  # a conflict that one answer saw and another look did not confirm
 LOOSE = "loose assertion"
 _LISTS = ("--stat", "--name-only", "--name-status", "--numstat")
@@ -46,7 +47,7 @@ NOT_RUN = "not run"  # code or a test that the recorded run left out, for exampl
 PLATFORM = f"{platform.system()} {platform.machine()}"
 GAP = "insufficient-verification"  # the dimension of a finding about missing evidence, not about the work
 LEFT_OUT = "not-run"  # and of one about code that the check's platform does not run
-_DIMENSIONS = {"contradiction": "requirement", "gap": GAP, "guess": "unstated-value", "not run": LEFT_OUT}
+_DIMENSIONS = {"dispute": "disputed-requirement", "contradiction": "requirement", "gap": GAP, "guess": "unstated-value", "not run": LEFT_OUT}
 # What follows it in the prompt of a Task check is the Task's own instructions.
 TASK_INSTRUCTIONS = "\nTask instructions:\n"
 MAX_FILE_BYTES = 8 * 1024 * 1024
@@ -119,12 +120,14 @@ The claim holds only if the text speaks about exactly this situation, and what i
 - the sentence speaks about another situation, another input or another thing than this result,
 - the sentence says how to go about the work, and not what the finished work has to do, to contain or to test,
 - the sentence asks to leave the changes uncommitted: TIDE commits them afterwards, so a commit and a clean working tree are as they should be,
-- the sentence states a general rule, and no sentence says what this special case has to give,
+- the sentence actually excludes this case. A general rule still applies to every case it covers, including malformed members of a collection,
 - the words can be read in two ways, for example because they do not say which of two things they are about, and the result fits one of them,
 - another sentence asks for this result in this situation,
 - the work would break another sentence by giving what is claimed, also one that another part of the work delivers: the sentences belong to one plan and are meant to hold together,
 - the result is one of the ways to do what the sentence asks, or does more than it asks,
 - the result leaves open whether the demand is met.
+For a claim about code, trace one concrete input through all guards to the claimed result. Check types, ranges and branch conditions together. A fault inside a branch requires an input that can enter it. If impossible, set holds false and give the incompatible conditions in unreachable and copy the relevant condition verbatim from Situation or Result into guard. Mere doubt or a missing test is not a proof of impossibility.
+If the observed result itself demonstrates compliance, set holds false, copy the entire Result verbatim to satisfied_by and explain why it satisfies the numbered sentence. Leave satisfied_by empty for a missing test, uncertainty, or an alternative interpretation.
 That the result is safe, intended or explained is no reason against the claim."""
 
 
@@ -255,6 +258,13 @@ class Unconfirmed(Comparison):
 
     outcome: Literal["unconfirmed"] = UNCONFIRMED
     against: str = Field(default="", exclude=True)  # the sentence that rules out what the claim asks for
+    refutation: str = Field(default="", exclude=True)
+
+
+class Disputed(Comparison):
+    """An observed contradiction with neither confirmation nor a specific refutation."""
+
+    outcome: Literal["disputed"] = DISPUTED
 
 
 class Untested(Comparison):
@@ -269,11 +279,26 @@ class Claim(_Said):
     related: str = Field(default="", max_length=1500, description=(
         "Decide this first: every other sentence that is about the same things, by its number, and what it says about this case. Empty if there is none"))
     holds: bool
+    unreachable: str = Field(default="", max_length=600, description="Only for an impossible path: the guards and values that exclude every input")
+    guard: str = Field(default="", max_length=MAX_FACT, description="Exact condition from Situation or Result that excludes the path")
+    satisfied_by: str = Field(default="", max_length=2 * MAX_FACT, description="Full recorded result proving compliance")
     only_untested: bool = Field(default=False, description=(
         "true if the result only tells that a test, an assertion or an observation is missing. "
         "false if it tells what the work does there, and that is not what is demanded"))
     change: str = Field(default="", max_length=600, description="If it holds: the smallest change of the work that would give what is claimed, in one concrete sentence")
     why: str = Field(default="", max_length=600, description="One short sentence")
+
+    def refutation(self, kind: str, situation: str, result: str) -> tuple[str, str] | None:
+        if self.holds or self.only_untested:
+            return None
+        if self.unreachable.strip() or self.guard.strip():
+            guard = self.guard.strip()
+            if (kind == "untested" and self.unreachable.strip() and not self.satisfied_by.strip()
+                    and guard and (guard in situation or guard in result)):
+                return f"Unreachable ({guard})", self.unreachable.strip()
+        elif self.why.strip() and result.strip() and self.satisfied_by.strip() == result.strip():
+            return "Already satisfied", self.why.strip()
+        return None
 
 
 class Objection(_Said):
@@ -368,7 +393,7 @@ class Problem:
     """Why the work cannot be approved as it is, or what its check could not show."""
 
     requirement: str
-    kind: Literal["contradiction", "gap", "guess", "not run"]
+    kind: Literal["dispute", "contradiction", "gap", "guess", "not run"]
     blocks: bool
     text: str
 
@@ -586,21 +611,22 @@ class Checklist:
         rest = "\n".join(f"{n}. {text}" for n, text in enumerate(self.others, len(own.sentences) + 1))
         return f"{own.numbered()}\nOther parts of the work deliver these. This part must not break them:\n{rest}"
 
-    def _objected(self, ask: Ask, finding: Finding) -> str:
+    def _objected(self, ask: Ask, finding: Finding) -> str | None:
         """The sentence of the plan that rules out what a checker asks for, or nothing.
 
         A checker that reads one sentence alone can ask for the opposite of another one,
         and an executor does what it is told. Two answers have to agree on that."""
         return self._ruled_out(ask, finding.evidence.strip()[:2000] + (f"\nThe change: {finding.suggested_fix.strip()[:1000]}" if finding.suggested_fix.strip() else ""))
 
-    def _ruled_out(self, ask: Ask, change: str, *, demand: str = "") -> str:
+    def _ruled_out(self, ask: Ask, change: str, *, demand: str = "") -> str | None:
+        """Return the sentence against a change, empty for none, or None for a split vote."""
         plan, broken = self._plan(), 0
         for _ in range(2):
             vote = ask(COMPARER, _OBJECTION % (self._plan_text(), change), Objection)
             number = vote.breaks or 0
             # Both have to name the same sentence: one that merely comes to mind differs.
             if not vote.demands.strip() or not 1 <= number <= len(plan.sentences) or broken and number != broken:
-                return ""
+                return None if broken else ""
             # A confirmed conflict needs a different requirement to overturn it.
             # A reviewer can cite the very sentence the change would satisfy.
             if demand and plain(plan.sentences[number - 1]) == plain(demand):
@@ -646,20 +672,33 @@ class Checklist:
         claim = (_CLAIM if answer.outcome == "conflicts" else _WEAK) % (
             self._plan_text(), situation, result, number + before if number else "?", demand)
         only_untested, change = answer.outcome == "conflicts", ""
-        for _ in range(2):
+        for turn in range(2):
             vote = ask(COMPARER, claim, Claim)
-            if not vote.holds:
-                return Unconfirmed(sentence=answer.sentence, demanded=answer.demanded)
+            if not vote.holds or vote.unreachable.strip() or vote.guard.strip() or vote.satisfied_by.strip():
+                if answer.outcome == "open":
+                    return Unconfirmed(sentence=answer.sentence, demanded=answer.demanded)
+                # A dissent only clears a contradiction if another independent
+                # reading supplies the same kind of evidence about this result.
+                if not turn and (proof := vote.refutation(kind, situation, result)):
+                    other = ask(COMPARER, claim, Claim).refutation(kind, situation, result)
+                    if other and proof[0] == other[0]:
+                        return Unconfirmed(sentence=answer.sentence, demanded=answer.demanded,
+                                           refutation=f"{proof[0]}: {proof[1]}")
+                return Disputed(sentence=answer.sentence, demanded=answer.demanded)
+            if turn and answer.outcome == "conflicts" and only_untested != vote.only_untested:
+                return Disputed(sentence=answer.sentence, demanded=answer.demanded)
             only_untested &= vote.only_untested
             change = change or vote.change.strip()
         if only_untested:
             return Untested(sentence=answer.sentence, demanded=answer.demanded)
         # A sentence read alone can ask for the opposite of another one, and that shows
         # only once somebody says what the work would have to do instead.
-        if answer.outcome == "conflicts" and change and (
-            against := self._ruled_out(ask, f"{change}\nThe work now gives: {result} ({situation})", demand=demand)
-        ):
-            return Unconfirmed(sentence=answer.sentence, demanded=answer.demanded, against=against)
+        if answer.outcome == "conflicts" and change:
+            against = self._ruled_out(ask, f"{change}\nThe work now gives: {result} ({situation})", demand=demand)
+            if against is None:
+                return Disputed(sentence=answer.sentence, demanded=answer.demanded)
+            if against:
+                return Unconfirmed(sentence=answer.sentence, demanded=answer.demanded, against=against)
         return answer
 
     def _asked_for(self) -> str:
@@ -731,7 +770,14 @@ class Checklist:
         jobs += [partial(self._objected, ask, finding) for finding in wanted.values()]
 
         given = _all(jobs, at_once)
-        self.ruled_out = {key: sentence for key, sentence in zip(wanted, given[len(given) - len(wanted):], strict=True) if sentence}
+        self.ruled_out = {}
+        for key, sentence in zip(wanted, given[len(given) - len(wanted):], strict=True):
+            if sentence is None:
+                finding = wanted[key]
+                self.reported.append(Problem(finding.dimension, "dispute", True,
+                                             f"The proposed change may break another requirement. Check the conflict first. {finding.evidence}"))
+            elif sentence:
+                self.ruled_out[key] = sentence
         given = given[:len(given) - len(wanted)]
         for item in self.requirements.values():
             item.comparisons, item.unanswered, item.guessed = {}, {}, {}
@@ -743,7 +789,11 @@ class Checklist:
         for item, n in gaps:
             item.unanswered[n] = next(answers)
         for text, answer in zip(harmless, answers, strict=True):
-            if answer.outcome in ("conflicts", UNCONFIRMED, UNTESTED) and answer.sentence is not None and 1 <= answer.sentence <= len(every):
+            if answer.outcome == DISPUTED:
+                target, number = every[answer.sentence - 1] if answer.sentence and 1 <= answer.sentence <= len(every) else (whole, None)
+                self.reported.append(Problem(target.id or "plan", "dispute", True, _said(
+                    target, answer.model_copy(update={"sentence": number}), text[:MAX_FACT * 2], "The claimed conflict is disputed.")))
+            elif answer.outcome in ("conflicts", UNCONFIRMED, UNTESTED) and answer.sentence is not None and 1 <= answer.sentence <= len(every):
                 item, number = every[answer.sentence - 1]
                 self.reported.append(Problem(item.id, "gap" if answer.outcome == UNTESTED else "contradiction", answer.outcome == "conflicts", _said(item, answer.model_copy(update={"sentence": number}), text[:MAX_FACT * 2])))
 
@@ -760,13 +810,16 @@ class Checklist:
                     continue
                 said = _said(item, answer, f"{o.result} ({o.situation})", also={
                     "conflicts": "The test expects the wrong result too, so correct both." if "assertion" in o.kind else "",
-                    UNCONFIRMED: f"Not asked for, because the plan also says: \"{against}\"" if (against := getattr(answer, "against", "")) else "Another look at the text did not confirm this.",
+                    DISPUTED: "The claimed conflict is disputed. Verify the case before prescribing a change.",
+                    UNCONFIRMED: _refutation(answer),
                     "open": "This does not show which result it was. Assert the exact one.",
                 }.get(answer.outcome, "The test would accept other results too." if o.kind == LOOSE else "Only reading the code shows it. No assertion demands it."))
                 said += f" In {o.path}: {' '.join(o.quote.split())[:240]}" if o.path else ""
                 if o.kind == NOT_RUN:
                     found.append(Problem(item.id, "not run", False, f"Not run on {PLATFORM}, so nothing shows that it works: {o.result} ({o.situation}). In {o.path}: {' '.join(o.quote.split())[:240]}"))
-                if answer.outcome == "conflicts" or answer.outcome == UNCONFIRMED and o.kind != LOOSE:
+                if answer.outcome == DISPUTED:
+                    found.append(Problem(item.id, "dispute", True, said))
+                elif answer.outcome == "conflicts" or answer.outcome == UNCONFIRMED and o.kind != LOOSE:
                     found.append(Problem(item.id, "contradiction", answer.outcome == "conflicts", said))
                 elif answer.outcome in ("open", UNCONFIRMED):
                     # A test that looks at the case and cannot tell the result is one line
@@ -824,7 +877,11 @@ def lowered(decision: GateDecision, problems: list[Problem]) -> GateDecision:
     """The checker's decision after the comparison. It never gets better."""
     blocking = [problem for problem in problems if problem.blocks]
     guesses = [problem for problem in blocking if problem.kind == "guess"]
-    if guesses:
+    if any(problem.kind == "dispute" for problem in blocking):
+        verdict = Verdict.BLOCKED
+        decision = decision.model_copy(update={"findings": [f.model_copy(update={"suggested_fix": ""}) for f in decision.findings]})
+        summary = "An observed conflict remains disputed. Verify the cited case before approving or requesting repairs."
+    elif guesses:
         # Another attempt could only guess again, so the controller starts none
         # (internal/stage/task_repair.go). It holds nothing but this Task.
         verdict = Verdict.BLOCKED if decision.verdict is Verdict.BLOCKED else Verdict.REPAIRABLE
@@ -842,8 +899,17 @@ def lowered(decision: GateDecision, problems: list[Problem]) -> GateDecision:
     if left_out := sorted({problem.requirement for problem in problems if problem.kind == "not run"}):
         summary = f"Checked on {PLATFORM} only. What {', '.join(left_out)} ask for is partly code that does not run there. {summary}"
     # The first findings reach a repair: what is wrong, then what is not shown.
-    ranked = sorted(problems, key=lambda problem: (not problem.blocks, ("guess", "contradiction", "not run", "gap").index(problem.kind)))
+    ranked = sorted(problems, key=lambda problem: (not problem.blocks, ("dispute", "guess", "contradiction", "not run", "gap").index(problem.kind)))
     return GateDecision(verdict=verdict, summary=summary, findings=[problem.finding() for problem in ranked] + decision.findings)
+
+
+def _refutation(answer: Comparison) -> str:
+    if isinstance(answer, Unconfirmed):
+        if answer.refutation:
+            return answer.refutation
+        if answer.against:
+            return f'Not asked for, because the plan also says: "{answer.against}"'
+    return "Another look at the text did not confirm this."
 
 
 def _said(item: Requirement, answer: Comparison, given: str, also: str = "") -> str:

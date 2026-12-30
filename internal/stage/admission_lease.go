@@ -133,6 +133,9 @@ func (s AdmissionLeaseStore) acquire(ctx context.Context, expected *tidev1alpha3
 	if expected == nil || expected.Name == "" || expected.Namespace == "" || expected.UID == "" || !boundedText(holder, 128) {
 		return nil, "", fmt.Errorf("project identity and unique admission holder nonce are required")
 	}
+	if admissionLeaseWakes.yieldTurn(ctx, expected.UID) {
+		return nil, "", ErrAdmissionLeaseBusy
+	}
 	var project tidev1alpha3.Project
 	if err := s.Reader.Get(ctx, client.ObjectKeyFromObject(expected), &project); err != nil {
 		return nil, "", err

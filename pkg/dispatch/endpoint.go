@@ -28,6 +28,8 @@ import (
 	"strings"
 )
 
+const fixedUsageMode = "fixed"
+
 // InferenceEndpoint is an operator-owned, immutable dispatch profile. API
 // compatibility is independent of service identity and pricing.
 type InferenceEndpoint struct {
@@ -171,10 +173,10 @@ func (e InferenceEndpoint) validateRouter(host string) error {
 
 func (e InferenceEndpoint) validateUsage() error {
 	bad := errors.New("invalid inference endpoint usage policy")
-	if e.UsageMode != "unknown" && e.UsageMode != "fixed" {
+	if e.UsageMode != "unknown" && e.UsageMode != fixedUsageMode {
 		return bad
 	}
-	if e.UsageMode == "fixed" {
+	if e.UsageMode == fixedUsageMode {
 		if e.InputCentsPerMillion == nil || e.OutputCentsPerMillion == nil {
 			return bad
 		}
@@ -264,4 +266,11 @@ func (p ProviderSpec) ValidateEndpoint(namespace string) error {
 		return errors.New("model or vendor override conflicts with inference endpoint")
 	}
 	return nil
+}
+
+// FixedZeroRate reports whether a validated pin prices every token at zero.
+// An absent rate or an unknown usage mode is never a free endpoint.
+func (e *InferenceEndpoint) FixedZeroRate() bool {
+	return e != nil && e.UsageMode == fixedUsageMode && e.InputCentsPerMillion != nil && *e.InputCentsPerMillion == 0 &&
+		e.OutputCentsPerMillion != nil && *e.OutputCentsPerMillion == 0
 }

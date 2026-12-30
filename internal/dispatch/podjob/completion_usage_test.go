@@ -111,3 +111,31 @@ func TestTerminationUsageDistinguishesFreeFromMissing(t *testing.T) {
 		})
 	}
 }
+
+func TestUnknownCompletionUsageWithFixedZeroRates(t *testing.T) {
+	opts := namedOptions(t, JobKindVerifier)
+	opts.EstimatedCostCents = 75
+	paid, err := BuildJobSpecChecked(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	free := paid.DeepCopy()
+	var endpoint dispatch.InferenceEndpoint
+	if err = json.Unmarshal([]byte(free.Annotations[EndpointAnnotation]), &endpoint); err != nil {
+		t.Fatal(err)
+	}
+	endpoint.InputCentsPerMillion, endpoint.OutputCentsPerMillion = new(int64(0)), new(int64(0))
+	endpoint = endpoint.WithDigest()
+	raw, err := json.Marshal(endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	free.Annotations[EndpointAnnotation] = string(raw)
+	for _, cohort := range [][]*batchv1.Job{{free}, {free, free}, {free, paid}, {paid, free}} {
+		u, err := UnknownCompletionUsage(cohort)
+		allFree := cohort[0] == free && cohort[len(cohort)-1] == free
+		if err != nil || u.CostUnknown == allFree || (u.EstimatedCostCents == 0) != allFree {
+			t.Fatalf("free=%v: %+v, %v", allFree, u, err)
+		}
+	}
+}

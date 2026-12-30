@@ -1362,7 +1362,9 @@ class Budgets(unittest.TestCase):
         check_floor = const('internal/dispatch/podjob/caps.go', r'^const verifierCapsFloorSeconds int32 = (\d+)$')
         executor_floor = const('internal/dispatch/podjob/caps.go', r'^const executorCapsFloorSeconds int32 = (\d+)$')
         grace = const('internal/dispatch/podjob/jobspec.go', r'^\s*DefaultWallClockGraceSeconds = (\d+)$')
-        activation = 60 * const('internal/controller/stage_job.go', r'^const stageJobActivationWindow = (\d+) \* time\.Minute$')
+        self.assertIn('const stageJobActivationWindow = stageadmission.TaskActivationWindow',
+                      (repo / 'internal/controller/stage_job.go').read_text().splitlines())
+        activation = 60 * const('internal/stage/task_execution.go', r'^const TaskActivationWindow = (\d+) \* time\.Minute$')
         executor_rounds, check_rounds = (const('internal/controller/dispatch_helpers.go', rf'^\s*default{kind}Iterations\s*= (\d+)$')
                                          for kind in ('Executor', 'Verifier'))
         verification = failure.failure_project(target(), 'p', 'g')['spec']['stageDefaults']['verification']

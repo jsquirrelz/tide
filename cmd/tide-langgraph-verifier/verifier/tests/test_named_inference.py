@@ -191,6 +191,15 @@ def test_named_cost_does_not_use_openai_pricing(tmp_path, envelope_in_dict):
     _, env = load_env(tmp_path, envelope_in_dict, provider=provider)
     zero = entrypoint._assemble_usage(env, raw)
     assert zero["estimatedCostCents"] == 0 and zero["costUnknown"] is False
+    for partial in ({}, {**raw, "usage_complete": False}):
+        usage = entrypoint._assemble_usage(env, partial)
+        assert usage["estimatedCostCents"] == 0 and usage["costUnknown"] is False
+        assert usage["costSource"] == "endpoint-fixed-rate"
+    for rates in [(0, 1), (1, 0)]:
+        endpoint = repin(provider_fixture(), inputCentsPerMillion=rates[0], outputCentsPerMillion=rates[1])
+        _, env = load_env(tmp_path, envelope_in_dict, provider=endpoint)
+        usage = entrypoint._assemble_usage(env, {})
+        assert usage["estimatedCostCents"] == 10 and usage["costUnknown"] is True
 
 
 @pytest.mark.parametrize("role", ["planner", "executor", "verifier"])

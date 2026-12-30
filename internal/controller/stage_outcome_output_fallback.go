@@ -76,7 +76,7 @@ func (r *StageReconciler) readStageOutcomeCompletionOutput(ctx context.Context, 
 	if err != nil {
 		return empty, err
 	}
-	if string(job.UID) != e.JobUID || usage.EstimatedCostCents < e.Reservation.Cents {
+	if string(job.UID) != e.JobUID || usage.CostUnknown && usage.EstimatedCostCents < e.Reservation.Cents {
 		return empty, fmt.Errorf("outcome fallback changed reservation or original Job")
 	}
 	return dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(scope.UID), LoopRunID: string(scope.UID), AttemptID: e.ID, ExitCode: 1, TerminalReason: dispatch.TerminalReasonInvalidOutput, CompletedAt: outcomeCompletionTime(e).Time, Reason: "terminal Stage outcome has no usable output", Usage: usage}, nil

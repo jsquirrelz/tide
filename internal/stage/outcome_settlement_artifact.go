@@ -313,7 +313,7 @@ func validateOutcomeSettlement(ctx context.Context, repo *gogit.Repository, reco
 	if err := validateOutcomeExecutionInputBinding(scope, input); err != nil {
 		return err
 	}
-	if err := validateOutcomeSettlementCoverage(e); err != nil {
+	if err := validateOutcomeSettlementCoverage(e, input.Provider.Endpoint, record.Namespace); err != nil {
 		return err
 	}
 	if e.Output != nil {
@@ -335,7 +335,7 @@ func validOutcomeSettlementProject(ref tidev1.ScopeRef) bool {
 	return ref.Kind == kindProject && boundedText(ref.Name, 253) && boundedText(ref.UID, 128) && len(validation.IsDNS1123Subdomain(ref.Name)) == 0
 }
 
-func validateOutcomeSettlementCoverage(e *tidev1.StageOutcomeExecution) error {
+func validateOutcomeSettlementCoverage(e *tidev1.StageOutcomeExecution, pin *dispatch.InferenceEndpoint, namespace string) error {
 	cost := *e.SettledCostCents
 	if e.Reservation == nil {
 		if cost != 0 || e.DispatchStartedAt != nil || e.JobUID != "" || e.Output != nil {
@@ -344,6 +344,9 @@ func validateOutcomeSettlementCoverage(e *tidev1.StageOutcomeExecution) error {
 		return nil
 	}
 	if e.DispatchStartedAt != nil && (e.State == plannerUnknown || e.Output == nil) && cost < e.Reservation.Cents {
+		if e.State == plannerUnknown && e.Output == nil && cost == 0 && pin.FixedZeroRate() && pin.ValidateResolved(namespace) == nil {
+			return nil
+		}
 		return fmt.Errorf("uncertain started outcome archive loses conservative coverage")
 	}
 	return nil
