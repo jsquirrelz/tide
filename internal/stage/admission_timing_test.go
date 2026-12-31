@@ -289,7 +289,7 @@ func TestAdmissionTimingNativeCancellation(t *testing.T) {
 
 func TestAdmissionTimingPreparationPhases(t *testing.T) {
 	t.Parallel()
-	for _, op := range []string{"preparation-input", "intent-persist", "loop-append", "task-proof-unbuffered", "task-proof-noncanonical", "task-proof-reuse", "task-proof-read"} {
+	for _, op := range []string{"capacity-preview", "preparation-input", "intent-persist", "loop-append", "task-proof-unbuffered", "task-proof-noncanonical", "task-proof-reuse", "task-proof-read"} {
 		records := &timingRecords{}
 		ctx := WithAdmissionTiming(context.Background(), records.add)
 		failure := errors.New("fixture failure")

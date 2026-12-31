@@ -85,6 +85,57 @@ func stageTaskCheckCandidateFixture(root string, project *tidev1.Project, task *
 	return candidate.String()
 }
 
+// Initial intent publication repeats the same executor proof before writing.
+// Only that proof can be shared. Every guard still reconstructs a fresh input
+// and a change to the authenticated catalog must stop publication.
+func assertTaskCheckPreparationReads(ctx context.Context, r *TaskReconciler, task *tidev1.Task, project *tidev1.Project) {
+	GinkgoHelper()
+	repo, err := openStageRepository(r.StageWorkspaceRoot, string(project.UID))
+	Expect(err).NotTo(HaveOccurred())
+	lease, err := testAdmissionLeaseStore(r.Deps.CompletionReader, r.Client).Acquire(ctx, project, "check-preparation-reads")
+	Expect(err).NotTo(HaveOccurred())
+	Expect(lease.Run(ctx, func(ctx context.Context) error {
+		proofs, reused := 0, 0
+		read := stageadmission.WithAdmissionTiming(ctx, func(event stageadmission.AdmissionTiming) {
+			switch event.Operation {
+			case "preparation-input":
+				proofs++
+			case "verify-reuse":
+				reused++
+			}
+		})
+		requested := r.stageTaskCheckNow().UTC().Truncate(time.Second)
+		prepare := func() (*stageadmission.TaskCheckInput, error) {
+			in, _, err := r.stageTaskCheckPreparationInputForBase(read, repo, task, lease, false, requested)
+			return in, err
+		}
+		first, err := prepare()
+		if err != nil {
+			return err
+		}
+		second, err := prepare()
+		if err != nil {
+			return err
+		}
+		Expect(second).To(Equal(first))
+		Expect(second.Subject).NotTo(BeIdenticalTo(first.Subject))
+		Expect(proofs).To(Equal(1), "unchanged intent guard repeated executor verification")
+		Expect(reused).To(Equal(1))
+		read = stageadmission.WithReadSession(read)
+		_, err = prepare()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(proofs).To(Equal(2), "new session inherited a previous verification")
+		branch := plumbing.NewBranchReferenceName(project.Status.Git.BranchName)
+		original, err := repo.Reference(branch, false)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(repo.Storer.RemoveReference(branch)).To(Succeed())
+		_, err = prepare()
+		Expect(repo.Storer.SetReference(original)).To(Succeed())
+		Expect(err).To(HaveOccurred(), "a changed integration branch escaped preparation")
+		return nil
+	})).To(Succeed())
+}
+
 func assertStageTaskCheckNormalDispatch(ctx context.Context, r *TaskReconciler, task *tidev1.Task, project *tidev1.Project, ready *bool, accept bool) {
 	r.Deps.VerifierImage = "example.invalid/verifier@sha256:" + strings.Repeat("b", 64)
 	r.Deps.VerifyDefaults = VerifyDefaults{Vendor: "openai", Model: "fixture-check-model"}
@@ -113,6 +164,9 @@ func assertStageTaskCheckNormalDispatch(ctx context.Context, r *TaskReconciler, 
 	// may wait without a reservation or Job, and cannot inherit consumed bypass.
 	project.Spec.Budget.AbsoluteCapCents = project.Status.Budget.CostSpentCents + r.Deps.ReserveEstimateCents
 	Expect(k8sClient.Update(ctx, project)).To(Succeed())
+	if !accept {
+		assertTaskCheckPreparationReads(ctx, r, task, project)
+	}
 	fault := &stageTaskDispatchFault{Client: k8sClient, lane: "verifier", boundary: "intent", failure: errors.New("lost independent check dispatch response")}
 	r.Client = fault
 	_, _, err = stageTaskCheckReconcileFixture(ctx, r, task)

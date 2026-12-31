@@ -90,7 +90,29 @@ func (r *TaskReconciler) stageTaskCheckPreparationInputForBase(ctx context.Conte
 	if err != nil {
 		return nil, nil, err
 	}
-	if _, err := stageadmission.VerifyCurrentTaskInput(ctx, r.Deps.CompletionReader, repo, task, executorProvider, executorImage, executorCaps); err != nil {
+	objects := []client.Object{task, project}
+	for _, scope := range ancestry.Stages {
+		objects = append(objects, scope)
+	}
+	fence := func() error {
+		return (stagePlannerJobStarter{Reader: r.Deps.CompletionReader}).fence(ctx, objects...)
+	}
+	// Initial intent publication checks the same executor at each guard.
+	// Share only the immutable input comparison within this write-free
+	// interval. Capacity, clocks, holds and the check itself stay live.
+	verify := func() (bool, error) {
+		_, err := stageadmission.MeasureAdmission(ctx, "preparation-input", func() (*stageadmission.TaskInput, error) {
+			return stageadmission.VerifyCurrentTaskInput(ctx, r.Deps.CompletionReader, repo, task, executorProvider, executorImage, executorCaps)
+		})
+		return err == nil, err
+	}
+	if !replacement && stageadmission.CurrentTaskCheck(task) == nil && !requested.IsZero() {
+		key := []any{task, project, ancestry.Stages, executorProvider, executorImage, executorCaps}
+		_, err = stageadmission.ReuseVerifiedInput(ctx, repo, "check-preparation", key, fence, verify)
+	} else {
+		_, err = verify()
+	}
+	if err != nil {
 		return nil, nil, err
 	}
 	if err := r.checkStageTaskCheckPreparationGates(ctx, task, project); err != nil {
@@ -128,11 +150,7 @@ func (r *TaskReconciler) stageTaskCheckPreparationInputForBase(ctx context.Conte
 			return nil, nil, err
 		}
 	}
-	objects := []client.Object{task, project}
-	for _, scope := range ancestry.Stages {
-		objects = append(objects, scope)
-	}
-	if err := (stagePlannerJobStarter{Reader: r.Deps.CompletionReader}).fence(ctx, objects...); err != nil {
+	if err := fence(); err != nil {
 		return nil, nil, err
 	}
 	return input, project, lease.CheckProject(ctx, project)
