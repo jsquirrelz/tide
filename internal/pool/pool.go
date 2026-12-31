@@ -93,7 +93,7 @@ func (p *Pool) Capacity() int {
 // Returns a descriptive error if more live Jobs are found than the Pool's
 // capacity. The reconciler should treat that as a configuration error
 // (capacity reduced below the running fleet) and refuse to start.
-func (p *Pool) PreCharge(ctx context.Context, c client.Client, labelSelector string) error {
+func (p *Pool) PreCharge(ctx context.Context, c client.Reader, labelSelector string) error {
 	sel, err := labels.Parse(labelSelector)
 	if err != nil {
 		return fmt.Errorf("pool %s: parse label selector %q: %w", p.name, labelSelector, err)

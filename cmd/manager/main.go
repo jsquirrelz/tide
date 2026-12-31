@@ -531,7 +531,10 @@ func main() {
 	//    Best-effort with a 30-second deadline; errors are logged but non-fatal.
 	preChargeCtx, preChargeCancel := context.WithTimeout(context.Background(), preChargeTimeout)
 	defer preChargeCancel()
-	if err := executorPool.PreCharge(preChargeCtx, mgr.GetClient(), "tideproject.k8s/role=executor"); err != nil {
+	// The manager cache starts later. Use the same direct, namespace-scoped
+	// reader as retained reservation recovery even before leader election.
+	preChargeReader := managerRecoveryReader(mgr.GetAPIReader(), watchNamespace)
+	if err := executorPool.PreCharge(preChargeCtx, preChargeReader, "tideproject.k8s/role=executor"); err != nil {
 		setupLog.Error(err, "executor pool pre-charge failed (non-fatal)")
 	}
 
