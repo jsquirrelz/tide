@@ -45,6 +45,11 @@ func TestStageTaskCheckExpiredSuspendedAttemptRecoversOriginalCharge(t *testing.
 	if err := f.api.Status().Update(ctx, f.task); err != nil {
 		t.Fatal(err)
 	}
+	f.r.StageTaskDispatchEnabled = true
+	if handled, _, err := f.r.reconcileStageTaskCheckDispatch(ctx, f.task); handled || err != nil {
+		t.Fatal("expired checker tried to redispatch before cleanup")
+	}
+	f.r.StageTaskDispatchEnabled = false
 	original := e.DeepCopy()
 	executor := f.task.Status.StageExecution.DeepCopy()
 	f.r.Deps.Reservations.ReserveNonExecutorForProject(f.project, e.ID, 100)
@@ -61,6 +66,19 @@ func TestStageTaskCheckExpiredSuspendedAttemptRecoversOriginalCharge(t *testing.
 	if e.State != stageExecutionUnknown || !e.Settled || e.SettledCostCents == nil || *e.SettledCostCents != 100 || e.Output != nil || e.FinishedAt == nil {
 		t.Fatal("expired suspended attempt did not settle conservatively", e)
 	}
+	if !checkTransportProof(f.task) {
+		t.Fatal("missing atomic check expiry proof")
+	}
+	stale := f.task.DeepCopy()
+	stale.Status.StageCheckExecution.JobUID = "different"
+	if checkTransportProof(stale) {
+		t.Fatal("accepted proof for another Job")
+	}
+	stale = f.task.DeepCopy()
+	stale.Status.Conditions = nil
+	if checkTransportProof(stale) {
+		t.Fatal("unproven Unknown triggered recheck")
+	}
 	if e.ID != original.ID || e.JobUID != original.JobUID || e.Input != original.Input || !e.RequestedAt.Equal(&original.RequestedAt) || !e.DispatchStartedAt.Equal(original.DispatchStartedAt) || !reflect.DeepEqual(e.Reservation, original.Reservation) || !reflect.DeepEqual(f.task.Status.StageExecution, executor) {
 		t.Fatal("cleanup rewrote original attempt or executor evidence")
 	}
@@ -76,6 +94,24 @@ func TestStageTaskCheckExpiredSuspendedAttemptRecoversOriginalCharge(t *testing.
 	}
 	if f.r.Deps.Reservations.TotalReservedForProject(f.project) != 0 {
 		t.Fatal("archived charge retained local reservation")
+	}
+	// A proven unstarted check has no worker envelope. It must reach policy
+	// evaluation without touching worker-only evidence or changing the candidate.
+	f.r.StageTaskDispatchEnabled = false
+	if _, err := f.r.reconcileStageTaskCheckFailure(ctx, f.task); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(f.task.Status.StageExecution, executor) || !checkTransportProof(f.task) {
+		t.Fatal("policy check changed candidate or proof")
+	}
+	seen := false
+	for _, c := range f.task.Status.Conditions {
+		if c.Type == "StageCheckReady" && (c.Reason == "StageDispatchDisabled" || c.Reason == stageadmission.TaskInfrastructureExhaustedReason) {
+			seen = true
+		}
+	}
+	if !seen {
+		t.Fatal("missing check retry decision")
 	}
 }
 

@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"time"
@@ -39,7 +40,7 @@ func (r *TaskReconciler) prepareStageTaskRecheck(ctx context.Context, repo *gogi
 		return nil, fmt.Errorf("task integration recheck requires configured development admission")
 	}
 	previous := task.Status.StageCheckExecution.DeepCopy()
-	if (previous.State != stageExecutionCompleted && previous.State != stageExecutionFailed) || !previous.Settled || previous.FinishedAt == nil {
+	if (previous.State != stageExecutionCompleted && previous.State != stageExecutionFailed && !checkTransportProof(task)) || !previous.Settled || previous.FinishedAt == nil {
 		return nil, fmt.Errorf("task integration recheck requires a settled terminal predecessor")
 	}
 	requested := metav1.NewTime(r.stageTaskCheckNow().UTC().Truncate(time.Second))
@@ -85,6 +86,27 @@ func (r *TaskReconciler) checkStageTaskRecheck(ctx context.Context, repo *gogit.
 	replacing := e.Attempt == previous.Attempt
 	if replacing && !reflect.DeepEqual(e, previous) {
 		return fmt.Errorf("task integration recheck paid predecessor changed")
+	}
+	if replacing && previous.State == stageExecutionUnknown {
+		if !checkTransportProof(current) {
+			return fmt.Errorf("missing unstarted independent check proof")
+		}
+		if err := r.absentTaskTransport(ctx, current, true); err != nil {
+			return err
+		}
+		if _, _, err := stageadmission.RecoverTaskCheckOutput(ctx, repo, current); !errors.Is(err, stageadmission.ErrTaskCheckOutputMissing) {
+			if err != nil {
+				return err
+			}
+			return fmt.Errorf("retired independent check has output")
+		}
+		retained, err := stageadmission.ReadTaskCheckExecutionInput(ctx, repo, current)
+		if err != nil {
+			return err
+		}
+		if retained.CandidateCommit != expected.CandidateCommit || retained.BaseCommit != expected.BaseCommit || !reflect.DeepEqual(retained.Executor, expected.Executor) || !reflect.DeepEqual(retained.Subject, expected.Subject) || retained.Image != expected.Image || !reflect.DeepEqual(retained.Provider, expected.Provider) {
+			return fmt.Errorf("independent check subject or authority changed")
+		}
 	}
 	if replacing && previous.State == stageExecutionFailed {
 		if err := r.verifyStageTaskCheckRetry(ctx, repo, current); err != nil {
@@ -162,11 +184,18 @@ func (r *TaskReconciler) reconcileStageTaskCheckFailure(ctx context.Context, tas
 		return result, err
 	}
 	e := task.Status.StageCheckExecution
-	out, err := stageadmission.ReadTaskCheckOutput(ctx, repo, task, *e.Output)
-	if err != nil {
-		return result, err
+	var out dispatch.EnvelopeOut
+	cause, repeatable := "Independent check did not activate", checkTransportProof(task)
+	if !repeatable {
+		if e.Output == nil {
+			return result, fmt.Errorf("independent check lacks retry evidence")
+		}
+		out, err = stageadmission.ReadTaskCheckOutput(ctx, repo, task, *e.Output)
+		if err != nil {
+			return result, err
+		}
+		cause, repeatable = taskCheckRepeats(out)
 	}
-	cause, repeatable := taskCheckRepeats(out)
 	if !repeatable {
 		integrated, err := stageadmission.TaskCheckIntegrated(ctx, repo, e.ID)
 		if err != nil {
@@ -189,7 +218,9 @@ func (r *TaskReconciler) reconcileStageTaskCheckFailure(ctx context.Context, tas
 		return result, err
 	}
 	limit := window.maximum
-	if out.StageTaskCheck.InfrastructureFailure == dispatch.TaskCheckStopped {
+	// Expiry has a controller proof and no worker result. Only the worker
+	// can report its own early stop and invoke the tighter stopped limit.
+	if out.StageTaskCheck != nil && out.StageTaskCheck.InfrastructureFailure == dispatch.TaskCheckStopped {
 		limit = min(limit, stoppedTaskCheckAttempts)
 	}
 	if window.attempts >= limit {
@@ -226,4 +257,12 @@ func (r *TaskReconciler) recordStageCheckFailure(ctx context.Context, task *tide
 		return nil
 	}
 	return r.Status().Patch(ctx, task, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))
+}
+
+// The expiry controller commits this evidence atomically with Unknown. An
+// ordinary missing verdict, even with no Job left, cannot authorize a retry.
+func checkTransportProof(task *tidev1.Task) bool {
+	e := stageadmission.CurrentTaskCheck(task)
+	proof := meta.FindStatusCondition(task.Status.Conditions, "CheckActivationExpired")
+	return e != nil && e.State == stageExecutionUnknown && e.Settled && e.SettledCostCents != nil && e.Output == nil && e.FinishedAt != nil && e.DispatchStartedAt != nil && e.JobUID != "" && stageTaskCheckActivationExpired(e, e.FinishedAt.Time) && proof != nil && proof.ObservedGeneration == task.Generation && proof.Status == metav1.ConditionTrue && proof.Reason == "Unstarted" && proof.Message == e.ID+"/"+e.JobUID
 }

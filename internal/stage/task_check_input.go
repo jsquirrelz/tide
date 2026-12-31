@@ -37,7 +37,8 @@ const (
 	// before an upgrade still equals its retained Job. Version 3 names the plan's
 	// criteria and leaves the way of checking to the worker, which now records
 	// what it observes instead of judging the work in one go.
-	taskCheckInputVersion = 3
+	// Version 4 binds the ordered invocation inventory and names the owning scope.
+	taskCheckInputVersion = 4
 
 	taskCheckLead = "Verify the exact integrated Task output using every retained acceptance check"
 
@@ -209,7 +210,11 @@ func (input *TaskCheckInput) prompt() string {
 	if input.Version == 2 {
 		return taskCheckLead + taskCheckScopeV2 + input.Subject.Prompt
 	}
-	return taskCheckLead + taskCheckScope + input.Subject.Prompt
+	lead := taskCheckLead
+	if input.Version >= 4 {
+		lead += fmt.Sprintf(". Task %s owns the instructions below. Stage %s owns the remaining parent criteria. Preserve them for Stage verification", input.Subject.Task.Name, input.Subject.Spec.StageRef.Name)
+	}
+	return lead + taskCheckScope + input.Subject.Prompt
 }
 
 func (input *TaskCheckInput) criteria() []dispatch.StageCheckCriterion {
@@ -293,6 +298,11 @@ func (input *TaskCheckInput) Envelope(e *tidev1.StageTaskCheckExecution) (*dispa
 	check := &dispatch.StageTaskCheckContext{Version: 1, ID: e.ID, ExecutorID: e.ExecutorID, ExecutorJobUID: e.ExecutorJobUID,
 		InputDigest: e.ExecutorInput.SHA256, BaseCommit: input.BaseCommit, CandidateCommit: input.CandidateCommit,
 		IntegrationGate: input.Subject.Policy.Policy.Integration.GateCommand, Criteria: input.criteria()}
+	if input.Version >= 4 {
+		for _, command := range commands {
+			check.CommandDigests = append(check.CommandDigests, dispatch.CommandDigest(command))
+		}
+	}
 	return &dispatch.EnvelopeIn{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeIn,
 		TaskUID: input.Subject.Task.UID, LoopRunID: input.Subject.Task.UID, AttemptID: e.ID, Role: "verifier", Level: "task",
 		Prompt: input.prompt(), Provider: input.Provider, Caps: input.Caps,

@@ -37,6 +37,11 @@ func (r *TaskReconciler) reconcileStageTaskCheckDispatch(ctx context.Context, ta
 		return false, ctrl.Result{}, nil
 	}
 	e := stageadmission.CurrentTaskCheck(task)
+	// An expired clock never authorizes activation. Let completion own
+	// active Jobs and prove suspension before retiring an unstarted one.
+	if stageTaskCheckActivationExpired(e, r.stageTaskCheckNow()) {
+		return false, ctrl.Result{}, nil
+	}
 	if e != nil {
 		if e.Output != nil || e.Settled || e.State != stageExecutionRequested && e.State != stageExecutionRunning {
 			return false, ctrl.Result{}, nil

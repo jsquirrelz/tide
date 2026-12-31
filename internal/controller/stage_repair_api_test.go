@@ -137,6 +137,19 @@ func assertStageRepairAPI(ctx context.Context, r *StageReconciler, scope *tidev1
 	for _, criterion := range input.Subject.Scope.PriorPlan.Acceptance {
 		result.Criteria = append(result.Criteria, dispatch.StageOutcomeCriterionResult{ID: criterion.ID, Verdict: dispatch.VerdictRepairable, Reason: "Implement the missing content"})
 	}
+	// A narrative alone must stay held. The positive workflow gives the
+	// reviewer a concrete mismatch in the fixture's retained evidence.
+	if scenario != "Stage quality unsupported" {
+		criterion := input.Subject.Scope.PriorPlan.Acceptance[0]
+		result.Requirements = []dispatch.StageCheckRequirement{{
+			ID: criterion.ID, Sentences: []string{criterion.Description},
+			Observations: []dispatch.StageCheckObservation{{
+				Kind: "content", Path: "children.json", Quote: "base repository fixture",
+				Sentences: []int{1}, Sentence: 1, Outcome: dispatch.StageCheckConflicts,
+				Situation: "Reading the proposed completed document", Result: "The file contains only the placeholder base repository fixture",
+			}},
+		}}
+	}
 	for _, command := range in.Verify.Commands {
 		result.Commands = append(result.Commands, dispatch.StageTaskCommandResult{Command: command})
 	}
@@ -154,6 +167,16 @@ func assertStageRepairAPI(ctx context.Context, r *StageReconciler, scope *tidev1
 	job.Status.Succeeded = 1
 	job.Status.Conditions = []batchv1.JobCondition{{Type: batchv1.JobSuccessCriteriaMet, Status: "True", LastTransitionTime: finished}, {Type: batchv1.JobComplete, Status: "True", LastTransitionTime: finished}}
 	Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
+	if scenario == "Stage quality unsupported" {
+		for range 3 {
+			Expect(reconcile()).To(Succeed())
+		}
+		Expect(scope.Status.VerificationExecution.Settled).To(BeTrue())
+		Expect(meta.FindStatusCondition(scope.Status.Conditions, "Ready").Reason).To(Equal("RepairEvidenceHeld"))
+		Expect(scope.Status.PlannerExecution).To(Equal(original))
+		Expect(project.Status.Budget.CostSpentCents).To(Equal(initialCost + 13))
+		return
+	}
 	if scenario == "Stage quality late repair" {
 		// A05 reached the repair slot 146 s after the evaluation finished, past
 		// its 144 s activation headroom. A repair requested that late still fits
@@ -230,8 +253,15 @@ func assertStageRepairAPI(ctx context.Context, r *StageReconciler, scope *tidev1
 		// keeping Job grace and a quarter of the window for activation.
 		Expect(repair.Caps.WallClockSeconds).To(BeNumerically("<=", 12*60-int(podjob.DefaultWallClockGraceSeconds)-12*60/4))
 	}
-	Expect(repair.Repair.Findings[0].Summary).To(ContainSubstring("No work rejected"))
-	Expect(repair.Repair.Findings[1].Summary).To(ContainSubstring(result.Criteria[0].ID))
+	Expect(repair.Repair.Findings).To(HaveLen(1))
+	cause := repair.Repair.Findings[0].Cause
+	Expect(cause).NotTo(BeNil())
+	Expect(cause.Criterion).To(Equal(result.Criteria[0].ID))
+	Expect(cause.Paths).To(Equal([]string{"children.json"}))
+	Expect(cause.CheckedCommit).To(Equal(input.Subject.BaseCommit))
+	Expect(cause.Owner).To(Equal(string(scope.UID)))
+	Expect(cause.Preserve).NotTo(BeEmpty())
+	Expect(repair.Repair.Findings[0].Summary).NotTo(ContainSubstring("Document is missing"))
 	intent := scope.Status.PlannerExecution.DeepCopy()
 	Expect(intent.ID).NotTo(Equal(original.ID))
 	r.Deps.Reservations = budget.NewReservationStore()
@@ -369,6 +399,7 @@ func assertStageRepairAPI(ctx context.Context, r *StageReconciler, scope *tidev1
 	Expect(err).NotTo(HaveOccurred())
 	in, err = acceptedInput.Envelope(second)
 	Expect(err).NotTo(HaveOccurred())
+	result.Requirements = nil
 	result.StageOutcomeCheckContext = *in.StageOutcomeCheck
 	result.JobUID = string(check.UID)
 	result.NoWork = &dispatch.StageOutcomeNoWorkResult{Verdict: dispatch.VerdictApproved, Reason: "Verified children.json against the retained criterion"}

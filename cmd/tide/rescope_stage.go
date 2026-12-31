@@ -205,9 +205,11 @@ func (o stageRescopeOptions) rescopeStage(ctx context.Context, c client.Client, 
 	if err := o.retainReplacement(ctx, c, projectKey, proposal, out); err != nil {
 		return err
 	}
+	var preview *tidev1.Stage
 	var branch *stage.ProjectInventory
 	var consumers []stage.RescopeConsumer
 	if err := o.writeFencedStage(ctx, c, key, func(current *tidev1.Stage) (err error) {
+		preview = current.DeepCopy()
 		branch, consumers, err = stage.RescopeTargets(ctx, c, current, req)
 		return err
 	}); err != nil {
@@ -243,7 +245,12 @@ func (o stageRescopeOptions) rescopeStage(ctx context.Context, c client.Client, 
 		})
 	}
 	if o.DryRun {
-		return patch(ctx, nil, client.DryRunAll)
+		// The webhook revalidates the exact preview against the current
+		// Project. An optimistic conflict requires another preview.
+		next := preview.DeepCopy()
+		next.Spec.Rescope = req
+		patch := client.MergeFromWithOptions(preview, client.MergeFromWithOptimisticLock{})
+		return c.Patch(ctx, next, patch, client.DryRunAll)
 	}
 	store := stage.AdmissionLeaseStore{Reader: c, Writer: c, Site: "operator-rescope"}
 	lease, err := store.AcquireForOperator(ctx, branch.Project, string(uuid.NewUUID()))

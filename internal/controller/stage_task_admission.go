@@ -74,9 +74,12 @@ func (r *TaskReconciler) reconcileStageTaskAdmission(ctx context.Context, expect
 		return result, errors.Join(err, r.recordStageTaskCheckCondition(ctx, &current, err))
 	}
 	if handled, result, err := r.reconcileStageTaskRepair(ctx, &current); handled {
+		if errors.Is(err, stageadmission.ErrRepairEvidence) {
+			return result, r.recordStageTaskCheckCondition(ctx, &current, err)
+		}
 		return result, errors.Join(prerequisiteOutcome(err), r.recordStageTaskDispatchCondition(ctx, &current, err))
 	}
-	if e := stageadmission.CurrentTaskCheck(&current); e != nil && e.State == stageExecutionFailed && e.Settled && e.Output != nil {
+	if e := stageadmission.CurrentTaskCheck(&current); checkTransportProof(&current) || e != nil && e.State == stageExecutionFailed && e.Settled && e.Output != nil {
 		result, err := r.reconcileStageTaskCheckFailure(ctx, &current)
 		if err != nil {
 			return result, errors.Join(err, r.recordStageTaskCheckCondition(ctx, &current, err))
@@ -174,7 +177,10 @@ func (r *TaskReconciler) stageTaskExecutorStopped(ctx context.Context, task *tid
 		outcome, why, kept := r.stageTaskExecutorFailure(ctx, task)
 		return stageadmission.TaskExecutorFailedReason, fmt.Sprintf("Executor %s attempt %d failed %s, and no further attempt started%s. %s%s", e.ID, e.Attempt, outcome, why, kept, recovery)
 	case stageExecutionUnknown:
-		return stageadmission.TaskExecutorUnknownReason, fmt.Sprintf("Executor %s stopped without a result and keeps its reserved charge. %s", e.ID, recovery)
+		if e.ActivationExpired && !meta.IsStatusConditionTrue(task.Status.Conditions, taskActivationUncertain) {
+			return stageadmission.TaskExecutorUnknownReason, fmt.Sprintf("Dispatch %d expired before activation. No work is accepted. %s", e.Attempt, recovery)
+		}
+		return stageadmission.TaskExecutorUnknownReason, fmt.Sprintf("Executor %s stopped without a result with accounting retained. %s", e.ID, recovery)
 	}
 	return "", ""
 }
@@ -220,7 +226,7 @@ func stageTaskCheckStopped(task *tidev1.Task) (reason, message string) {
 	if e == nil || !e.Settled || e.State != stageExecutionUnknown {
 		return "", ""
 	}
-	return taskCheckUnknown, fmt.Sprintf("Check %s stopped without a result and keeps its reserved charge. %s", e.ID, stageTaskReplacement(e.Parent))
+	return taskCheckUnknown, fmt.Sprintf("Check %s stopped without a result with accounting retained. %s", e.ID, stageTaskReplacement(e.Parent))
 }
 
 // stageTaskAwaitsDispatch reports that the latest execution is either settled
@@ -311,6 +317,9 @@ func (r *TaskReconciler) recordStageTaskDispatchCondition(ctx context.Context, e
 	} else {
 		condition.Status, condition.Reason = metav1.ConditionTrue, "StageExecutionObserved"
 		condition.Message = "Executor dispatch or completion was observed; integration and acceptance remain independent"
+	}
+	if e := current.Status.StageExecution; e != nil && e.State == stageExecutionRunning {
+		observeTaskActivation(ctx, reader, &current, e.JobName, e.JobUID, &condition)
 	}
 	condition, preserved := preserveHeldConditionOnContention(current.Status.Conditions, condition, "StageReady", "TaskAcceptancePending", workErr)
 	meta.SetStatusCondition(&current.Status.Conditions, retainOnObservationRace(current.Status.Conditions, condition, workErr))

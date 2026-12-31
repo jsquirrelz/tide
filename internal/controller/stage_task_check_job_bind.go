@@ -45,7 +45,9 @@ type stageTaskCheckJobBinder struct {
 	Create func(context.Context, *batchv1.Job) error
 	// CreateWithIntent records creation intent only after endpoint admission
 	// grants capacity, so a refused admission leaves the attempt unstarted.
-	CreateWithIntent func(context.Context, *batchv1.Job, func(context.Context) error) error
+	CreateWithIntent func(context.Context, *batchv1.Job, func(context.Context, *batchv1.Job) error) error
+	BindingLease     *stageadmission.AdmissionLease
+	Finalize         func(context.Context, *batchv1.Job) (time.Time, error)
 	Check            func(context.Context, *tidev1.Task, *tidev1.Project, *batchv1.Job) error
 }
 
@@ -80,7 +82,7 @@ func (b stageTaskCheckJobBinder) Ensure(ctx context.Context, expected *tidev1.Ta
 	}
 	// The dispatch start is the commit point immediately before Create; see
 	// stagePlannerJobBinder.Ensure.
-	intent := func(ctx context.Context) error {
+	intent := func(ctx context.Context, prepared *batchv1.Job) error {
 		next := scope.Status.StageCheckExecution.DeepCopy()
 		if next.DispatchStartedAt == nil {
 			stamp := metav1.NewTime(time.Now().UTC().Truncate(time.Second))
@@ -93,6 +95,9 @@ func (b stageTaskCheckJobBinder) Ensure(ctx context.Context, expected *tidev1.Ta
 		}
 		store := b.executionStore(project, candidate)
 		store.Commit = true
+		if b.Finalize != nil {
+			store.CommitClock = func() (time.Time, error) { return b.Finalize(ctx, prepared) }
+		}
 		written, err := store.Write(ctx, scope, next)
 		if err != nil {
 			return err
@@ -102,7 +107,7 @@ func (b stageTaskCheckJobBinder) Ensure(ctx context.Context, expected *tidev1.Ta
 	}
 	if b.CreateWithIntent != nil {
 		err = b.CreateWithIntent(ctx, candidate.DeepCopy(), intent)
-	} else if err = intent(ctx); err == nil {
+	} else if err = intent(ctx, candidate); err == nil {
 		err = createCommittedStageJob(ctx, b.Create, candidate.DeepCopy())
 	}
 	if err != nil {
@@ -206,7 +211,15 @@ func (b stageTaskCheckJobBinder) bind(ctx context.Context, scope *tidev1.Task, p
 	next := e.DeepCopy()
 	next.JobUID = string(job.UID)
 	next.State = stageExecutionRunning
-	observed, err := b.executionStore(project, job).Write(ctx, scope, next)
+	// The full check above covers this exact suspended Job. Only commit
+	// its UID here. Start re-reads the resulting Task and performs a full
+	// authorization again, including when resuming a lost response.
+	store := b.executionStore(project, job)
+	store.Commit = true
+	store.Check = func(ctx context.Context, current *tidev1.Task, _ *tidev1.StageTaskCheckExecution) error {
+		return fenceTaskBinding(ctx, b.Reader, b.BindingLease, scope, current, project, job)
+	}
+	observed, err := store.Write(ctx, scope, next)
 	if err != nil {
 		return nil, nil, err
 	}

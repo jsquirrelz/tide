@@ -257,6 +257,11 @@ jobs:
       - name: Python suite (deferred from 48-01 — pytest against both lockfiles)
         run: make test-langgraph-verifier
 
+      - name: Offline M2 evidence replay and scoring controls
+        run: |
+          cmd/tide-langgraph-verifier/.venv/bin/python -m unittest discover -s hack/probe-inference -p test_m2_probe.py -v
+          cmd/tide-langgraph-verifier/.venv/bin/python -m unittest discover -s hack/required-checks -v
+
       - name: Build tide-langgraph-verifier image (D-05/D-10)
         run: make docker-build-langgraph-verifier
 

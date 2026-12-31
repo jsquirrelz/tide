@@ -338,6 +338,7 @@ type ReduceDispatchContext struct {
 // [Finding] itself, whose Dimension/Evidence/SuggestedFix fields are the
 // verifier's own wire format, not a prompt summary.
 type RepairFinding struct {
+	Cause *RepairCause `json:"cause,omitempty"`
 	// Severity is the originating finding's severity (e.g. "blocker",
 	// "advisory"). Free string, mirroring [Finding.Severity].
 	Severity string `json:"severity,omitempty"`

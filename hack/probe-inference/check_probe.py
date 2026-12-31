@@ -8,6 +8,8 @@ Git and the worker's Python environment, and neither a cluster nor credentials f
   python check_probe.py --url http://127.0.0.1:11434/v1 --model NAME [--level task] [--variant correct] [--runs 3]
 
 --worker runs another checkout's worker, to compare two versions.
+
+Offline M2 replay needs only Python. See --m2 --help for inputs and scoring.
 """
 
 from __future__ import annotations
@@ -76,6 +78,11 @@ def prepare(directory: Path, level: str, variant: str, fixture, recorded: bool) 
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["--m2"]:
+        import m2_probe
+
+        return m2_probe.main(sys.argv[2:])
+
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--url", required=True)
     parser.add_argument("--model", required=True)

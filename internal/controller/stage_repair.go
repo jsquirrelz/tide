@@ -37,7 +37,7 @@ import (
 
 // A repairable evaluator has already stopped and settled. Read the original
 // policy even when further work is disabled or a desired policy has changed.
-func (r *StageReconciler) reconcileStageRepair(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project) (ctrl.Result, error) {
+func (r *StageReconciler) reconcileStageRepair(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, project *tidev1.Project, out dispatch.EnvelopeOut) (ctrl.Result, error) {
 	wait := ctrl.Result{RequeueAfter: 30 * time.Second}
 	input, err := stageadmission.ReadOutcomeExecutionInput(ctx, repo, scope)
 	if err != nil {
@@ -81,6 +81,14 @@ func (r *StageReconciler) reconcileStageRepair(ctx context.Context, repo *gogit.
 	}
 	if !r.StageAdmissionEnabled || !r.PlannerDispatchEnabled || !r.OutcomeDispatchEnabled {
 		return wait, r.recordStageRepair(ctx, scope, "StageRepairDisabled", "Repair requires Stage admission, planning and outcome dispatch")
+	}
+	// Without an actionable cause there is no write to admit. Keep observing
+	// the original result without acquiring a writer lease or spending attempts.
+	// A retained planner still needs normal recovery and settlement.
+	if !isStageRepairPlanner(scope) {
+		if _, causeErr := stageadmission.SupportedRepairCauses(out, string(scope.UID), nil, 10, repairFindingsMaxSummaryBytes); causeErr != nil {
+			return wait, r.recordStageRepair(ctx, scope, "RepairEvidenceHeld", causeErr.Error())
+		}
 	}
 	lease, err := acquireStageWork(ctx, "stage-repair", r.APIReader, r.Client, project)
 	if err == stageadmission.ErrAdmissionLeaseBusy { //nolint:errorlint // joined release failures must surface
@@ -301,6 +309,10 @@ func (r *StageReconciler) stageRepairContext(ctx context.Context, repo *gogit.Re
 	if err := r.checkStageRepairProducer(ctx, repo, scope, subject.Stage); err != nil {
 		return nil, "", err
 	}
+	return repairForSubject(ctx, repo, scope, subject, out)
+}
+func repairForSubject(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, subject *stageadmission.OutcomeSubject, out dispatch.EnvelopeOut) (*stageadmission.PlannerRepair, string, error) {
+	e := scope.Status.VerificationExecution
 	loopID := e.ID
 	if e.Attempt > 1 {
 		_, producer, err := stageadmission.ReadPlannerSettlement(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, subject.Stage, subject.Scope.PriorPlan.Artifact.ExecutionID)
@@ -316,7 +328,20 @@ func (r *StageReconciler) stageRepairContext(ctx context.Context, repo *gogit.Re
 		}
 		loopID = stored.Repair.LoopID
 	}
-	return &stageadmission.PlannerRepair{LoopID: loopID, Outcome: *e.Output, Findings: stageRepairFindings(out)}, subject.BaseCommit, nil
+	if isStageRepairPlanner(scope) {
+		previous, readErr := stageadmission.ReadPlannerExecutionInput(ctx, repo, scope)
+		if readErr != nil {
+			return nil, "", readErr
+		}
+		if previous.Repair != nil && len(previous.Repair.Findings) > 0 && previous.Repair.Findings[0].Cause == nil {
+			return &stageadmission.PlannerRepair{LoopID: loopID, Outcome: *e.Output, Findings: stageRepairFindings(out)}, subject.BaseCommit, nil
+		}
+	}
+	findings, err := stageadmission.SupportedRepairCauses(out, subject.Stage.UID, nil, 10, repairFindingsMaxSummaryBytes)
+	if err != nil {
+		return nil, "", err
+	}
+	return &stageadmission.PlannerRepair{LoopID: loopID, Outcome: *e.Output, Findings: findings}, subject.BaseCommit, nil
 }
 
 func (r *StageReconciler) checkStageRepairProducer(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, owner tidev1.ScopeRef) error {

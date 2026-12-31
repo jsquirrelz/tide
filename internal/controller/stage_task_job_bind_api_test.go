@@ -77,12 +77,12 @@ var _ = Describe("Stage Task Job binding through the API", Label("envtest", "sta
 					Build: func(_ context.Context, task *tidev1.Task, _ *tidev1.Project) (*batchv1.Job, error) {
 						return suspendedStageTaskTestJob(task), nil
 					},
-					CreateWithIntent: func(ctx context.Context, job *batchv1.Job, intent func(context.Context) error) error {
+					CreateWithIntent: func(ctx context.Context, job *batchv1.Job, intent func(context.Context, *batchv1.Job) error) error {
 						return admission.CreateWithIntent(ctx, k8sClient, job, func(ctx context.Context) error {
 							callbacks++
 							inside = true
 							defer func() { inside = false }()
-							return intent(ctx)
+							return intent(ctx, job)
 						})
 					},
 					Check: func(ctx context.Context, task *tidev1.Task, p *tidev1.Project, _ *batchv1.Job) error {

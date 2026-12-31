@@ -180,6 +180,7 @@ func retainStageTaskDeletionCheckOutput(t taskCleanupFixtureTB, api client.Clien
 		t.Fatal(err)
 	}
 	out := dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(task.UID), LoopRunID: string(task.UID), AttemptID: e.ID, TerminalReason: dispatch.TerminalReasonCompleted, CompletedAt: time.Unix(1007, 0).UTC(), Usage: dispatch.Usage{EstimatedCostCents: 13}, Git: &dispatch.GitOutput{HeadSHA: input.BaseCommit}, Verdict: &dispatch.GateDecision{Verdict: dispatch.VerdictApproved}, StageTaskCheck: &dispatch.StageTaskCheckResult{StageTaskCheckContext: *in.StageTaskCheck, JobUID: "independent-check-fixture", CheckedCommit: input.BaseCommit, Commands: []dispatch.StageTaskCommandResult{{Command: "test -f fixture.txt"}}}}
+	bindFixtureInvocations(out.StageTaskCheck)
 	if mode == "runtime output" || mode == "unbound runtime output" {
 		raw, err := json.Marshal(out)
 		if err != nil {

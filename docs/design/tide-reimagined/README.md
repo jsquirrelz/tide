@@ -6,6 +6,8 @@ The current concept is an adjustable, dense workspace with six simultaneous pane
 
 Adoption work: [Stage adoption specification](stage-adoption-spec.md). It specifies the replacement of Milestone/Phase/Plan with optionally nested Stages; that hierarchy is now removed ([legacy-hierarchy-removal.md](legacy-hierarchy-removal.md)). The fixture concept in this directory still shows the old hierarchy and has not been converted.
 
+The [M2 acceptance reliability plan](m2-acceptance-plan.md) sets out the verifier, regression and repair work, with recorded cases and release criteria.
+
 Open `concept.html` directly in a browser. Keep `workbench.css` and `workbench.js` beside it; no installation or server is required.
 
 ## Try the workbench

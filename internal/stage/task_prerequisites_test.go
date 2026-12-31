@@ -71,6 +71,19 @@ func TestPendingSiblingCannotHideSupersededStage(t *testing.T) {
 				}
 			}
 			reader := outcomeSubjectClient(t, []client.Object{a, b})
+			unplanned := join.DeepCopy()
+			unplanned.Spec.PlanningPrerequisites = join.Spec.ExecutionDependencies
+			if err := CheckPendingPlanningPrerequisites(t.Context(), reader, unplanned, chain); err != nil {
+				t.Fatal("existing plan was deferred")
+			}
+			unplanned.Spec.Plan = nil
+			if err := CheckPendingPlanningPrerequisites(t.Context(), reader, unplanned, chain); !errors.Is(err, want) {
+				t.Fatalf("planner got %v, want %v", err, want)
+			}
+			unplanned.Status.PlannerExecution = &tidev1.StagePlannerExecution{}
+			if err := CheckPendingPlanningPrerequisites(t.Context(), reader, unplanned, chain); err != nil {
+				t.Fatal("planner recovery was deferred")
+			}
 			err := CheckPendingPrerequisites(t.Context(), reader, task, chain)
 			if !errors.Is(err, want) {
 				t.Fatalf("got %v, want %v", err, want)
@@ -119,6 +132,19 @@ func TestPendingTaskPrerequisiteHoldsWithoutLease(t *testing.T) {
 			first.Status.Conditions = []metav1.Condition{accepted}
 			return append(deps, pin(second))
 		}, ErrTaskAcceptancePending},
+		{"retired without activation", func(first, _ *tidev1.Task, deps []tidev1.StagePrerequisite) []tidev1.StagePrerequisite {
+			first.Status.StageExecution = &tidev1.StageTaskExecution{State: plannerUnknown, Settled: true, ActivationExpired: true, JobUID: "bound"}
+			return deps
+		}, ErrTaskAcceptancePending},
+		{"late activity after expiry", func(first, _ *tidev1.Task, deps []tidev1.StagePrerequisite) []tidev1.StagePrerequisite {
+			first.Status.StageExecution = &tidev1.StageTaskExecution{State: plannerUnknown, Settled: true, ActivationExpired: true, JobUID: "bound"}
+			first.Status.Conditions = []metav1.Condition{{Type: "TaskActivationUncertain", Status: metav1.ConditionTrue}}
+			return deps
+		}, nil},
+		{"ordinary unknown", func(first, _ *tidev1.Task, deps []tidev1.StagePrerequisite) []tidev1.StagePrerequisite {
+			first.Status.StageExecution = &tidev1.StageTaskExecution{State: plannerUnknown, Settled: true, JobUID: "bound"}
+			return deps
+		}, nil},
 		{"failed executor", func(first, _ *tidev1.Task, deps []tidev1.StagePrerequisite) []tidev1.StagePrerequisite {
 			first.Status.StageExecution = &tidev1.StageTaskExecution{State: "Failed", Settled: true}
 			return deps

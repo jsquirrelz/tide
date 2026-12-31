@@ -69,7 +69,7 @@ func (input *TaskInput) Envelope(execution *tidev1.StageTaskExecution) (dispatch
 	}
 	var verify *dispatch.VerifyContext
 	var criteria []dispatch.StageCheckCriterion
-	if copied.Version >= taskInputVersion {
+	if copied.Version >= taskPlanInputVersion {
 		commands, _, err := TaskAcceptanceContract(copied)
 		if err != nil {
 			return dispatch.EnvelopeIn{}, err

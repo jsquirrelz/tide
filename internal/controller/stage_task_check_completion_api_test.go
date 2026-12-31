@@ -196,6 +196,7 @@ func fixtureStageTaskCheckTerminalOutput(root string, task *tidev1.Task, job *ba
 		out.StageTaskCheck.Commands[0].ExitCode = 0
 		out.StageTaskCheck.Artifacts = []dispatch.StageTaskArtifactCheck{{Path: "out.txt", SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("fixture produced Task output\n")))}}
 	}
+	bindFixtureInvocations(out.StageTaskCheck)
 	writeStageTaskCheckFixture(root, task, out)
 	job.Status.Succeeded = 1
 	job.Status.StartTime = task.Status.StageCheckExecution.DispatchStartedAt.DeepCopy()
@@ -210,4 +211,16 @@ func writeStageTaskCheckFixture(root string, task *tidev1.Task, out dispatch.Env
 	path := filepath.Join(root, task.Spec.ProjectRef.UID, "workspace", "envelopes", out.AttemptID, "out.json")
 	Expect(os.MkdirAll(filepath.Dir(path), 0750)).To(Succeed())
 	Expect(os.WriteFile(path, raw, 0600)).To(Succeed())
+}
+
+func bindFixtureInvocations(r *dispatch.StageTaskCheckResult) {
+	if r == nil || r.CommandDigests == nil {
+		return
+	}
+	for i := range r.Commands {
+		r.Commands[i].BindInvocation(r.ID, r.CheckedCommit, i+1, dispatch.CommandDigest("fixture output"))
+	}
+	if r.IntegrationGateResult != nil {
+		r.IntegrationGateResult.BindInvocation(r.ID, r.CheckedCommit, len(r.Commands)+1, dispatch.CommandDigest("fixture gate"))
+	}
 }

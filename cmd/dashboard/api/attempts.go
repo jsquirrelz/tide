@@ -26,7 +26,9 @@ import (
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"github.com/jsquirrelz/tide/internal/taskattempts"
+	batchv1 "k8s.io/api/batch/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -75,5 +77,45 @@ func (h *PlanHandler) GetAttempts(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
+	projectJobStarts(ctx, reader, namespace, tasks.Items, history)
 	writeJSON(w, http.StatusOK, history)
+}
+
+// A bound Job is "Running" for accounting even while suspended. Only
+// report a Kubernetes start after verifying the observed Job incarnation.
+// Missing read access never manufactures a start or loses settled history.
+func projectJobStarts(ctx context.Context, reader client.Reader, namespace string, tasks []tidev1.Task, history *taskattempts.History) {
+	bound := map[string]*tidev1.Task{}
+	for i := range tasks {
+		task := &tasks[i]
+		if e := task.Status.StageExecution; e != nil && e.State == "Running" && !e.Settled {
+			bound[e.ID] = task
+		}
+	}
+	for _, row := range history.Tasks {
+		for i := range row.Attempts {
+			a := &row.Attempts[i]
+			if a.State != "Running" {
+				continue
+			}
+			a.State = "Bound"
+			task := bound[a.ID]
+			if task == nil || task.Name != row.Name {
+				continue
+			}
+			e := task.Status.StageExecution
+			var j batchv1.Job
+			if err := reader.Get(ctx, client.ObjectKey{Namespace: namespace, Name: e.JobName}, &j); err != nil || e.JobUID == "" || string(j.UID) != e.JobUID || !metav1.IsControlledBy(&j, task) {
+				continue
+			}
+			switch {
+			case j.Spec.Suspend != nil && *j.Spec.Suspend:
+				a.State = "Suspended"
+			case j.Status.StartTime == nil:
+				a.State = "Starting"
+			default:
+				a.State = "Running"
+			}
+		}
+	}
 }

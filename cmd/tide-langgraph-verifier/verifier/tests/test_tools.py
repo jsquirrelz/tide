@@ -679,6 +679,15 @@ def test_drain_command_trace_bounds_each_entry_to_256_bytes(fixture_worktree: Pa
     assert len(trace[0]) <= tools.MAX_RUN_EVIDENCE_COMMAND_BYTES
 
 
+@pytest.mark.parametrize("code", [0, 1, 124])
+def test_long_command_preserves_the_real_exit_status_in_the_byte_budget(code):
+    tools.record_command("python -c 'print(1)' | exit=0 " + "界" * 300, code, 2.125)
+    entry, = tools.drain_command_trace()
+    assert len(entry.encode("utf-8")) <= tools.MAX_RUN_EVIDENCE_COMMAND_BYTES
+    assert entry.startswith("python -c ") and entry.endswith(f"... | exit={code} | 2.125s")
+    assert "\ufffd" not in entry
+
+
 def test_reset_command_trace_isolates_one_dispatch_from_the_next(
     fixture_worktree: Path,
 ) -> None:

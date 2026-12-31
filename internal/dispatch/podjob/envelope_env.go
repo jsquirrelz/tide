@@ -76,3 +76,24 @@ func EnvelopeValue(container *corev1.Container) (string, error) {
 	}
 	return whole.String(), nil
 }
+
+// ReplaceEnvelopeValue preserves the canonical number, order and size of
+// transport parts when sealing an unpersisted Task candidate.
+func ReplaceEnvelopeValue(container *corev1.Container, before, after string) error {
+	current, err := EnvelopeValue(container)
+	if err != nil || current != before || len(before) != len(after) || before == "" {
+		return fmt.Errorf("dispatch envelope changed before sealing")
+	}
+	parts := envelopeVariables(after)
+	for i := range container.Env {
+		for _, part := range parts {
+			if container.Env[i].Name == part.Name {
+				container.Env[i].Value = part.Value
+			}
+		}
+	}
+	if value, err := EnvelopeValue(container); err != nil || value != after {
+		return fmt.Errorf("dispatch envelope sealing failed")
+	}
+	return nil
+}

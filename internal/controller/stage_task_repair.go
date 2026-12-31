@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"time"
 
 	gogit "github.com/go-git/go-git/v5"
@@ -68,7 +69,12 @@ func (r *TaskReconciler) reconcileStageTaskRepair(ctx context.Context, task *tid
 		return true, ctrl.Result{}, err
 	}
 	limit := stageadmission.TaskAttemptLimit(project)
-	if source.Attempt >= limit {
+	if requestedActivationRecovery(project, task) {
+		ctx = context.WithValue(ctx, recoveryStarted{}, time.Now())
+		defer func() { traceRecovery(ctx, "return", err) }()
+		traceRecovery(ctx, "requested", nil)
+	}
+	if source.Attempt >= limit && !requestedActivationRecovery(project, task) && !meta.IsStatusConditionTrue(task.Status.Conditions, "TaskTransportReplaced") {
 		return false, ctrl.Result{}, nil
 	}
 	repo, err := openStageRepository(r.StageWorkspaceRoot, string(project.UID))
@@ -76,15 +82,25 @@ func (r *TaskReconciler) reconcileStageTaskRepair(ctx context.Context, task *tid
 		return true, ctrl.Result{}, err
 	}
 	_, err = stageadmission.ObserveNativeRead(ctx, repo, func(observed *gogit.Repository) (*stageadmission.TaskRepair, error) {
+		if source.Attempt >= limit {
+			if err := r.transportAllowance(ctx, observed, project, task, limit); err != nil {
+				return nil, err
+			}
+		}
 		return stageadmission.ReadTaskRepair(ctx, observed, task, *source)
 	})
+	if errors.Is(err, stageadmission.ErrRepairEvidence) {
+		return true, ctrl.Result{RequeueAfter: 30 * time.Second}, err
+	}
 	if errors.Is(err, stageadmission.ErrTaskNotRepairable) {
 		return false, ctrl.Result{}, nil
 	}
 	if err != nil {
 		return true, ctrl.Result{}, err
 	}
-	if allowed, err := r.stageTaskRevisionRepairs(ctx, repo, task); !allowed || err != nil {
+	allowed, err := r.stageTaskRevisionRepairs(ctx, repo, task)
+	if !allowed || err != nil {
+		traceRecovery(ctx, "revision-held", err)
 		return err != nil, ctrl.Result{}, err
 	}
 	lease, err := acquireStageWork(ctx, "task-repair", r.Deps.CompletionReader, r.Client, project)
@@ -92,6 +108,7 @@ func (r *TaskReconciler) reconcileStageTaskRepair(ctx context.Context, task *tid
 		return true, ctrl.Result{RequeueAfter: time.Second}, err
 	}
 	err = lease.Run(ctx, func(ctx context.Context) error {
+		traceRecovery(ctx, "leased", nil)
 		return r.prepareStageTaskRepair(ctx, repo, task, lease, *source, limit)
 	})
 	return true, ctrl.Result{RequeueAfter: time.Second}, err
@@ -104,6 +121,9 @@ func (r *TaskReconciler) recordStageTaskRepair(ctx context.Context, task *tidev1
 		Message: fmt.Sprintf("Attempt %d of %d repairs attempt %d and starts from commit %s. %s", attempt+1, limit, attempt, repair.StartCommit, repair.Findings[0].Summary)}
 	if task.Status.StageExecution.ActivationExpired {
 		condition.Reason = "ActivationExpired"
+	}
+	if attempt >= limit || task.Status.StageExecution.ActivationExpired {
+		condition.Message = fmt.Sprintf("Dispatch %d follows dispatch %d at commit %s. The work limit remains %d. %s", attempt+1, attempt, repair.StartCommit, limit, repair.Findings[0].Summary)
 	}
 	if repair.CheckID != "" {
 		condition.Reason = "CheckAskedForChanges"
@@ -145,17 +165,48 @@ func (r *TaskReconciler) prepareStageTaskRepair(ctx context.Context, repo *gogit
 	}
 	build := func(ctx context.Context, task *tidev1.Task) (*stageadmission.TaskInput, *tidev1.Project, error) {
 		if e := task.Status.StageExecution; e != nil && e.ID == source.ExecutorID && e.ActivationExpired {
+			traceRecovery(ctx, "proof", nil)
 			if err := r.checkExpiredTaskRetry(ctx, repo, task); err != nil {
 				return nil, nil, err
 			}
 		}
-		return r.stageTaskPreparationInput(ctx, repo, task, lease, requested.Time, &source)
+		type prepared struct {
+			input   *stageadmission.TaskInput
+			project *tidev1.Project
+		}
+		v, err := stageadmission.ObserveNativeRead(ctx, repo, func(observed *gogit.Repository) (prepared, error) {
+			traceRecovery(ctx, "admission", nil)
+			input, project, err := r.stageTaskPreparationInput(ctx, observed, task, lease, requested.Time, &source)
+			if err != nil {
+				return prepared{}, err
+			}
+			if e := task.Status.StageExecution; e != nil && e.ID == source.ExecutorID {
+				if source.Attempt >= limit {
+					traceRecovery(ctx, "history", nil)
+					if err := r.transportAllowance(ctx, observed, project, task, limit); err != nil {
+						return prepared{}, err
+					}
+				}
+				if e.ActivationExpired {
+					prior, err := stageadmission.ReadTaskExecutionInput(ctx, observed, task)
+					if err != nil {
+						return prepared{}, err
+					}
+					if input.StartCommit() != prior.StartCommit() || input.Image != prior.Image || !reflect.DeepEqual(input.Provider, prior.Provider) || !reflect.DeepEqual(input.Spec, prior.Spec) || !reflect.DeepEqual(input.Policy, prior.Policy) || input.BaseCommit != prior.BaseCommit || !reflect.DeepEqual(input.Admission, prior.Admission) {
+						return prepared{}, fmt.Errorf("replacement would change approved Task work")
+					}
+				}
+			}
+			return prepared{input, project}, nil
+		})
+		return v.input, v.project, err
 	}
 	// The shared input builder also refuses held work and full capacity.
 	input, project, err := build(ctx, task)
 	if err != nil {
 		return err
 	}
+	traceRecovery(ctx, "prepared", nil)
 	if err := r.recordStageTaskRepair(ctx, task, input.Repair, source.Attempt, limit); err != nil {
 		return err
 	}
@@ -172,6 +223,7 @@ func (r *TaskReconciler) prepareStageTaskRepair(ctx context.Context, repo *gogit
 			return lease.Check(ctx)
 		},
 	}
+	traceRecovery(ctx, "write", nil)
 	_, err = writer.Ensure(ctx, task, input, source.Attempt+1, requested)
 	return err
 }
@@ -195,4 +247,30 @@ func (r *TaskReconciler) checkExpiredTaskRetry(ctx context.Context, repo *gogit.
 		return fmt.Errorf("task output appeared after activation expiry")
 	}
 	return nil
+}
+
+// Never log errors or execution inputs here. Recovery has to distinguish a
+// transient observation race (which retains prior status) from a denied retry.
+type recoveryStarted struct{}
+
+func traceRecovery(ctx context.Context, step string, err error) {
+	start, ok := ctx.Value(recoveryStarted{}).(time.Time)
+	if !ok {
+		return
+	}
+	reason := "ok"
+	if err != nil {
+		const recoveryHeld = "held"
+		reason = recoveryHeld
+		if o, ok := stageadmission.OutcomeOf(err); ok {
+			reason = o.Reason
+		}
+		for _, label := range []string{"changed during inventory read", "accepted evidence changed", "ancestor changed", "current API evidence", "current Project graph", "current Stage changed", "native retained references", "project changed during containing", "stage changed during containing", "task containing admission", "task changed during", "task execution changed", "replacement would change", "task repair input changed", "admission lease", "not repairable", "capacity", "lease is held", "another holder", "context canceled", "deadline exceeded"} {
+			if strings.Contains(err.Error(), label) {
+				reason = label
+				break
+			}
+		}
+	}
+	ctrl.LoggerFrom(ctx).Info("observed activation recovery", "step", step, "reason", reason, "millis", time.Since(start).Milliseconds())
 }

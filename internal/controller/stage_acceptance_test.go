@@ -883,3 +883,45 @@ func TestStageProjectAcceptanceInvalidatesChangedChildren(t *testing.T) {
 		t.Fatal("failed Project observation erased historical acceptance", err)
 	}
 }
+
+func TestStageAcceptanceHistoryDuringHolds(t *testing.T) {
+	t.Parallel()
+	r, _, s, _ := approvedSyntheticStageOutcome(t)
+	ctx := t.Context()
+	req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(s)}
+	for range 2 {
+		if _, err := r.Reconcile(ctx, req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.Get(ctx, req.NamespacedName, s); err != nil {
+		t.Fatal(err)
+	}
+	accepted := meta.FindStatusCondition(s.Status.Conditions, "Accepted")
+	if accepted == nil || accepted.Status != metav1.ConditionTrue {
+		t.Fatal("no accepted revision")
+	}
+	history := *accepted
+	// Alternate between the real status invalidation path and replay of
+	// the previously observed Ready condition. Neither can grant dispatch.
+	ready := *meta.FindStatusCondition(s.Status.Conditions, "Ready")
+	for i := range 100 {
+		if i%2 == 0 {
+			if err := r.invalidateUnverifiedStageAcceptance(ctx, s); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			meta.SetStatusCondition(&s.Status.Conditions, ready)
+			rememberAcceptance(s)
+			if err := r.Status().Update(ctx, s); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := r.Get(ctx, req.NamespacedName, s); err != nil {
+			t.Fatal(err)
+		}
+		if got := meta.FindStatusCondition(s.Status.Conditions, "Accepted"); got == nil || *got != history || meta.IsStatusConditionTrue(s.Status.Conditions, "Ready") != (i%2 == 1) {
+			t.Fatalf("acceptance changed at step %d", i)
+		}
+	}
+}

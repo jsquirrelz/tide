@@ -25,6 +25,7 @@ import (
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/util/uuid"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -80,6 +81,14 @@ func (r *TaskReconciler) reconcileStageTaskAcceptance(ctx context.Context, task 
 		}
 		if err != nil {
 			return true, result, err
+		}
+	}
+	// A previous hold is only a hint to check for a replaced revision. A
+	// confirmed replacement can stay parked even while another worker holds
+	// the Lease. All other cases still go through leased acceptance recovery.
+	if meta.IsStatusConditionFalse(task.Status.Conditions, "StageCheckReady") {
+		if _, err := stageadmission.ReadTaskAncestry(ctx, r.Deps.CompletionReader, task); errors.Is(err, stageadmission.ErrTaskRevisionSuperseded) {
+			return true, ctrl.Result{}, err
 		}
 	}
 	lease, err := (stageadmission.AdmissionLeaseStore{Reader: r.Deps.CompletionReader, Writer: r.Client, Site: "task-acceptance"}).AcquireForCleanup(ctx, project, string(uuid.NewUUID()))

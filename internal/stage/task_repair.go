@@ -33,7 +33,8 @@ const (
 	// its repair every cause first. Versions 3, a first attempt, and 4, a repair,
 	// did not. A retained input is rebuilt and rendered as its own version, so an
 	// attempt that began before an upgrade still equals its retained Job.
-	taskInputVersion       = 5
+	taskInputVersion       = 6
+	taskPlanInputVersion   = 5
 	taskRepairInputVersion = 4
 
 	repairFindingsMaxCount = 10
@@ -225,6 +226,9 @@ func failedTaskRepair(input *TaskInput, e tidev1.StageTaskExecution, out dispatc
 	if version == taskRepairInputVersion {
 		maxCount = repairFindingsMaxCount
 	}
+	if (version == 0 || version >= taskInputVersion) && len(findings) > maxCount {
+		return nil, ErrRepairEvidence
+	}
 	repair.Findings = findings[:min(len(findings), maxCount)]
 	return repair, nil
 }
@@ -259,9 +263,35 @@ func rejectedTaskRepair(ctx context.Context, repo *gogit.Repository, prior *tide
 	if UnstatedValue(out) != "" {
 		return nil, fmt.Errorf("%w: check %s found a value that the plan has to state", ErrTaskNotRepairable, check.ID)
 	}
-	findings := taskCheckCauses(out)
-	if source.version == taskRepairInputVersion {
+	var findings []dispatch.RepairFinding
+	switch source.version {
+	case taskRepairInputVersion:
 		findings = taskCheckFindings(out)
+	case taskPlanInputVersion:
+		findings = taskCheckCauses(out)
+	default:
+		if len(out.StageTaskCheck.CommandDigests) == 0 {
+			retained, readErr := ReadTaskCheckExecutionInput(ctx, repo, prior)
+			if readErr != nil {
+				return nil, readErr
+			}
+			env, renderErr := retained.Envelope(&check)
+			if renderErr != nil {
+				return nil, renderErr
+			}
+			if len(env.Verify.Commands) != len(out.StageTaskCheck.Commands) {
+				return nil, ErrRepairEvidence
+			}
+			for i, command := range env.Verify.Commands {
+				if command != out.StageTaskCheck.Commands[i].Command {
+					return nil, ErrRepairEvidence
+				}
+			}
+		}
+		findings, err = SupportedRepairCauses(out, owner.UID, prior.Spec.DeclaredOutputPaths, taskRepairFindingsMaxCount, failedCommandMaxBytes)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return &TaskRepair{ExecutorID: check.ExecutorID, CheckID: check.ID, StartCommit: executed.Git.HeadSHA, Findings: findings}, nil
 }
@@ -413,20 +443,23 @@ func boundRepairFindings(findings []dispatch.Finding, maxBytes, maxCount int) []
 
 func validateTaskInputRepair(input *TaskInput) error {
 	repair := input.Repair
-	if input.Version < taskInputVersion && (repair != nil) != (input.Version == taskRepairInputVersion) {
+	if input.Version < taskPlanInputVersion && (repair != nil) != (input.Version == taskRepairInputVersion) {
 		return fmt.Errorf("task input version differs from its repair")
 	}
 	if repair == nil {
 		return nil
 	}
 	maxCount, maxBytes := repairFindingsMaxCount, taskRepairFindingMaxBytes
-	if input.Version >= taskInputVersion {
+	if input.Version >= taskPlanInputVersion {
 		maxCount, maxBytes = taskRepairFindingsMaxCount, failedCommandMaxBytes
 	}
 	if !boundedText(repair.ExecutorID, 253) || repair.CheckID != "" && !boundedText(repair.CheckID, 253) || !validRootCommit(repair.StartCommit) || len(repair.Findings) < 1 || len(repair.Findings) > maxCount {
 		return fmt.Errorf("invalid Task repair")
 	}
 	for _, finding := range repair.Findings {
+		if input.Version >= taskInputVersion && repair.CheckID != "" && !validRepairCause(finding.Cause, input.Task.UID, repair.CheckID) {
+			return ErrRepairEvidence
+		}
 		if strings.TrimSpace(finding.Summary) == "" || len(finding.Summary) > maxBytes || !utf8.ValidString(finding.Summary) {
 			return fmt.Errorf("invalid Task repair finding")
 		}

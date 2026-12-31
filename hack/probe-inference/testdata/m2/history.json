@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "checks": {
+    "A3": {
+      "receiptSHA256": "8b75a31ea6c7d338d9aa53da6b79bbcfc3203f01cddaa6dd5b494de2741f5434",
+      "seconds": null,
+      "usage": null
+    },
+    "A5": {
+      "receiptSHA256": "f25428d0e4d99c384899bae2530a7356a4825671ffcefb58eeb53366d3c1a2bc",
+      "seconds": null,
+      "usage": null
+    },
+    "A9": {
+      "receiptSHA256": "474c922fa7d87e842b3df183956529c8c00aa849f7db9eefb33e1cf73587f531",
+      "seconds": null,
+      "usage": null
+    },
+    "A11": {
+      "receiptSHA256": "84b773b6eb8cb2548410d5751519eee2f7a4c3cf777eec656dad21fd7daed7f0",
+      "seconds": null,
+      "usage": null
+    },
+    "A12": {
+      "receiptSHA256": "18812ded74c01494a6945489dcaa99a6669d89f967d9af900a843512665413f2",
+      "seconds": null,
+      "usage": null
+    },
+    "K5": {
+      "receiptSHA256": "6f2ef24c7e5e4068bc501b89d29fdd233881266c9efb52e7f73e7a67ed109b51",
+      "seconds": null,
+      "usage": null
+    },
+    "K6.1": {
+      "receiptSHA256": "a18b208029cb86bab7ef71f9cba38419b8760f402f17ebddb062647cc9d2f3cd",
+      "seconds": null,
+      "usage": null
+    },
+    "K6.2": {
+      "receiptSHA256": "447e89ac2c93d5094653b3178bb236f2d268d876d16da3ddeb16fbb1d273f4a4",
+      "seconds": null,
+      "usage": null
+    },
+    "K6.3": {
+      "receiptSHA256": "ec5e32a97f7fe671bc8a16175a73ed88d44099c65d9b1510f4eba0109012feee",
+      "seconds": null,
+      "usage": null
+    }
+  },
+  "findings": {
+    "K5.commands": {
+      "actual": "defect",
+      "action": "repair",
+      "evidence": "instructions-1 blocker reported only the first gate ran."
+    },
+    "A9.check": {
+      "actual": "unverified",
+      "action": "hold",
+      "evidence": "instructions-11 disputed both quality invocations, crediting only the cargo gate."
+    },
+    "A9.order": {
+      "actual": "unverified",
+      "action": "hold",
+      "evidence": "instructions-11 disputed execution of fix after the last edit."
+    },
+    "A9.scope": {
+      "actual": "unverified",
+      "action": "hold",
+      "evidence": "journal-fields disputed the absence of reconstruction and report replay tests in this Task."
+    },
+    "A11.coverage": {
+      "actual": "unverified",
+      "action": "hold",
+      "evidence": "journal-progress disputed per-feed re-establishment because only one order was exercised."
+    },
+    "K6.1-levels/zero_change_preserves_size_zero_result_removes": {
+      "actual": "defect",
+      "action": "repair",
+      "evidence": "instructions-4 blocker demanded deletion when the delta itself is zero."
+    },
+    "K6.1-levels/sibling_barrier": {
+      "actual": "defect",
+      "action": "report",
+      "evidence": "The summary reports a second ticker's snapshot caused a gap and invalidated the subscription."
+    },
+    "K6.2-sequence/different_ticker_same_sequence_is_conflict": {
+      "actual": "defect",
+      "action": "repair",
+      "evidence": "The book blocker objected to rejecting an equal sequence on a second ticker."
+    },
+    "K6.3-sequence/different_ticker_same_sequence_is_conflict": {
+      "actual": "satisfied",
+      "action": "accept",
+      "evidence": "The summary credits per-ticker seeding at equal and lower first sequences."
+    }
+  }
+}

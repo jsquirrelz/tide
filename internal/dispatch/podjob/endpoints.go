@@ -160,6 +160,15 @@ var (
 // bounded grace (createCommitted). Callback/API failures remain uncertain and
 // must retain conservative recovery.
 func (a *EndpointAdmission) CreateWithIntent(ctx context.Context, c client.Client, job *batchv1.Job, intent func(context.Context) error) error {
+	if intent == nil {
+		return a.CreateWithPreparedIntent(ctx, c, job, nil)
+	}
+	return a.CreateWithPreparedIntent(ctx, c, job, func(ctx context.Context, _ *batchv1.Job) error { return intent(ctx) })
+}
+
+// CreateWithPreparedIntent allows a Task to finalize only its ephemeral
+// credential on the actual prepared Job while the admission lock is held.
+func (a *EndpointAdmission) CreateWithPreparedIntent(ctx context.Context, c client.Client, job *batchv1.Job, finalize func(context.Context, *batchv1.Job) error) error {
 	if a != nil && a.ReadyForDispatch != nil && !a.ReadyForDispatch() {
 		return ErrReservationRecoveryPending
 	}
@@ -170,6 +179,10 @@ func (a *EndpointAdmission) CreateWithIntent(ctx context.Context, c client.Clien
 	prepared, err = a.prepareMemory(ctx, prepared)
 	if err != nil {
 		return err
+	}
+	var intent func(context.Context) error
+	if finalize != nil {
+		intent = func(ctx context.Context) error { return finalize(ctx, prepared) }
 	}
 	if err := a.createEndpointJob(ctx, c, prepared, intent); err != nil {
 		return err

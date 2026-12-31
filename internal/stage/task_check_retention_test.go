@@ -131,6 +131,7 @@ func assertTaskCheckRetention(t *testing.T, source client.Client, originalRepo *
 				out.Verdict = nil
 				out.Git = nil
 			}
+			bindFixtureInvocations(out.StageTaskCheck)
 			if scenario == "approved" {
 				assertTaskCheckOutputHolds(t, repo, task, out)
 				assertRuntimeTaskCheckOutput(t, repo, task, out)
@@ -431,5 +432,17 @@ func assertTaskCheckArchivedReplacement(t *testing.T, api client.Client, repo *g
 	store := TaskCheckExecutionStore{Reader: api, Status: api.Status(), Repository: repo, Check: func(context.Context, *tidev1.Task, *tidev1.StageTaskCheckExecution) error { return nil }}
 	if _, err := store.Write(ctx, task, next); err != nil {
 		t.Fatal("retained paid check could not advance repair attempt", err)
+	}
+}
+
+func bindFixtureInvocations(r *dispatch.StageTaskCheckResult) {
+	if r == nil || r.CommandDigests == nil {
+		return
+	}
+	for i := range r.Commands {
+		r.Commands[i].BindInvocation(r.ID, r.CheckedCommit, i+1, dispatch.CommandDigest("fixture output"))
+	}
+	if r.IntegrationGateResult != nil {
+		r.IntegrationGateResult.BindInvocation(r.ID, r.CheckedCommit, len(r.Commands)+1, dispatch.CommandDigest("fixture gate"))
 	}
 }

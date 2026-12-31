@@ -77,6 +77,7 @@ type StageCheckRequirement struct {
 // checker does not judge it. Outcome, Sentence and Demanded come from a separate
 // question that saw the requirement, the situation and the result, and nothing else.
 type StageCheckObservation struct {
+	Ordinal   int    `json:"ordinal,omitempty"`
 	Sentences []int  `json:"sentences"`
 	Situation string `json:"situation"`
 	Result    string `json:"result"`
@@ -175,4 +176,17 @@ func ValidateStageCheckEvidence(requirements []StageCheckRequirement, verdict Ve
 		}
 	}
 	return nil
+}
+
+// RepairCause identifies a reproducible failure on one checked tree. Paths
+// and preserved commands are bounded by the original approved input.
+type RepairCause struct {
+	Criterion     string   `json:"criterion"`
+	Owner         string   `json:"owner"`
+	CheckedCommit string   `json:"checkedCommit"`
+	Evidence      string   `json:"evidence"`
+	Expected      string   `json:"expected"`
+	Observed      string   `json:"observed"`
+	Paths         []string `json:"paths"`
+	Preserve      []string `json:"preserve"`
 }

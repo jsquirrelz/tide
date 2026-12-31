@@ -18,7 +18,9 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
 
 	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -47,6 +49,18 @@ func (r *TaskReconciler) dispatchStageTaskCheck(ctx context.Context, expected *t
 	})
 	if err != nil {
 		return nil, nil, err
+	}
+	// An occupied verifier should not repeatedly acquire a Project writer
+	// lease while siblings prepare work. Only a confirmed capacity wait can
+	// short-circuit this read. Defer other observations (including an unsealed
+	// revision) to the fenced path so a competing writer keeps its usual hold.
+	// The normal path repeats the proof before writing the intent.
+	if stageadmission.CurrentTaskCheck(&current) == nil {
+		if err := stageadmission.MeasureAdmissionError(ctx, "capacity-preview", func() error {
+			return stageadmission.VerifyTaskCheckCapacity(ctx, r.Deps.CompletionReader, &current, defaultVerifierConcurrencyCap, r.stageTaskCheckNow())
+		}); errors.Is(err, stageadmission.ErrVerifierCapacityFull) {
+			return nil, nil, err
+		}
 	}
 	lease, err := stageadmission.MeasureAdmission(ctx, "lease-acquire", func() (*stageadmission.AdmissionLease, error) {
 		return acquireStageWork(ctx, "task-check-dispatch", r.Deps.CompletionReader, r.Client, ancestry.Project)
@@ -122,7 +136,7 @@ func (r *TaskReconciler) dispatchStageTaskCheck(ctx context.Context, expected *t
 			}
 			return lease.Check(ctx)
 		}
-		binder := stageTaskCheckJobBinder{Reader: r.Deps.CompletionReader, Client: r.Client, Check: check,
+		binder := stageTaskCheckJobBinder{Reader: r.Deps.CompletionReader, Client: r.Client, Check: check, BindingLease: lease,
 			Build: func(ctx context.Context, task *tidev1.Task, p *tidev1.Project) (_ *batchv1.Job, timingErr error) {
 				defer stageadmission.BeginAdmission(ctx, "job-build")(&timingErr)
 
@@ -135,13 +149,18 @@ func (r *TaskReconciler) dispatchStageTaskCheck(ctx context.Context, expected *t
 				return r.buildStageTaskCheckJobWithCredentials(ctx, task, p, input, r.sharedPVCName())
 			},
 			CreateWithIntent: r.createStageTaskJob,
+			Finalize: func(ctx context.Context, job *batchv1.Job) (time.Time, error) {
+				return r.sealPreparedTask(ctx, lease, ancestry.Project, prepared, job)
+			},
 		}
 		scope, job, err = timedAdmissionPair(ctx, "job-bind", func() (*tidev1.Task, *batchv1.Job, error) { return binder.Ensure(ctx, reserved) })
 		if err != nil {
 			return err
 		}
 		job, err = stageadmission.MeasureAdmission(ctx, "activate", func() (*batchv1.Job, error) {
-			return (stageTaskCheckJobStarter{Reader: r.Deps.CompletionReader, Writer: r.Client, Check: check}).Start(ctx, scope, job)
+			return (stageTaskCheckJobStarter{Reader: r.Deps.CompletionReader, Writer: r.Client, Check: check, FinalCheck: func(ctx context.Context, task *tidev1.Task, job *batchv1.Job) error {
+				return r.checkActivation(ctx, lease, ancestry.Project, task, job, repo)
+			}}).Start(ctx, scope, job)
 		})
 		return err
 	})

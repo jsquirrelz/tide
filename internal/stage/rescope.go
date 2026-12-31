@@ -233,6 +233,9 @@ func readReplacement(ctx context.Context, repo *gogit.Repository, chain *Ancestr
 		return nil, err
 	}
 	owner := tidev1.ScopeRef{Kind: kindStage, Name: current.Name, UID: string(current.UID)}
+	if err := preserveChecks(current.Spec.Plan, p.Plan, req.Reason); err != nil {
+		return nil, err
+	}
 	planning, err := ResolvePrerequisites(owner, p.PlanningPrerequisites, nil, false)
 	if err != nil {
 		return nil, err
@@ -302,6 +305,15 @@ func replacementAnchor(ctx context.Context, repo *gogit.Repository, projectUID, 
 // ValidateRescopeUpdate permits either an immutable request or the exact
 // replacement after the controller has recorded the settled predecessor.
 func ValidateRescopeUpdate(ctx context.Context, reader client.Reader, repo *gogit.Repository, old, next *tidev1.Stage) error {
+	// Collapse duplicate ancestry and inventory reads during one webhook
+	// admission. A fresh identity fence precedes success, including dry runs.
+	_, err := observeCurrentRead(ctx, reader, func(snapshot client.Reader) (bool, error) {
+		return true, validateRescopeSnapshot(ctx, snapshot, repo, old, next)
+	})
+	return err
+}
+
+func validateRescopeSnapshot(ctx context.Context, reader client.Reader, repo *gogit.Repository, old, next *tidev1.Stage) error {
 	req := next.Spec.Rescope
 	if req == nil {
 		return fmt.Errorf("cannot withdraw a Stage rescope")

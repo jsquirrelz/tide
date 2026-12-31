@@ -194,6 +194,9 @@ func validateObservedTaskAcceptance(ctx context.Context, repo *gogit.Repository,
 	if err := validateTaskIntegration(ctx, repo, input, record.Integration); err != nil {
 		return nil, err
 	}
+	if err := verifyRequiredChecks(ctx, repo, input.ParentPlan, "task/"+input.Spec.StageRef.ChildKey, record.Integration.IntegratedCommit); err != nil {
+		return nil, err
+	}
 	if err := validateTaskVerification(ctx, repo, input, e, record.Integration.IntegratedCommit, record.Verification); err != nil {
 		return nil, err
 	}

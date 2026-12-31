@@ -977,6 +977,67 @@ func TestStageTaskWaitingReconcileRequestBudget(t *testing.T) {
 	checkAcceptedPollBudget(t, total, wakes, acceptedRevalidationBackstop)
 }
 
+// After a Stage repair the old acceptance no longer verifies. An unrelated
+// writer acquiring and releasing the Project Lease must not turn that parked
+// Task into a one-second poll or cause another status write on every wake.
+func TestSupersededTaskAcceptanceAvoidsLease(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	r, project, parent, api := configuredSyntheticOutcomeDispatch(t)
+	task := fixtureTask(t, api, parent)
+	budget := newAPIBudget(api)
+	tr := &TaskReconciler{Client: budget.cache(), Scheme: r.Scheme, StageWorkspaceRoot: r.WorkspaceRoot, SharedPVCName: r.SharedPVCName, StageTaskDispatchEnabled: true,
+		Deps: TaskReconcilerDeps{CompletionReader: budget, Reservations: r.Deps.Reservations, ReserveEstimateCents: r.Deps.ReserveEstimateCents, EndpointAdmission: r.Deps.EndpointAdmission}}
+	request := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(task)}
+	parent.Spec.Plan.Revision++
+	parent.Spec.Plan.Digest = strings.Repeat("b", 64)
+	if err := api.Update(ctx, parent); err != nil {
+		t.Fatal(err)
+	}
+	parent.Status.AdmittedRevision.Key = tidev1.StageRevisionKey{Revision: parent.Spec.Plan.Revision, PlanDigest: parent.Spec.Plan.Digest}
+	parent.Status.AdmittedRevision.Seal = strings.Repeat("e", 64)
+	if err := api.Status().Update(ctx, parent); err != nil {
+		t.Fatal(err)
+	}
+
+	// First wake must still revalidate and withdraw the old accepted condition.
+	if result, err := tr.Reconcile(ctx, request); err != nil || result.RequeueAfter != parkedBackstop {
+		t.Fatalf("first wake: result=%+v err=%v", result, err)
+	}
+	var parked tidev1.Task
+	if err := api.Get(ctx, request.NamespacedName, &parked); err != nil {
+		t.Fatal(err)
+	}
+	waiting := meta.FindStatusCondition(parked.Status.Conditions, stageWaitingCondition)
+	if currentTaskAcceptedCondition(&parked) != nil || waiting == nil || waiting.Status != metav1.ConditionTrue || waiting.Reason != "TaskRevisionSuperseded" {
+		t.Fatalf("old acceptance did not park: %+v", parked.Status.Conditions)
+	}
+	budget.take()
+	lease, err := testAdmissionLeaseStore(api, api).Acquire(ctx, project, "other-eligible-worker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, state := range []string{"held", "free"} {
+		if state == "free" {
+			if err := lease.Release(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		result, err := tr.Reconcile(ctx, request)
+		counts := budget.take()
+		if err != nil || result.RequeueAfter != parkedBackstop || counts["GET Lease"] != 0 || budget.leaseWrites(counts, "") != 0 {
+			t.Errorf("lease %s: result=%+v err=%v requests=%v", state, result, err, counts)
+		}
+		var current tidev1.Task
+		if err := api.Get(ctx, request.NamespacedName, &current); err != nil {
+			t.Fatal(err)
+		}
+		if current.ResourceVersion != parked.ResourceVersion || api.creates != 0 {
+			t.Errorf("lease %s: parked Task was rewritten or dispatched: %v", state, counts)
+		}
+	}
+}
+
 // Each input an accepted Stage's retained proof reads reaches it through a
 // watch, and the woken reconcile withdraws the acceptance at once instead of
 // at its backstop poll.

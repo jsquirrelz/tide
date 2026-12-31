@@ -133,6 +133,14 @@ func (r *StageReconciler) prepareStagePlannerIntent(ctx context.Context, scope *
 	if err != nil {
 		return err
 	}
+	// A planner waiting for an accepted sibling must leave the Project
+	// lease available to that sibling. If a pin could move, or classification
+	// is ambiguous, retain the normal leased path and all of its guards.
+	if pending := stageadmission.CheckPendingPlanningPrerequisites(ctx, r.APIReader, scope, ancestry); errors.Is(pending, stageadmission.ErrStageAcceptancePending) {
+		if moved, moveErr := stageadmission.MovePins(ctx, r.APIReader, ancestry.Project, scope.DeepCopy()); moveErr == nil && !moved {
+			return fmt.Errorf("%w: %w", errStagePlanningHeld, pending)
+		}
+	}
 	lease, err := acquireStageWork(ctx, "planner-preparation", r.APIReader, r.Client, ancestry.Project)
 	if err != nil {
 		return err

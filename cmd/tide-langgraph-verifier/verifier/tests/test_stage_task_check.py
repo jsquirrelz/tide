@@ -75,6 +75,35 @@ def test_stage_check_captures_exact_checkpoint_commands_and_artifact_bytes(check
     assert out["usage"] == stub["usage"] and out["usage"]["inputTokens"] == 7
 
 
+@pytest.mark.parametrize("quality_exit", [0, 9])
+def test_m2_k5_both_declared_commands_survive_a_single_tool_read(check_input, quality_exit, monkeypatch):
+    """The disputed K5 finding concerned command two. A tool read cannot replace the command ledger."""
+    from verifier import __main__ as entrypoint, tools
+
+    path, _, body = check_input
+    commands = ["echo first-check", f"echo second-check; exit {quality_exit}"]
+    monkeypatch.setenv(tools.GATE_COMMAND_ENV, "")
+    body["verify"].update(gateCommand=commands[0], commands=commands)
+    path.write_text(json.dumps(body))
+    reads = []
+
+    def read_once(model, prompt, **kwargs):
+        reads.append(tools.run_gate_command.invoke({"ordinal": 1}))
+        return '{"verdict":"APPROVED","summary":"read the gate once","findings":[]}'
+
+    assert entrypoint.main(
+        in_path=str(path), termination_message_path=str(path.with_name("termination-log")),
+        build_model=lambda env: object(), run_agent_fn=agreeing(read_once),
+    ) == 0
+    assert len(reads) == 1 and "first-check" in reads[0]
+    out = json.loads(path.with_name("out.json").read_text())
+    results = out["stageTaskCheck"]["commands"]
+    assert [(r["command"], r["exitCode"]) for r in results] == [(commands[0], 0), (commands[1], quality_exit)]
+    assert out["verdict"]["verdict"] == ("REPAIRABLE" if quality_exit else "APPROVED")
+    if quality_exit:
+        assert "second-check" in results[1]["outputTail"]
+
+
 @pytest.mark.parametrize("failed", ["verification", "integration"])
 def test_failed_independent_command_dominates_approval(check_input, failed):
     in_path, _, body = check_input

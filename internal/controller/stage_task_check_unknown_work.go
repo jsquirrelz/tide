@@ -26,6 +26,7 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -129,6 +130,21 @@ func (r *TaskReconciler) stopStageTaskCheckUnknownWork(ctx context.Context, task
 	work, err := r.stageTaskCheckUnknownWork(ctx, task)
 	if err != nil {
 		return err
+	}
+	if meta.IsStatusConditionTrue(task.Status.Conditions, "CheckActivationExpired") {
+		for _, o := range work {
+			if j, ok := o.(*batchv1.Job); !ok || !stageTaskCheckNeverActivated(j) {
+				if err := check(ctx); err != nil {
+					return err
+				}
+				before := task.DeepCopy()
+				meta.RemoveStatusCondition(&task.Status.Conditions, "CheckActivationExpired")
+				if err := r.Status().Patch(ctx, task, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{})); err != nil {
+					return err
+				}
+				return errStageTaskCheckExecutionActive
+			}
+		}
 	}
 	return r.deleteStageTaskCheckWork(ctx, task, check, work)
 }

@@ -41,10 +41,12 @@ import (
 // Existing activated Jobs are recovered observationally without new admission.
 type stageTaskJobBinder struct {
 	Reader           client.Reader
+	BindingLease     *stageadmission.AdmissionLease
 	Client           client.Client
 	Build            func(context.Context, *tidev1.Task, *tidev1.Project) (*batchv1.Job, error)
 	Create           func(context.Context, *batchv1.Job) error
-	CreateWithIntent func(context.Context, *batchv1.Job, func(context.Context) error) error
+	CreateWithIntent func(context.Context, *batchv1.Job, func(context.Context, *batchv1.Job) error) error
+	Finalize         func(context.Context, *batchv1.Job) (time.Time, error)
 	Check            func(context.Context, *tidev1.Task, *tidev1.Project, *batchv1.Job) error
 }
 
@@ -77,13 +79,13 @@ func (b stageTaskJobBinder) Ensure(ctx context.Context, expected *tidev1.Task) (
 	if err := b.check(ctx, scope, project, candidate); err != nil {
 		return nil, nil, err
 	}
-	intent := func(ctx context.Context) error {
-		scope, err = b.publishCreationIntent(ctx, scope, project, candidate)
+	intent := func(ctx context.Context, prepared *batchv1.Job) error {
+		scope, err = b.publishCreationIntent(ctx, scope, project, candidate, prepared)
 		return err
 	}
 	if b.CreateWithIntent != nil {
 		err = b.CreateWithIntent(ctx, candidate.DeepCopy(), intent)
-	} else if err = intent(ctx); err == nil {
+	} else if err = intent(ctx, candidate); err == nil {
 		err = createCommittedStageJob(ctx, b.Create, candidate.DeepCopy())
 	}
 	if err != nil {
@@ -98,7 +100,7 @@ func (b stageTaskJobBinder) Ensure(ctx context.Context, expected *tidev1.Task) (
 // publishCreationIntent records the dispatch start as the commit point
 // immediately before Create; see stagePlannerJobBinder.Ensure. A failed check
 // leaves the attempt unstarted for the next reconciliation to retry whole.
-func (b stageTaskJobBinder) publishCreationIntent(ctx context.Context, scope *tidev1.Task, project *tidev1.Project, candidate *batchv1.Job) (*tidev1.Task, error) {
+func (b stageTaskJobBinder) publishCreationIntent(ctx context.Context, scope *tidev1.Task, project *tidev1.Project, candidate, prepared *batchv1.Job) (*tidev1.Task, error) {
 	next := scope.Status.StageExecution.DeepCopy()
 	if next.DispatchStartedAt == nil {
 		stamp := metav1.NewTime(time.Now().UTC().Truncate(time.Second))
@@ -111,6 +113,9 @@ func (b stageTaskJobBinder) publishCreationIntent(ctx context.Context, scope *ti
 	}
 	store := b.executionStore(project, candidate)
 	store.Commit = true
+	if b.Finalize != nil {
+		store.CommitClock = func() (time.Time, error) { return b.Finalize(ctx, prepared) }
+	}
 	return store.Write(ctx, scope, next)
 }
 
@@ -226,7 +231,15 @@ func (b stageTaskJobBinder) bind(ctx context.Context, scope *tidev1.Task, projec
 	next := e.DeepCopy()
 	next.JobUID = string(job.UID)
 	next.State = stageExecutionRunning
-	observed, err := b.executionStore(project, job).Write(ctx, scope, next)
+	// The full check above covers this exact suspended Job. Only commit
+	// its UID here. Start re-reads the resulting Task and performs a full
+	// authorization again, including when resuming a lost response.
+	store := b.executionStore(project, job)
+	store.Commit = true
+	store.Check = func(ctx context.Context, current *tidev1.Task, _ *tidev1.StageTaskExecution) error {
+		return fenceTaskBinding(ctx, b.Reader, b.BindingLease, scope, current, project, job)
+	}
+	observed, err := store.Write(ctx, scope, next)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -235,8 +248,27 @@ func (b stageTaskJobBinder) bind(ctx context.Context, scope *tidev1.Task, projec
 
 // createStageTaskJob is the executor and check lanes' admission boundary:
 // intent is written inside it, after recovery and capacity admit the Job.
-func (r *TaskReconciler) createStageTaskJob(ctx context.Context, job *batchv1.Job, intent func(context.Context) error) (timingErr error) {
+func (r *TaskReconciler) createStageTaskJob(ctx context.Context, job *batchv1.Job, intent func(context.Context, *batchv1.Job) error) (timingErr error) {
 	defer stageadmission.BeginAdmission(ctx, "job-create")(&timingErr)
 
-	return r.Deps.EndpointAdmission.CreateWithIntent(ctx, r.Client, job, intent)
+	return r.Deps.EndpointAdmission.CreateWithPreparedIntent(ctx, r.Client, job, intent)
+}
+
+// Binding is an identity receipt, never permission to run. The store calls
+// this on both fresh reads before the resourceVersion-conditional update.
+// A changed object requires another full validation, even for status churn.
+func fenceTaskBinding(ctx context.Context, reader client.Reader, lease *stageadmission.AdmissionLease, checked, current *tidev1.Task, project *tidev1.Project, job *batchv1.Job) error {
+	if current.UID != checked.UID || current.ResourceVersion != checked.ResourceVersion || current.ResourceVersion == "" || !current.DeletionTimestamp.IsZero() || job.UID == "" || job.Spec.Suspend == nil || !*job.Spec.Suspend {
+		return fmt.Errorf("suspended Job binding observation changed")
+	}
+	if err := stageadmission.FenceAdmissionReads(ctx); err != nil {
+		return err
+	}
+	if err := (stagePlannerJobStarter{Reader: reader}).fence(ctx, project, job); err != nil {
+		return err
+	}
+	if lease != nil {
+		return lease.CheckProject(ctx, project)
+	}
+	return ctx.Err()
 }
