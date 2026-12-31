@@ -68,7 +68,7 @@ func (r *StageReconciler) reconcileStageAcceptance(ctx context.Context, repo *go
 		return true, result, err
 	}
 	if out.Verdict != nil && out.Verdict.Verdict == dispatch.VerdictRepairable {
-		result, err := r.reconcileStageRepair(ctx, repo, scope, project)
+		result, err := r.reconcileStageRepair(ctx, repo, scope, project, out)
 		return true, result, err
 	}
 	if out.Verdict == nil || out.Verdict.Verdict != dispatch.VerdictApproved {
