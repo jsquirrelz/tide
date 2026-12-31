@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -50,12 +51,14 @@ func (r *TaskReconciler) dispatchStageTaskCheck(ctx context.Context, expected *t
 		return nil, nil, err
 	}
 	// An occupied verifier should not repeatedly acquire a Project writer
-	// lease while siblings prepare work. Success grants no authority. The
-	// normal path repeats the proof with the lease before writing the intent.
+	// lease while siblings prepare work. Only a confirmed capacity wait can
+	// short-circuit this read. Defer other observations (including an unsealed
+	// revision) to the fenced path so a competing writer keeps its usual hold.
+	// The normal path repeats the proof before writing the intent.
 	if stageadmission.CurrentTaskCheck(&current) == nil {
 		if err := stageadmission.MeasureAdmissionError(ctx, "capacity-preview", func() error {
 			return stageadmission.VerifyTaskCheckCapacity(ctx, r.Deps.CompletionReader, &current, defaultVerifierConcurrencyCap, r.stageTaskCheckNow())
-		}); err != nil {
+		}); errors.Is(err, stageadmission.ErrVerifierCapacityFull) {
 			return nil, nil, err
 		}
 	}
