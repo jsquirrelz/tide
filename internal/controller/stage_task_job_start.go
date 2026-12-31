@@ -34,9 +34,10 @@ import (
 // credential validity, current admission, holds, capacity and bypass handling.
 // It never creates a Job or substitutes a replacement for a missing bound UID.
 type stageTaskJobStarter struct {
-	Reader client.Reader
-	Writer client.Writer
-	Check  func(context.Context, *tidev1.Task, *tidev1.Project, *batchv1.Job) error
+	Reader     client.Reader
+	Writer     client.Writer
+	FinalCheck func(context.Context, *tidev1.Task, *batchv1.Job) error
+	Check      func(context.Context, *tidev1.Task, *tidev1.Project, *batchv1.Job) error
 }
 
 func (s stageTaskJobStarter) Start(ctx context.Context, expected *tidev1.Task, expectedJob *batchv1.Job) (*batchv1.Job, error) {
@@ -80,6 +81,11 @@ func (s stageTaskJobStarter) Start(ctx context.Context, expected *tidev1.Task, e
 	}
 	if err := (stagePlannerJobStarter{Reader: s.Reader}).fence(ctx, &scope, &project, &job); err != nil {
 		return nil, err
+	}
+	if s.FinalCheck != nil {
+		if err := s.FinalCheck(ctx, &scope, &job); err != nil {
+			return nil, err
+		}
 	}
 	if stageTaskActivationExpired(scope.Status.StageExecution, time.Now()) {
 		return nil, fmt.Errorf("task Job activation window expired before activation")

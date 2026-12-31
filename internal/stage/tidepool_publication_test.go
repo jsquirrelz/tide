@@ -197,6 +197,7 @@ func checkTidepoolFixture(t *testing.T, api client.Client, repo *gogit.Repositor
 	out := dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(task.UID), LoopRunID: string(task.UID), AttemptID: e.ID, CompletedAt: time.Unix(2800, 0), TerminalReason: dispatch.TerminalReasonCompleted,
 		Usage: dispatch.Usage{EstimatedCostCents: 13}, Git: &dispatch.GitOutput{HeadSHA: integration.IntegratedCommit}, Verdict: &dispatch.GateDecision{Verdict: dispatch.VerdictApproved},
 		StageTaskCheck: &dispatch.StageTaskCheckResult{StageTaskCheckContext: *envelope.StageTaskCheck, JobUID: e.JobUID, CheckedCommit: integration.IntegratedCommit, Commands: []dispatch.StageTaskCommandResult{{Command: verification.Commands[0].Command}}, Artifacts: []dispatch.StageTaskArtifactCheck{{Path: verification.Artifacts[0].Path, SHA256: verification.Artifacts[0].SHA256}}}}
+	bindFixtureInvocations(out.StageTaskCheck)
 	e.Output, err = (TaskCheckOutputWriter{Repository: repo, Task: task, AuthorName: "Fixture", AuthorEmail: "fixture@example.invalid", CheckCurrent: func(context.Context) error { return nil }}).Persist(ctx, out)
 	if err != nil {
 		t.Fatal(err)

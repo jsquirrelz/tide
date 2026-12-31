@@ -24,6 +24,7 @@ import (
 	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -121,6 +122,10 @@ type TaskCheckExecutionStore struct {
 	// the update response with no readback or Check after it, so a caller that
 	// creates a Job next has nothing fallible between its receipt and Create.
 	Commit bool
+	// CommitClock finalizes a new suspended Job credential after all the
+	// expensive guards. It cannot run for recovery or move an existing clock.
+	Unstarted   bool
+	CommitClock func() (time.Time, error)
 }
 
 func (s TaskCheckExecutionStore) Write(ctx context.Context, expected *tidev1.Task, next *tidev1.StageTaskCheckExecution) (*tidev1.Task, error) {
@@ -169,6 +174,9 @@ func (s TaskCheckExecutionStore) write(ctx context.Context, expected *tidev1.Tas
 		return nil, err
 	}
 	if err := s.checkReplacementArchive(ctx, fresh, next); err != nil {
+		return nil, err
+	}
+	if err := s.finishTransport(fresh, next); err != nil {
 		return nil, err
 	}
 	fresh.Status.StageCheckExecution = next
@@ -250,4 +258,31 @@ func normalizeTaskCheckExecutionTimes(e *tidev1.StageTaskCheckExecution) {
 			*value = metav1.NewTime(value.Time.UTC().Truncate(time.Second))
 		}
 	}
+}
+
+func (s TaskCheckExecutionStore) finishTransport(fresh *tidev1.Task, next *tidev1.StageTaskCheckExecution) error {
+	if s.CommitClock != nil {
+		prior := fresh.Status.StageCheckExecution
+		if !s.Commit || prior == nil || next.ID != prior.ID || prior.DispatchStartedAt != nil || next.DispatchStartedAt == nil || next.State != plannerRequested || next.JobUID != "" {
+			return fmt.Errorf("only first creation may finalize the activation clock")
+		}
+		stamp, err := s.CommitClock()
+		if err != nil {
+			return err
+		}
+		if stamp.Before(next.DispatchStartedAt.Time) {
+			return fmt.Errorf("activation clock moved backwards")
+		}
+		next.DispatchStartedAt = new(metav1.NewTime(stamp.UTC().Truncate(time.Second)))
+	}
+	if s.Unstarted {
+		prior := fresh.Status.StageCheckExecution
+		if prior == nil || prior.ID != next.ID || prior.State != plannerRunning || next.State != plannerUnknown || next.Output != nil || next.Settled || next.JobUID == "" || next.DispatchStartedAt == nil {
+			return fmt.Errorf("invalid unstarted check transition")
+		}
+		meta.SetStatusCondition(&fresh.Status.Conditions, metav1.Condition{Type: "CheckActivationExpired", Status: metav1.ConditionTrue, Reason: "Unstarted", Message: next.ID + "/" + next.JobUID, ObservedGeneration: fresh.Generation})
+	} else if prior := fresh.Status.StageCheckExecution; prior != nil && prior.ID != next.ID {
+		meta.RemoveStatusCondition(&fresh.Status.Conditions, "CheckActivationExpired")
+	}
+	return nil
 }

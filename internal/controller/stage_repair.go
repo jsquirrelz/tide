@@ -301,6 +301,10 @@ func (r *StageReconciler) stageRepairContext(ctx context.Context, repo *gogit.Re
 	if err := r.checkStageRepairProducer(ctx, repo, scope, subject.Stage); err != nil {
 		return nil, "", err
 	}
+	return repairForSubject(ctx, repo, scope, subject, out)
+}
+func repairForSubject(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, subject *stageadmission.OutcomeSubject, out dispatch.EnvelopeOut) (*stageadmission.PlannerRepair, string, error) {
+	e := scope.Status.VerificationExecution
 	loopID := e.ID
 	if e.Attempt > 1 {
 		_, producer, err := stageadmission.ReadPlannerSettlement(ctx, repo, scope.Namespace, scope.Spec.ProjectRef, subject.Stage, subject.Scope.PriorPlan.Artifact.ExecutionID)
@@ -316,7 +320,20 @@ func (r *StageReconciler) stageRepairContext(ctx context.Context, repo *gogit.Re
 		}
 		loopID = stored.Repair.LoopID
 	}
-	return &stageadmission.PlannerRepair{LoopID: loopID, Outcome: *e.Output, Findings: stageRepairFindings(out)}, subject.BaseCommit, nil
+	if isStageRepairPlanner(scope) {
+		previous, readErr := stageadmission.ReadPlannerExecutionInput(ctx, repo, scope)
+		if readErr != nil {
+			return nil, "", readErr
+		}
+		if previous.Repair != nil && len(previous.Repair.Findings) > 0 && previous.Repair.Findings[0].Cause == nil {
+			return &stageadmission.PlannerRepair{LoopID: loopID, Outcome: *e.Output, Findings: stageRepairFindings(out)}, subject.BaseCommit, nil
+		}
+	}
+	findings, err := stageadmission.SupportedRepairCauses(out, subject.Stage.UID, nil, 10, repairFindingsMaxSummaryBytes)
+	if err != nil {
+		return nil, "", err
+	}
+	return &stageadmission.PlannerRepair{LoopID: loopID, Outcome: *e.Output, Findings: findings}, subject.BaseCommit, nil
 }
 
 func (r *StageReconciler) checkStageRepairProducer(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, owner tidev1.ScopeRef) error {

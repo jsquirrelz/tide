@@ -118,7 +118,12 @@ def check(path, variant, *, decision=APPROVE, observer=observe, comparer=compare
             if "decides this, not the work" in prompt:
                 return json.dumps(stated.pop(0))
             if "asks for this change" in prompt:
-                return json.dumps(objections.pop(0) if objections else {"after": "The same."})
+                # Questions run concurrently. Only the change under review can consume its votes.
+                if objections:
+                    target, votes = objections
+                    if target in prompt and votes:
+                        return json.dumps(votes.pop(0))
+                return json.dumps({"after": "The same."})
             if "Somebody claims" in prompt:
                 given[prompt] = given.get(prompt, 0) + 1
                 vote = True if confirmed is None else confirmed[given[prompt] - 1]
@@ -225,7 +230,7 @@ def test_a_change_that_the_plan_rules_out_is_not_asked_for(prepared, case):
     if case == "another reason":
         found.append({"dimension": "limits", "severity": "blocker", "confidence": "high", "evidence": "The gate stays open after a power cut."})
     decision = {"verdict": "BLOCKED" if case == "blocked" else "REPAIRABLE", "summary": "One reason is wrong.", "findings": found}
-    _, out = check(prepare("correct"), "correct", decision=decision, objections=objections)
+    _, out = check(prepare("correct"), "correct", decision=decision, objections=(PER_GATE["suggestedFix"], objections))
     verdict, first = out["verdict"]["verdict"], out["verdict"]["findings"][0]
     if case in ("one answer", "two sentences"):
         assert verdict == "BLOCKED" and first["dimension"] == "disputed-requirement"
@@ -234,10 +239,57 @@ def test_a_change_that_the_plan_rules_out_is_not_asked_for(prepared, case):
     if case in ("nothing demanded", "no such sentence"):
         assert verdict == "REPAIRABLE" and first == PER_GATE
         return
-    assert first["severity"] == "advisory" and not first["suggestedFix"]
+    assert first["severity"] == "advisory" and not first["suggestedFix"], [(f["dimension"], f["severity"], bool(f.get("suggestedFix"))) for f in out["verdict"]["findings"]]
     assert first["evidence"].startswith('Not asked for, because the plan says: "UNKNOWN_PASS must stay visible')
-    assert verdict == {"ruled out": "APPROVED", "another reason": "REPAIRABLE", "blocked": "BLOCKED"}[case]
+    # Disqualifying the prescribed change supplies no independent approval.
+    assert verdict == {"ruled out": "BLOCKED", "another reason": "REPAIRABLE", "blocked": "BLOCKED"}[case]
     assert "The plan rules out 1 of the changes" in out["verdict"]["summary"]
+
+
+@pytest.mark.parametrize("case, verdict", [
+    ("temporary", "APPROVED"), ("retained", "REPAIRABLE"), ("wrong result", "REPAIRABLE"), ("unresolved", "BLOCKED"),
+])
+def test_temporary_checks_are_distinct_from_required_tests_and_behavior(check_input, case, verdict):  # noqa: F811
+    # The same missing record reached the comparison twice, once from the code
+    # reader and once from an advisory. Neither reader can see executor history.
+    variant = "wrong code, no test" if case == "wrong result" else "right code, no test"
+    path = prepare_task(check_input, variant)
+    body = json.loads(path.read_text())
+    behavior = "An unissued pass on a closed account must give UNKNOWN_PASS."
+    test = "Check this with a throwaway script without saving it."
+    if case == "retained":
+        test = "Keep a test for this case in test_gate.py."
+    body["prompt"] = f"Verify.\n\nTask instructions:\n{behavior}\n{test}"
+    body["stageTaskCheck"]["criteria"] = []
+    path.write_text(json.dumps(body))
+    advisory = {"dimension": "coverage", "severity": "advisory", "confidence": "medium",
+                "evidence": "No committed test or declared check covers this case."}
+    opened, asked = [], []
+
+    def reader(checklist, variant):
+        opened.append(checklist.opening())
+        checklist.list([behavior, test])
+        reason = "ACCOUNT_CLOSED" if variant.startswith("wrong") else "UNKNOWN_PASS"
+        checklist.record("instructions-1", [seen([1, 2], BOTH_RULES, f"refused with {reason}. No saved test.",
+                                                f'return "{reason}"', kind="untested", path="gate.py", differs="No saved test.")])
+
+    def judge(question):
+        result = question.partition("Result: ")[2].partition("\n")[0]
+        if "ACCOUNT_CLOSED" in result:
+            return {"outcome": "conflicts", "sentence": 1, "demanded": "UNKNOWN_PASS"}
+        if case in ("retained", "unresolved"):
+            return {"outcome": "conflicts", "sentence": 2, "demanded": "A saved test."}
+        return {"outcome": "open", "sentence": 2, "demanded": "A temporary run."}
+
+    _, out = check(path, variant, observer=reader, comparer=judge, asked=asked,
+                   decision={**APPROVE, "findings": [advisory]}, confirmed=[False] if case == "unresolved" else None)
+    questions = [q for q in asked if "One observed result." in q]
+    assert len([q for q in questions if "Somebody claims" not in q]) == 2
+    assert all("executor's command history" in q and "explicitly required" in q for q in [*opened, *questions])
+    assert out["verdict"]["verdict"] == verdict
+    if case == "temporary":
+        assert all(f["severity"] == "advisory" for f in out["verdict"]["findings"])
+        assert any(f["dimension"] == "insufficient-verification" for f in out["verdict"]["findings"])
 
 
 def test_a_task_is_weighed_against_what_the_plan_asks_of_others(check_input):  # noqa: F811
@@ -346,11 +398,11 @@ def test_code_that_this_platform_does_not_run_is_named(prepared, outcome):
 
     _, out = check(prepare("correct"), "correct", observer=observer, comparer=lambda q: {"outcome": outcome, "sentence": 1})
     decision = out["verdict"]
-    assert decision["summary"].startswith(f"Checked on {observations.PLATFORM} only. What gate-opens ask for")
+    assert decision["summary"].startswith(f"Checked on {observations.PLATFORM} only. Coverage remains unconfirmed for gate-opens")
     assert decision["verdict"] == ("REPAIRABLE" if outcome == "conflicts" else "APPROVED")
     skipped = [f for f in decision["findings"] if f["dimension"] == "not-run"]
     assert len(skipped) == 1 and skipped[0]["severity"] == "advisory"
-    assert "nothing shows that it works: the gate opens" in skipped[0]["evidence"]
+    assert "Coverage remains unknown for the gate opens" in skipped[0]["evidence"]
     assert [f["dimension"] for f in decision["findings"] if f["severity"] == "blocker"] == (["requirement"] if outcome == "conflicts" else [])
 
 
@@ -499,7 +551,7 @@ def test_a_confirmed_conflict_must_not_ask_for_what_the_plan_rules_out(prepared,
     _, prepare = prepared
     variant, vote = "wrong code, wrong test", {"holds": True, "change": "Give the reason that the test does not expect."}
     objections, asked = [{"breaks": 2, "demands": "EXPIRED"}] * 2 if ruled_out else [], []
-    _, out = check(prepare(variant), variant, confirmed=[vote] * 9, objections=objections, asked=asked)
+    _, out = check(prepare(variant), variant, confirmed=[vote] * 9, objections=(BOTH_RULES, objections), asked=asked)
     assert any("Give the reason that the test does not expect." in q and "asks for this change" in q for q in asked)
     # Two records conflict in this variant. The plan's objection concerns the first one.
     said = [f["severity"] for f in out["verdict"]["findings"] if 'Not asked for, because the plan also says: "An expired pass of an open account' in f["evidence"]]
@@ -843,5 +895,5 @@ def test_a_disputed_repair_cannot_be_prescribed(prepared):
     variant = "wrong code, wrong test"
     vote = {"holds": True, "change": "Change the result for closed accounts."}
     objections = [{"breaks": 2, "demands": "EXPIRED"}, {}]
-    _, out = check(prepare(variant), variant, confirmed=[vote, vote], objections=objections)
+    _, out = check(prepare(variant), variant, confirmed=[vote, vote], objections=(BOTH_RULES, objections))
     assert out["verdict"]["verdict"] == "BLOCKED"

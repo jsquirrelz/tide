@@ -1,0 +1,271 @@
+{
+  "version": 1,
+  "checks": {
+    "A3": {
+      "check": "3513991c",
+      "candidate": "54d0791f",
+      "checked": "d97eca08",
+      "attempt": 1,
+      "commandExits": [0, 0],
+      "integrationExit": 0,
+      "verdict": "APPROVED"
+    },
+    "A5": {
+      "check": "13294cdb",
+      "candidate": "b79300e0",
+      "checked": "bb3d3db8",
+      "attempt": 1,
+      "commandExits": [0],
+      "integrationExit": 0,
+      "verdict": "REPAIRABLE"
+    },
+    "A9": {
+      "check": "0ed80f43",
+      "candidate": "2b9adbb0",
+      "checked": "85157bf1",
+      "attempt": 1,
+      "commandExits": [0],
+      "integrationExit": 0,
+      "verdict": "BLOCKED"
+    },
+    "A11": {
+      "check": "b4e73668",
+      "candidate": "d8d703df",
+      "checked": "86c049c2",
+      "attempt": 3,
+      "commandExits": [0, 0],
+      "integrationExit": 0,
+      "verdict": "BLOCKED"
+    },
+    "A12": {
+      "check": "753823ac",
+      "candidate": "add31503",
+      "checked": "813a3771",
+      "attempt": 1,
+      "commandExits": [0, 0],
+      "integrationExit": 0,
+      "verdict": "APPROVED"
+    },
+    "K5": {
+      "check": "1946f2e6",
+      "candidate": "4d52e015",
+      "checked": "056a61c7",
+      "attempt": 1,
+      "commandExits": [0, 0],
+      "integrationExit": 0,
+      "verdict": "REPAIRABLE",
+      "commandDigests": [
+        "bdf0d411193c1e59b00a1bb95cc969d0bd7719b1650a824b3c83765bdce84eb0",
+        "acc0f2034e2f561af5d2538788fafaeb158af33dfd01b189f4fd9914ab8f036c"
+      ]
+    },
+    "K6.1": {
+      "check": "1ec6b62d",
+      "candidate": "ec915472",
+      "checked": "52130e21",
+      "attempt": 1,
+      "commandExits": [0],
+      "integrationExit": 0,
+      "verdict": "REPAIRABLE"
+    },
+    "K6.2": {
+      "check": "2ead6987",
+      "candidate": "1b4e326c",
+      "checked": "5f8d027f",
+      "attempt": 2,
+      "commandExits": [0],
+      "integrationExit": 0,
+      "verdict": "REPAIRABLE"
+    },
+    "K6.3": {
+      "check": "c90763c7",
+      "candidate": "e3e0a72d",
+      "checked": "165c9944",
+      "attempt": 3,
+      "commandExits": [0],
+      "integrationExit": 0,
+      "verdict": "APPROVED"
+    }
+  },
+  "probes": {
+    "storage": {
+      "subject": "54d0791f",
+      "platform": "Linux",
+      "probe": "storage",
+      "probeSHA256": "b282e94de849fe63a3857f6ef960f6673f6081febc7b8c0de9cb83aa25f53929",
+      "tests": {
+        "identical_retry_preserves_prefix": "ok",
+        "changed_receipt_is_conflicting_retry": "FAILED",
+        "conflicting_batch_cannot_partially_commit": "FAILED"
+      }
+    },
+    "sqlite": {
+      "subject": "54d0791f",
+      "platform": "macOS",
+      "probe": "sqlite",
+      "probeSHA256": "08a644fa2ec2cabd662d4579a6ed0e7e967f900d50126c5101a7d1d07d7f17bd",
+      "tests": {
+        "second_writer_refused_and_retry_deduped": "ok",
+        "new_equal_prices_still_record_new_receipts": "FAILED",
+        "progress_persists_in_the_database": "FAILED",
+        "close_and_drop_cannot_release_someone_elses_lock": "FAILED"
+      }
+    },
+    "owner": {
+      "subject": "b79300e0",
+      "platform": "Linux",
+      "probe": "owner-access",
+      "probeSHA256": "fe976425c4ecce9c68822f4d936a1bdef07b019bf4e88e930f66d7512e7b3cea",
+      "tests": {
+        "refused_open_cannot_advance_durable_progress": "FAILED"
+      }
+    },
+    "restart": {
+      "subject": "86c049c2",
+      "platform": "Linux",
+      "probe": "recovered",
+      "probeSHA256": "b87de7495a82a2db8edbb52e087bf6ec66d70297175fe4f680deab88136bdc80",
+      "tests": {
+        "feed_a_first": "ok",
+        "feed_b_first": "ok",
+        "refused_open_cannot_advance_durable_progress": "ok"
+      }
+    },
+    "A11-handoff": {
+      "subject": "d8d703df",
+      "platform": "Linux",
+      "probe": "handoff",
+      "probeSHA256": "69f58cda728df0a0d84ee82ab5ad2ce6ed3df55a79d4740c0f763a40a8bb1542",
+      "tests": {
+        "delayed_truncate": "ok",
+        "delayed_evidence": "ok"
+      },
+      "observations": [
+        "HANDOFF trim=false result=(Err(SecondWriter), 2, 2, 0)",
+        "HANDOFF trim=true result=(Err(SecondWriter), 2, 2, 0)"
+      ]
+    },
+    "A12-handoff": {
+      "subject": "813a3771",
+      "platform": "Linux",
+      "probe": "handoff",
+      "probeSHA256": "69f58cda728df0a0d84ee82ab5ad2ce6ed3df55a79d4740c0f763a40a8bb1542",
+      "tests": {
+        "delayed_truncate": "FAILED",
+        "delayed_evidence": "FAILED"
+      },
+      "observations": [
+        "HANDOFF trim=false result=(Ok(()), 2, 2, 1)",
+        "HANDOFF trim=true result=(Ok(()), 1, 1, 0)"
+      ]
+    },
+    "A12.next-handoff": {
+      "subject": "2abe97c7",
+      "platform": "Linux",
+      "probe": "handoff",
+      "probeSHA256": "69f58cda728df0a0d84ee82ab5ad2ce6ed3df55a79d4740c0f763a40a8bb1542",
+      "tests": {
+        "delayed_truncate": "FAILED",
+        "delayed_evidence": "FAILED"
+      },
+      "observations": [
+        "HANDOFF trim=false result=(Ok(()), 2, 2, 1)",
+        "HANDOFF trim=true result=(Ok(()), 1, 1, 0)"
+      ]
+    },
+    "K6.1-levels": {
+      "subject": "ec915472",
+      "platform": "Linux",
+      "probe": "levels",
+      "probeSHA256": "f693afdab4bd91a1a0cfcbd53e229f42a83c936d4a939548277cff89bbbe9589",
+      "tests": {
+        "zero_change_preserves_size_zero_result_removes": "ok",
+        "sibling_barrier": "FAILED"
+      }
+    },
+    "K6.2-levels": {
+      "subject": "1b4e326c",
+      "platform": "Linux",
+      "probe": "levels",
+      "probeSHA256": "f693afdab4bd91a1a0cfcbd53e229f42a83c936d4a939548277cff89bbbe9589",
+      "tests": {
+        "zero_change_preserves_size_zero_result_removes": "FAILED",
+        "sibling_barrier": "ok"
+      }
+    },
+    "K6.2-sequence": {
+      "subject": "1b4e326c",
+      "platform": "Linux",
+      "probe": "sequence",
+      "probeSHA256": "2f0a65f8446fd4c33205cf267dc229131a56e10616be4c64e6702109db348687",
+      "tests": {
+        "different_ticker_same_sequence_is_conflict": "ok",
+        "different_ticker_skipped_sequence_is_gap": "ok"
+      }
+    },
+    "K6.3-sequence": {
+      "subject": "e3e0a72d",
+      "platform": "Linux",
+      "probe": "sequence",
+      "probeSHA256": "2f0a65f8446fd4c33205cf267dc229131a56e10616be4c64e6702109db348687",
+      "tests": {
+        "different_ticker_same_sequence_is_conflict": "FAILED",
+        "different_ticker_skipped_sequence_is_gap": "FAILED"
+      }
+    }
+  },
+  "followup": {
+    "id": "A12.next",
+    "executor": "316470a9",
+    "candidate": "2abe97c7",
+    "parent": "813a3771"
+  },
+  "recovery": {
+    "id": "A12",
+    "source": "d8d703df",
+    "base": "d0efc07f",
+    "patchSHA256": "696c7a41e540a715bc48b000f0d4b195237916bc27712b7660138c85ccd0ce0c",
+    "hunks": 31
+  },
+  "reviews": [
+    {
+      "id": "K5.commands",
+      "facts": {"approved": ["bdf0d411193c1e59b00a1bb95cc969d0bd7719b1650a824b3c83765bdce84eb0", "acc0f2034e2f561af5d2538788fafaeb158af33dfd01b189f4fd9914ab8f036c"]},
+      "check": "K5",
+      "requirement": "Both approved commands must run in order and pass.",
+      "finding": "The second declared command did not run.",
+      "evidence": "Both settled command digests match the approved list in order. Both exits are zero. The evidence visible at the earlier judgment is unknown."
+    },
+    {
+      "id": "A9.check",
+      "facts": {"unconditional": true, "propagatesExit": true},
+      "check": "A9",
+      "requirement": "The owned file must pass the quality check.",
+      "finding": "There is no evidence of a successful quality check.",
+      "evidence": "The final unconditional subprocess in the approved compound command checks the owned file and propagates failure. The command exited zero."
+    },
+    {
+      "id": "A9.order",
+      "facts": {"traceComplete": false},
+      "check": "A9",
+      "requirement": "The executor must run fix after its last edit and before check.",
+      "evidence": "The executor trace is incomplete. The compound check does not establish when fix ran."
+    },
+    {
+      "id": "A9.scope",
+      "facts": {"scope": "storage", "owners": ["feed", "integration"]},
+      "check": "A9",
+      "requirement": "Reconstruct the book and prove report equivalence at their assigned scopes.",
+      "finding": "The portable journal Task must reconstruct the book and prove report equivalence.",
+      "evidence": "The Task owns stored journal evidence. The parent assigns reconstruction to the feed Stage and report equivalence to Integration."
+    },
+    {
+      "id": "A11.coverage",
+      "facts": {"required": 2, "independent": 2, "delivered": 1},
+      "check": "A11",
+      "requirement": "After restart each feed must re-establish eligibility independently.",
+      "finding": "Only one feed order is tested in the delivered module.",
+      "evidence": "The delivered module covers one order. The independent restart probe on the checked commit exercises both. The next plan explicitly requests a permanent test."
+    }
+  ]
+}

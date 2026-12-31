@@ -95,6 +95,18 @@ def command_result(command: str, code: int, output: str) -> dict[str, Any]:
     return result
 
 
+def bound_result(entry: tuple[str, int, str], check_id: str, commit: str, ordinal: int) -> dict[str, Any]:
+    """Bind the exact redacted invocation, including two identical commands at different positions."""
+    command, code, output = entry
+    result = command_result(*entry)
+    digest = hashlib.sha256(command.encode()).hexdigest()
+    output_digest = hashlib.sha256(output.encode()).hexdigest()
+    tail_digest = hashlib.sha256(result.get("outputTail", "").encode()).hexdigest()
+    receipt = f"{check_id}/{commit}/{ordinal}/{digest}/{code}/{output_digest}/{tail_digest}"
+    result.update(ordinal=ordinal, outputSHA256=output_digest, receiptSHA256=hashlib.sha256(receipt.encode()).hexdigest())
+    return result
+
+
 @dataclass
 class TaskCheck:
     context: dict[str, Any]
@@ -163,6 +175,11 @@ class TaskCheck:
             result["integrationGateResult"] = command_result(*gate[0])
         elif gate:
             raise CheckError("undeclared integration gate evidence")
+        if "commandDigests" in self.context:
+            result["commands"] = [bound_result(entry, self.context["id"], self.checkpoint, n)
+                                  for n, entry in enumerate(commands, 1)]
+            if gate:
+                result["integrationGateResult"] = bound_result(gate[0], self.context["id"], self.checkpoint, len(commands) + 1)
         return result
 
 
@@ -171,7 +188,7 @@ def begin(env: EnvelopeIn, worktree: str) -> TaskCheck | None:
         return None
     context = env.raw["stageTaskCheck"]
     required = {"version", "id", "executorID", "executorJobUID", "inputDigest", "baseCommit", "candidateCommit"}
-    if not isinstance(context, dict) or not required <= context.keys() or context.keys() - required - {"integrationGate", "criteria"}:
+    if not isinstance(context, dict) or not required <= context.keys() or context.keys() - required - {"integrationGate", "criteria", "commandDigests"}:
         raise CheckError("invalid Stage Task check context")
     if type(context["version"]) is not int or context["version"] != 1 or env.role != "verifier" or env.level != "task" or env.rung:
         raise CheckError("invalid Stage Task check role or version")
@@ -195,6 +212,9 @@ def begin(env: EnvelopeIn, worktree: str) -> TaskCheck | None:
     commands, paths = verify.get("commands"), verify.get("requiredArtifacts", [])
     if not isinstance(commands, list) or not 1 <= len(commands) <= 17 or any(not _text(cmd, 4096) for cmd in commands):
         raise CheckError("Stage Task check requires bounded nonempty commands")
+    if "commandDigests" in context:
+        if context["commandDigests"] != [hashlib.sha256(cmd.encode()).hexdigest() for cmd in commands]:
+            raise CheckError("declared command inventory differs from retained independent check")
     if not isinstance(paths, list) or len(paths) > 64:
         raise CheckError("invalid Stage Task artifact contract")
     for path in paths:

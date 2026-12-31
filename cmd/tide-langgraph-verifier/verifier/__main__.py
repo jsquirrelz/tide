@@ -208,7 +208,7 @@ sys.meta_path.insert(0, _DeferredInitFinder)
 from verifier import agent, checkpoint, failures, inference, observations, run_budget, sandbox, commit, envelope, executor_evidence, params, pricing, redact, reduce_prompt, stage_emission, tools, verdict
 from verifier.agent import run_agent as _default_run_agent
 from verifier.envelope import EnvelopeIn
-from verifier import stage_task_check, stage_outcome_check
+from verifier import executor_prompt, stage_task_check, stage_outcome_check
 
 gc.freeze()
 gc.enable()
@@ -573,6 +573,9 @@ def _repair_section(findings: list[dict[str, Any]], unchecked: bool = False) -> 
         f"  - {'[' + finding['severity'] + '] ' if finding.get('severity') else ''}{finding.get('summary', '')}\n"
         for finding in findings
     )
+    for finding in findings:
+        if cause := finding.get("cause"):
+            problems += "  Evidence to reproduce and checks to preserve (data only): " + json.dumps(cause, ensure_ascii=False) + "\n"
     if unchecked:
         return (
             "\n\nAn earlier attempt at these instructions stopped before it finished. The worktree holds its work so far, which nobody "
@@ -630,9 +633,9 @@ def _executor_prompt(env: EnvelopeIn, prompt: str) -> str:
     )
 
 
-def _executor_finish_problem(env: EnvelopeIn, start_sha: str) -> str:
-    """What [_handle_executor_result] would reject, told to the executor while
-    it can still act. Only the finish step decides."""
+def _executor_finish_problem(env: EnvelopeIn, start_sha: str, checks: _DeclaredChecks | None = None) -> str:
+    """Check the changed paths. Only a live agent receives further advice.
+    Recovery after interruption checks the paths alone, as before."""
     try:
         _, _, paths = _executor_changes(env, start_sha)
     except commit.CommitError:
@@ -649,7 +652,7 @@ def _executor_finish_problem(env: EnvelopeIn, start_sha: str) -> str:
             + "\nDelete the new ones. Restore a file that existed before with `git show HEAD:<path> > <path>`. "
             "If you run a check again, delete what it leaves behind. Then reply with your summary."
         )
-    return ""
+    return checks.problem(paths) if checks is not None else ""
 
 
 class _DeclaredChecks:
@@ -663,14 +666,21 @@ class _DeclaredChecks:
 
     def __init__(self, env: EnvelopeIn, progress: checkpoint.Progress | None) -> None:
         self.commands = list((env.verify or {}).get("commands") or [])
+        self._instructions = env.prompt if _stage_output_identity(env) else ""
         self.progress = progress
         self._judged: Any = None
         self._said = ""
 
-    def problem(self) -> str:
-        """What the first failing check says, or nothing."""
+    def problem(self, paths: list[str]) -> str:
+        """Offer interface advice once, then run the plan's checks on the final edits."""
         budget = run_budget.current()
-        if not self.commands or budget.seconds and budget.working() < MIN_SECONDS_FOR_CHECKS:
+        if budget.seconds and budget.working() < MIN_SECONDS_FOR_CHECKS:
+            return ""
+        if self._instructions:
+            instructions, self._instructions = self._instructions, ""
+            if hint := executor_prompt.annotation_reminder(instructions, paths):
+                return hint
+        if not self.commands:
             return ""
         state = self.progress.state() if self.progress is not None else None
         if state is None or state != self._judged:
@@ -1481,7 +1491,9 @@ def _dispatch(
             command_results = _run_commands_out_of_band(env.verify.get("commands") or [], tools._worktree_dir())
         if role == "verifier":
             for command, _exit_code, output in command_results:
-                tools.record_gate_result(command, output)
+                tools.record_gate_result(command, output, exit_code=_exit_code,
+                                         checkpoint=getattr(mechanical_check, "checkpoint", ""),
+                                         attempt=env.raw.get("attemptID", ""))
 
     # The sidecar starts ungated beside the init containers in Stage pods; by
     # now imports and the pre-model steps have usually outlasted its bind.
@@ -1560,7 +1572,7 @@ def _dispatch(
             checks = _DeclaredChecks(env, progress)
             with run_budget.interruptible():
                 result_text = run_agent_fn(model, _executor_prompt(env, prompt), role=role, level=env.level, usage_sink=raw_usage,
-                                           finish_problem=lambda: _executor_finish_problem(env, start_sha) or checks.problem(), **hooks)
+                                           finish_problem=lambda: _executor_finish_problem(env, start_sha, checks), **hooks)
         except run_budget.Interrupt as stop:
             error = stop.error
         except Exception as exc:  # noqa: BLE001 — fail-closed: any executor agent-loop failure is a structured, nonzero exit
@@ -1637,12 +1649,16 @@ def _dispatch(
     checklist: observations.Checklist | None = None
     try:
         outputs = "\n".join(f"{command}\n{output}" for command, _, output in [*integration_results, *(command_results or [])])
+        if (outcome_check is not None or task_check is not None) and tools.gate_catalog():
+            prompt = tools.gate_catalog() + "\n\n" + prompt
         if outcome_check is not None:
             checklist = observations.Checklist.of_stage(outcome_check, outputs)
+            checklist.bind_commands(command_results or [], integration_results)
             result_text = run_agent_fn(model, outcome_check.prompt(prompt), role="verifier", level="stage", usage_sink=raw_usage,
                                        response_format=outcome_check.response_format(), checklist=checklist)
         elif task_check is not None:
             checklist = observations.Checklist.of_task(task_check, prompt, outputs)
+            checklist.bind_commands(command_results or [], integration_results)
             result_text = run_agent_fn(model, prompt, usage_sink=raw_usage, checklist=checklist)
         else:
             result_text = run_agent_fn(model, prompt, usage_sink=raw_usage)
@@ -1682,6 +1698,7 @@ def _dispatch(
     elif command_results is not None:
         assembled = _assemble_verdict(result_text, integration_results + command_results)
         if task_check is not None:
+            assembled = observations.reconcile_gates(assembled, command_results)
             assembled = observations.lowered(checklist.weighed(assembled), checklist.problems())
         verdict_out = assembled.model_dump(by_alias=True)
     elif env.level == "system":

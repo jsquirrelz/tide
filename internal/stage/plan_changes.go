@@ -211,6 +211,9 @@ func ValidatePlanChangesPublication(ctx context.Context, repo *gogit.Repository,
 	if err != nil {
 		return err
 	}
+	if err := preserveChecks(scope.Spec.Plan, plan, ""); err != nil {
+		return err
+	}
 	if !AnswersPlanChanges(scope, input) {
 		return fmt.Errorf("the plan was written for another request")
 	}

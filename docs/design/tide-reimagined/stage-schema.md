@@ -91,6 +91,12 @@ becomes a remark. Both checks therefore keep observing apart from judging.
    lists the others word for word. Each sentence needs a record, or a reason why there
    is nothing to observe. The first such reason is answered with the request to look for
    it. The final call is refused before that.
+
+   A Task can ask its executor to check a case with a temporary script. The
+   checker still judges the behavior in that case. An absent script or log
+   tells it nothing about whether the executor ran the check. The executor's
+   command history is diagnostic only. Explicit requirements to deliver a
+   test, provide a report or pass a declared check still apply.
 2. **Records.** For each requirement the checker records a situation, the exact result,
    and the line that shows it: an assertion, a loose assertion that would accept other
    results too, a file's content, a command's output, or `untested` where it followed

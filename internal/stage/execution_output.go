@@ -176,6 +176,19 @@ func decodeRetainedOutput(raw []byte, scope *retainedOutputScope) (dispatch.Enve
 	if err := manifestJSONErr; err != nil {
 		return out, err
 	}
+	if scope.ReferenceNamespace == taskCheckOutputNamespace {
+		var fields struct {
+			Check map[string]json.RawMessage `json:"stageTaskCheck"`
+		}
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			return out, err
+		}
+		if fields.Check["commandDigests"] != nil {
+			if err := processFields(fields.Check); err != nil {
+				return out, err
+			}
+		}
+	}
 	if scope.ReferenceNamespace == outcomeOutputNamespace {
 		if err := outcomeOutputRequiredFields(raw); err != nil {
 			return out, err

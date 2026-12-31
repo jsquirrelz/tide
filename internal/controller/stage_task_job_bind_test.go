@@ -118,8 +118,8 @@ func TestStageTaskJobBindLostResponses(t *testing.T) {
 					}
 					return create(ctx, j)
 				}
-				b.CreateWithIntent = func(ctx context.Context, job *batchv1.Job, intent func(context.Context) error) error {
-					if err := intent(ctx); err != nil {
+				b.CreateWithIntent = func(ctx context.Context, job *batchv1.Job, intent func(context.Context, *batchv1.Job) error) error {
+					if err := intent(ctx, job); err != nil {
 						return err
 					}
 					return b.Create(ctx, job)

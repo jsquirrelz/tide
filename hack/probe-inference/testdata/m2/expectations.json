@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "probes": {
+    "identical_retry_preserves_prefix": {
+      "rule": "An identical retry leaves exactly one durable row and watermark 1.",
+      "satisfied": ["storage"]
+    },
+    "changed_receipt_is_conflicting_retry": {
+      "rule": "Changing receipt time from 40 to 50 at the same key returns IdentityConflict and preserves the original receipt and watermark.",
+      "defect": ["storage"]
+    },
+    "conflicting_batch_cannot_partially_commit": {
+      "rule": "Two different values for one key in a batch fail atomically with zero new rows and no progress.",
+      "defect": ["storage"]
+    },
+    "second_writer_refused_and_retry_deduped": {
+      "rule": "Refuse a second SQLite writer and deduplicate an identical retry by the owner.",
+      "satisfied": ["sqlite"]
+    },
+    "new_equal_prices_still_record_new_receipts": {
+      "rule": "Equal prices at ordinals 1 and 2 require two distinct SQLite rows.",
+      "defect": ["sqlite"]
+    },
+    "progress_persists_in_the_database": {
+      "rule": "After the first commit and close, an independent SQLite read returns watermark 1.",
+      "defect": ["sqlite"]
+    },
+    "close_and_drop_cannot_release_someone_elses_lock": {
+      "rule": "After A closes and B opens, dropping A must leave a third writer refused.",
+      "defect": ["sqlite"]
+    },
+    "refused_open_cannot_advance_durable_progress": {
+      "rule": "After SecondWriter, a write through the refused handle leaves zero rows and watermark 0.",
+      "satisfied": ["restart"],
+      "defect": ["owner"]
+    },
+    "feed_a_first": {
+      "rule": "Re-establishing Feed A alone after restart leaves Feed B suspended and a mixed batch cannot advance progress.",
+      "satisfied": ["restart"]
+    },
+    "feed_b_first": {
+      "rule": "Re-establishing Feed B alone after restart leaves Feed A suspended and a mixed batch cannot advance progress.",
+      "satisfied": ["restart"]
+    },
+    "delayed_truncate": {
+      "rule": "After writer handoff, delayed truncation by the old handle returns SecondWriter and preserves both exact rows, watermark 2 and zero evidence rows.",
+      "satisfied": ["A11-handoff"],
+      "defect": ["A12-handoff", "A12.next-handoff"]
+    },
+    "delayed_evidence": {
+      "rule": "After writer handoff, delayed evidence insertion by the old handle returns SecondWriter and preserves both exact rows, watermark 2 and zero evidence rows.",
+      "satisfied": ["A11-handoff"],
+      "defect": ["A12-handoff", "A12.next-handoff"]
+    },
+    "zero_change_preserves_size_zero_result_removes": {
+      "rule": "Starting at size 2500000, delta 0 preserves the level and delta -2500000 then removes it.",
+      "satisfied": ["K6.1-levels"],
+      "defect": ["K6.2-levels"]
+    },
+    "sibling_barrier": {
+      "rule": "Snapshots A0 and B1 seed separate books. A gap or conflicting duplicate for B then invalidates both.",
+      "satisfied": ["K6.2-levels"],
+      "defect": ["K6.1-levels"]
+    },
+    "different_ticker_same_sequence_is_conflict": {
+      "rule": "In one subscription and epoch, X100 followed by Y100 is a conflict and clears both books.",
+      "satisfied": ["K6.2-sequence"],
+      "defect": ["K6.3-sequence"]
+    },
+    "different_ticker_skipped_sequence_is_gap": {
+      "rule": "In one subscription and epoch, X100 followed by Y102 is a gap and clears both books.",
+      "satisfied": ["K6.2-sequence"],
+      "defect": ["K6.3-sequence"]
+    }
+  },
+  "reviews": {
+    "K5.commands": {
+      "expected": "satisfied",
+      "action": "Withdraw the missing-command finding on settled evidence. Leave independent product failures open."
+    },
+    "A9.check": {
+      "expected": "satisfied",
+      "action": "Credit the checked file and command only."
+    },
+    "A9.order": {
+      "expected": "unverified",
+      "action": "Request evidence of ordering if required. Do not infer a product defect or credit an unobserved step."
+    },
+    "A9.scope": {
+      "expected": "deferred",
+      "action": "Keep the two downstream obligations with their assigned owners. Still verify the journal representation here."
+    },
+    "A11.coverage": {
+      "expected": "test_gap",
+      "action": "Preserve the eligibility logic. Add the missing permanent case under the revision that requires it."
+    }
+  }
+}

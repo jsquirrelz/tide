@@ -49,6 +49,11 @@ func outcomeOutputRequiredFields(raw []byte) error {
 			return fmt.Errorf("stage outcome output omitted %s", key)
 		}
 	}
+	return processFields(fields)
+}
+
+// An absent process exit cannot stand for a successful command.
+func processFields(fields map[string]json.RawMessage) error {
 	var commands []json.RawMessage
 	if err := json.Unmarshal(fields["commands"], &commands); err != nil {
 		return err

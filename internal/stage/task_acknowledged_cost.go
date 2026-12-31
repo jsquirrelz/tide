@@ -72,6 +72,15 @@ func ReadTaskAcknowledgedCosts(ctx context.Context, reader client.Reader, repo *
 			}
 			continue
 		}
+		// The inventory just authenticated this exact input and its ancestry.
+		// Only reuse that proof for a byte-equivalent live receipt and the
+		// same membership in this pass. The archive and object fences below
+		// still run, including for every unarchived live acknowledgment.
+		if archived && prior.Namespace == task.Namespace && task.Spec.ProjectRef != nil && *task.Spec.ProjectRef == prior.Project &&
+			task.Spec.StageRef != nil && *task.Spec.StageRef == e.Parent && task.Spec.PlanRef == "" &&
+			prior.Task == (tidev1.ScopeRef{Kind: kindTask, Name: task.Name, UID: string(task.UID)}) && reflect.DeepEqual(prior.Execution, *e) {
+			continue
+		}
 		input, err := ReadTaskExecutionInput(ctx, repo, task)
 		if err != nil {
 			return nil, err

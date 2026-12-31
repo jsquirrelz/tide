@@ -27,7 +27,7 @@ import (
 	"github.com/jsquirrelz/tide/internal/budget"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
-	corev1 "k8s.io/api/core/v1"
+
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -136,21 +136,5 @@ func stageTaskExecutorNeverActivated(job *batchv1.Job) bool {
 // ambiguous or incomplete inventory cannot authorize a new Unknown decision.
 // Pods appearing after that immutable decision use existing Unknown cleanup.
 func (r *TaskReconciler) checkStageTaskActivationPodsAbsent(ctx context.Context, task *tidev1.Task) error {
-	var pods corev1.PodList
-	if err := r.Deps.CompletionReader.List(ctx, &pods, client.InNamespace(task.Namespace), client.Limit(4097)); err != nil {
-		return err
-	}
-	if len(pods.Items) > 4096 || pods.Continue != "" {
-		return fmt.Errorf("task activation Pod scan exceeds bound")
-	}
-	for i := range pods.Items {
-		_, candidate, err := stageTaskUnknownPodIdentity(task, &pods.Items[i], task.Status.StageExecution.JobUID)
-		if err != nil {
-			return err
-		}
-		if candidate {
-			return errStageTaskExecutionActive
-		}
-	}
-	return nil
+	return r.noTaskTransportPods(ctx, task, false)
 }

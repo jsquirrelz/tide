@@ -81,6 +81,12 @@ func TestStageTaskAdmissionRetriesSuspendedLeaseContention(t *testing.T) {
 				r := &TaskReconciler{Client: s.Client, StageWorkspaceRoot: s.WorkspaceRoot, StageTaskDispatchEnabled: true,
 					Deps: TaskReconcilerDeps{CompletionReader: s.APIReader, Reservations: s.Deps.Reservations, ReserveEstimateCents: 10,
 						EndpointAdmission: &podjob.EndpointAdmission{ExecutorCapacity: 2, ReadyForDispatch: func() bool { return true }}}}
+				// Exercise contention during the activation window. These retained
+				// fixture times would otherwise take the expired Job cleanup path.
+				if lane == "verifier" {
+					at := task.Status.StageCheckExecution.DispatchStartedAt.Time
+					r.StageTaskCheckNow = func() time.Time { return at }
+				}
 				failure := errors.New("authoritative cleanup read failed")
 				if joined {
 					r.Deps.CompletionReader = stageContentionReadFailure{Reader: s.APIReader, cause: errors.Join(stageadmission.ErrAdmissionLeaseBusy, failure)}

@@ -88,13 +88,22 @@ func (r *TaskReconciler) expireStageTaskCheckActivation(ctx context.Context, rep
 		if err := stageadmission.FenceVersion("task check Job changed during activation expiry recovery", &job, &fresh, stageTaskCheckNeverActivated(&fresh)); err != nil {
 			return err
 		}
+		if err := r.noTaskTransportPods(ctx, current, true); err != nil {
+			return err
+		}
+		if _, _, err := stageadmission.RecoverTaskCheckOutput(ctx, repo, current); !errors.Is(err, stageadmission.ErrTaskCheckOutputMissing) {
+			if err != nil {
+				return err
+			}
+			return fmt.Errorf("check output appeared before expiry")
+		}
 		return r.fenceStageTaskRecoveryJob(ctx, &fresh)
 	}
 	next := e.DeepCopy()
 	next.State = stageExecutionUnknown
 	finished := metav1.NewTime(r.stageTaskCheckNow().UTC().Truncate(time.Second))
 	next.FinishedAt = &finished
-	terminal, err := (stageadmission.TaskCheckExecutionStore{Reader: r.Deps.CompletionReader, Status: r.Status(), Check: check}).Write(ctx, task, next)
+	terminal, err := (stageadmission.TaskCheckExecutionStore{Unstarted: true, Reader: r.Deps.CompletionReader, Status: r.Status(), Check: check}).Write(ctx, task, next)
 	if err != nil {
 		return true, err
 	}

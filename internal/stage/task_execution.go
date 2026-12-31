@@ -24,6 +24,7 @@ import (
 	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -58,6 +59,9 @@ type TaskExecutionStore struct {
 	// the update response with no readback or Check after it, so a caller that
 	// creates a Job next has nothing fallible between its receipt and Create.
 	Commit bool
+	// CommitClock finalizes a new suspended Job credential after all the
+	// expensive guards. It cannot run for recovery or move an existing clock.
+	CommitClock func() (time.Time, error)
 }
 
 func (s TaskExecutionStore) Write(ctx context.Context, expected *tidev1.Task, next *tidev1.StageTaskExecution) (*tidev1.Task, error) {
@@ -99,6 +103,9 @@ func (s TaskExecutionStore) Write(ctx context.Context, expected *tidev1.Task, ne
 		return nil, err
 	}
 	if err := s.checkReplacementArchive(ctx, fresh, next); err != nil {
+		return nil, err
+	}
+	if err := s.finishTransport(fresh, next); err != nil {
 		return nil, err
 	}
 	fresh.Status.StageExecution = next
@@ -243,6 +250,27 @@ func (s TaskExecutionStore) checkReplacementArchive(ctx context.Context, current
 	}
 	if !apiequality.Semantic.DeepEqual(&record.Execution, old) {
 		return fmt.Errorf("task replacement predecessor differs from retained settlement")
+	}
+	return nil
+}
+
+func (s TaskExecutionStore) finishTransport(fresh *tidev1.Task, next *tidev1.StageTaskExecution) error {
+	if s.CommitClock != nil {
+		prior := fresh.Status.StageExecution
+		if !s.Commit || prior == nil || next.ID != prior.ID || prior.DispatchStartedAt != nil || next.DispatchStartedAt == nil || next.State != plannerRequested || next.JobUID != "" {
+			return fmt.Errorf("only first creation may finalize the activation clock")
+		}
+		stamp, err := s.CommitClock()
+		if err != nil {
+			return err
+		}
+		if stamp.Before(next.DispatchStartedAt.Time) {
+			return fmt.Errorf("activation clock moved backwards")
+		}
+		next.DispatchStartedAt = new(metav1.NewTime(stamp.UTC().Truncate(time.Second)))
+	}
+	if prior := fresh.Status.StageExecution; prior != nil && prior.ID != next.ID && prior.ActivationExpired {
+		meta.SetStatusCondition(&fresh.Status.Conditions, metav1.Condition{Type: "TaskTransportReplaced", Status: metav1.ConditionTrue, Reason: "Unstarted", Message: prior.ID, ObservedGeneration: fresh.Generation})
 	}
 	return nil
 }

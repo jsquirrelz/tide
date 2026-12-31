@@ -6,6 +6,31 @@ from __future__ import annotations
 from verifier.executor_prompt import render_executor_system_prompt
 
 
+def test_annotation_reminder_reads_only_bounded_local_definitions(tmp_path, monkeypatch):
+    from verifier.executor_prompt import annotation_reminder
+
+    root = tmp_path / "work"
+    root.mkdir()
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(root))
+    module = root / "example.py"
+    definition = "def show(item): return item\n"
+    task = "Expose show(item: str) -> str."
+    module.write_text("raise SystemExit(1)\n" + definition)
+    assert "show" in annotation_reminder(task, ["example.py"])
+    assert not annotation_reminder("show(item) -> value", ["example.py"])
+    assert not annotation_reminder(task, ["other.py"])
+    module.write_text("class Inner:\n    " + definition)
+    assert not annotation_reminder(task, ["example.py"])
+    module.write_text("def show(")
+    assert not annotation_reminder(task, ["example.py"])
+    module.write_text(definition + "#" * 70000)
+    assert not annotation_reminder(task, ["example.py"])
+    outside = tmp_path / "private.py"
+    outside.write_text(definition)
+    (root / "link.py").symlink_to(outside)
+    assert not annotation_reminder(task, ["link.py", "../private.py"])
+
+
 def test_returns_non_empty_string() -> None:
     prompt = render_executor_system_prompt()
 

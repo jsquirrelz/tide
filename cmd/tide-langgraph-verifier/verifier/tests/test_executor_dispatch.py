@@ -320,6 +320,48 @@ def test_executor_hears_what_its_finish_step_would_reject(
     assert ("__pycache__/ledger.pyc" if scenario == "stray file" else "You have changed nothing") in asked
 
 
+@pytest.mark.parametrize("case", ["missing", "partial", "complete", "different", "declined"])
+def test_executor_notices_missing_annotations_before_handing_off(tmp_path, monkeypatch, fixture_worktree, envelope_in_dict, case):
+    # A passing behavioral test hid a difference in the public declaration.
+    # The full Stage check stopped on it after the Task check had approved.
+    monkeypatch.setenv("TIDE_WORKTREE_DIR", str(fixture_worktree))
+    typed = "def rotate(items: list[str], steps: int) -> list[str]:\n    return items\n"
+    first = {
+        "complete": typed,
+        "partial": typed.replace(" -> list[str]", ""),
+        "different": typed.replace("rotate", "reverse").replace(": int", ""),
+    }.get(case, "def rotate(items, steps):\n    return items\n")
+    done = AIMessage(content="Finished.")
+    replies = [_tool("write_file", path="sequence.py", content=first), done]
+    if case in ("missing", "partial"):
+        replies += [_tool("write_file", path="sequence.py", content=typed), done]
+    elif case == "declined":
+        replies += [done]
+    seen = []
+
+    class Model(FakeToolCallingModel):
+        def _generate(self, messages, *args, **kwargs):
+            seen.append(messages)
+            return super()._generate(messages, *args, **kwargs)
+
+    body = _executor_envelope(envelope_in_dict, prompt="Implement `rotate(items: list[str], steps: int) -> list[str]`.",
+                              attemptID="tide-stage-task-" + "b" * 40, declaredOutputPaths=["sequence.py"],
+                              verify={"commands": ["true"], "gateCommand": "true"}, caps={"iterations": 12, "wallClockSeconds": 7200})
+    body["loopRunID"] = body["taskUID"]
+    path = tmp_path / "in.json"
+    path.write_text(json.dumps(body))
+    assert entrypoint.main(in_path=str(path), termination_message_path=str(tmp_path / "termination-log"),
+                           build_model=lambda env: Model(messages=iter(replies))) == 0
+    reminders = [m.text for m in seen[-1] if m.type == "human"][1:]
+    if case in ("missing", "partial", "declined"):
+        assert len(reminders) == 1 and "rotate" in reminders[0] and "annotation" in reminders[0]
+    else:
+        assert not reminders
+    assert (fixture_worktree / "sequence.py").read_text() == (typed if case in ("missing", "partial") else first)
+    out = json.loads((tmp_path / "out.json").read_text())
+    assert len(out["runEvidence"]["commands"]) == 1 and not out.get("verdict")
+
+
 NO_EMPTY_LAST_LINES = "python3 -c \"import sys; sys.exit(open('EXECUTOR_WROTE_THIS.txt').read().endswith('\\n\\n') and 'extra empty lines at EOF' or 0)\""
 
 

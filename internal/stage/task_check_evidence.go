@@ -83,6 +83,12 @@ func validateTaskCheckOutput(task *tidev1.Task, expected dispatch.StageTaskCheck
 	if err := validateTaskCheckTerminal(task, check, out); err != nil {
 		return err
 	}
+	if err := check.ValidateInvocations(out.Verdict.Verdict); err != nil {
+		return err
+	}
+	if err := dispatch.ValidateStageCheckEvidence(check.Requirements, out.Verdict.Verdict); err != nil {
+		return err
+	}
 	if len(check.Commands) > 17 || len(check.Artifacts) > 64 || len(out.ChildCRDs) != 0 || out.ChildCount != 0 || len(out.StageProposal) != 0 || out.Reduce != nil {
 		return fmt.Errorf("task check output contains unsupported or oversized evidence")
 	}

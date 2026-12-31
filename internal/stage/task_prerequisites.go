@@ -65,7 +65,26 @@ func taskExecutionDependencies(task *tidev1.Task, ancestry *Ancestry) []TaskAcce
 // A nil result grants no authority. Task input construction repeats the entire
 // accepted-evidence check under the lease before an intent can be written.
 func CheckPendingPrerequisites(ctx context.Context, reader client.Reader, task *tidev1.Task, ancestry *Ancestry) error {
-	dependencies := taskExecutionDependencies(task, ancestry)
+	return checkPendingDependencies(ctx, reader, task.Namespace, ancestry, taskExecutionDependencies(task, ancestry))
+}
+
+// CheckPendingPlanningPrerequisites can only defer a first planning intent.
+// It never admits work and never replaces a leased pin move or recovery.
+func CheckPendingPlanningPrerequisites(ctx context.Context, reader client.Reader, scope *tidev1.Stage, ancestry *Ancestry) error {
+	if scope.Spec.Plan != nil || scope.Status.PlannerExecution != nil {
+		return nil
+	}
+	deps := make([]TaskAcceptedPrerequisite, 0, len(scope.Spec.PlanningPrerequisites))
+	for _, p := range scope.Spec.PlanningPrerequisites {
+		if p.Target.Kind != kindStage || p.Evidence != evidenceAccepted {
+			continue
+		}
+		deps = append(deps, TaskAcceptedPrerequisite{Prerequisite: p})
+	}
+	return checkPendingDependencies(ctx, reader, scope.Namespace, ancestry, deps)
+}
+
+func checkPendingDependencies(ctx context.Context, reader client.Reader, namespace string, ancestry *Ancestry, dependencies []TaskAcceptedPrerequisite) error {
 	if len(dependencies) > 160 {
 		return fmt.Errorf("task prerequisites exceed observation bound")
 	}
@@ -79,7 +98,7 @@ func CheckPendingPrerequisites(ctx context.Context, reader client.Reader, task *
 			continue
 		}
 		if p.Target.Kind == kindTask {
-			state, err := observeTaskPrerequisite(ctx, reader, client.ObjectKey{Namespace: task.Namespace, Name: p.Target.Name}, projectScope(ancestry.Project), p)
+			state, err := observeTaskPrerequisite(ctx, reader, client.ObjectKey{Namespace: namespace, Name: p.Target.Name}, projectScope(ancestry.Project), p)
 			if err != nil {
 				return err
 			}
@@ -96,7 +115,7 @@ func CheckPendingPrerequisites(ctx context.Context, reader client.Reader, task *
 		if p.Target.Kind != kindStage {
 			continue
 		}
-		key := client.ObjectKey{Namespace: task.Namespace, Name: p.Target.Name}
+		key := client.ObjectKey{Namespace: namespace, Name: p.Target.Name}
 		scope, err := readPrerequisiteStage(ctx, reader, key, projectScope(ancestry.Project), p)
 		if errors.Is(err, ErrStageAcceptancePending) {
 			if pending == nil {
@@ -141,7 +160,7 @@ const (
 
 // observeTaskPrerequisite classifies an exact prerequisite Task of the current
 // revision without the Lease. It is pending when the Task is live and unculled,
-// has not published its acceptance and has no failed executor, so the
+// has not published its acceptance and has no failed work, so the
 // Lease-held check could only wait for it too. A published acceptance is
 // still verified under the Lease. Any other shape is undecided.
 func observeTaskPrerequisite(ctx context.Context, reader client.Reader, key client.ObjectKey, project tidev1.ScopeRef, p tidev1.StagePrerequisite) (taskPrerequisiteState, error) {
@@ -156,7 +175,12 @@ func observeTaskPrerequisite(ctx context.Context, reader client.Reader, key clie
 		return taskPrerequisitePublished, nil
 	}
 	if e := task.Status.StageExecution; e != nil && e.Settled && e.State != plannerCompleted {
-		return taskPrerequisiteUndecided, nil
+		// A retired suspension produced no candidate to accept. Avoid
+		// competing with its recovery for the Project lease. This hint
+		// only waits. A publication always takes the full leased path.
+		if e.State != plannerUnknown || !e.ActivationExpired || e.JobUID == "" || e.Output != nil || meta.IsStatusConditionTrue(task.Status.Conditions, "TaskActivationUncertain") {
+			return taskPrerequisiteUndecided, nil
+		}
 	}
 	parents, err := ReadTaskAncestry(ctx, reader, task)
 	if err != nil || checkCulledScopes(parents.Stages) != nil {

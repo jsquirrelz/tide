@@ -378,3 +378,7 @@ func relyOnNativePass(ctx context.Context, repo *gogit.Repository) {
 	entry.dirty = true
 	entry.relied++
 }
+
+// FenceAdmissionReads completes outstanding native proof work before a
+// clock-sensitive dispatch boundary. The transport still fences writes.
+func FenceAdmissionReads(ctx context.Context) error { return fenceNativePass(ctx) }

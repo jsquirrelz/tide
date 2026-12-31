@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"time"
 
 	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
@@ -130,7 +131,7 @@ func (r *TaskReconciler) dispatchStageTask(ctx context.Context, expected *tidev1
 			}
 			return lease.Check(ctx)
 		}
-		binder := stageTaskJobBinder{Reader: r.Deps.CompletionReader, Client: r.Client, Check: check,
+		binder := stageTaskJobBinder{Reader: r.Deps.CompletionReader, Client: r.Client, Check: check, BindingLease: lease,
 			Build: func(ctx context.Context, task *tidev1.Task, p *tidev1.Project) (_ *batchv1.Job, timingErr error) {
 				defer stageadmission.BeginAdmission(ctx, "job-build")(&timingErr)
 
@@ -143,13 +144,18 @@ func (r *TaskReconciler) dispatchStageTask(ctx context.Context, expected *tidev1
 				return r.buildStageTaskJobWithCredentials(ctx, task, p, input, r.sharedPVCName())
 			},
 			CreateWithIntent: r.createStageTaskJob,
+			Finalize: func(ctx context.Context, job *batchv1.Job) (time.Time, error) {
+				return r.sealPreparedTask(ctx, lease, ancestry.Project, prepared, job)
+			},
 		}
 		scope, job, err = timedAdmissionPair(ctx, "job-bind", func() (*tidev1.Task, *batchv1.Job, error) { return binder.Ensure(ctx, reserved) })
 		if err != nil {
 			return err
 		}
 		job, err = stageadmission.MeasureAdmission(ctx, "activate", func() (*batchv1.Job, error) {
-			return (stageTaskJobStarter{Reader: r.Deps.CompletionReader, Writer: r.Client, Check: check}).Start(ctx, scope, job)
+			return (stageTaskJobStarter{Reader: r.Deps.CompletionReader, Writer: r.Client, Check: check, FinalCheck: func(ctx context.Context, task *tidev1.Task, job *batchv1.Job) error {
+				return r.checkActivation(ctx, lease, ancestry.Project, task, job, nil)
+			}}).Start(ctx, scope, job)
 		})
 		return err
 	})

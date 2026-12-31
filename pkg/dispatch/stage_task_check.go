@@ -16,26 +16,36 @@ limitations under the License.
 
 package dispatch
 
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+)
+
 // StageTaskCheckContext binds an independent native check to the retained
 // executor input and exact integration parents. The Job caller still owns
 // current admission, reservations, credentials and suspended activation.
 type StageTaskCheckContext struct {
-	Version         int     `json:"version"`
-	ID              string  `json:"id"`
-	ExecutorID      string  `json:"executorID"`
-	ExecutorJobUID  string  `json:"executorJobUID"`
-	InputDigest     string  `json:"inputDigest"`
-	BaseCommit      string  `json:"baseCommit"`
-	CandidateCommit string  `json:"candidateCommit"`
-	IntegrationGate *string `json:"integrationGate,omitempty"`
+	Version         int      `json:"version"`
+	ID              string   `json:"id"`
+	ExecutorID      string   `json:"executorID"`
+	ExecutorJobUID  string   `json:"executorJobUID"`
+	InputDigest     string   `json:"inputDigest"`
+	BaseCommit      string   `json:"baseCommit"`
+	CandidateCommit string   `json:"candidateCommit"`
+	IntegrationGate *string  `json:"integrationGate,omitempty"`
+	CommandDigests  []string `json:"commandDigests,omitempty"`
 	// Criteria are those of the plan that this Task belongs to.
 	Criteria []StageCheckCriterion `json:"criteria,omitempty"`
 }
 
 // StageTaskCommandResult records a process exit captured outside model tools.
 type StageTaskCommandResult struct {
-	Command  string `json:"command"`
-	ExitCode int    `json:"exitCode"`
+	Command       string `json:"command"`
+	ExitCode      int    `json:"exitCode"`
+	Ordinal       int    `json:"ordinal,omitempty"`
+	OutputSHA256  string `json:"outputSHA256,omitempty"`
+	ReceiptSHA256 string `json:"receiptSHA256,omitempty"`
 	// OutputTail is the end of a failed command's redacted output, which holds the
 	// reason. A command that passed carries none.
 	OutputTail string `json:"outputTail,omitempty"`
@@ -67,4 +77,61 @@ type StageTaskCheckResult struct {
 	Commands              []StageTaskCommandResult `json:"commands"`
 	Artifacts             []StageTaskArtifactCheck `json:"artifacts"`
 	Requirements          []StageCheckRequirement  `json:"requirements,omitempty"`
+}
+
+// CommandDigest identifies the exact authored command without normalization.
+func CommandDigest(text string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(text))) }
+
+// BindInvocation binds a process result to one position in the worker ledger.
+// The stopped Job authenticates the ledger. A digest alone grants no authority.
+func (c *StageTaskCommandResult) BindInvocation(id, commit string, ordinal int, outputDigest string) {
+	c.Ordinal, c.OutputSHA256 = ordinal, outputDigest
+	c.ReceiptSHA256 = CommandDigest(fmt.Sprintf("%s/%s/%d/%s/%d/%s/%s", id, commit, ordinal,
+		CommandDigest(c.Command), c.ExitCode, outputDigest, CommandDigest(c.OutputTail)))
+}
+
+// ValidateInvocations checks the full inventory before any judgment can drive
+// acceptance or repair. Earlier inputs have no ledger and retain their format.
+func (r *StageTaskCheckResult) ValidateInvocations(verdict Verdict) error {
+	if r.CommandDigests == nil {
+		return nil
+	}
+	if len(r.Commands) == 0 || len(r.Commands) != len(r.CommandDigests) || len(r.Commands) > 17 ||
+		(r.IntegrationGate == nil) != (r.IntegrationGateResult == nil) {
+		return fmt.Errorf("independent command ledger differs from declared inventory")
+	}
+	for i, c := range r.Commands {
+		if err := r.validateInvocation(c, i+1, r.CommandDigests[i], verdict); err != nil {
+			return err
+		}
+	}
+	if r.IntegrationGate != nil {
+		if err := r.validateInvocation(*r.IntegrationGateResult, len(r.Commands)+1,
+			CommandDigest(*r.IntegrationGate), verdict); err != nil {
+			return err
+		}
+	}
+	for _, req := range r.Requirements {
+		for _, o := range req.Observations {
+			if o.Ordinal != 0 && (o.Kind != "command" || o.Ordinal < 1 || o.Ordinal > len(r.Commands)) {
+				return fmt.Errorf("invalid command observation in %s", req.ID)
+			}
+		}
+	}
+	return nil
+}
+
+func (r *StageTaskCheckResult) validateInvocation(c StageTaskCommandResult, n int, digest string,
+	verdict Verdict) error {
+	output, err := hex.DecodeString(c.OutputSHA256)
+	bound := c
+	bound.BindInvocation(r.ID, r.CheckedCommit, n, c.OutputSHA256)
+	if err != nil || len(output) != sha256.Size || c != bound || CommandDigest(c.Command) != digest ||
+		len(c.OutputTail) > 2048 || (c.ExitCode == 0 && c.OutputTail != "") {
+		return fmt.Errorf("invalid independent receipt for command %d", n)
+	}
+	if c.ExitCode != 0 && verdict == VerdictApproved {
+		return fmt.Errorf("command %d exited %d despite approval", n, c.ExitCode)
+	}
+	return nil
 }

@@ -41,7 +41,7 @@ var admissionTimingUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4
 // a digest of attempt identity, never names, free-form log context or payloads.
 func admissionTimingContext(ctx context.Context, role string, object client.Object) context.Context {
 	logger := log.FromContext(ctx).V(1)
-	if !logger.Enabled() {
+	if !logger.Enabled() && role != admissionTimingExecutorRole && role != admissionTimingCheckRole {
 		return ctx
 	}
 	switch role {
@@ -80,7 +80,11 @@ func admissionTimingContext(ctx context.Context, role string, object client.Obje
 		digest = fmt.Sprintf("%x", sha256.Sum256([]byte(attempt)))
 	}
 	return stageadmission.WithAdmissionTiming(ctx, func(event stageadmission.AdmissionTiming) {
-		logger.Info("admission operation completed", "role", role, "objectUID", uid, "attemptDigest", digest, "operation", event.Operation, "status", event.Status, "elapsedSeconds", event.Seconds, "inclusiveNonAdditive", true)
+		target := logger
+		if !logger.Enabled() && event.Seconds >= 5 {
+			target = log.FromContext(ctx)
+		}
+		target.Info("admission operation completed", "role", role, "objectUID", uid, "attemptDigest", digest, "operation", event.Operation, "status", event.Status, "elapsedSeconds", event.Seconds, "inclusiveNonAdditive", true)
 	})
 }
 

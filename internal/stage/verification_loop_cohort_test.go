@@ -327,6 +327,7 @@ func cohortExecuteAndCheckTask(t *testing.T, f *loopFixture, task *tidev1.Task, 
 	if result.IntegrationGate != nil {
 		result.IntegrationGateResult = &dispatch.StageTaskCommandResult{Command: *result.IntegrationGate}
 	}
+	bindFixtureInvocations(result)
 	checked := dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(task.UID), LoopRunID: string(task.UID), AttemptID: c.ID, CompletedAt: time.Unix(2600, 0), TerminalReason: dispatch.TerminalReasonCompleted, Git: &dispatch.GitOutput{HeadSHA: candidate}, Verdict: &dispatch.GateDecision{Verdict: dispatch.VerdictApproved}, StageTaskCheck: result, Usage: dispatch.Usage{EstimatedCostCents: 13}}
 	checkOut, err := (TaskCheckOutputWriter{Repository: f.repo, Task: task, AuthorName: "Cohort", AuthorEmail: "cohort@example.invalid", CheckCurrent: func(context.Context) error { return nil }}).Persist(ctx, checked)
 	cohortCheck(t, err)

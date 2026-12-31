@@ -51,6 +51,16 @@ func (r *StageReconciler) reconcileStageAcceptance(ctx context.Context, repo *go
 			_, err := r.observeStageAcceptedCondition(ctx, repo, scope, stageStoppedProven(ctx, scope))
 			return err
 		})
+		if err == nil && meta.FindStatusCondition(scope.Status.Conditions, "Accepted") == nil {
+			current := scope.DeepCopy()
+			rememberAcceptance(current)
+			if !reflect.DeepEqual(scope.Status, current.Status) {
+				err = r.Status().Patch(ctx, current, client.MergeFromWithOptions(scope, client.MergeFromWithOptimisticLock{}))
+				if err != nil { // The native proof succeeded. Retry only the optional status backfill.
+					return true, ctrl.Result{RequeueAfter: time.Second}, nil
+				}
+			}
+		}
 		return true, ctrl.Result{RequeueAfter: acceptedRevalidationBackstop}, err
 	}
 	out, err := stageadmission.ReadOutcomeOutput(ctx, repo, scope, *e.Output)
@@ -110,6 +120,19 @@ func (r *StageReconciler) reconcileStageAcceptance(ctx context.Context, repo *go
 
 const stageAcceptedReason = "StageAccepted"
 
+// Acceptance is historical. Ready continues to gate current eligibility and
+// all publication paths still authenticate the native receipt independently.
+func rememberAcceptance(scope *tidev1.Stage) {
+	e := scope.Status.VerificationExecution
+	if e == nil || e.ID == "" || !e.Settled || e.Output == nil || e.State != stageExecutionCompleted {
+		return
+	}
+	meta.SetStatusCondition(&scope.Status.Conditions, metav1.Condition{
+		Type: "Accepted", Status: metav1.ConditionTrue, Reason: "RevisionAccepted", ObservedGeneration: scope.Generation,
+		Message: fmt.Sprintf("Revision %d accepted by %s with output %s", e.TargetRevision, e.ID, e.Output.SHA256),
+	})
+}
+
 // wakeAcceptanceDependents notifies, without blocking, the Stages that wait on
 // this Stage's acceptance receipt. A notification carries no authority; a full
 // buffer or an unwired reconciler leaves the waiters to their polling backstop.
@@ -160,6 +183,7 @@ func (r *StageReconciler) recordStageAcceptance(ctx context.Context, repo *gogit
 		condition.ObservedGeneration = current.Generation
 		meta.SetStatusCondition(&current.Status.Conditions, condition)
 	}
+	rememberAcceptance(current)
 	current.Status.ObservedGeneration = current.Generation
 	if reflect.DeepEqual(before.Status, current.Status) {
 		return nil
@@ -182,6 +206,9 @@ func (r *StageReconciler) invalidateUnverifiedStageAcceptance(ctx context.Contex
 		return fmt.Errorf("stage changed before acceptance invalidation")
 	}
 	before := current.DeepCopy()
+	if ready.ObservedGeneration == current.Generation && meta.FindStatusCondition(current.Status.Conditions, "Accepted") == nil {
+		rememberAcceptance(&current)
+	}
 	meta.SetStatusCondition(&current.Status.Conditions, metav1.Condition{Type: "Ready", Status: metav1.ConditionFalse, Reason: "StageAcceptanceUnverified", Message: "Current accepted membership and retained evidence could not be verified; original outcome and charge remain retained", ObservedGeneration: current.Generation})
 	current.Status.ObservedGeneration = current.Generation
 	return r.Status().Patch(ctx, &current, client.MergeFromWithOptions(before, client.MergeFromWithOptimisticLock{}))

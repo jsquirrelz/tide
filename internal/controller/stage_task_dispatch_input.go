@@ -44,7 +44,9 @@ func (r *TaskReconciler) verifyStageTaskDispatchInput(ctx context.Context, repo 
 		return (stagePlannerJobStarter{Reader: r.Deps.CompletionReader}).fence(ctx, task, project)
 	}
 	return stageadmission.ReuseVerifiedInput(ctx, repo, "executor", []any{task, project, estimate, r.Deps.Reservations.Version(), r.Deps.Reservations.RecoveryReady()}, fence, func() (*stageadmission.TaskInput, error) {
-		return r.verifyStageTaskDispatchInputOnce(ctx, repo, task, project, lease, estimate)
+		return stageadmission.ObserveNativeRead(ctx, repo, func(observed *gogit.Repository) (*stageadmission.TaskInput, error) {
+			return r.verifyStageTaskDispatchInputOnce(ctx, observed, task, project, lease, estimate)
+		})
 	})
 }
 

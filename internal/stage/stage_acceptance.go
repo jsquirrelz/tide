@@ -87,6 +87,9 @@ func validateObservedStageAcceptance(ctx context.Context, repo *gogit.Repository
 	if out.ExitCode != 0 || out.TerminalReason != dispatch.TerminalReasonCompleted || out.Usage.CostUnknown || out.Verdict == nil || out.Verdict.Verdict != dispatch.VerdictApproved || out.StageOutcomeCheck == nil || out.StageOutcomeCheck.CheckedCommit != record.CheckedCommit {
 		return nil, fmt.Errorf("stage acceptance lacks complete independent passing evidence")
 	}
+	if err := verifyRequiredChecks(ctx, repo, input.Subject.Scope.PriorPlan, requiredStageOwner, record.CheckedCommit); err != nil {
+		return nil, err
+	}
 	if err := validateStageAcceptanceLoop(ctx, repo, scope, input, record, out.CompletedAt); err != nil {
 		return nil, err
 	}

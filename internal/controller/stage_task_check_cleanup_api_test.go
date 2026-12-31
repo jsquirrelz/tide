@@ -73,6 +73,7 @@ var _ = Describe("Stage Task independent check deletion through the API", Label(
 				in, err := checkInput.Envelope(task.Status.StageCheckExecution)
 				Expect(err).NotTo(HaveOccurred())
 				out = dispatch.EnvelopeOut{APIVersion: dispatch.APIVersionV1Alpha1, Kind: dispatch.KindTaskEnvelopeOut, TaskUID: string(task.UID), LoopRunID: string(task.UID), AttemptID: check.ID, TerminalReason: dispatch.TerminalReasonCompleted, CompletedAt: time.Unix(1007, 0).UTC(), Usage: dispatch.Usage{InputTokens: 3, OutputTokens: 2, EstimatedCostCents: 13}, Git: &dispatch.GitOutput{HeadSHA: checkInput.BaseCommit}, Verdict: &dispatch.GateDecision{Verdict: dispatch.VerdictApproved}, StageTaskCheck: &dispatch.StageTaskCheckResult{StageTaskCheckContext: *in.StageTaskCheck, JobUID: string(job.UID), CheckedCommit: checkInput.BaseCommit, Commands: []dispatch.StageTaskCommandResult{{Command: "test -f fixture.txt"}}, Artifacts: []dispatch.StageTaskArtifactCheck{{Path: "fixture.txt", SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("cleanup input fixture")))}}}}
+				bindFixtureInvocations(out.StageTaskCheck)
 				raw, err := json.Marshal(out)
 				Expect(err).NotTo(HaveOccurred())
 				path := filepath.Join(root, task.Spec.ProjectRef.UID, "workspace", "envelopes", check.ID, "out.json")
