@@ -10,6 +10,7 @@ import os
 import subprocess
 
 BWRAP = "/usr/bin/bwrap"
+ENVIRONMENT_BIN = "/opt/tide/environment/bin"
 
 
 def wrap(argv: list[str], cwd: str, *, writable: bool = True) -> list[str]:
@@ -36,8 +37,13 @@ def wrap(argv: list[str], cwd: str, *, writable: bool = True) -> list[str]:
         args += ["--ro-bind", git_entry, git_entry]
     # Do not pass runtime tokens or Python injection variables into commands.
     args += ["--clearenv"]
+    # Only a fixed directory in the operator-approved image may extend PATH.
+    # Never import a project checkout path or the manager's environment.
+    path = "/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin"
+    if os.path.isdir(ENVIRONMENT_BIN):
+        path = ENVIRONMENT_BIN + ":" + path
     environment = {
-        "PATH": "/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin",
+        "PATH": path,
         "HOME": "/tmp", "TMPDIR": "/tmp", "LANG": "C.UTF-8",
         "GOTOOLCHAIN": "local", "GOROOT": "/usr/local/go", "GOTELEMETRY": "off",
         "CGO_ENABLED": "0", "GIT_OPTIONAL_LOCKS": "0",

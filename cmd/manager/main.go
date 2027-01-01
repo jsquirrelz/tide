@@ -310,6 +310,12 @@ func main() {
 		os.Exit(1)
 	}
 	helmProviderDefaults.Endpoints = endpointProfiles
+	environments, envErr := controller.ParseWorkerEnvironments(os.Getenv("TIDE_WORKER_ENVIRONMENTS"))
+	if envErr != nil {
+		fmt.Fprintln(os.Stderr, "invalid worker environment registry", envErr)
+		os.Exit(1)
+	}
+	helmProviderDefaults.WorkerEnvironments = environments
 	plannerDeadlines, deadlineErr := stagePlannerDeadlines(
 		os.Getenv("TIDE_STAGE_PLANNER_WALL_SECONDS_BY_ENDPOINT"), endpointProfiles)
 	if deadlineErr != nil {

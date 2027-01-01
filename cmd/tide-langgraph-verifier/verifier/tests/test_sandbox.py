@@ -79,3 +79,20 @@ def test_missing_bubblewrap_has_no_shell_fallback(monkeypatch):
     with pytest.raises(OSError, match="sandbox unavailable"):
         sandbox.check()
     assert len(calls) == 1 and calls[0][0] == sandbox.BWRAP
+
+
+@pytest.mark.parametrize("writable", [False, True])
+def test_tool_environment_only_extends_command_path(tmp_path, monkeypatch, writable):
+    tools = tmp_path / "tools"
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.setattr(sandbox, "ENVIRONMENT_BIN", str(tools))
+    monkeypatch.setenv("PATH", "/untrusted")
+    original = sandbox.wrap(["tool"], str(project), writable=writable)
+    tools.mkdir()
+    selected = sandbox.wrap(["tool"], str(project), writable=writable)
+    index = original.index("PATH") + 1
+    assert "/untrusted" not in original[index]
+    original[index] = str(tools) + ":" + original[index]
+    assert selected == original
+    assert selected[selected.index(str(project)) - 1] == ("--bind" if writable else "--ro-bind")

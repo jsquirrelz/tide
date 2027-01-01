@@ -179,6 +179,10 @@ spec:
               key: {{ .Values.otel.exporter.headersSecretRef.key | default "OTEL_EXPORTER_OTLP_HEADERS" }}
         {{- end }}
         # phase47-otlp-headers-env-injected
+{{- with .Values.workerEnvironments }}
+        - name: TIDE_WORKER_ENVIRONMENTS
+          value: {{ . | quote }}
+        {{- end }}
         - name: TIDE_VERIFIER_IMAGE
           value: "{{ .Values.images.tideLanggraphVerifier.repository }}:{{ .Values.images.tideLanggraphVerifier.tag | default .Chart.AppVersion }}"
         # phase53-verifier-image-env-injected

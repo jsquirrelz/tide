@@ -592,7 +592,11 @@ if ENV47_MARKER not in content:
 # benign-skips (task_controller.go's VerifierImage == "" guard). Anchored
 # immediately after the Phase 47 OTLP-headers block (the most recent marker).
 ENV53_MARKER = "# phase53-verifier-image-env-injected"
-ENV53_BLOCK = """        - name: TIDE_VERIFIER_IMAGE
+ENV53_BLOCK = """{{- with .Values.workerEnvironments }}
+        - name: TIDE_WORKER_ENVIRONMENTS
+          value: {{ . | quote }}
+        {{- end }}
+        - name: TIDE_VERIFIER_IMAGE
           value: "{{ .Values.images.tideLanggraphVerifier.repository }}:{{ .Values.images.tideLanggraphVerifier.tag | default .Chart.AppVersion }}"
         # phase53-verifier-image-env-injected
 """

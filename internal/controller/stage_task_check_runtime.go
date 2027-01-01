@@ -32,6 +32,9 @@ func (r *TaskReconciler) resolveStageTaskCheckRuntime(project *tidev1.Project, t
 	if project == nil || task == nil {
 		return empty, "", dispatch.Caps{}, fmt.Errorf("task check runtime requires observed Project and Task")
 	}
+	if _, err := r.Deps.HelmProviderDefaults.WorkerEnvironments.verifier(project, task, ""); err != nil {
+		return empty, "", dispatch.Caps{}, err
+	}
 	return resolveStageVerifierRuntime(project, task.Namespace, "task", r.Deps.VerifierImage, r.Deps.VerifyDefaults, r.Deps.HelmProviderDefaults)
 }
 
@@ -39,6 +42,10 @@ func (r *TaskReconciler) resolveStageTaskCheckRuntime(project *tidev1.Project, t
 // caps. Level selects an explicit Stage/Task runtime slot, never Stage depth.
 func resolveStageVerifierRuntime(project *tidev1.Project, namespace, level, image string, verifyDefaults VerifyDefaults, helmDefaults ProviderDefaults) (dispatch.ProviderSpec, string, dispatch.Caps, error) {
 	empty := dispatch.ProviderSpec{}
+	image, err := helmDefaults.WorkerEnvironments.verifier(project, nil, image)
+	if err != nil {
+		return empty, "", dispatch.Caps{}, err
+	}
 	if ok, message := checkVerifierVendorOverrideRequiresModel(project, level, verifyDefaults, helmDefaults); !ok {
 		return empty, "", dispatch.Caps{}, fmt.Errorf("%s check runtime: %s", level, message)
 	}

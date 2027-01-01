@@ -717,3 +717,7 @@ workspaces:
 #     - tide-customer-acme
 #     - tide-customer-globex
 projectNamespaces: []
+
+# Optional operator allowlist. One space-separated executor and verifier
+# image pair per line, both pinned by SHA-256, for opted-in Stage Projects.
+workerEnvironments: ""
