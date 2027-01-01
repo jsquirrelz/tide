@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strings"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/stage"
@@ -76,11 +77,13 @@ func diagnose(ctx context.Context, reader client.Reader, key client.ObjectKey, f
 		return err
 	}
 	rows := make([]diagnosis, 0, len(scopes.Items)+len(tasks.Items))
+	parents := map[string]*tidev1.Stage{}
 	for i := range scopes.Items {
 		s := &scopes.Items[i]
 		if s.Spec.ProjectRef.UID != string(project.UID) || s.Spec.ProjectRef.Name != key.Name {
 			continue
 		}
+		parents[string(s.UID)] = s
 		rows = append(rows, diagnoseStage(s))
 	}
 	for i := range tasks.Items {
@@ -89,7 +92,9 @@ func diagnose(ctx context.Context, reader client.Reader, key client.ObjectKey, f
 		if ref == nil || ref.UID != string(project.UID) || ref.Name != key.Name || t.Spec.StageRef == nil {
 			continue
 		}
-		rows = append(rows, diagnoseTask(t, stage.TaskAttemptLimit(&project)))
+		row := diagnoseTask(t, stage.TaskAttemptLimit(&project))
+		row.planRecovery(t, parents[t.Spec.StageRef.UID])
+		rows = append(rows, row)
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Scope < rows[j].Scope })
 	switch format {
@@ -168,11 +173,7 @@ func diagnoseStage(s *tidev1.Stage) diagnosis {
 		d.Next = "Review the original verification evidence, remaining limits and plan ownership before replacing work."
 	}
 	if a := s.Status.AdmittedRevision; a != nil && stage.StopOf(d.Current) == stage.StopFailed {
-		d.Next = fmt.Sprintf("tide rescope stage/%s -n %s --expected-uid %s --project-uid %s "+
-			"--generation %d --revision %d --digest %s --to-revision %d --mode drain --request-id \"$REQUEST_ID\" "+
-			" --replacement \"$REPLACEMENT_JSON\" --reason 'review replacement' --dry-run",
-			s.Name, s.Namespace, s.UID, s.Spec.ProjectRef.UID, s.Generation,
-			a.Key.Revision, a.Key.PlanDigest, a.Key.Revision+1)
+		d.Next = previewCommand(s, a)
 	}
 	return d
 }
@@ -195,4 +196,32 @@ func (d *diagnosis) observeTask(t *tidev1.Task) {
 		}
 	}
 
+}
+
+// Only offer a preview for authenticated membership of the observed revision.
+// The server checks these preconditions again before preparing any work.
+func (d *diagnosis) planRecovery(task *tidev1.Task, parent *tidev1.Stage) {
+	if parent == nil || task.Spec.Culled != nil || d.History == stage.TaskAcceptedReason ||
+		(d.Current != stage.TaskRepairStalledReason && !strings.HasSuffix(d.Current, " (attempts exhausted)")) {
+		return
+	}
+	p, a := task.Spec.StageRef, parent.Status.AdmittedRevision
+	if p == nil || a == nil || p.Name != parent.Name || p.UID != string(parent.UID) ||
+		p.Revision != a.Key.Revision || p.PlanDigest != a.Key.PlanDigest || parent.Spec.Cull != nil ||
+		parent.Status.Rescope != nil && parent.Status.Rescope.State != "Complete" {
+		return
+	}
+	accepted := meta.FindStatusCondition(parent.Status.Conditions, "Accepted")
+	if accepted != nil && accepted.Status == metav1.ConditionTrue {
+		return
+	}
+	d.Next += " " + previewCommand(parent, a)
+}
+
+func previewCommand(s *tidev1.Stage, a *tidev1.StageAdmissionRecord) string {
+	return fmt.Sprintf("tide rescope stage/%s -n %s --expected-uid %s --project-uid %s "+
+		"--generation %d --revision %d --digest %s --to-revision %d --mode drain --request-id \"$REQUEST_ID\" "+
+		" --replacement \"$REPLACEMENT_JSON\" --reason 'review replacement' --dry-run",
+		s.Name, s.Namespace, s.UID, s.Spec.ProjectRef.UID, s.Generation,
+		a.Key.Revision, a.Key.PlanDigest, a.Key.Revision+1)
 }

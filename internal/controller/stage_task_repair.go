@@ -89,7 +89,7 @@ func (r *TaskReconciler) reconcileStageTaskRepair(ctx context.Context, task *tid
 		}
 		return stageadmission.ReadTaskRepair(ctx, observed, task, *source)
 	})
-	if errors.Is(err, stageadmission.ErrRepairEvidence) {
+	if errors.Is(err, stageadmission.ErrRepairEvidence) || errors.Is(err, stageadmission.ErrRepairStalled) {
 		return true, ctrl.Result{RequeueAfter: 30 * time.Second}, err
 	}
 	if errors.Is(err, stageadmission.ErrTaskNotRepairable) {

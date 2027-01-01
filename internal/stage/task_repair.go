@@ -171,7 +171,7 @@ func ReadTaskRepair(ctx context.Context, repo *gogit.Repository, task *tidev1.Ta
 		}
 		// Preserve the original work and existing repair instructions. No
 		// new candidate or checkpoint could have been produced.
-		retry := &TaskRepair{ExecutorID: e.ID, StartCommit: input.StartCommit()}
+		retry := &TaskRepair{ExecutorID: e.ID, StartCommit: input.StartCommit(), Unchecked: input.Draft != nil}
 		if input.Repair != nil {
 			retry.Unchecked, retry.Findings = input.Repair.Unchecked, input.Repair.Findings
 		} else {
@@ -196,7 +196,13 @@ func ReadTaskRepair(ctx context.Context, repo *gogit.Repository, task *tidev1.Ta
 		}
 		return failedTaskRepair(input, e, out, progress, source.version)
 	}
-	return rejectedTaskRepair(ctx, repo, prior, owner, source, out)
+	next, err := rejectedTaskRepair(ctx, repo, prior, owner, source, out)
+	if err == nil && source.version == 0 && input.Version >= taskInputVersion {
+		if err := requireRepairProgress(repo, input.Repair, next); err != nil {
+			return nil, err
+		}
+	}
+	return next, err
 }
 
 // A failed attempt leaves no candidate. The next one starts from its checkpoint,
@@ -213,7 +219,7 @@ func failedTaskRepair(input *TaskInput, e tidev1.StageTaskExecution, out dispatc
 	if cause == "" {
 		cause = string(out.TerminalReason)
 	}
-	repair := &TaskRepair{ExecutorID: e.ID, StartCommit: input.StartCommit()}
+	repair := &TaskRepair{ExecutorID: e.ID, StartCommit: input.StartCommit(), Unchecked: input.Draft != nil}
 	evidence := "The previous attempt failed: " + cause
 	if input.Repair != nil {
 		repair.Unchecked = input.Repair.Unchecked

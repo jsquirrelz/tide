@@ -37,6 +37,8 @@ func TaskRecoveryAdvice(t *tidev1.Task, reason string, limit int32) (string, str
 	case e != nil && e.ActivationExpired:
 		reason = "ActivationExpired"
 		next = "Confirm the original Job never started and inspect the retained input before replacement"
+	case reason == TaskRepairStalledReason:
+		next = "Repeated identical repair stopped. Review the last two receipts and preview a replacement of the owning Stage."
 	case reason == VerificationBlocked || reason == "RepairEvidenceHeld":
 		next = "Review the disputed requirement with its owner before authorizing changes"
 	case c != nil && c.Settled && c.Output == nil || e != nil && e.Settled && e.Output == nil:

@@ -45,7 +45,9 @@ func AddTaskCheckWorktree(
 
 // AddReviewedTaskCheckWorktree recomputes the original deterministic merge and
 // verifies its retained identity before creating a separate verifier checkout.
-func AddReviewedTaskCheckWorktree(ctx context.Context, repoPath, checkID, baseCommit, candidateCommit, original string) (string, string, error) {
+func AddReviewedTaskCheckWorktree(
+	ctx context.Context, repoPath, checkID, baseCommit, candidateCommit, original string,
+) (string, string, error) {
 	if original != "" && (!taskCheckName.MatchString(original) || original == checkID) {
 		return "", "", fmt.Errorf("invalid original check")
 	}

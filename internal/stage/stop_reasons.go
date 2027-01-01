@@ -22,6 +22,7 @@ import tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 // a person acts. The controller publishes them and readers classify them with
 // StopOf, so work that has stopped is never presented as pending.
 const (
+	TaskRepairStalledReason               = "TaskRepairStalled"
 	TaskExecutorFailedReason              = "TaskExecutorFailed"
 	TaskExecutorUnknownReason             = "TaskExecutorUnknown"
 	TaskCheckFailedReason                 = "TaskCheckFailed"
@@ -67,7 +68,7 @@ func StopOf(reason string) Stop {
 		StagePlannerFailedReason, StagePlannerUnknownReason, StageOutcomeFailedReason, StageOutcomeUnknownReason, StageRepairExhaustedReason,
 		PlanRefusedReason, NoApprovedProposalReason, RootManifestRefusedReason, VerificationLoopExhaustedReason:
 		return StopFailed
-	case "StageRepairHeld", "RepairEvidenceHeld", ApprovalRequiredReason, PlanOutdatedReason, StageRepairApprovalRequiredReason, VerificationBlocked, tidev1.ConditionCulled,
+	case TaskRepairStalledReason, "StageRepairHeld", "RepairEvidenceHeld", ApprovalRequiredReason, PlanOutdatedReason, StageRepairApprovalRequiredReason, VerificationBlocked, tidev1.ConditionCulled,
 		ProjectCapacityExceeded, ProjectGraphEdgeLimitExceeded, PendingChildCollisionReason, PlanInputsChangedReason:
 		return StopHeld
 	}
