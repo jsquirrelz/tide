@@ -64,8 +64,19 @@ func (r *TaskReconciler) reconcileStageTaskAcceptance(ctx context.Context, task 
 	if out.Verdict == nil {
 		return false, ctrl.Result{}, nil
 	}
+	review := false
 	switch out.Verdict.Verdict {
-	case dispatch.VerdictBlocked, dispatch.VerdictRepairable:
+	case dispatch.VerdictBlocked:
+		if r.StageTaskDispatchEnabled {
+			review, err = stageadmission.ReviewRequested(repo, e)
+			if err != nil {
+				return true, result, err
+			}
+		}
+		if !review {
+			return true, result, r.observeStageTaskAdmission(ctx, task, out.Verdict.Verdict, stageadmission.UnstatedValue(out))
+		}
+	case dispatch.VerdictRepairable:
 		return true, result, r.observeStageTaskAdmission(ctx, task, out.Verdict.Verdict, stageadmission.UnstatedValue(out))
 	case dispatch.VerdictApproved:
 		if held, err := r.observeStageTidepoolCandidate(ctx, repo, task); held {
@@ -105,6 +116,16 @@ func (r *TaskReconciler) reconcileStageTaskAcceptance(ctx context.Context, task 
 		}
 		if current.UID != task.UID || current.ResourceVersion != task.ResourceVersion {
 			return fmt.Errorf("task changed before acceptance")
+		}
+		if review {
+			if err := r.checkStageTaskCheckOutputStopped(ctx, &current); err != nil {
+				return err
+			}
+			_, err := r.prepareStageTaskRecheck(ctx, repo, &current, lease)
+			if err == nil {
+				result.RequeueAfter = time.Second
+			}
+			return err
 		}
 		observed, err := r.observeStageTaskAcceptance(ctx, repo, &current, project, lease)
 		if err != nil {

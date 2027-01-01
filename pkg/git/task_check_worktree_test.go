@@ -189,3 +189,24 @@ func TestTaskCheckWorktreeConflictAndInvalidInputs(t *testing.T) {
 		t.Fatal("conflicting merge retained a checkpoint")
 	}
 }
+
+func TestReconsiderExactCheckpoint(t *testing.T) {
+	repo, base, candidate := taskCheckFixture(t)
+	a, b := "tide-stage-check-"+strings.Repeat("a", 40), "tide-stage-check-"+strings.Repeat("b", 40)
+	if _, _, err := AddReviewedTaskCheckWorktree(t.Context(), repo, b, base, candidate, a); err == nil {
+		t.Fatal("accepted missing source")
+	}
+	first, subject, err := AddTaskCheckWorktree(t.Context(), repo, a, base, candidate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		dir, again, err := AddReviewedTaskCheckWorktree(t.Context(), repo, b, base, candidate, a)
+		if err != nil || again != subject || dir == first {
+			t.Fatal("lost exact checkpoint or reused checkout", err)
+		}
+	}
+	if _, _, err := AddReviewedTaskCheckWorktree(t.Context(), repo, b, base, base, a); err == nil {
+		t.Fatal("substituted candidate")
+	}
+}

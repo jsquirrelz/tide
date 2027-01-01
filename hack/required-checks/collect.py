@@ -18,7 +18,7 @@ def contracts(plan):
             path = pin["path"]
             if not path.startswith(".tide/required/"):
                 continue
-            if (path in seen or not re.fullmatch(r".tide/required/[a-z0-9][a-z0-9_-]{0,63}\.json", path)
+            if (path in seen or not re.fullmatch(r"\.tide/required/[a-z0-9][a-z0-9_-]{0,63}\.json", path)
                     or not re.fullmatch("[a-f0-9]{40}", pin["commit"])):
                 raise ValueError("ambiguous check path or revision")
             seen.add(path)
@@ -54,9 +54,25 @@ def retained(digest, spec, subject):
     return True
 
 
-def collect(plan, owner, subject, trusted):
+def request_review(output, subject):
+    if not re.fullmatch("[a-f0-9]{64}", output):
+        raise ValueError("exact original output digest required")
+    ref = "refs/tide/reconsider/" + output
+    try:
+        run.command("git", "update-ref", "--no-deref", ref, subject, "0"*40)
+    except subprocess.CalledProcessError:
+        if (subprocess.run(["git", "symbolic-ref", "-q", ref], stdout=subprocess.DEVNULL,
+                           timeout=30).returncode != 1
+                or run.command("git", "show-ref", "--verify", "--hash", ref).decode().strip() != subject):
+            raise
+
+
+def collect(plan, owner, subject, trusted, reconsider=None):
     if subject and not re.fullmatch("[a-f0-9]{40}", subject):
         raise ValueError("exact subject required")
+    if reconsider is not None and (not subject or not owner.startswith("task/")):
+        raise ValueError("reconsideration requires an exact Task and checkpoint")
+    selected = []
     pending = []
     for digest, spec, raw in contracts(plan):
         if owner != "stage" and spec["owner"] != owner:
@@ -69,6 +85,7 @@ def collect(plan, owner, subject, trusted):
         test = trusted / (digest + ".py")
         if run.sha(test.read_bytes()) != spec["testSHA256"]:
             raise ValueError("test differs from reviewer allowlist")
+        selected.append((digest, spec))
         if not retained(digest, spec, subject):
             pending.append((raw, test, digest))
     for raw, test, digest in pending:
@@ -77,6 +94,10 @@ def collect(plan, owner, subject, trusted):
             pin.write_bytes(raw)
             subprocess.run([sys.executable, str(Path(__file__).with_name("run.py")), str(pin), str(test),
                             "--subject", subject, "--digest", digest, "--retain"], check=True)
+    if reconsider is not None:
+        if not 1 <= len(selected) <= 16 or not all(retained(d, c, subject) for d, c in selected):
+            raise ValueError("a complete set of protected Task passes is required")
+        request_review(reconsider, subject)
 
 
 if __name__ == "__main__":
@@ -87,9 +108,10 @@ if __name__ == "__main__":
     parser.add_argument("--owner", default="stage", help="task/CHILD or stage for all")
     parser.add_argument("--subject", help="exact integrated commit, omit to list")
     parser.add_argument("--trusted", type=Path, help="reviewer-owned directory outside the subject")
+    parser.add_argument("--reconsider", help="first BLOCKED verifier output SHA256, authorizes one paid recheck")
     args = parser.parse_args()
     plan = json.loads(args.stage.read_bytes(), object_pairs_hook=run.unique)["spec"]["plan"]
     if (plan["digest"] != args.plan_digest or not re.fullmatch("[a-f0-9]{64}", args.plan_digest)
             or bool(args.subject) != bool(args.trusted)):
         parser.error("provide the reviewed plan digest and both or neither of --subject and --trusted")
-    collect(plan, args.owner, args.subject, args.trusted)
+    collect(plan, args.owner, args.subject, args.trusted, args.reconsider)

@@ -177,6 +177,7 @@ type pushConfig struct {
 	// CandidateCommit is the exact executor commit for task-check-checkout.
 	// Branch carries the exact integration base in that mode.
 	CandidateCommit string
+	ReviewSource    string
 	// ProposalRef, ProposalCommit and BaseSHA drive fetch-proposal: the named
 	// refs/heads/ reference on origin, the exact Project-authored replacement
 	// commit it must contain, and the Project base that commit must descend from.
@@ -432,6 +433,7 @@ func main() {
 		"worktree-checkout mode: absolute path to the bare repo (e.g. /workspace/repo.git)")
 	uid := fs.String("uid", "",
 		"worktree-checkout mode: the checked level's own UID (mirrors envelopeUID; Phase 52 D-07)")
+	reviewSource := fs.String("review-source", "", "task check: original retained merge identity")
 	candidateCommit := fs.String("candidate-commit", "", "task-check-checkout mode: exact executor commit")
 	proposalRef := fs.String("proposal-ref", "", "fetch-proposal mode: refs/heads/ reference on origin")
 	proposalCommit := fs.String("proposal-commit", "",
@@ -447,6 +449,7 @@ func main() {
 	cfg := pushConfig{
 		Mode:                  *mode,
 		CandidateCommit:       *candidateCommit,
+		ReviewSource:          *reviewSource,
 		RepoURL:               *repoURL,
 		Branch:                *branch,
 		LastPushedSHA:         *lastPushedSHA,

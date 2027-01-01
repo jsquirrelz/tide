@@ -38,7 +38,7 @@ const (
 	// criteria and leaves the way of checking to the worker, which now records
 	// what it observes instead of judging the work in one go.
 	// Version 4 binds the ordered invocation inventory and names the owning scope.
-	taskCheckInputVersion = 4
+	taskCheckInputVersion = 5
 
 	taskCheckLead = "Verify the exact integrated Task output using every retained acceptance check"
 
@@ -85,6 +85,7 @@ Task instructions:
 // Job identity, reservation or acceptance claim. Current gates and selection of
 // an authorized integration base remain the controller's obligations.
 type TaskCheckInput struct {
+	Review          *CheckReview              `json:"review,omitempty"`
 	Version         int                       `json:"version"`
 	Subject         *TaskInput                `json:"subject"`
 	Executor        tidev1.StageTaskExecution `json:"executor"`
@@ -214,6 +215,9 @@ func (input *TaskCheckInput) prompt() string {
 	if input.Version >= 4 {
 		lead += fmt.Sprintf(". Task %s owns the instructions below. Stage %s owns the remaining parent criteria. Preserve them for Stage verification", input.Subject.Task.Name, input.Subject.Spec.StageRef.Name)
 	}
+	if input.Review != nil {
+		lead += input.Review.prompt()
+	}
 	return lead + taskCheckScope + input.Subject.Prompt
 }
 
@@ -239,6 +243,9 @@ func planCriteria(plan *tidev1.StagePlanBinding) []dispatch.StageCheckCriterion 
 func validateTaskCheckInput(input *TaskCheckInput) error {
 	if input == nil || input.Version < 1 || input.Version > taskCheckInputVersion || !validRootCommit(input.BaseCommit) || !validRootCommit(input.CandidateCommit) {
 		return fmt.Errorf("invalid Task check input identity")
+	}
+	if r := input.Review; r != nil && (input.Version < 5 || !boundedText(r.CheckID, 253) || !validDigest(r.OutputSHA256) || !validRootCommit(r.Checkpoint) || len(r.Proof) < 1 || len(r.Proof) > 16) {
+		return fmt.Errorf("invalid review proof")
 	}
 	if err := validateTaskCheckSubject(input.Subject, &input.Executor); err != nil {
 		return err

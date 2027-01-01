@@ -196,6 +196,11 @@ func (r *TaskReconciler) checkStageTaskAcceptanceAuthority(ctx context.Context, 
 	if err != nil {
 		return err
 	}
+	if stored.Review != nil {
+		if err := fresh.RebuildReview(ctx, repo, task, stored.Review.CheckID); err != nil {
+			return err
+		}
+	}
 	if !fresh.MatchesRetained(stored) {
 		return fmt.Errorf("task acceptance independent input differs from current authority")
 	}

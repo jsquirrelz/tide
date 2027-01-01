@@ -235,6 +235,7 @@ type BuildOptions struct {
 	// native Stage Task verification. The checked builder validates transport
 	// only; the controller must retain check intent/accounting before create.
 	StageTaskCheck *dispatch.StageTaskCheckContext
+	ReviewSource   string
 
 	// StageOutcomeCheck selects a separate read-only verification checkpoint
 	// for the original Stage owner. Current admission and retained-input authority
@@ -1057,6 +1058,9 @@ func buildWorktreeCheckoutContainer(opts BuildOptions, kind JobKind, parentUID, 
 		if opts.StageTaskCheck != nil {
 			mode = "task-check-checkout"
 			checkArgs = []string{"--candidate-commit=" + opts.StageTaskCheck.CandidateCommit}
+			if opts.ReviewSource != "" {
+				checkArgs = append(checkArgs, "--review-source="+opts.ReviewSource)
+			}
 		}
 	}
 	return corev1.Container{

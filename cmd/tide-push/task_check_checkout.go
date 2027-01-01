@@ -27,7 +27,7 @@ import (
 // runTaskCheckCheckout prepares a private exact-commit integration checkpoint.
 // It does not publish a Project branch, push, or imply Task acceptance.
 func runTaskCheckCheckout(ctx context.Context, cfg pushConfig, stderr io.Writer) int {
-	dir, checkpoint, err := pkggit.AddTaskCheckWorktree(ctx, cfg.Repo, cfg.UID, cfg.Branch, cfg.CandidateCommit)
+	dir, checkpoint, err := pkggit.AddReviewedTaskCheckWorktree(ctx, cfg.Repo, cfg.UID, cfg.Branch, cfg.CandidateCommit, cfg.ReviewSource)
 	if err != nil {
 		fmt.Fprintf(stderr, "tide-push: task-check-checkout: %v\n", err)
 		return exitGenericFail

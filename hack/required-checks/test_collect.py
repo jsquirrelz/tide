@@ -25,6 +25,12 @@ class Collector(unittest.TestCase):
             (trusted / (digest + ".py")).write_bytes(b"test")
             collect.collect(plan, "task/a", "a"*40, trusted)
             runner.assert_not_called()
+            with patch.object(collect, "request_review") as request:
+                with self.assertRaises(ValueError):
+                    collect.collect(plan, "task/b", "a"*40, trusted, "f"*64)
+                request.assert_not_called()
+                collect.collect(plan, "task/a", "a"*40, trusted, "f"*64)
+                request.assert_called_once_with("f"*64, "a"*40)
             prior.return_value = False
             collect.collect(plan, "stage", "b"*40, trusted)
             runner.assert_called_once()

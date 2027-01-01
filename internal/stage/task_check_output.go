@@ -129,6 +129,9 @@ func validateTaskCheckResult(input *TaskCheckInput, e *tidev1.StageTaskCheckExec
 		return err
 	}
 	result := out.StageTaskCheck
+	if input.Review != nil && result.CheckedCommit != input.Review.Checkpoint && out.ExitCode == 0 {
+		return fmt.Errorf("review checked a different checkpoint")
+	}
 	if !reflect.DeepEqual(result.StageTaskCheckContext, *envelope.StageTaskCheck) || result.JobUID != e.JobUID || len(result.Commands) > 17 || len(result.Artifacts) > 64 {
 		return fmt.Errorf("task check output differs from retained independent input or Job")
 	}

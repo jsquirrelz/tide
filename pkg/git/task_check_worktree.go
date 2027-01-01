@@ -40,6 +40,15 @@ var taskCheckName = regexp.MustCompile(`^tide-stage-check-[a-f0-9]{40}$`)
 func AddTaskCheckWorktree(
 	ctx context.Context, repoPath, checkID, baseCommit, candidateCommit string,
 ) (string, string, error) {
+	return AddReviewedTaskCheckWorktree(ctx, repoPath, checkID, baseCommit, candidateCommit, "")
+}
+
+// AddReviewedTaskCheckWorktree recomputes the original deterministic merge and
+// verifies its retained identity before creating a separate verifier checkout.
+func AddReviewedTaskCheckWorktree(ctx context.Context, repoPath, checkID, baseCommit, candidateCommit, original string) (string, string, error) {
+	if original != "" && (!taskCheckName.MatchString(original) || original == checkID) {
+		return "", "", fmt.Errorf("invalid original check")
+	}
 	if repoPath == "" || !taskCheckName.MatchString(checkID) ||
 		!taskAttemptCommit.MatchString(baseCommit) || !taskAttemptCommit.MatchString(candidateCommit) {
 		return "", "", fmt.Errorf("task check requires repository, check identity and exact commits")
@@ -57,7 +66,7 @@ func AddTaskCheckWorktree(
 	if err := validateTaskCheckCommits(ctx, repo, baseCommit, candidateCommit); err != nil {
 		return "", "", err
 	}
-	checkpoint, err := taskCheckCheckpoint(ctx, repo, checkID, baseCommit, candidateCommit)
+	checkpoint, err := taskCheckCheckpoint(ctx, repo, checkID, baseCommit, candidateCommit, original)
 	if err != nil {
 		return "", "", err
 	}
@@ -107,7 +116,11 @@ func validateTaskCheckCommits(ctx context.Context, repo, base, candidate string)
 	return nil
 }
 
-func taskCheckCheckpoint(ctx context.Context, repo, id, base, candidate string) (string, error) {
+func taskCheckCheckpoint(ctx context.Context, repo, id, base, candidate, original string) (string, error) {
+	mergeID := id
+	if original != "" {
+		mergeID = original
+	}
 	checkpoint := base
 	if base != candidate {
 		// merge-tree performs a three-way merge without a working directory or
@@ -120,10 +133,16 @@ func taskCheckCheckpoint(ctx context.Context, repo, id, base, candidate string) 
 			return "", fmt.Errorf("task checkpoint merge returned invalid tree")
 		}
 		// Fixed dates make response-loss retries independent of wall-clock time.
-		checkpoint, err = taskCheckGit(ctx, repo, []byte("tide: check "+id+"\n"),
+		checkpoint, err = taskCheckGit(ctx, repo, []byte("tide: check "+mergeID+"\n"),
 			"commit-tree", tree, "-p", base, "-p", candidate)
 		if err != nil {
 			return "", err
+		}
+	}
+	if original != "" {
+		got, err := taskCheckGit(ctx, repo, nil, "show-ref", "--verify", "--hash", "refs/tide/task-checkpoints/"+original)
+		if err != nil || got != checkpoint {
+			return "", fmt.Errorf("retained review checkpoint missing or changed")
 		}
 	}
 	ref := "refs/tide/task-checkpoints/" + id

@@ -6,7 +6,7 @@ Deliver in dependency order. Use synthetic fixtures. Existing runs keep their or
 - [x] 2. Authenticate draft candidates and checkpoints against their settled origin and the destination base and paths. Reject foreign, stale or incomplete evidence.
 - [x] 3. Bind a reviewed draft selection to a replacement plan. Start at the draft, compare the entire change against the accepted base, and require independent verification.
 - [x] 4. Preserve protected checks, make ownership visible and collect independent evidence for exact integrated commits. Refuse missing or weakened coverage.
-- [ ] 5. Reconsider a disputed check once on new independent evidence. Keep the original judgment and charges, and rerun verification on the exact subject.
+- [x] 5. Reconsider a disputed check once on new independent evidence. Keep the original judgment and charges, and rerun verification on the exact subject.
 - [ ] 6. Stop repeated failures and present a bounded recovery proposal. Preserve attempts, elapsed time, budgets and permanent holds.
 - [ ] 7. Qualify recovery with restart, stale state, duplicate requests and concurrent integration tests. Document operation and rollback.
 - [ ] Merge qualified PRs and roll out the combined build locally. Verify pinned identities, active work, receipt preservation and readiness.
