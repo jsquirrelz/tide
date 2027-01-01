@@ -108,7 +108,8 @@ var ErrParentUnresolved = errors.New("no parent Project found via label or owner
 // TaskReconciler fields because they're conceptually separate from "what to
 // dispatch with" — they're concurrency limiters, not dispatch-tier deps.
 type TaskReconcilerDeps struct {
-	EndpointAdmission *podjob.EndpointAdmission
+	StageExecutorRequestBytes map[string]int
+	EndpointAdmission         *podjob.EndpointAdmission
 	// CompletionReader is uncached in the manager. Missing receipts must be
 	// reconciled against the original Job/cohort before recording fallback cost.
 	// Verifier admission also uses it to count newly-created Jobs without cache lag.

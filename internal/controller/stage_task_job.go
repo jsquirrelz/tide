@@ -80,6 +80,9 @@ func (r *TaskReconciler) stageTaskJobWithToken(task *tidev1.Task, project *tidev
 	if err != nil {
 		return nil, err
 	}
+	if err := configureStageChat(job, &envelope, r.Deps.StageExecutorRequestBytes); err != nil {
+		return nil, err
+	}
 	setStageJobDefaults(job)
 	if job.Labels["tideproject.k8s/estimated-cost"] != strconv.FormatInt(e.Reservation.Cents, 10) {
 		return nil, fmt.Errorf("task endpoint estimate exceeds the durable reservation")

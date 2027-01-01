@@ -98,6 +98,33 @@ If protected content alone exceeds the bound, the request fails locally with
 HTTP 413. The existing 2 MiB inbound limit still applies before processing.
 Remove the endpoint from the map to disable the bound for future Jobs.
 
+## Executor request size by endpoint
+
+Set `TIDE_STAGE_EXECUTOR_REQUEST_BYTES_BY_ENDPOINT` on the manager to a JSON
+object such as `{"coding":212992}` to bound a Stage Task executor on a named
+`openai-chat` endpoint. The byte range, inbound limit and rollout precautions
+above also apply here. Deploy the matched manager and credential proxy when
+affected Jobs are idle. The two role maps are independent, even on a shared
+endpoint. Unlisted executors, independent verifiers and reviewers keep their
+existing transport. No Project edits or worker rebuilds are needed.
+
+The proxy shortens only the outbound copy of an oversized request. It matches
+tool results by call ID and retains recent output first. It marks omitted
+repository text and command output, keeping the exit code and, when space
+allows, the end of the diagnostic output. If those omissions still leave the
+request too large, the proxy may replace older `write_file` and `edit_file`
+payloads with explicit markers. Only a single call with a matching success
+acknowledgment qualifies. The latest successful edit, failed edits, file paths,
+instructions, repair findings, command arguments and tool IDs stay intact.
+The executor can read current file contents again.
+
+Protected history alone can still trigger a local HTTP 413. A byte bound
+cannot guarantee that a provider's tokenizer will fit every input. Select the
+bound with room for the provider's template and reply. The full worker
+transcript, checkpoints, verification requirements, cumulative budgets and
+attempt limits are unchanged. Remove the alias to disable the bound for
+future Jobs after affected attempts have drained.
+
 ## Request timeout by endpoint
 
 `requestTimeoutSeconds` is an optional field of an endpoint profile: a whole

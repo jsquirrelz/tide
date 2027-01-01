@@ -316,10 +316,16 @@ func main() {
 		os.Exit(1)
 	}
 	helmProviderDefaults.WorkerEnvironments = environments
-	plannerBytes, byteErr := stagePlannerRequestBytes(
+	plannerBytes, byteErr := stageRequestBytes(
 		os.Getenv("TIDE_STAGE_PLANNER_REQUEST_BYTES_BY_ENDPOINT"), endpointProfiles)
 	if byteErr != nil {
 		fmt.Fprintln(os.Stderr, "invalid Stage planner request budget:", byteErr)
+		os.Exit(1)
+	}
+	executorBytes, byteErr := stageRequestBytes(
+		os.Getenv("TIDE_STAGE_EXECUTOR_REQUEST_BYTES_BY_ENDPOINT"), endpointProfiles)
+	if byteErr != nil {
+		fmt.Fprintln(os.Stderr, "invalid Stage executor request budget:", byteErr)
 		os.Exit(1)
 	}
 	plannerDeadlines, deadlineErr := stagePlannerDeadlines(
@@ -749,13 +755,14 @@ func main() {
 		SharedPVCName: sharedPVCName,
 		// Phase 04.1 P3.2 — dispatch-tier deps consolidated into a carrier struct.
 		Deps: controller.TaskReconcilerDeps{
-			EndpointAdmission: endpointAdmission,
-			CompletionReader:  mgr.GetAPIReader(),
-			Dispatcher:        dispatcher,
-			Budget:            budgetStore,
-			Defaults:          defaults,
-			SigningKey:        signingKey,
-			CredproxyImage:    credproxyImage,
+			StageExecutorRequestBytes: executorBytes,
+			EndpointAdmission:         endpointAdmission,
+			CompletionReader:          mgr.GetAPIReader(),
+			Dispatcher:                dispatcher,
+			Budget:                    budgetStore,
+			Defaults:                  defaults,
+			SigningKey:                signingKey,
+			CredproxyImage:            credproxyImage,
 			// Phase 51 the Task loop: the read-only tide-langgraph-verifier image
 			// dispatchVerifier creates the independent gate-command evaluator Job with.
 			VerifierImage:        verifierImage,

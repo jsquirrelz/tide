@@ -46,6 +46,11 @@ type taskCleanupFixtureTB interface {
 // must work after parent removal and never reconstruct today's planning gates.
 func stageTaskCleanupInput(t taskCleanupFixtureTB, task *tidev1.Task, versions ...int) (string, *gogit.Repository, tidev1.StageArtifactRef) {
 	t.Helper()
+	return stageTaskFixtureInput(t, task, dispatch.ProviderSpec{Vendor: "openai", Model: "fixture"}, versions...)
+}
+
+func stageTaskFixtureInput(t taskCleanupFixtureTB, task *tidev1.Task, provider dispatch.ProviderSpec, versions ...int) (string, *gogit.Repository, tidev1.StageArtifactRef) {
+	t.Helper()
 	root := t.TempDir()
 	dir := filepath.Join(root, task.Spec.ProjectRef.UID, "workspace", "repo.git")
 	repo, err := gogit.PlainInit(dir, false)
@@ -93,7 +98,7 @@ func stageTaskCleanupInput(t taskCleanupFixtureTB, task *tidev1.Task, versions .
 	stamp := metav1.NewTime(time.Unix(2, 0))
 	admission := &tidev1.StageAdmissionRecord{Key: tidev1.StageRevisionKey{Revision: plan.Revision, PlanDigest: plan.Digest}, Artifact: artifact, Manifest: manifest, ManifestDigest: manifest.SHA256, EffectivePolicyDigest: digest, ChildMode: "tasks", Seal: strings.Repeat("b", 64), AdmittedAt: &stamp}
 	prompt := "Execute cleanup fixture"
-	input := &stageadmission.TaskInput{Version: 2, Namespace: scope.Namespace, Task: tidev1.ScopeRef{Kind: "Task", Name: scope.Name, UID: string(scope.UID)}, Spec: *scope.Spec.DeepCopy(), Ancestry: []stageadmission.TaskInputAncestor{{Stage: parent, Parent: *scope.Spec.ProjectRef}}, ParentPlan: plan, Admission: admission, Prompt: prompt, PromptRef: tidev1.StageArtifactRef{Path: scope.Spec.PromptPath, Commit: commit.String(), SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(prompt))), SourceUID: parent.UID}, BaseCommit: commit.String(), Branch: "tide/cleanup-fixture", Policy: policy, Provider: dispatch.ProviderSpec{Vendor: "openai", Model: "fixture"}, Image: "example.invalid/executor@sha256:" + strings.Repeat("a", 64), Caps: dispatch.Caps{WallClockSeconds: 60, Iterations: 1, InputTokens: 100, OutputTokens: 100}}
+	input := &stageadmission.TaskInput{Version: 2, Namespace: scope.Namespace, Task: tidev1.ScopeRef{Kind: "Task", Name: scope.Name, UID: string(scope.UID)}, Spec: *scope.Spec.DeepCopy(), Ancestry: []stageadmission.TaskInputAncestor{{Stage: parent, Parent: *scope.Spec.ProjectRef}}, ParentPlan: plan, Admission: admission, Prompt: prompt, PromptRef: tidev1.StageArtifactRef{Path: scope.Spec.PromptPath, Commit: commit.String(), SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(prompt))), SourceUID: parent.UID}, BaseCommit: commit.String(), Branch: "tide/cleanup-fixture", Policy: policy, Provider: provider, Image: "example.invalid/executor@sha256:" + strings.Repeat("a", 64), Caps: dispatch.Caps{WallClockSeconds: 60, Iterations: 1, InputTokens: 100, OutputTokens: 100}}
 	if len(versions) == 1 {
 		input.Version = versions[0]
 	}
