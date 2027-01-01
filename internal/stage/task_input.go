@@ -60,6 +60,7 @@ type TaskInput struct {
 	Provider      dispatch.ProviderSpec        `json:"provider"`
 	Image         string                       `json:"image"`
 	Caps          dispatch.Caps                `json:"caps"`
+	Draft         *DraftSource                 `json:"draft,omitempty"`
 	Repair        *TaskRepair                  `json:"repair,omitempty"`
 }
 
@@ -114,6 +115,11 @@ func newObservedTaskInput(ctx context.Context, reader client.Reader, repo *gogit
 	}
 	if err := ValidateTaskAcceptanceContract(input.Spec, input.Policy); err != nil {
 		return nil, err
+	}
+	if version >= taskInputVersion {
+		if err = bindDraft(ctx, repo, parent, ancestry.Project.Spec.StageLimits, input); err != nil {
+			return nil, err
+		}
 	}
 	if source != nil {
 		if input.Repair, err = ReadTaskRepair(ctx, repo, task, *source); err != nil {
@@ -223,6 +229,14 @@ func validateTaskInput(input *TaskInput) error {
 	}
 	if err := validateTaskInputRuntime(input); err != nil {
 		return err
+	}
+	if input.Draft != nil {
+		if input.Version < taskInputVersion || input.ParentPlan.Artifact.ExecutionID != "" || spec.Tidepool != nil {
+			return fmt.Errorf("draft requires a supplied replacement plan")
+		}
+		if err := input.Draft.matches(input); err != nil {
+			return err
+		}
 	}
 	if err := validateTaskInputRepair(input); err != nil {
 		return err

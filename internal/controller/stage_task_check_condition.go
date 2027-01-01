@@ -46,6 +46,12 @@ func (r *TaskReconciler) recordStageTaskCheckCondition(ctx context.Context, expe
 	condition := metav1.Condition{Type: "StageCheckReady", Status: metav1.ConditionFalse, Reason: "StageCheckHeld", ObservedGeneration: current.Generation}
 	if workErr != nil {
 		condition.Message = workErr.Error()
+		if errors.Is(workErr, stageadmission.ErrRepairStalled) {
+			if !reflect.DeepEqual(current.Status.StageCheckExecution, expected.Status.StageCheckExecution) || !reflect.DeepEqual(current.Status.StageExecution, expected.Status.StageExecution) {
+				return fmt.Errorf("stalled repair changed before observation")
+			}
+			condition.Reason = stageadmission.TaskRepairStalledReason
+		}
 		if errors.Is(workErr, stageadmission.ErrRepairEvidence) {
 			condition.Reason = "RepairEvidenceHeld"
 		}
@@ -62,6 +68,9 @@ func (r *TaskReconciler) recordStageTaskCheckCondition(ctx context.Context, expe
 	condition, preserved := preserveHeldConditionOnContention(current.Status.Conditions, condition, "StageReady", "TaskAcceptancePending", workErr)
 	meta.SetStatusCondition(&current.Status.Conditions, retainOnObservationRace(current.Status.Conditions, condition, workErr))
 	ready := metav1.Condition{Type: "StageReady", Status: metav1.ConditionFalse, Reason: "TaskAcceptancePending", Message: "Independent check output and verdict do not establish accepted Task work", ObservedGeneration: current.Generation}
+	if condition.Reason == stageadmission.TaskRepairStalledReason {
+		ready.Reason, ready.Message = condition.Reason, condition.Message
+	}
 	if preserved {
 		ready = *meta.FindStatusCondition(before.Status.Conditions, "StageReady")
 	}

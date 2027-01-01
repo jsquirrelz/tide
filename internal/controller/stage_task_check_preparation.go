@@ -130,7 +130,11 @@ func (r *TaskReconciler) stageTaskCheckPreparationInputForBase(ctx context.Conte
 	if err != nil {
 		return nil, nil, err
 	}
-	if stageadmission.CurrentTaskCheck(task) == nil {
+	if check := stageadmission.CurrentTaskCheck(task); check != nil {
+		if err := input.BindCheckReview(ctx, repo, task, replacement); err != nil {
+			return nil, nil, err
+		}
+	} else {
 		if requested.IsZero() {
 			return nil, nil, fmt.Errorf("initial Task check requires its requested clock")
 		}

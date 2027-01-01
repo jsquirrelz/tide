@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -85,7 +86,7 @@ func prepareTaskCheckRetention(t *testing.T, source client.Client, originalRepo 
 func assertTaskCheckRetention(t *testing.T, source client.Client, originalRepo *gogit.Repository, original *tidev1.Task, integration TaskIntegrationEvidence, verification TaskVerificationEvidence) {
 	t.Helper()
 	fixture := prepareTaskCheckRetention(t, source, originalRepo, original, integration.BaseCommit)
-	for _, scenario := range []string{"approved", "repairable", "guessed value", "tool failure", "Unknown", "lost output response", "lost archive response", "conflicting charge", "missing charge", "stale owner", "missing authority", "changed owner", "deleting owner", "missing executor archive", "missing output", "symbolic archive", "inventory changed", "union bound", "unarchived acknowledged", "deleted owner", "replacement", "intent replacement", "lost replacement response", "executor replacement", "lost publication response", "fractional completion", "unstarted failure"} {
+	for _, scenario := range []string{"approved", "disputed", "repairable", "guessed value", "tool failure", "Unknown", "lost output response", "lost archive response", "conflicting charge", "missing charge", "stale owner", "missing authority", "changed owner", "deleting owner", "missing executor archive", "missing output", "symbolic archive", "inventory changed", "union bound", "unarchived acknowledged", "deleted owner", "replacement", "intent replacement", "lost replacement response", "executor replacement", "lost publication response", "fractional completion", "unstarted failure"} {
 		t.Run("check retention/"+scenario, func(t *testing.T) {
 			t.Parallel()
 			ctx := context.Background()
@@ -112,6 +113,9 @@ func assertTaskCheckRetention(t *testing.T, source client.Client, originalRepo *
 				StageTaskCheck: &dispatch.StageTaskCheckResult{StageTaskCheckContext: *envelope.StageTaskCheck, JobUID: e.JobUID, CheckedCommit: integration.IntegratedCommit, Commands: []dispatch.StageTaskCommandResult{{Command: verification.Commands[0].Command}}, Artifacts: []dispatch.StageTaskArtifactCheck{{Path: verification.Artifacts[0].Path, SHA256: verification.Artifacts[0].SHA256}}}}
 			if scenario == "fractional completion" {
 				out.CompletedAt = time.Unix(2800, 952789000)
+			}
+			if scenario == "disputed" {
+				out.Verdict.Verdict = dispatch.VerdictBlocked
 			}
 			if scenario == "repairable" {
 				out.Verdict.Verdict = dispatch.VerdictRepairable
@@ -272,6 +276,18 @@ func assertTaskCheckRetention(t *testing.T, source client.Client, originalRepo *
 					t.Fatal(err)
 				}
 				t.Fatalf("check archive exact evidence: ref=%t ancestry=%t execution=%t\nactual=%#v\nexpected=%#v", reflect.DeepEqual(saved, ref), reflect.DeepEqual(record.Ancestry, input.Ancestry), reflect.DeepEqual(record.Execution, *e), record.Execution, *e)
+			}
+			if scenario == "disputed" {
+				for _, name := range []plumbing.ReferenceName{taskCheckpointRef(e.ID), reviewRef(e.Output.SHA256)} {
+					if err := repo.Storer.SetReference(plumbing.NewHashReference(name, plumbing.NewHash(integration.IntegratedCommit))); err != nil {
+						t.Fatal(err)
+					}
+				}
+				err := checkInput.RebuildReview(ctx, repo, task, e.ID)
+				if err == nil || !strings.Contains(err.Error(), "Task-owned protected checks") {
+					t.Fatal("expected protected evidence hold after authenticating original verdict", err)
+				}
+				return
 			}
 			if scenario == "approved" || scenario == "repairable" || scenario == "guessed value" || scenario == "tool failure" || scenario == "Unknown" {
 				assertCheckedTaskRepair(t, api, repo, task, input, scenario)

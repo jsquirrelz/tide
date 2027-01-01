@@ -21,6 +21,7 @@ package taskattempts
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -55,11 +56,12 @@ type Task struct {
 
 // Attempt is one executor run.
 type Attempt struct {
-	Number      int32      `json:"number"`
-	ID          string     `json:"id"`
-	State       string     `json:"state"`
-	RequestedAt time.Time  `json:"requestedAt"`
-	FinishedAt  *time.Time `json:"finishedAt,omitempty"`
+	DraftSource *stage.DraftSource `json:"draftSource,omitempty"`
+	Number      int32              `json:"number"`
+	ID          string             `json:"id"`
+	State       string             `json:"state"`
+	RequestedAt time.Time          `json:"requestedAt"`
+	FinishedAt  *time.Time         `json:"finishedAt,omitempty"`
 
 	// StartCommit is what it worked from. StartUnchecked marks the checkpoint of
 	// an earlier attempt, which nothing has checked.
@@ -119,6 +121,9 @@ func Read(ctx context.Context, repo *gogit.Repository, project *tidev1.Project, 
 	for _, run := range runs {
 		e := run.Status.StageExecution
 		key := keys[string(run.UID)]
+		if key == "" {
+			key = e.Parent.ChildKey
+		}
 		if name != "" && name != run.Name && name != key {
 			continue
 		}
@@ -163,7 +168,7 @@ func readAttempt(ctx context.Context, repo *gogit.Repository, task *tidev1.Task,
 		a.Unreadable = "its input: " + err.Error()
 		return a
 	}
-	a.StartCommit, a.StartUnchecked = input.StartCommit(), input.Repair != nil && input.Repair.Unchecked
+	a.StartCommit, a.StartUnchecked = input.StartCommit(), input.Repair == nil && input.Draft != nil || input.Repair != nil && input.Repair.Unchecked
 	a.WallClockSeconds, a.RoundLimit = input.Caps.WallClockSeconds, input.Caps.Iterations
 	if !e.Settled {
 		return a
@@ -186,9 +191,13 @@ func readAttempt(ctx context.Context, repo *gogit.Repository, task *tidev1.Task,
 	if out.ExitCode == 0 {
 		if out.Git != nil {
 			a.Candidate = out.Git.HeadSHA
+			a.DraftSource = selection(ctx, repo, input, e.ID, a.Candidate, false)
 		}
 		a.Next = "its independent check decides"
 		return a
+	}
+	if progress != nil {
+		a.DraftSource = selection(ctx, repo, input, e.ID, progress.Commit, true)
 	}
 	if why := stage.NoFurtherTaskAttempt(out, progress, e.Attempt, limit); why != "" {
 		a.Next = "nothing, because " + why
@@ -297,4 +306,19 @@ func waited(value float64) string {
 		return ""
 	}
 	return ", waiting for the provider " + seconds(value)
+}
+
+// A selection is a locator. Admission authenticates the result, paths and destination again.
+func selection(ctx context.Context, repo *gogit.Repository, in *stage.TaskInput, executor, commit string, checkpoint bool) *stage.DraftSource {
+	if in.Spec.StageRef == nil || in.Spec.ProjectRef == nil || commit == "" || commit == in.BaseCommit {
+		return nil
+	}
+	ref, _, err := stage.ReadTaskSettlement(ctx, repo, in.Namespace, *in.Spec.ProjectRef, in.Task, executor)
+	if err != nil {
+		return nil
+	}
+	if _, _, err = stage.ReadTaskAcceptance(ctx, repo, in.Namespace, *in.Spec.ProjectRef, in.Task, executor); !errors.Is(err, stage.ErrTaskAcceptanceMissing) {
+		return nil
+	}
+	return &stage.DraftSource{Task: in.Task, Stage: *in.Spec.StageRef, ExecutorID: executor, SettlementSHA256: ref.SHA256, BaseCommit: in.BaseCommit, Commit: commit, Checkpoint: checkpoint}
 }

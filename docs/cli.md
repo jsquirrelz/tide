@@ -702,3 +702,32 @@ v1.0 supply-chain posture:
 
 Operators concerned about supply-chain hardening should track v1.x
 release notes for cosign signature + SLSA provenance landing.
+
+### Reusing work in a reviewed replacement
+
+Run `tide attempts PROJECT -n NAMESPACE -o json` and inspect the chosen
+`tasks[].attempts[].draftSource`. Copy the entire object into the replacement
+Task manifest at `children[].spec.draftSource`. Preview the supplied replacement
+and review the changed plan digest before approval. The child key may change.
+This selection is optional and never inferred from the most recent attempt.
+
+Only a settled candidate or verified failed checkpoint from an earlier revision
+of the same Stage qualifies. The accepted base must still match at dispatch.
+The full diff must fit both declarations. A missing receipt, stale base or
+out-of-scope edit stops delivery. Remove the selection and review a fresh plan
+if the base has advanced. The executor starts at the draft and subsequent
+repairs take precedence. Every new result still needs its own independent check.
+
+### When a repair stops
+
+`TaskRepairStalled` means two independently checked attempts produced the same
+candidate and integration trees and the same structured failure. The next
+automatic repair stops. Changed files, a concurrent integration change or a
+different cause leave the existing retry policy in force. This guard applies
+to new inputs. It never changes retained attempts or charges.
+
+Use `tide diagnose PROJECT -n NAMESPACE` to inspect the last receipts and a
+revision-bound preview command. Confirm the current plan, affected dependencies,
+ownership and remaining allowance before preparing any replacement. The example
+requires a new request ID and reviewed replacement file. A preview does not
+submit work. A new revision needs its own review and normal admission.

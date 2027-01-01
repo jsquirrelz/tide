@@ -148,7 +148,24 @@ func readCheckReceipt(repo *gogit.Repository, digest, subject string) (checkRece
 	return receipt, err
 }
 
-func verifyRequiredChecks(ctx context.Context, repo *gogit.Repository, plan *tidev1.StagePlanBinding, owner, subject string) error {
+// Each contract is checked against the actual child set before a revision
+// can run. An unknown owner must never silently defer work to Stage acceptance.
+func validateCheckOwners(ctx context.Context, repo *gogit.Repository, plan *tidev1.StagePlanBinding, tasks *ChildManifest[TaskProposal]) error {
+	owners := map[string]bool{requiredStageOwner: true}
+	if tasks != nil {
+		for _, child := range tasks.Children {
+			owners["task/"+child.ChildKey] = true
+		}
+	}
+	return visitChecks(ctx, repo, plan, func(c requiredCheck, _ string) error {
+		if !owners[c.Owner] {
+			return fmt.Errorf("protected check %s names missing owner %s", c.ID, c.Owner)
+		}
+		return nil
+	})
+}
+
+func visitChecks(ctx context.Context, repo *gogit.Repository, plan *tidev1.StagePlanBinding, visit func(requiredCheck, string) error) error {
 	if plan == nil {
 		return nil
 	}
@@ -158,7 +175,7 @@ func verifyRequiredChecks(ctx context.Context, repo *gogit.Repository, plan *tid
 			if !strings.HasPrefix(ref.Path, requiredPrefix) {
 				continue
 			}
-			if seen[ref.Path] || !validRootCommit(subject) {
+			if seen[ref.Path] {
 				return fmt.Errorf("ambiguous check or subject for %s", ref.Path)
 			}
 			seen[ref.Path] = true
@@ -173,20 +190,32 @@ func verifyRequiredChecks(ctx context.Context, repo *gogit.Repository, plan *tid
 			if err := check.validate(ref.Path, rule.ID); err != nil {
 				return err
 			}
-			// A Stage checks every obligation again at its final integrated commit.
-			if owner != requiredStageOwner && owner != check.Owner {
-				continue
-			}
-			receipt, err := readCheckReceipt(repo, ref.SHA256, subject)
-			if err != nil {
-				return fmt.Errorf("check %s pending on %s: %w", check.ID, subject, err)
-			}
-			if err := check.verify(receipt, ref.SHA256, subject); err != nil {
+			if err := visit(check, ref.SHA256); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+func verifyRequiredChecks(ctx context.Context, repo *gogit.Repository, plan *tidev1.StagePlanBinding, owner, subject string) error {
+	return visitChecks(ctx, repo, plan, func(check requiredCheck, digest string) error {
+		if !validRootCommit(subject) {
+			return fmt.Errorf("invalid subject for %s", check.ID)
+		}
+		// A Stage checks every obligation again at its final integrated commit.
+		if owner != requiredStageOwner && owner != check.Owner {
+			return nil
+		}
+		receipt, err := readCheckReceipt(repo, digest, subject)
+		if err != nil {
+			return fmt.Errorf("check %s pending on %s: %w", check.ID, subject, err)
+		}
+		if err := check.verify(receipt, digest, subject); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 func protectedRefs(plan *tidev1.StagePlanBinding) map[string]string {

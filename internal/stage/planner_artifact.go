@@ -83,6 +83,9 @@ func (w PlannerArtifactWriter) Persist(ctx context.Context, envelope dispatch.En
 	if err := w.check(ctx); err != nil {
 		return nil, err
 	}
+	if err := validateCheckOwners(ctx, w.Repository, scope.Spec.Plan, proposal.Tasks); err != nil {
+		return nil, err
+	}
 	commit, err := w.commit(ctx, proposal.PlanningMarkdown, manifest, prompts, digest)
 	if err != nil {
 		return nil, err

@@ -60,6 +60,12 @@ func TestRequiredCheckAcceptance(t *testing.T) {
 	must(err)
 	pin := tidev1.StageArtifactRef{Path: path, Commit: ch.String(), SHA256: plannerInputDigest(raw), SourceUID: "review"}
 	plan := &tidev1.StagePlanBinding{Acceptance: []tidev1.StageAcceptanceCriterion{{ID: "storage", CheckRefs: []tidev1.StageArtifactRef{pin}}}}
+	tasks := &ChildManifest[TaskProposal]{Children: []ManifestChild[TaskProposal]{{ChildKey: "later"}}}
+	if validateCheckOwners(ctx, repo, plan, tasks) == nil || validateCheckOwners(ctx, repo, plan, nil) == nil {
+		t.Fatal("orphaned check was not caught at plan review")
+	}
+	tasks.Children[0].ChildKey = "write"
+	must(validateCheckOwners(ctx, repo, plan, tasks))
 	subject := strings.Repeat("a", 40)
 	receipt := checkReceipt{Contract: pin.SHA256, Subject: subject, TestSHA256: contract.TestSHA256, Runner: contract.Runner, Platform: contract.Platform, Status: "passed", Seconds: 2, Results: map[string]string{"truncate": "passed", "evidence": "passed"}, OutputSHA256: dispatch.CommandDigest("log")}
 	if verifyRequiredChecks(ctx, repo, plan, "task/write", subject) == nil {
@@ -79,6 +85,32 @@ func TestRequiredCheckAcceptance(t *testing.T) {
 	must(err)
 	ref := plumbing.ReferenceName("refs/tide/required-checks/" + pin.SHA256 + "/" + subject)
 	must(repo.Storer.SetReference(plumbing.NewHashReference(ref, hash)))
+	review := CheckReview{CheckID: "check-1", OutputSHA256: strings.Repeat("c", 64), Checkpoint: subject}
+	if review.collect(ctx, repo, plan, "task/write") == nil {
+		t.Fatal("pass alone authorized reconsideration")
+	}
+	for _, name := range []plumbing.ReferenceName{taskCheckpointRef(review.CheckID), reviewRef(review.OutputSHA256)} {
+		must(repo.Storer.SetReference(plumbing.NewHashReference(name, plumbing.NewHash(subject))))
+	}
+	if review.collect(ctx, repo, plan, "task/other") == nil {
+		t.Fatal("unrelated owner's check counted")
+	}
+	must(review.collect(ctx, repo, plan, "task/write"))
+	if len(review.Proof) != 1 || !strings.Contains(review.prompt(), pin.SHA256) {
+		t.Fatal("missing machine proof")
+	}
+	check := &tidev1.StageTaskCheckExecution{Attempt: 1, Output: &tidev1.StageArtifactRef{SHA256: review.OutputSHA256}}
+	if ok, err := ReviewRequested(repo, check); err != nil || !ok {
+		t.Fatal("request ignored", err)
+	}
+	check.Attempt++
+	if ok, _ := ReviewRequested(repo, check); ok {
+		t.Fatal("second review permitted")
+	}
+	review.Checkpoint = strings.Repeat("d", 40)
+	if review.collect(ctx, repo, plan, "task/write") == nil {
+		t.Fatal("changed subject accepted")
+	}
 	for _, owner := range []string{"task/write", "stage"} {
 		must(verifyRequiredChecks(ctx, repo, plan, owner, subject))
 		if verifyRequiredChecks(ctx, repo, plan, owner, strings.Repeat("b", 40)) == nil {

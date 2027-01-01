@@ -83,3 +83,40 @@ It never edits the original or starts an executor. Retain that result as a
 separate base for reviewing subsequent edits. The integrated commit still needs
 all protected tests. This manual preparation step does not intercept ordinary
 Job dispatch.
+
+### Review the owners and collect a complete set
+
+From the protected repository, use a trusted export of the reviewed Stage.
+The inventory shows each owner, criterion, contract ID, digest and platform.
+
+    python3 /path/to/collect.py stage.json --plan-digest "$PLAN"
+
+For each approved contract, provision the test as `$TRUSTED/<contract-sha256>.py`
+outside the subject. Only a reviewer may write that directory or protected refs.
+The filename authorizes the complete contract, including its pinned image. The
+exported digest is a selection guard. Obtain the export from the approved plan.
+
+    python3 /path/to/collect.py stage.json --plan-digest "$PLAN" --owner task/write --subject "$CHECKED" --trusted "$TRUSTED"
+
+Omit `--owner` at the final Stage commit to run all obligations. Retries skip
+only exact passing receipts. Changed pins require review and a new trusted
+entry. A failed collection leaves completed passes intact and grants no approval.
+
+### Reconsidering a disputed first BLOCKED verdict
+
+After reviewing the disputed finding, an independent reviewer may add
+`--reconsider "$CHECK_OUTPUT_SHA256"` to the Task collection command. Use
+the first verifier output digest from `tide diagnose -o json` and its exact
+`stageTaskCheck.checkedCommit` as subject. This opts in to one **paid**
+independent check. Protect `refs/tide/reconsider/*` with the same create-only,
+reviewer-only policy as the check receipts. Do not enable this workflow on a
+repository where the executor can write those refs. The request records the
+old output digest and original checked commit. Identical repeats are harmless.
+
+TIDE checks every applicable Task-owned contract (1–16), preserves the first
+verdict, and presents additional mechanical evidence to a fresh verifier.
+The verifier repeats the full original checks on the identical merge. No
+executor rerun or approval override occurs. Existing holds still require their
+normal resolution, including explicit resume where applicable. The current
+Project lease, image, time, capacity, attempt and cost limits still apply.
+A changed base, second verdict or missing evidence requires operator review.

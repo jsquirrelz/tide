@@ -33,7 +33,8 @@ const (
 	// its repair every cause first. Versions 3, a first attempt, and 4, a repair,
 	// did not. A retained input is rebuilt and rendered as its own version, so an
 	// attempt that began before an upgrade still equals its retained Job.
-	taskInputVersion       = 6
+	taskInputVersion       = 7 // reviewed draft on a replacement revision
+	taskCauseInputVersion  = 6
 	taskPlanInputVersion   = 5
 	taskRepairInputVersion = 4
 
@@ -112,6 +113,9 @@ func (input *TaskInput) StartCommit() string {
 	if input.Repair != nil {
 		return input.Repair.StartCommit
 	}
+	if input.Draft != nil {
+		return input.Draft.Commit
+	}
 	return input.BaseCommit
 }
 
@@ -167,7 +171,7 @@ func ReadTaskRepair(ctx context.Context, repo *gogit.Repository, task *tidev1.Ta
 		}
 		// Preserve the original work and existing repair instructions. No
 		// new candidate or checkpoint could have been produced.
-		retry := &TaskRepair{ExecutorID: e.ID, StartCommit: input.StartCommit()}
+		retry := &TaskRepair{ExecutorID: e.ID, StartCommit: input.StartCommit(), Unchecked: input.Draft != nil}
 		if input.Repair != nil {
 			retry.Unchecked, retry.Findings = input.Repair.Unchecked, input.Repair.Findings
 		} else {
@@ -192,7 +196,13 @@ func ReadTaskRepair(ctx context.Context, repo *gogit.Repository, task *tidev1.Ta
 		}
 		return failedTaskRepair(input, e, out, progress, source.version)
 	}
-	return rejectedTaskRepair(ctx, repo, prior, owner, source, out)
+	next, err := rejectedTaskRepair(ctx, repo, prior, owner, source, out)
+	if err == nil && source.version == 0 && input.Version >= taskInputVersion {
+		if err := requireRepairProgress(repo, input.Repair, next); err != nil {
+			return nil, err
+		}
+	}
+	return next, err
 }
 
 // A failed attempt leaves no candidate. The next one starts from its checkpoint,
@@ -209,7 +219,7 @@ func failedTaskRepair(input *TaskInput, e tidev1.StageTaskExecution, out dispatc
 	if cause == "" {
 		cause = string(out.TerminalReason)
 	}
-	repair := &TaskRepair{ExecutorID: e.ID, StartCommit: input.StartCommit()}
+	repair := &TaskRepair{ExecutorID: e.ID, StartCommit: input.StartCommit(), Unchecked: input.Draft != nil}
 	evidence := "The previous attempt failed: " + cause
 	if input.Repair != nil {
 		repair.Unchecked = input.Repair.Unchecked
@@ -226,7 +236,7 @@ func failedTaskRepair(input *TaskInput, e tidev1.StageTaskExecution, out dispatc
 	if version == taskRepairInputVersion {
 		maxCount = repairFindingsMaxCount
 	}
-	if (version == 0 || version >= taskInputVersion) && len(findings) > maxCount {
+	if (version == 0 || version >= taskCauseInputVersion) && len(findings) > maxCount {
 		return nil, ErrRepairEvidence
 	}
 	repair.Findings = findings[:min(len(findings), maxCount)]
@@ -457,7 +467,7 @@ func validateTaskInputRepair(input *TaskInput) error {
 		return fmt.Errorf("invalid Task repair")
 	}
 	for _, finding := range repair.Findings {
-		if input.Version >= taskInputVersion && repair.CheckID != "" && !validRepairCause(finding.Cause, input.Task.UID, repair.CheckID) {
+		if input.Version >= taskCauseInputVersion && repair.CheckID != "" && !validRepairCause(finding.Cause, input.Task.UID, repair.CheckID) {
 			return ErrRepairEvidence
 		}
 		if strings.TrimSpace(finding.Summary) == "" || len(finding.Summary) > maxBytes || !utf8.ValidString(finding.Summary) {

@@ -74,7 +74,7 @@ func (r *TaskReconciler) reconcileStageTaskAdmission(ctx context.Context, expect
 		return result, errors.Join(err, r.recordStageTaskCheckCondition(ctx, &current, err))
 	}
 	if handled, result, err := r.reconcileStageTaskRepair(ctx, &current); handled {
-		if errors.Is(err, stageadmission.ErrRepairEvidence) {
+		if errors.Is(err, stageadmission.ErrRepairEvidence) || errors.Is(err, stageadmission.ErrRepairStalled) {
 			return result, r.recordStageTaskCheckCondition(ctx, &current, err)
 		}
 		return result, errors.Join(prerequisiteOutcome(err), r.recordStageTaskDispatchCondition(ctx, &current, err))

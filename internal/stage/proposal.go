@@ -51,6 +51,7 @@ type StageProposal struct {
 // TaskProposal excludes server identity, cull state and legacy depth selectors.
 // The task gate maps to TaskSpec.Gates.Task when materialized.
 type TaskProposal struct {
+	DraftSource           *DraftSource                   `json:"draftSource,omitempty"`
 	PromptPath            string                         `json:"promptPath"`
 	FilesTouched          []string                       `json:"filesTouched"`
 	DeclaredOutputPaths   []string                       `json:"declaredOutputPaths"`

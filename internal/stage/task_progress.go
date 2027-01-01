@@ -85,7 +85,11 @@ func ReadTaskProgress(ctx context.Context, repo *gogit.Repository, input *TaskIn
 }
 
 func taskProgressFiles(ctx context.Context, repo *gogit.Repository, commit *object.Commit, declared []string) (int, error) {
-	start, err := repo.CommitObject(commit.ParentHashes[0])
+	return taskDeltaFiles(ctx, repo, commit, commit.ParentHashes[0], declared)
+}
+
+func taskDeltaFiles(ctx context.Context, repo *gogit.Repository, commit *object.Commit, base plumbing.Hash, declared []string) (int, error) {
+	start, err := repo.CommitObject(base)
 	if err != nil {
 		return 0, err
 	}

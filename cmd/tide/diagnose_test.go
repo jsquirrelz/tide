@@ -57,3 +57,22 @@ func TestDiagnoseCullWinsOverExhaustion(t *testing.T) {
 		t.Fatalf("%+v", d)
 	}
 }
+
+func TestBoundedRecoveryPreview(t *testing.T) {
+	parent := &tidev1.Stage{}
+	parent.Name, parent.UID, parent.Generation = "build", "owner", 9
+	parent.Status.AdmittedRevision = &tidev1.StageAdmissionRecord{Key: tidev1.StageRevisionKey{Revision: 3, PlanDigest: strings.Repeat("a", 64)}}
+	task := &tidev1.Task{}
+	task.Spec.StageRef = &tidev1.TaskStageRef{UID: "owner", Name: "build", Revision: 3, PlanDigest: parent.Status.AdmittedRevision.Key.PlanDigest}
+	d := diagnosis{Current: stage.TaskRepairStalledReason}
+	d.planRecovery(task, parent)
+	if !strings.Contains(d.Next, "--generation 9 --revision 3") || !strings.HasSuffix(d.Next, "--dry-run") {
+		t.Fatal(d.Next)
+	}
+	parent.Status.AdmittedRevision.Key.Revision++
+	d.Next = ""
+	d.planRecovery(task, parent)
+	if d.Next != "" {
+		t.Fatal("offered stale preview")
+	}
+}

@@ -71,7 +71,7 @@ func (r *TaskReconciler) stageTaskCheckJobWithToken(task *tidev1.Task, project *
 	job, err := podjob.BuildJobSpecChecked(podjob.BuildOptions{
 		Kind: podjob.JobKindVerifier, Task: transport, ParentObj: transport, Level: "task", Project: project,
 		Caps:     transport.Spec.Caps,
-		ReadOnly: true, StageTaskCheck: envelope.StageTaskCheck, GateCommand: envelope.Verify.GateCommand,
+		ReadOnly: true, ReviewSource: input.ReviewSource(), StageTaskCheck: envelope.StageTaskCheck, GateCommand: envelope.Verify.GateCommand,
 		ProjectUID: string(project.UID), Attempt: int(e.Attempt), SignedToken: token,
 		EnvelopeInJSON: raw, SubagentImage: input.Image, CredproxyImage: r.Deps.CredproxyImage,
 		SecretUID: secretUID, PVCName: pvc, EstimatedCostCents: e.Reservation.Cents,
