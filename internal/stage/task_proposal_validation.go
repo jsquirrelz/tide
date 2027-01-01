@@ -26,6 +26,14 @@ import (
 // zero values use the existing API's omitempty/default behavior. Runtime rails,
 // provider configuration and capability support must be checked separately.
 func validateTaskProposalSettings(p *TaskProposal) error {
+	if p.DraftSource != nil {
+		if p.Tidepool != nil {
+			return fmt.Errorf("a draft requires an individual Task")
+		}
+		if err := p.DraftSource.validate(); err != nil {
+			return err
+		}
+	}
 	if c := p.Caps; c != nil && (c.WallClockSeconds < 0 || c.Iterations < 0 || c.InputTokens < 0 || c.OutputTokens < 0) {
 		return fmt.Errorf("task caps must not be negative")
 	}

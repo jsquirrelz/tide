@@ -63,7 +63,7 @@ func (input *TaskInput) Envelope(execution *tidev1.StageTaskExecution) (dispatch
 	caps := copied.Caps
 	caps.CostCents = attemptSpendLimit(execution.Reservation)
 	var findings []dispatch.RepairFinding
-	unchecked := false
+	unchecked := copied.Draft != nil
 	if copied.Repair != nil {
 		findings, unchecked = copied.Repair.Findings, copied.Repair.Unchecked
 	}

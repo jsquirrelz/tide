@@ -112,6 +112,9 @@ func readPlanContent(ctx context.Context, repo *gogit.Repository, project *tidev
 		return nil, nil, fmt.Errorf("pending plan content digest changed")
 	}
 	if proposal.Tasks != nil {
+		if err := checkDraftSelections(ctx, repo, scope, proposal.Tasks); err != nil {
+			return nil, nil, err
+		}
 		if err := checkPendingTaskPrompts(ctx, repo, plan.ChildrenManifest.Commit, proposal.Tasks); err != nil {
 			return nil, nil, err
 		}

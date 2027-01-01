@@ -140,3 +140,59 @@ func (d DraftSource) verifyDelta(ctx context.Context, repo *gogit.Repository, so
 	}
 	return nil
 }
+
+// An operator chooses drafts as part of a Project-authored replacement.
+// Reject invalid selections before a plan can become executable.
+func checkDraftSelections(ctx context.Context, repo *gogit.Repository, scope *tidev1.Stage, tasks *ChildManifest[TaskProposal]) error {
+	used := map[string]bool{}
+	for _, child := range tasks.Children {
+		d := child.Spec.DraftSource
+		if d == nil {
+			continue
+		}
+		plan, req := scope.Spec.Plan, scope.Spec.Rescope
+		if req == nil || req.ToRevision != plan.Revision || plan.Artifact.ExecutionID != "" || used[d.ExecutorID] {
+			return fmt.Errorf("draft requires a unique selection in a reviewed rescope")
+		}
+		used[d.ExecutorID] = true
+		ref := tidev1.TaskStageRef{Name: scope.Name, UID: string(scope.UID), Revision: plan.Revision, PlanDigest: plan.Digest, ChildKey: child.ChildKey}
+		dest := &TaskInput{Namespace: scope.Namespace, BaseCommit: d.BaseCommit, Spec: tidev1.TaskSpec{ProjectRef: &scope.Spec.ProjectRef, StageRef: &ref, DeclaredOutputPaths: child.Spec.DeclaredOutputPaths}}
+		if err := VerifyDraft(ctx, repo, *d, dest); err != nil {
+			return fmt.Errorf("draft for %s: %w", child.ChildKey, err)
+		}
+	}
+	return nil
+}
+
+// The manifest digest is part of the approved plan. Do not allow a Task
+// annotation or a planner-generated prompt to supply a checkout instruction.
+func bindDraft(ctx context.Context, repo *gogit.Repository, parent *tidev1.Stage, limits *tidev1.StageLimits, input *TaskInput) error {
+	plan := parent.Spec.Plan
+	if plan.Artifact.ExecutionID != "" || plan.Revision < 2 {
+		return nil
+	}
+	raw, err := ReadGitManifest(ctx, repo, plan.ChildrenManifest, limits)
+	if err != nil {
+		return err
+	}
+	tasks, err := DecodeTaskProposalsWithLimits(raw, limits, func(*TaskProposal) error { return nil })
+	if err != nil {
+		return err
+	}
+	for _, child := range tasks.Children {
+		if child.ChildKey != input.Spec.StageRef.ChildKey {
+			continue
+		}
+		if d := child.Spec.DraftSource; d != nil {
+			if parent.Spec.Rescope == nil || parent.Spec.Rescope.ToRevision != plan.Revision {
+				return fmt.Errorf("draft requires current rescope")
+			}
+			if err = VerifyDraft(ctx, repo, *d, input); err != nil {
+				return err
+			}
+			input.Draft = d
+		}
+		return nil
+	}
+	return fmt.Errorf("replacement Task is absent from its approved manifest")
+}

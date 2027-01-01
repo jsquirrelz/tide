@@ -130,7 +130,12 @@ func (p *PlannerProposal) decodeManifest(raw []byte, limits *tidev1.StageLimits)
 			return fmt.Errorf("stage children cannot carry Task prompts")
 		}
 	case childModeTasks:
-		manifest, err := DecodeTaskProposalsWithLimits(raw, limits, func(*TaskProposal) error { return nil })
+		manifest, err := DecodeTaskProposalsWithLimits(raw, limits, func(p *TaskProposal) error {
+			if p.DraftSource != nil {
+				return fmt.Errorf("draft selection requires a reviewed rescope")
+			}
+			return nil
+		})
 		if err != nil {
 			return err
 		}

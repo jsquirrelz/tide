@@ -33,7 +33,8 @@ const (
 	// its repair every cause first. Versions 3, a first attempt, and 4, a repair,
 	// did not. A retained input is rebuilt and rendered as its own version, so an
 	// attempt that began before an upgrade still equals its retained Job.
-	taskInputVersion       = 6
+	taskInputVersion       = 7 // reviewed draft on a replacement revision
+	taskCauseInputVersion  = 6
 	taskPlanInputVersion   = 5
 	taskRepairInputVersion = 4
 
@@ -111,6 +112,9 @@ type TaskRepair struct {
 func (input *TaskInput) StartCommit() string {
 	if input.Repair != nil {
 		return input.Repair.StartCommit
+	}
+	if input.Draft != nil {
+		return input.Draft.Commit
 	}
 	return input.BaseCommit
 }
@@ -226,7 +230,7 @@ func failedTaskRepair(input *TaskInput, e tidev1.StageTaskExecution, out dispatc
 	if version == taskRepairInputVersion {
 		maxCount = repairFindingsMaxCount
 	}
-	if (version == 0 || version >= taskInputVersion) && len(findings) > maxCount {
+	if (version == 0 || version >= taskCauseInputVersion) && len(findings) > maxCount {
 		return nil, ErrRepairEvidence
 	}
 	repair.Findings = findings[:min(len(findings), maxCount)]
@@ -457,7 +461,7 @@ func validateTaskInputRepair(input *TaskInput) error {
 		return fmt.Errorf("invalid Task repair")
 	}
 	for _, finding := range repair.Findings {
-		if input.Version >= taskInputVersion && repair.CheckID != "" && !validRepairCause(finding.Cause, input.Task.UID, repair.CheckID) {
+		if input.Version >= taskCauseInputVersion && repair.CheckID != "" && !validRepairCause(finding.Cause, input.Task.UID, repair.CheckID) {
 			return ErrRepairEvidence
 		}
 		if strings.TrimSpace(finding.Summary) == "" || len(finding.Summary) > maxBytes || !utf8.ValidString(finding.Summary) {
