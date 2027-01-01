@@ -58,3 +58,8 @@ operator-time comparison, measure active intervention separately from queued
 and unattended time across ten matched trials. Record all approvals and
 manual file transfers and compare the medians. Synthetic regression tests
 alone do not establish a time reduction.
+
+## Finished workers
+
+[Archive and compact finished workers](worker-retention.md) after their
+outcomes and charges are durable. Keep the original Jobs for replay.
