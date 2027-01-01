@@ -96,7 +96,7 @@ func RequestTaskRepair(ctx context.Context, c client.Client, key client.ObjectKe
 			return err
 		}
 		if string(task.UID) != d.Target.UID || task.Spec.ProjectRef == nil || task.Spec.ProjectRef.UID != d.Target.ProjectUID || !task.DeletionTimestamp.IsZero() {
-			return fmt.Errorf("Task or Project identity changed")
+			return fmt.Errorf("the Task or Project identity changed")
 		}
 		previous := task.Annotations[disputeAnnotation]
 		if previous == string(raw) && !dry {
@@ -120,7 +120,7 @@ func RequestTaskRepair(ctx context.Context, c client.Client, key client.ObjectKe
 			return err
 		}
 		if task.Status.StageExecution.Attempt >= TaskAttemptLimit(inv.Project) {
-			return fmt.Errorf("Task attempt limit reached")
+			return fmt.Errorf("the Task attempt limit is exhausted")
 		}
 		if dry {
 			return nil
