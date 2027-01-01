@@ -44,6 +44,8 @@ const (
 const (
 	// stageCheckLoose is a test that looks at the case and accepts other results too.
 	stageCheckLoose = "loose assertion"
+	// stageCheckInvocation requires a fully bound Task command receipt.
+	stageCheckInvocation = "invocation"
 	// stageCheckUntested is a result that was read in the code and no test looks at.
 	stageCheckUntested = "untested"
 	// stageCheckNotRun is code or a test that the recorded run left out, for example
@@ -103,10 +105,10 @@ type StageCheckUnobserved struct {
 }
 
 func (o StageCheckObservation) inQuestion() bool {
-	return o.Differs != "" || o.Kind == stageCheckLoose || o.Kind == stageCheckUntested || o.Kind == stageCheckNotRun
+	return o.Kind == stageCheckInvocation || o.Differs != "" || o.Kind == stageCheckLoose || o.Kind == stageCheckUntested || o.Kind == stageCheckNotRun
 }
 
-func (o StageCheckObservation) complete() bool {
+func (o StageCheckObservation) complete(invocations bool) bool {
 	if o.Outcome != "" && !slices.Contains(stageCheckOutcomes, o.Outcome) {
 		return false
 	}
@@ -115,7 +117,7 @@ func (o StageCheckObservation) complete() bool {
 			return false
 		}
 	}
-	return slices.Contains(stageCheckKinds, o.Kind)
+	return slices.Contains(stageCheckKinds, o.Kind) || invocations && o.Kind == stageCheckInvocation
 }
 
 // refuses reports whether the work cannot be approved because of this result. A
@@ -129,6 +131,10 @@ func (o StageCheckObservation) refuses() bool {
 // was never compared, or a sentence without any record. Checks from before this
 // evidence existed carry none, and their verdict stands as it did.
 func ValidateStageCheckEvidence(requirements []StageCheckRequirement, verdict Verdict) error {
+	return validateCheckEvidence(requirements, verdict, false)
+}
+
+func validateCheckEvidence(requirements []StageCheckRequirement, verdict Verdict, invocations bool) error {
 	seen := map[string]bool{}
 	for _, item := range requirements {
 		if strings.TrimSpace(item.ID) == "" || seen[item.ID] || len(item.Sentences) == 0 {
@@ -137,7 +143,7 @@ func ValidateStageCheckEvidence(requirements []StageCheckRequirement, verdict Ve
 		seen[item.ID] = true
 		recorded := make([]bool, len(item.Sentences))
 		for _, o := range item.Observations {
-			if !o.complete() {
+			if !o.complete(invocations) {
 				return fmt.Errorf("check evidence for %s holds an incomplete observation", item.ID)
 			}
 			if o.inQuestion() && o.Outcome == "" {

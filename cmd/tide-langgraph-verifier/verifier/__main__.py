@@ -1490,10 +1490,13 @@ def _dispatch(
         if role != "executor":  # Its worktree does not hold its work yet.
             command_results = _run_commands_out_of_band(env.verify.get("commands") or [], tools._worktree_dir())
         if role == "verifier":
-            for command, _exit_code, output in command_results:
+            # Receipt ordinals follow declaration order, with integration last,
+            # regardless of execution order. Never collapse duplicate commands.
+            extra = integration_results if task_check is not None and "commandDigests" in task_check.context else []
+            for n, (command, _exit_code, output) in enumerate([*command_results, *extra], 1):
                 tools.record_gate_result(command, output, exit_code=_exit_code,
                                          checkpoint=getattr(mechanical_check, "checkpoint", ""),
-                                         attempt=env.raw.get("attemptID", ""))
+                                         attempt=env.raw.get("attemptID", ""), integration=n > len(command_results))
 
     # The sidecar starts ungated beside the init containers in Stage pods; by
     # now imports and the pre-model steps have usually outlasted its bind.

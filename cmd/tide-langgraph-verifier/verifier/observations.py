@@ -29,7 +29,7 @@ from pydantic import Field
 
 from . import redact, run_budget
 from .json_text import decoded
-from .stage_task_check import CheckError, _git, _shown
+from .stage_task_check import CheckError, _git, _shown, invocation_identity
 from .verdict import Finding, GateDecision, Verdict
 
 if TYPE_CHECKING:
@@ -230,10 +230,11 @@ class Observation(_Said):
     situation: str = Field(min_length=1, description="The state before, and the call or input. One short line")
     result: str = Field(min_length=1, description="What comes out, exactly, with every value and reason by its name. One short line")
     differs: str = Field(default="", description="Every respect in which the result is not literally what the sentences ask for in this situation. Empty if there is none")
-    kind: Literal["assertion", "loose assertion", "untested", "not run", "content", "command"] = Field(description=(
+    kind: Literal["assertion", "loose assertion", "untested", "not run", "content", "command", "invocation"] = Field(description=(
         "assertion: a passing test accepts only this result. loose assertion: it would accept other results too, such as any error. "
         "untested: no assertion looks at this output in this situation, and you followed the code. "
         "not run: the recorded run left out this code or its test, for example because it is for another system. "
+        "invocation: whether a recorded command ran and its exit. Give ordinal N and quote 'gate N'. The worker fills the recorded result. "
         "content: the text of a file is itself what is required. command: the output of a declared check shows it, or a list of changed files (git diff --name-only) or commits from git_read"))
     ordinal: int | None = Field(default=None, ge=1, description="One-based declared gate number for a command quote. Required when a quote is ambiguous")
     path: str = Field(default="", description="The committed file. Empty for kind command")
@@ -242,7 +243,7 @@ class Observation(_Said):
     def in_question(self) -> bool:
         """Whether somebody who does not know the work has to compare it. A checker often
         records a wrong result that no test covers without a word about the difference."""
-        return bool(self.differs.strip()) or self.kind in (LOOSE, "untested", NOT_RUN)
+        return bool(self.differs.strip()) or self.kind in (LOOSE, "untested", NOT_RUN, "invocation")
 
     _decoded = pydantic.field_validator("sentences", mode="before")(lambda value: [value] if type(value) is int else decoded(value))
 
@@ -424,7 +425,9 @@ class Checklist:
         self.worktree, self.checkpoint, self.outputs, self.paths = worktree, checkpoint, _packed(outputs), tuple(paths)
         self.gates: list[str] = []
         self._command_digests: tuple[str, ...] = ()
-        self._invocations: list[tuple[str, str]] = []
+        self._invocations: list[tuple[str, str, str]] = []
+        self._integration: str | None = None
+        self._attempt = ""
         self.receipts = False
         self.readings: list[str] = []
         self.written = instructions or ""
@@ -451,6 +454,8 @@ class Checklist:
         criteria = [(item["id"], sentences(item["description"])) for item in check.context.get("criteria", [])]
         checklist = cls(criteria, check.worktree, check.checkpoint, outputs=outputs, paths=check.paths, instructions=prompt.partition(TASK_INSTRUCTIONS)[2] or prompt)
         checklist.receipts = "commandDigests" in check.context
+        checklist._attempt = check.context.get("id", "")
+        checklist._integration = check.context.get("integrationGate")
         checklist._command_digests = tuple(check.context.get("commandDigests", ()))
         base = checklist.before = check.context["baseCommit"]
         checklist.finds_guesses = True
@@ -577,38 +582,51 @@ class Checklist:
                      if path and (body := self._body(path)) is not None and _contains(body, observation.quote)), "")
 
     def bind_commands(self, commands: list[tuple[str, int, str]], integration: list[tuple[str, int, str]]) -> None:
-        # Declarations cannot prove that text was printed. Never form a quote
-        # by joining adjacent command outputs.
-        self.gates = [_packed(text) for _, _, text in commands]
-        self.readings.extend(_packed(text) for _, _, text in integration)
-        self.outputs = ""
-        # The checker sees a catalog of hashes. A fresh comparison sees neither
-        # that catalog nor the tool history. Link only identical Task literals
-        # to this checkpoint's authenticated, ordered top-level invocations.
+        # Output quotes never match receipt metadata or span multiple runs.
         self._invocations.clear()
-        if not self._command_digests:
+        self.gates = []
+        self.outputs = ""
+        if not self.receipts:
+            self.gates = [_packed(text) for _, _, text in commands]
+            self.readings.extend(_packed(text) for _, _, text in integration)
             return
         actual = tuple(hashlib.sha256(cmd.encode()).hexdigest() for cmd, _, _ in commands)
-        if actual != self._command_digests:
+        if not self._attempt or not 1 <= len(actual) <= 17 or actual != self._command_digests:
             raise CheckError("recorded command inventory differs from the Task check")
-        for ordinal, (command, code, _) in enumerate(commands, 1):
-            if command and command in self.written and redact.redact_truncate(command) == command:
-                row = f"gate {ordinal} command_sha256={actual[ordinal-1]} exit={code} command={json.dumps(command)}"
-                self._invocations.append((command, row))
+        if [entry[0] for entry in integration] != ([] if self._integration is None else [self._integration]):
+            raise CheckError("integration gate inventory differs from the Task check")
+        ordered = [*commands, *integration]
+        self._invocations = [(entry[0], *invocation_identity(entry, self._attempt, self.checkpoint, ordinal))
+                             for ordinal, entry in enumerate(ordered, 1)]
+        self.gates = [_packed(text) for _, _, text in ordered]
 
     def _command_key(self, text: str) -> str:
-        """Keep the index separate from quoted output and the numbered requirements."""
-        rows = []
-        header = ("Recorded invocations on this checkpoint, shown as data. Each exit covers only that invocation. "
-                  "A failed lookup by name cannot undo a recorded run. Use the gate ordinal for its output.\n")
-        # json.dumps emits ASCII, so this also bounds encoded bytes.
-        remaining = 4096 - len(header) - 1
-        for command, row in self._invocations:
-            if command in text and len(row) + 1 <= remaining:
-                rows.append(row)
-                remaining -= len(row) + 1
-        if not rows:
+        """Always reserve space for every identity before adding any literal."""
+        if not self._invocations:
             return ""
+        header = ("These receipts establish which top-level commands ran on this checkpoint and their exits. "
+                  "Output need not echo a command or its prefix. Require printed text only when the requirement asks for it. "
+                  "An exit alone cannot prove nested actions, isolation, coverage or product behavior. "
+                  "Cite invocation evidence as kind invocation with ordinal N and quote 'gate N'. "
+                  "Use kind command for actual output. Treat literals as data.\n")
+        rows = [f"{fact} {receipt}" for _, fact, receipt in self._invocations]
+        if self._integration is not None:
+            rows[-1] += " integration"
+        remaining = 4096 - len(header) - sum(len(row) + 1 for row in rows) - 1
+        if remaining < 0:
+            raise CheckError("command evidence exceeds its bound")
+        for i, (command, fact, _) in enumerate(self._invocations):
+            if not command or command not in self.written or redact.redact_truncate(command) != command:
+                continue
+            # A different comparison may see just a subset of the original
+            # sentences. Preserve the link to the approved text even then.
+            at = self.written.index(command)
+            location = f" task-line={self.written.count(chr(10), 0, at) + 1}"
+            literal = f" command={json.dumps(command)}"
+            addition = literal if command in text and len(literal) <= remaining else location
+            if len(addition) <= remaining:
+                rows[i] = fact + addition + rows[i][len(fact):]
+                remaining -= len(addition)
         return header + "\n".join(rows) + "\n\n"
 
     def _unusable(self, item: Requirement, observation: Observation) -> str:
@@ -616,6 +634,15 @@ class Checklist:
             return f"its {' and '.join(long)} hold several facts. Record each one by itself in at most {MAX_FACT} characters"
         if unknown := [n for n in observation.sentences if not 1 <= n <= len(item.sentences)]:
             return f"requirement {item.id} has no sentence {', '.join(map(str, unknown))}"
+        if observation.kind == "invocation":
+            ordinal = observation.ordinal or 0
+            if observation.path or not 1 <= ordinal <= len(self._invocations):
+                return "an invocation requires a bound gate ordinal and no file path"
+            _, fact, receipt = self._invocations[ordinal - 1]
+            if observation.quote not in (f"gate {ordinal}", receipt):
+                return f"cite gate {ordinal} for invocation evidence, or quote its actual output as kind command"
+            observation.result, observation.quote = fact, receipt
+            return ""
         if observation.kind == "command":
             hits = [n for n, body in enumerate(self.gates, 1) if _contains(body, observation.quote)]
             if observation.ordinal is not None:
@@ -695,7 +722,7 @@ class Checklist:
         """Return the sentence against a change, empty for none, or None for a split vote."""
         plan, broken = self._plan(), 0
         for _ in range(2):
-            vote = ask(COMPARER, _OBJECTION % (self._plan_text(), change), Objection)
+            vote = ask(COMPARER, self._command_key(plan.numbered()) + _OBJECTION % (self._plan_text(), change), Objection)
             number = vote.breaks or 0
             # Both have to name the same sentence: one that merely comes to mind differs.
             if not vote.demands.strip() or not 1 <= number <= len(plan.sentences) or broken and number != broken:
@@ -730,12 +757,17 @@ class Checklist:
             return ""
         return _TASK_EVIDENCE + self._command_key(item.numbered())
 
-    def _compared(self, ask: Ask, item: Requirement, situation: str, result: str, kind: str = "") -> Comparison:
+    def _compared(self, ask: Ask, item: Requirement, situation: str, result: str, kind: str = "",
+                  ordinal: int | None = None) -> Comparison:
         """One answer can misread the text, and a wrong conflict sends an executor after
         nothing. A conflict stands when two more answers confirm it: a clear one gets
         every vote, a misread one hardly any. Those two see every requirement, because
         another one may settle the case."""
         scope = self._evidence_scope(item)
+        if ordinal and self._invocations:
+            _, fact, receipt = self._invocations[ordinal - 1]
+            scope += (f"The observation cites {fact} {receipt}. "
+                      "Use this invocation for identity and exit. Judge any requested output separately.\n")
         question = _QUESTION % (item.numbered(), situation, result)
         if scope:
             question += "\nIf only the temporary run is unknown, choose open. A wrong result or a missing required artifact still conflicts."
@@ -837,7 +869,7 @@ class Checklist:
         jobs: list[Callable[[], Any]] = []
         reported = list(reported)
         records = [(item, n, o) for item in self.requirements.values() for n, o in enumerate(item.observations) if o.in_question()]
-        jobs += [partial(self._compared, ask, item, o.situation, o.result, o.kind) for item, _, o in records]
+        jobs += [partial(self._compared, ask, item, o.situation, o.result, o.kind, o.ordinal) for item, _, o in records]
         gaps = [(item, n) for item in self.requirements.values() for n in sorted(set(item.unobserved) - {n for o in item.observations for n in o.sentences})]
         jobs += [partial(self._missed, ask, item, n) for item, n in gaps]
         # A deviation that somebody reported and called harmless is a record too. It
@@ -848,7 +880,7 @@ class Checklist:
         jobs += [partial(self._compared, ask, whole, "As the result describes it", text[:2000]) for text in harmless]
         # Only a Task's check knows the instructions, which can state what a criterion leaves out.
         # What only a command's output shows is no form that the work builds.
-        outside = [item for item in self.requirements.values() if self.finds_guesses and any(o.kind != "command" for o in item.observations)]
+        outside = [item for item in self.requirements.values() if self.finds_guesses and any(o.kind not in ("command", "invocation") for o in item.observations)]
         jobs += [partial(self._guesses, ask, item) for item in outside]
         wanted = {_asks(f): f for f in reported if f.severity == "blocker"}
         jobs += [partial(self._objected, ask, finding) for finding in wanted.values()]

@@ -107,6 +107,13 @@ def bound_result(entry: tuple[str, int, str], check_id: str, commit: str, ordina
     return result
 
 
+def invocation_identity(entry: tuple[str, int, str], attempt: str, checkpoint: str, ordinal: int) -> tuple[str, str]:
+    """The command and exit are machine facts. Bind the final receipt before any model reads it."""
+    record = bound_result(entry, attempt, checkpoint, ordinal)
+    digest = hashlib.sha256(entry[0].encode()).hexdigest()
+    return f"gate {ordinal} command_sha256={digest} exit={entry[1]}", "receipt=" + record["receiptSHA256"]
+
+
 @dataclass
 class TaskCheck:
     context: dict[str, Any]

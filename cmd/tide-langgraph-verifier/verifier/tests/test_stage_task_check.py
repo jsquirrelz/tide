@@ -283,3 +283,54 @@ def test_native_kind_wire_is_shared_with_go(tmp_path):
     assert stage_task_check.command_result("exit 7", 7, "exit_code=7\nstdout:\n\nstderr:\n") == failed
     assert stage_task_check.command_result("true", 0, "exit_code=0\nstdout:\nfine\nstderr:\n") == {"command": "true", "exitCode": 0}
     assert stage_task_check.command_result("x", 1, "é" * 5000 + "why")["outputTail"].endswith("éwhy")
+
+
+def test_bound_invocations_include_integration_without_requiring_command_echo(check_input, monkeypatch):
+    from verifier import __main__ as entrypoint, tools, observations as obs
+
+    path, _, body = check_input
+    commands = ["wrapper -- " + name for name in ("check", "test", "build", "lint")]
+    body["verify"]["commands"] = commands
+    body["stageTaskCheck"].update(commandDigests=[hashlib.sha256(c.encode()).hexdigest() for c in commands],
+                                  integrationGate=commands[1])
+    body["prompt"] = "Check.\nTask instructions:\nRun " + ", ".join(commands) + "."
+    path.write_text(json.dumps(body))
+    executed, readings, questions = [], [], []
+
+    def run(approved, _workspace):
+        executed.extend(approved)
+        return [(c, 0, "exit_code=0\nstdout:\npassed\nstderr:") for c in approved]
+
+    def infer(_model, prompt, **kwargs):
+        kwargs["usage_sink"].update(input_tokens=0, output_tokens=0, iterations=1, usage_complete=True)
+        if kwargs.get("role") == "compare":
+            questions.append(prompt)
+            return '{"outcome":"agrees","sentence":1,"demanded":"run the commands"}'
+        checklist = kwargs["checklist"]
+        checklist.list([checklist.written])
+        item = next(iter(checklist.requirements.values()))
+        for n in range(1, 6):
+            readings.append(tools.run_gate_command.invoke({"ordinal": n}))
+            checklist.record(item.id, [obs.Observation(sentences=[1], kind="invocation", ordinal=n, quote=f"gate {n}",
+                                                       situation="run", result="model text must not supply this fact")])
+        assert "Nothing ran" in tools.run_gate_command.invoke({"command": commands[1]})
+        return '{"verdict":"APPROVED","summary":"checked","findings":[]}'
+
+    monkeypatch.setattr(entrypoint, "_run_commands_out_of_band", run)
+    assert entrypoint.main(in_path=str(path), termination_message_path=str(path.with_name("termination-log")),
+                           build_model=lambda env: object(), run_agent_fn=infer) == 0
+    out = json.loads(path.with_name("out.json").read_text())
+    assert executed == [commands[1], *commands]
+    result = out["stageTaskCheck"]
+    records = result["commands"] + [result["integrationGateResult"]]
+    evidence = result["requirements"][0]["observations"]
+    assert len(questions) == len(readings) == len(evidence) == 5
+    for i, (record, reading, observed) in enumerate(zip(records, readings, evidence, strict=True), 1):
+        assert record["ordinal"] == observed["ordinal"] == i
+        assert "receipt=" + record["receiptSHA256"] == observed["quote"]
+        assert observed["quote"] in reading and "wrapper" not in reading
+        assert all(observed["quote"] in question for question in questions)
+        assert any("observation cites gate " + str(i) + " " in question for question in questions)
+        assert observed["kind"] == "invocation" and observed["outcome"] == "agrees"
+        assert "model text" not in observed["result"]
+    assert "integration" in readings[4]

@@ -69,7 +69,7 @@ def test_reader_and_comparer_can_identify_the_fourth_invocation():
     ledger = [("first", 0, "out"), ("second", 1, "out"), ("third", 0, "out"),
               (shell, 0, "exit_code=0"), (shell, 3, "exit_code=3")]
     digests = [hashlib.sha256(cmd.encode()).hexdigest() for cmd, _, _ in ledger]
-    check = SimpleNamespace(context={"baseCommit": "base", "commandDigests": digests},
+    check = SimpleNamespace(context={"id": "check", "baseCommit": "base", "commandDigests": digests, "integrationGate": "integration"},
                             worktree=".", checkpoint="tip", paths=())
     checklist = obs.Checklist.of_task(check, "Verify.\nTask instructions:\n" + instructions, "")
     checklist.bind_commands(ledger, [("integration", 0, "different pass")])
@@ -101,7 +101,7 @@ def test_gate_index_requires_a_bound_inventory_and_limits_disclosure():
     large = "echo " + "a" * 4090
     ledger = [(cmd, 0, "never repeat this output") for cmd in (private, redacted, large, "test files")]
     digests = [hashlib.sha256(cmd.encode()).hexdigest() for cmd, _, _ in ledger]
-    check = SimpleNamespace(context={"baseCommit": "base", "commandDigests": digests},
+    check = SimpleNamespace(context={"id": "check", "baseCommit": "base", "commandDigests": digests},
                             worktree=".", checkpoint="tip", paths=())
     instructions = f"Run {redacted}\nRun {large}\nRun test files."
     checklist = obs.Checklist.of_task(check, instructions, "")
@@ -111,7 +111,8 @@ def test_gate_index_requires_a_bound_inventory_and_limits_disclosure():
     assert len(key.encode()) < 4096
     for hidden in (private, redacted, large, "never repeat this output"):
         assert hidden not in key
-    assert not checklist._command_key("another requirement")
+    assert "receipt=" in checklist._command_key("another requirement")
+    assert "command=" not in checklist._command_key("another requirement")
     with pytest.raises(obs.CheckError, match="inventory"):
         checklist.bind_commands(ledger[::-1], [])
     assert not checklist._command_key(instructions)
@@ -119,3 +120,61 @@ def test_gate_index_requires_a_bound_inventory_and_limits_disclosure():
     legacy = obs.Checklist.of_task(check, instructions, "")
     legacy.bind_commands(ledger, [])
     assert "command_sha256" not in legacy.opening()
+
+
+def test_invocation_is_not_standard_output():
+    from verifier.stage_task_check import bound_result
+
+    ordered = [("isolate -- " + name, 0, "all passed") for name in ("check", "test", "build", "lint")]
+    commands = [c for c, _, _ in ordered]
+    integration = ordered[1]
+    check = SimpleNamespace(context={"id": "attempt", "baseCommit": "base",
+                                     "commandDigests": [hashlib.sha256(c.encode()).hexdigest() for c in commands],
+                                     "integrationGate": integration[0]},
+                            worktree=".", checkpoint="tip", paths=())
+    checklist = obs.Checklist.of_task(check, "Run " + " and ".join(commands), "")
+    checklist.bind_commands(ordered, [integration])
+    item = obs.Requirement("rule", ["Use the exact declared commands."])
+    questions = []
+
+    def ask(_system, question, _response):
+        questions.append(question)
+        return obs.Comparison(outcome="agrees", sentence=1, demanded="run checks")
+
+    checklist._compared(ask, item, "run the checks", "the output did not echo the prefix", "command")
+    entries = [bound_result(c, "attempt", "tip", i) for i, c in enumerate([*ordered, integration], 1)]
+    assert entries[1]["receiptSHA256"] != entries[4]["receiptSHA256"]
+    for text in (checklist.opening(), *questions):
+        assert "need not echo" in text
+        for entry in entries:
+            assert f"gate {entry['ordinal']} " in text and entry["receiptSHA256"] in text
+        assert "integration" in text and "all passed" not in text
+    quote = obs.Observation(sentences=[1], situation="run", result="ok", kind="command", quote="isolate --", ordinal=2)
+    assert checklist._unusable(item, quote)
+    assert not checklist._unusable(item, quote.model_copy(update={"ordinal": 5, "quote": "all passed"}))
+    receipt = obs.Observation(sentences=[1], situation="integration", result="run", kind="invocation", quote="gate 5", ordinal=5)
+    assert not checklist._unusable(item, receipt)
+    assert receipt.quote == "receipt=" + entries[4]["receiptSHA256"]
+    assert receipt.result == "gate 5 command_sha256=" + check.context["commandDigests"][1] + " exit=0"
+    assert receipt.in_question()
+    assert checklist._unusable(item, receipt.model_copy(update={"ordinal": 2}))
+    for bad in ([], [("different", 0, "")], [integration, integration]):
+        with pytest.raises(obs.CheckError, match="integration"):
+            checklist.bind_commands(ordered, bad)
+        assert not checklist._command_key("Run checks")
+
+
+def test_maximum_inventory_reserves_all_receipts_before_command_text():
+    commands = [("verbose-" + str(n) + "-" + "x" * 1000, 0, "") for n in range(17)]
+    digests = [hashlib.sha256(cmd.encode()).hexdigest() for cmd, _, _ in commands]
+    check = SimpleNamespace(context={"id": "check", "baseCommit": "base", "commandDigests": digests,
+                                     "integrationGate": commands[0][0]},
+                            worktree=".", checkpoint="tip", paths=())
+    instructions = "\n".join(cmd for cmd, _, _ in commands)
+    checklist = obs.Checklist.of_task(check, instructions, "")
+    checklist.bind_commands(commands, [commands[0]])
+    key = checklist._command_key(instructions)
+    assert len(key.encode()) <= 4096 and key.count("receipt=") == 18 and "gate 18 " in key
+    assert "verbose-" not in key
+    tools.record_gate_result("ok", "", exit_code=0, attempt="check", checkpoint="tip")
+    assert "gate 1 " in tools.run_gate_command.invoke({"ordinal": 1})
