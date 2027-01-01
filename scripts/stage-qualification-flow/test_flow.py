@@ -1499,6 +1499,7 @@ class InputTests(unittest.TestCase):
         self.assertEqual(result['fromRevision'], 1)
         calls.clear()
         f.rescope(scope, 'req', 'drain', dict(path='r.json'), 'why', replacement_ref='refs/heads/review')
+        self.assertEqual([args[-1] for args in calls], ['--prepare', '--dry-run', '--force'])
         for args in calls:
             self.assertEqual(args[args.index('--replacement-ref') + 1], 'refs/heads/review')
         f.tide_output = lambda *args: calls.append(args) or (1, 'refused')

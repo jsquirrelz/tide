@@ -474,7 +474,11 @@ dispatch halts it again.
 ### 3.10 `rescope` — replace a Stage revision
 
 Push the complete replacement Stage proposal to a branch of the Project
-remote, then review and apply it against the inspected revision:
+remote. Use the same pinned inputs for each step. First use `--prepare` to
+retain a remote proposal. Omit this step when the commit is already available.
+Repeat with `--dry-run` for server validation and a preview. Preview never
+persists a Project annotation or requests a fetch. Only use `--force` after
+reviewing the affected scopes.
 
 ```bash
 tide rescope stage/"$STAGE_NAME" --namespace team --project-uid "$PROJECT_UID" \
@@ -482,10 +486,10 @@ tide rescope stage/"$STAGE_NAME" --namespace team --project-uid "$PROJECT_UID" \
   --digest "$PLAN_DIGEST" --to-revision 2 --request-id replace-left \
   --mode drain --reason "replace left" \
   --replacement "$REPLACEMENT_ARTIFACT_REF_JSON" \
-  --replacement-ref refs/heads/operator/replace-left --dry-run
+  --replacement-ref refs/heads/operator/replace-left --prepare
 ```
 
-`--replacement-ref` sets the Project's `tideproject.k8s/stage-rescope-proposal`
+With `--prepare` or `--force`, `--replacement-ref` sets the Project's `tideproject.k8s/stage-rescope-proposal`
 annotation and waits for `StageProposalRetained` to name the replacement
 commit. A manager Job fetches only that branch and retains the commit
 without moving the integration branch; the branch must contain the commit,
