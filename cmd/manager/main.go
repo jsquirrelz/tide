@@ -937,6 +937,10 @@ func main() {
 		os.Exit(1)
 	}
 
+	if err := registerWorkerRetention(mgr, watchNamespace); err != nil {
+		setupLog.Error(err, "could not configure finished worker retention")
+		os.Exit(1)
+	}
 	setupLog.Info("starting manager")
 	if err := mgr.Start(signalCtx); err != nil {
 		setupLog.Error(err, "problem running manager")

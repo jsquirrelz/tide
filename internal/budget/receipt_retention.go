@@ -19,6 +19,7 @@ package budget
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	batchv1 "k8s.io/api/batch/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -64,4 +65,15 @@ func RecoverRetainedReservations(ctx context.Context, writer client.Client, read
 		}
 	}
 	return RederiveReservations(ctx, reader, store)
+}
+
+// AcknowledgedStageJob checks only the original dispatch and its durable charge.
+// Callers must separately establish outcome retention and stopped execution.
+func AcknowledgedStageJob(job *batchv1.Job) bool {
+	if job == nil || job.UID == "" || job.Labels[projectUIDLabel] == "" || !terminalObligationJob(job) {
+		return false
+	}
+	identity, _, err := obligationIdentity(job)
+	return err == nil && identity.DispatchID == job.Name && strings.HasPrefix(job.Name, "tide-stage-") &&
+		job.Annotations[usageAcknowledgementAnnotation] == jobAcknowledgement(job, job.Name)
 }

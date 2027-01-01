@@ -36,6 +36,7 @@ func registerSubcommands(root *cobra.Command) {
 	root.AddCommand(newPlanCmd())
 	root.AddCommand(newAttemptsCmd())
 	root.AddCommand(newDiagnoseCmd())
+	root.AddCommand(newCompactCmd())
 	root.AddCommand(newApproveCmd())
 	root.AddCommand(newRequestChangesCmd())
 	root.AddCommand(newRejectCmd())

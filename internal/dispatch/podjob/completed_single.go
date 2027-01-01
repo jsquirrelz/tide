@@ -26,6 +26,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/jsquirrelz/tide/internal/podreceipt"
 	dispatch "github.com/jsquirrelz/tide/pkg/dispatch"
 )
 
@@ -67,17 +68,9 @@ func (r *PodStatusEnvelopeReader) ReadCompletedOut(ctx context.Context, job *bat
 	if err := r.Client.List(ctx, &pods, client.InNamespace(job.Namespace)); err != nil {
 		return dispatch.EnvelopeOut{}, fmt.Errorf("%w: list original Job Pods: %w", ErrEnvelopeReadUnavailable, err)
 	}
-	var selected *corev1.Pod
-	for i := range pods.Items {
-		pod := &pods.Items[i]
-		ref := metav1.GetControllerOf(pod)
-		if ref == nil || ref.UID != job.UID {
-			continue
-		}
-		if ref.APIVersion != "batch/v1" || ref.Kind != "Job" || ref.Name != job.Name || selected != nil {
-			return invalid("completed receipt has ambiguous Pod ownership")
-		}
-		selected = pod
+	selected, err := completedWorker(job, &pods)
+	if err != nil {
+		return invalid(err.Error())
 	}
 	out := missingCompletedOut(job, fallback)
 	if selected == nil {
@@ -166,4 +159,32 @@ func missingCompletedOut(job *batchv1.Job, usage dispatch.Usage) dispatch.Envelo
 		}
 	}
 	return out
+}
+
+func completedWorker(job *batchv1.Job, pods *corev1.PodList) (*corev1.Pod, error) {
+	var selected *corev1.Pod
+	for i := range pods.Items {
+		pod := &pods.Items[i]
+		ref := metav1.GetControllerOf(pod)
+		if ref == nil || ref.UID != job.UID {
+			continue
+		}
+		if ref.APIVersion != "batch/v1" || ref.Kind != "Job" || ref.Name != job.Name || selected != nil {
+			return nil, fmt.Errorf("completed receipt has ambiguous Pod ownership")
+		}
+		selected = pod
+	}
+	archived, err := podreceipt.Read(job)
+	if err != nil {
+		return nil, err
+	}
+	if archived != nil {
+		if selected != nil && selected.UID != archived.UID {
+			return nil, fmt.Errorf("archived worker identity differs from live Pod")
+		}
+		if selected == nil {
+			selected = archived
+		}
+	}
+	return selected, nil
 }
