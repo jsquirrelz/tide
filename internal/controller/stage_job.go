@@ -31,6 +31,7 @@ import (
 	"github.com/jsquirrelz/tide/internal/owner"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
 )
 
 // stageJobActivationWindow permits bounded suspended creation/binding recovery.
@@ -82,6 +83,19 @@ func (r *StageReconciler) stagePlannerJobWithToken(scope *tidev1.Stage, project 
 	})
 	if err != nil {
 		return nil, err
+	}
+	// Reviewer seats also use the planning transport. Only the planner
+	// receives the bound, and only its trusted endpoint sidecar reads it.
+	if n := r.Deps.StagePlannerRequestBytes[input.Provider.EndpointRef]; n > 0 && envelope.Role == "planner" {
+		if _, err := credproxy.PlannerRequestLimit(strconv.Itoa(n), input.Provider.Endpoint); err != nil {
+			return nil, err
+		}
+		containers := job.Spec.Template.Spec.InitContainers
+		index := slices.IndexFunc(containers, func(c corev1.Container) bool { return c.Name == podjob.ContainerNameCredproxy })
+		if index < 0 {
+			return nil, fmt.Errorf("planner request budget requires the endpoint proxy")
+		}
+		containers[index].Env = append(containers[index].Env, corev1.EnvVar{Name: credproxy.PlannerRequestBytesEnv, Value: strconv.Itoa(n)})
 	}
 	// Stage attempts derive their identity from the full immutable input, not
 	// only the owner UID and attempt counter used by legacy planners.

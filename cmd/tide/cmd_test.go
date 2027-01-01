@@ -71,6 +71,7 @@ func TestHelpListsAllVerbs(t *testing.T) {
 		"tail",
 		"approve",
 		"request-changes",
+		"retry-planner",
 		"reject",
 		"cancel",
 		"resume",

@@ -75,6 +75,29 @@ Drain affected attempts before changing a budget and restarting the manager.
 A retained attempt requires its original inputs. Remove the alias from the
 map to restore its default for future attempts.
 
+## Planner request size by endpoint
+
+Set `TIDE_STAGE_PLANNER_REQUEST_BYTES_BY_ENDPOINT` on the manager to a JSON
+object such as `{"planning":212992}`. This optional setting selects named
+`openai-chat` endpoints. Each integer from 4096 through 2097152 caps the
+serialized bytes sent upstream for a Stage planner request. Choose a conservative
+byte allowance for the model and leave room for its chat template, tools and
+full reply. Byte counts and token counts differ. Cumulative token budgets alone
+cannot prevent an individual request from overflowing a context window.
+
+Deploy the matching manager and credential proxy together when the affected
+Jobs are idle. The manager sets the limit only on the selected planner sidecar.
+Project worker images and endpoint digests stay pinned. Unlisted endpoints,
+Task Jobs and independent reviews keep their existing behavior.
+
+The proxy keeps recent repository reads first and marks omitted text in older
+`read_file` and `git_read` results. It preserves original instructions, assistant
+decisions, tool IDs, draft operations, validation results and output allowance.
+The proxy changes only the outgoing copy, so the worker keeps its full history.
+If protected content alone exceeds the bound, the request fails locally with
+HTTP 413. The existing 2 MiB inbound limit still applies before processing.
+Remove the endpoint from the map to disable the bound for future Jobs.
+
 ## Request timeout by endpoint
 
 `requestTimeoutSeconds` is an optional field of an endpoint profile: a whole

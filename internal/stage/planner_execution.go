@@ -22,6 +22,7 @@ import (
 	"time"
 
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
+	"k8s.io/apimachinery/pkg/api/meta"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -36,6 +37,25 @@ const (
 	plannerFailed    = "Failed"
 	plannerUnknown   = "Unknown"
 )
+
+// RetryPlannerAnnotation requests a single retry of an exact failed attempt.
+// Its value becomes inert when the attempt advances, even on lost responses.
+const RetryPlannerAnnotation = "tideproject.k8s/retry-planner"
+
+// PlannerRetryEligible excludes uncertain results, repair and plan changes.
+// An operator request alone never proves the archived settlement or authorizes dispatch.
+func PlannerRetryEligible(s *tidev1.Stage, id string) bool {
+	if s == nil || id == "" || !s.DeletionTimestamp.IsZero() || s.UID == "" || s.Spec.ProjectRef.UID == "" ||
+		s.Spec.ParentRef.Kind != "Project" || s.Spec.ProjectRef != s.Spec.ParentRef ||
+		s.Spec.Plan != nil || s.Spec.PlanChanges != nil || s.Status.PendingRevision != nil || s.Status.AdmittedRevision != nil ||
+		s.Status.Approval != nil || s.Status.Rescope != nil || len(s.Status.Superseded) != 0 || s.Status.VerificationExecution != nil ||
+		s.Status.LoopStartedAt != nil || s.Status.LoopStatus != nil {
+		return false
+	}
+	e := s.Status.PlannerExecution
+	return e != nil && e.ID == id && e.OwnerUID == string(s.UID) && e.Attempt == 1 && e.TargetRevision == 1 && e.State == plannerFailed &&
+		e.Settled && e.SettledCostCents != nil && e.Output != nil && e.Output.ExecutionID == id && e.Output.SourceUID == e.OwnerUID
+}
 
 // NewPlannerExecution binds an authoring attempt to already-persisted exact inputs.
 // It does not publish intent, authorize dispatch or prove input provenance.
@@ -124,6 +144,9 @@ func (s PlannerExecutionStore) Write(ctx context.Context, expected *tidev1.Stage
 	}
 	if err := s.Check(ctx, fresh, next); err != nil {
 		return nil, err
+	}
+	if next.State == plannerRequested && next.Attempt == 2 && PlannerRetryEligible(fresh, fresh.Annotations[RetryPlannerAnnotation]) {
+		meta.SetStatusCondition(&fresh.Status.Conditions, metav1.Condition{Type: "Ready", Status: metav1.ConditionFalse, Reason: "PlannerRetryRequested", Message: "The first planner failed. A second attempt awaits dispatch", ObservedGeneration: fresh.Generation})
 	}
 	fresh.Status.PlannerExecution = next
 	if err := updateExecution(ctx, s.Status, fresh, s.Commit); err != nil {

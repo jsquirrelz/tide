@@ -316,6 +316,12 @@ func main() {
 		os.Exit(1)
 	}
 	helmProviderDefaults.WorkerEnvironments = environments
+	plannerBytes, byteErr := stagePlannerRequestBytes(
+		os.Getenv("TIDE_STAGE_PLANNER_REQUEST_BYTES_BY_ENDPOINT"), endpointProfiles)
+	if byteErr != nil {
+		fmt.Fprintln(os.Stderr, "invalid Stage planner request budget:", byteErr)
+		os.Exit(1)
+	}
 	plannerDeadlines, deadlineErr := stagePlannerDeadlines(
 		os.Getenv("TIDE_STAGE_PLANNER_WALL_SECONDS_BY_ENDPOINT"), endpointProfiles)
 	if deadlineErr != nil {
@@ -670,7 +676,8 @@ func main() {
 	// cascade-8 class (never-assigned Dispatcher field; see
 	// .planning/debug/credproxy-backoff-suppression.md) this closes.
 	plannerDeps := controller.PlannerReconcilerDeps{
-		StagePlannerWallSeconds: plannerDeadlines,
+		StagePlannerWallSeconds:  plannerDeadlines,
+		StagePlannerRequestBytes: plannerBytes,
 
 		CompletionReader:     mgr.GetAPIReader(),
 		EndpointAdmission:    endpointAdmission,

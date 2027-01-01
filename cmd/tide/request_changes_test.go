@@ -62,3 +62,20 @@ func TestRequestChangesReadsFeedbackAndRequiresTheReviewedPlan(t *testing.T) {
 		}
 	}
 }
+
+func TestRetryPlannerNeedsExactTarget(t *testing.T) {
+	for _, args := range [][]string{
+		{"retry-planner", "stage/plan", "--project-uid", "p", "--expected-uid", "s"},
+		{"retry-planner", "task/plan", "--project-uid", "p", "--expected-uid", "s", "--execution-id", "e"},
+		{"retry-planner", "stage/plan", "--dry-run", "--execution-id", "e"},
+	} {
+		root := newTestRoot(t)
+		var out bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(&out)
+		root.SetArgs(args)
+		if err := root.Execute(); err == nil || !strings.Contains(err.Error(), "requires stage/name") {
+			t.Fatalf("%v: %v", args, err)
+		}
+	}
+}

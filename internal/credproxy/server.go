@@ -81,7 +81,8 @@ func (r RouteSpec) effectiveProvider() string {
 // is short-circuited locally (HTTP 400 + X-Tide-Billing-Halt: true) without
 // contacting the upstream. This prevents context ramps after a billing dry-out.
 type Proxy struct {
-	Endpoint *pkgdispatch.InferenceEndpoint
+	PlannerRequestBytes int
+	Endpoint            *pkgdispatch.InferenceEndpoint
 
 	SigningKey      []byte // from Secret tide-signing-key (envFrom)
 	ExpectedTaskUID string // from env TIDE_TASK_UID

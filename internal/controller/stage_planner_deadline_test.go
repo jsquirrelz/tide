@@ -120,9 +120,27 @@ func checkStagePlannerDeadline(t *testing.T, own plannerConfiguration) {
 	}
 	e := scope.Status.PlannerExecution
 	e.Reservation = &tidev1.StagePlannerReservation{Cents: 250, ReservedAt: e.RequestedAt}
+	guarded := planner.Protocol == pkgdispatch.ProtocolOpenAIChat
+	if guarded {
+		r.Deps.StagePlannerRequestBytes = map[string]int{own.Planner: 200000}
+	}
 	job, err := r.buildStagePlannerJob(scope, project, input, "fixture-uid", "pvc")
 	if err != nil {
 		t.Fatal(err)
+	}
+	seen := false
+	for _, container := range job.Spec.Template.Spec.InitContainers {
+		for _, v := range container.Env {
+			if v.Name == credproxy.PlannerRequestBytesEnv {
+				if seen || v.Value != "200000" || container.Name != "tide-credproxy" {
+					t.Fatal("incorrect budget transport")
+				}
+				seen = true
+			}
+		}
+	}
+	if seen != guarded {
+		t.Fatal("planner request budget selection changed")
 	}
 	env, err := stageJobEnvelope(job)
 	if err != nil || job.Spec.ActiveDeadlineSeconds == nil || int64(env.Caps.WallClockSeconds) != wall ||

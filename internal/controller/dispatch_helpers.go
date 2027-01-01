@@ -209,7 +209,8 @@ type VerifyDefaults struct {
 type PlannerReconcilerDeps struct {
 	// StagePlannerWallSeconds is the manager's opt-in wall budget by named
 	// endpoint. It applies only to Stage planning, before repair window caps.
-	StagePlannerWallSeconds map[string]int32
+	StagePlannerWallSeconds  map[string]int32
+	StagePlannerRequestBytes map[string]int
 
 	// CompletionReader authoritatively binds missing-receipt estimates to Jobs.
 	// Also used by verifier admission: production uses the API reader so newly

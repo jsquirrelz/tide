@@ -221,18 +221,25 @@ func main() {
 		os.Exit(1)
 	}
 
+	limit, limitErr := credproxy.PlannerRequestLimit(os.Getenv(credproxy.PlannerRequestBytesEnv), endpoint)
+	if limitErr != nil {
+		log.Error(limitErr, "invalid planner request budget")
+		os.Exit(1)
+	}
+
 	// 4. Construct the proxy.
 	p := &credproxy.Proxy{
-		SigningKey:         signingKey,
-		ExpectedTaskUID:    taskUID,
-		ProviderKeys:       providerKeys,
-		Endpoint:           endpoint,
-		UpstreamOverrides:  upstreamOverrides,
-		ListenAddr:         listenAddr,
-		CertFile:           certDir + "/cert.pem",
-		KeyFile:            certDir + "/key.pem",
-		ExtraAllowedRoutes: extraRoutes,
-		TeeBodyDir:         teeBodyDir,
+		SigningKey:          signingKey,
+		ExpectedTaskUID:     taskUID,
+		ProviderKeys:        providerKeys,
+		Endpoint:            endpoint,
+		PlannerRequestBytes: limit,
+		UpstreamOverrides:   upstreamOverrides,
+		ListenAddr:          listenAddr,
+		CertFile:            certDir + "/cert.pem",
+		KeyFile:             certDir + "/key.pem",
+		ExtraAllowedRoutes:  extraRoutes,
+		TeeBodyDir:          teeBodyDir,
 	}
 	if teeBodyDir != "" {
 		log.Info("tee-body-dir enabled — writing /v1/messages request bodies for FAIL-path diff",

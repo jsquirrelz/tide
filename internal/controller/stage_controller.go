@@ -130,6 +130,9 @@ func (r *StageReconciler) reconcileStage(ctx context.Context, req ctrl.Request) 
 			return ctrl.Result{}, err
 		}
 	}
+	if stageadmission.PlannerRetryEligible(&scope, scope.Annotations[stageadmission.RetryPlannerAnnotation]) {
+		return r.retryInitialPlanner(ctx, &scope)
+	}
 	if handled, result, err := r.reconcileStagePlanChanges(ctx, &scope); handled || err != nil {
 		return result, err
 	}
@@ -262,7 +265,10 @@ func stagePlannerReplacement(scope *tidev1.Stage) string {
 	if parent := scope.Spec.ParentRef; parent.Kind == stageKind {
 		return stageTaskReplacement(tidev1.TaskStageRef{Name: parent.Name, UID: parent.UID, Revision: scope.Spec.ParentAdmission.Revision})
 	}
-	return "Review the retained evidence. This Stage has no revision to replace: delete the Project and apply it again"
+	if e := scope.Status.PlannerExecution; e != nil && stageadmission.PlannerRetryEligible(scope, e.ID) {
+		return fmt.Sprintf("After correcting the cause, request one fresh attempt with tide retry-planner stage/%s --namespace %s --expected-uid %s --project-uid %s --execution-id %s", scope.Name, scope.Namespace, scope.UID, scope.Spec.ProjectRef.UID, e.ID)
+	}
+	return "Review the retained evidence. This root Stage has no revision to replace and no eligible planner retry"
 }
 
 const (
@@ -288,8 +294,7 @@ func stagePlannerFailed(scope *tidev1.Stage) bool {
 		(scope.Spec.Plan == nil || scope.Spec.Plan.Revision < e.TargetRevision)
 }
 
-// holdFailedStagePlanner parks a Stage whose planner failed. A planner runs
-// once for each target revision, so nothing retries it.
+// holdFailedStagePlanner parks failures until an explicit, eligible operator action.
 func (r *StageReconciler) holdFailedStagePlanner(ctx context.Context, current *tidev1.Stage) error {
 	repo, err := r.stageRepository(current)
 	if err != nil {

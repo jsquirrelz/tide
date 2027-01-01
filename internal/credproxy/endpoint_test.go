@@ -301,3 +301,109 @@ func TestOpenRouterRoutingIsEnforcedAtProxy(t *testing.T) {
 		t.Fatal("profile pin not enforced")
 	}
 }
+
+func TestPlannerWindow(t *testing.T) {
+	p := Proxy{Endpoint: &dispatch.InferenceEndpoint{Protocol: dispatch.ProtocolOpenAIChat, Model: "fixture"}, PlannerRequestBytes: 220000}
+	messages := []map[string]any{{"role": "system", "content": "immutable contract"}, {"role": "user", "content": "pinned planning input"}}
+	for i := range 28 {
+		id := fmt.Sprintf("call-%d", i)
+		name := "git_read"
+		if i%2 > 0 {
+			name = "read_file"
+		}
+		messages = append(messages, map[string]any{"role": "assistant", "content": "decision", "tool_calls": []any{map[string]any{"id": id, "type": "function", "function": map[string]string{"name": name, "arguments": "{}"}}}}, map[string]any{"role": "tool", "tool_call_id": id, "content": strings.Repeat("src/日\n", 4500)})
+	}
+	messages = append(messages, map[string]any{"role": "assistant", "content": "draft", "tool_calls": []any{map[string]any{"id": "draft", "type": "function", "function": map[string]string{"name": "add_task", "arguments": "{}"}}}}, map[string]any{"role": "tool", "tool_call_id": "draft", "content": "preserve this validation"})
+	send := func(limit int) ([]byte, int) {
+		t.Helper()
+		p.PlannerRequestBytes = limit
+		b, _ := json.Marshal(map[string]any{"messages": messages, "model": "fixture", "max_tokens": 16384})
+		r := httptest.NewRequest("POST", "/openai/v1/chat/completions", strings.NewReader(string(b)))
+		w := httptest.NewRecorder()
+		if !p.enforceEndpointRequest(w, r, openAIChatPath) {
+			return nil, w.Code
+		}
+		out, _ := io.ReadAll(r.Body)
+		if r.ContentLength != int64(len(out)) {
+			t.Fatal("incorrect length")
+		}
+		return out, 200
+	}
+	got, status := send(220000)
+	if status != 200 || len(got) > 220000 {
+		t.Fatalf("planner request 29: status=%d, bytes=%d", status, len(got))
+	}
+	var wire struct {
+		Messages []map[string]any
+		Max      int `json:"max_tokens"`
+	}
+	if err := json.Unmarshal(got, &wire); err != nil || len(wire.Messages) != len(messages) || wire.Max != 16384 {
+		t.Fatal("damaged chat or output reserve")
+	}
+	for i, m := range wire.Messages {
+		if m["role"] == "tool" && i < len(messages)-3 && m["content"] != messages[i]["content"] {
+			if !strings.Contains(m["content"].(string), "omitted") {
+				t.Fatal("silent data loss")
+			}
+			m["content"] = messages[i]["content"]
+		}
+		a, _ := json.Marshal(m)
+		b, _ := json.Marshal(messages[i])
+		if string(a) != string(b) {
+			t.Fatalf("message %d changed", i)
+		}
+	}
+	original, status := send(0)
+	if status != 200 || len(original) < 900000 {
+		t.Fatal("opt-out changed")
+	}
+	messages = messages[:2]
+	messages[0]["content"] = strings.Repeat("x", 300000)
+	if _, status = send(220000); status != 413 {
+		t.Fatal("unshrinkable request should fail locally")
+	}
+}
+
+func TestPlannerWindowSingleRead(t *testing.T) {
+	const limit = 8192
+	contents := strings.Repeat("日<>&\r\n", 20000)
+	build := func(tool, id string) []byte {
+		b, err := json.Marshal(map[string]any{
+			"model": "fixture",
+			"messages": []any{
+				map[string]any{"role": "assistant", "tool_calls": []any{
+					map[string]any{"id": "a", "type": "function", "function": map[string]string{"name": tool}},
+					map[string]any{"id": "b", "type": "function", "function": map[string]string{"name": "validate"}},
+				}},
+				map[string]string{"role": "tool", "tool_call_id": "b", "content": "required evidence"},
+				map[string]string{"role": "tool", "tool_call_id": id, "content": contents},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	raw := build("git_read", "a")
+	out, err := boundPlannerChat(raw, limit)
+	if err != nil || len(out) > limit {
+		t.Fatal("large read did not fit", err)
+	}
+	var parsed struct{ Messages []struct{ Content string } }
+	if err := json.Unmarshal(out, &parsed); err != nil || len(parsed.Messages) != 3 || parsed.Messages[1].Content != "required evidence" {
+		t.Fatal("damaged parallel calls", err)
+	}
+	clipped := parsed.Messages[2].Content
+	prefix, ok := strings.CutSuffix(clipped, omittedRead)
+	if !ok || prefix == "" || !strings.HasPrefix(contents, prefix) {
+		t.Fatal("invalid or unmarked prefix")
+	}
+	for _, bad := range [][]byte{build("git_read", "unmatched"), build("draft", "a")} {
+		if _, err := boundPlannerChat(bad, limit); err == nil {
+			t.Fatal("trimmed protected result")
+		}
+	}
+	if unchanged, err := boundPlannerChat(raw, len(raw)); err != nil || string(unchanged) != string(raw) {
+		t.Fatal("changed exact fit")
+	}
+}
