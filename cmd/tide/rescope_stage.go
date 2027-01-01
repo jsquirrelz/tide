@@ -167,7 +167,8 @@ func (o stageRescopeOptions) run(cmd *cobra.Command, target string) error {
 	if err != nil {
 		return err
 	}
-	if o.Prepare && (proposal == nil || req.Replacement.SourceUID != o.ProjectUID || !operator.ApprovalDigest(req.Replacement.SHA256)) {
+	if o.Prepare && (proposal == nil || req.Replacement.SourceUID != o.ProjectUID ||
+		!operator.ApprovalDigest(req.Replacement.SHA256)) {
 		return fmt.Errorf("--prepare requires --replacement-ref and a pinned replacement owned by this Project")
 	}
 	ns, err := resolveNamespace()
@@ -213,7 +214,7 @@ func (o stageRescopeOptions) rescopeStage(ctx context.Context, c client.Client, 
 		return nil
 	}
 	if o.DryRun && proposal != nil {
-		fmt.Fprintln(out, "Preview does not fetch remote proposals. Use --prepare first if the commit is not already retained.")
+		fmt.Fprintln(out, "Preview skips remote fetches. Use --prepare first for a new proposal.")
 	}
 	var preview *tidev1.Stage
 	var branch *stage.ProjectInventory
