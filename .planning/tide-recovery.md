@@ -8,7 +8,8 @@ Deliver in dependency order. Use synthetic fixtures. Existing runs keep their or
 - [x] 4. Preserve protected checks, make ownership visible and collect independent evidence for exact integrated commits. Refuse missing or weakened coverage.
 - [x] 5. Reconsider a disputed check once on new independent evidence. Keep the original judgment and charges, and rerun verification on the exact subject.
 - [x] 6. Stop repeated failures and present a bounded recovery proposal. Preserve attempts, elapsed time, budgets and permanent holds.
-- [ ] 7. Qualify recovery with restart, stale state, duplicate requests and concurrent integration tests. Document operation and rollback.
+- [x] 7. Qualify recovery with restart, stale state, duplicate requests and concurrent integration tests. Document operation and rollback.
+- [ ] 8. Support Project-owned environments through an operator-approved executor and verifier pair. Keep the original defaults for other Projects.
 - [ ] Merge qualified PRs and roll out the combined build locally. Verify pinned identities, active work, receipt preservation and readiness.
 
 Measure intervention time separately from unattended time. Target a 50% reduction over ten matched trials. Keep any unmeasured targets open.

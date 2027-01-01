@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"time"
 
+	gogit "github.com/go-git/go-git/v5"
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	stageadmission "github.com/jsquirrelz/tide/internal/stage"
 	"github.com/jsquirrelz/tide/pkg/dispatch"
@@ -109,7 +110,13 @@ func (r *TaskReconciler) reconcileStageTaskAcceptance(ctx context.Context, task 
 	if err != nil {
 		return true, result, err
 	}
-	err = lease.Run(ctx, func(ctx context.Context) error {
+	return r.finishStageTaskVerdict(ctx, task, project, repo, lease, review, result)
+}
+
+// The Lease fences both decisions. Reconsideration can only start another
+// independent check and cannot reach the acceptance writer.
+func (r *TaskReconciler) finishStageTaskVerdict(ctx context.Context, task *tidev1.Task, project *tidev1.Project, repo *gogit.Repository, lease *stageadmission.AdmissionLease, review bool, result ctrl.Result) (bool, ctrl.Result, error) {
+	err := lease.Run(ctx, func(ctx context.Context) error {
 		var current tidev1.Task
 		if err := r.Deps.CompletionReader.Get(ctx, client.ObjectKeyFromObject(task), &current); err != nil {
 			return err

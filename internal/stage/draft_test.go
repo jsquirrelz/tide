@@ -17,9 +17,10 @@ limitations under the License.
 package stage
 
 import (
-	"k8s.io/apimachinery/pkg/types"
 	"strings"
 	"testing"
+
+	"k8s.io/apimachinery/pkg/types"
 
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/storage/memory"
