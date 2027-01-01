@@ -62,3 +62,47 @@ func TestStageCheckInvocationBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestIntegrationInvocationEvidence(t *testing.T) {
+	cmd := "isolate -- run checks"
+	r := StageTaskCheckResult{
+		StageTaskCheckContext: StageTaskCheckContext{ID: "check", CommandDigests: []string{CommandDigest(cmd)}, IntegrationGate: &cmd},
+		CheckedCommit:         "tree", Commands: []StageTaskCommandResult{{Command: cmd}}, IntegrationGateResult: &StageTaskCommandResult{Command: cmd}}
+	r.Commands[0].BindInvocation(r.ID, r.CheckedCommit, 1, CommandDigest(""))
+	r.IntegrationGateResult.BindInvocation(r.ID, r.CheckedCommit, 2, CommandDigest(""))
+	observation := StageCheckObservation{Kind: "invocation", Ordinal: 2, Quote: "receipt=" + r.IntegrationGateResult.ReceiptSHA256,
+		Result: "gate 2 command_sha256=" + CommandDigest(cmd) + " exit=0", Sentences: []int{1}, Situation: "integration", Outcome: StageCheckAgrees}
+	r.Requirements = []StageCheckRequirement{{ID: "run", Sentences: []string{"Run the check"}, Observations: []StageCheckObservation{observation}}}
+	if err := r.ValidateEvidence(VerdictApproved); err != nil {
+		t.Fatal(err)
+	}
+	if ValidateStageCheckEvidence(r.Requirements, VerdictApproved) == nil {
+		t.Fatal("accepted unbound invocation")
+	}
+	legacy := r
+	legacy.CommandDigests = nil
+	if legacy.ValidateEvidence(VerdictApproved) == nil {
+		t.Fatal("accepted invocation on legacy input")
+	}
+	r.Requirements[0].Observations[0].Outcome = ""
+	if r.ValidateEvidence(VerdictApproved) == nil {
+		t.Fatal("accepted invocation with no independent comparison")
+	}
+	output := observation
+	output.Kind, output.Quote = "command", "printed evidence"
+	r.Requirements[0].Observations[0] = output
+	if err := r.ValidateEvidence(VerdictApproved); err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []func(*StageCheckObservation){
+		func(o *StageCheckObservation) { o.Ordinal = 1 }, func(o *StageCheckObservation) { o.Ordinal = 0 }, func(o *StageCheckObservation) { o.Ordinal = 3 },
+		func(o *StageCheckObservation) { o.Quote = "receipt=" + r.Commands[0].ReceiptSHA256 }, func(o *StageCheckObservation) { o.Result = "printed success" },
+	} {
+		bad := observation
+		change(&bad)
+		r.Requirements[0].Observations[0] = bad
+		if r.ValidateInvocations(VerdictApproved) == nil {
+			t.Fatalf("accepted changed invocation %+v", bad)
+		}
+	}
+}

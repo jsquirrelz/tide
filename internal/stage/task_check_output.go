@@ -142,10 +142,7 @@ func validateTaskCheckResult(input *TaskCheckInput, e *tidev1.StageTaskCheckExec
 		return fmt.Errorf("completed Task check lacks bounded verdict and checked Git identity")
 	}
 	if out.Verdict != nil {
-		if err := result.ValidateInvocations(out.Verdict.Verdict); err != nil {
-			return err
-		}
-		return dispatch.ValidateStageCheckEvidence(result.Requirements, out.Verdict.Verdict)
+		return result.ValidateEvidence(out.Verdict.Verdict)
 	}
 	return nil
 }

@@ -44,15 +44,18 @@ func SupportedRepairCauses(out dispatch.EnvelopeOut, owner string, paths []strin
 	var reqs []dispatch.StageCheckRequirement
 	var id, commit string
 	if r := out.StageTaskCheck; r != nil {
-		if err := r.ValidateInvocations(out.Verdict.Verdict); err != nil {
+		if err := r.ValidateEvidence(out.Verdict.Verdict); err != nil {
 			return nil, ErrRepairEvidence
 		}
 		id, commit, commands, gate, reqs = r.ID, r.CheckedCommit, slices.Clone(r.Commands), r.IntegrationGateResult, r.Requirements
 	} else {
 		r := out.StageOutcomeCheck
+		if dispatch.ValidateStageCheckEvidence(r.Requirements, out.Verdict.Verdict) != nil {
+			return nil, ErrRepairEvidence
+		}
 		id, commit, commands, gate, reqs = r.ID, r.CheckedCommit, slices.Clone(r.Commands), r.IntegrationGateResult, r.Requirements
 	}
-	if id == "" || out.AttemptID != id || out.Git.HeadSHA != commit || len(commands) == 0 || dispatch.ValidateStageCheckEvidence(reqs, out.Verdict.Verdict) != nil {
+	if id == "" || out.AttemptID != id || out.Git.HeadSHA != commit || len(commands) == 0 {
 		return nil, ErrRepairEvidence
 	}
 	if gate != nil {

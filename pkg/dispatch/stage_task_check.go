@@ -90,6 +90,15 @@ func (c *StageTaskCommandResult) BindInvocation(id, commit string, ordinal int, 
 		CommandDigest(c.Command), c.ExitCode, outputDigest, CommandDigest(c.OutputTail)))
 }
 
+// ValidateEvidence checks the invocation inventory before allowing a
+// requirement observation to cite a process receipt instead of output text.
+func (r *StageTaskCheckResult) ValidateEvidence(verdict Verdict) error {
+	if err := r.ValidateInvocations(verdict); err != nil {
+		return err
+	}
+	return validateCheckEvidence(r.Requirements, verdict, r.CommandDigests != nil)
+}
+
 // ValidateInvocations checks the full inventory before any judgment can drive
 // acceptance or repair. Earlier inputs have no ledger and retain their format.
 func (r *StageTaskCheckResult) ValidateInvocations(verdict Verdict) error {
@@ -113,12 +122,34 @@ func (r *StageTaskCheckResult) ValidateInvocations(verdict Verdict) error {
 	}
 	for _, req := range r.Requirements {
 		for _, o := range req.Observations {
-			if o.Ordinal != 0 && (o.Kind != "command" || o.Ordinal < 1 || o.Ordinal > len(r.Commands)) {
+			if !r.validInvocationObservation(o) {
 				return fmt.Errorf("invalid command observation in %s", req.ID)
 			}
 		}
 	}
 	return nil
+}
+
+func (r *StageTaskCheckResult) validInvocationObservation(o StageCheckObservation) bool {
+	if o.Ordinal == 0 {
+		return o.Kind != stageCheckInvocation
+	}
+	var c StageTaskCommandResult
+	switch {
+	case o.Ordinal >= 1 && o.Ordinal <= len(r.Commands):
+		c = r.Commands[o.Ordinal-1]
+	case o.Ordinal == len(r.Commands)+1 && r.IntegrationGateResult != nil:
+		c = *r.IntegrationGateResult
+	default:
+		return false
+	}
+	if o.Kind == "command" {
+		return true
+	}
+	if o.Kind != stageCheckInvocation || o.Path != "" || o.Quote != "receipt="+c.ReceiptSHA256 {
+		return false
+	}
+	return o.Result == fmt.Sprintf("gate %d command_sha256=%s exit=%d", o.Ordinal, CommandDigest(c.Command), c.ExitCode)
 }
 
 func (r *StageTaskCheckResult) validateInvocation(c StageTaskCommandResult, n int, digest string,

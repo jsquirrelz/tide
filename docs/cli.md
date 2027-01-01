@@ -509,6 +509,15 @@ tide inspect-task task/"$TASK_NAME" --namespace team \
   --tree checked --source src/store.go:42-60
 ```
 
+For Task checks with an invocation ledger, the worker binds each top-level
+command and its exit to its own receipt. Integration has the last ordinal,
+even if its command repeats an earlier one. The verifier uses this record
+to check which command ran. Standard output need only contain text that the
+requirement explicitly asks the program to print. A successful exit alone
+cannot establish nested commands, test coverage or product behavior. Every
+invocation observation requires independent comparison. Earlier receipts
+retain their original format.
+
 Select `base`, `candidate` or `checked`. Only tracked regular text files up
 to 4 MiB and excerpts of up to 200 lines and 64 KiB are available. Treat the
 result as private source. This operator command uses Kubernetes `pods/exec`
