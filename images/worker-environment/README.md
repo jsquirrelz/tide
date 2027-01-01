@@ -30,6 +30,9 @@ Git and sandbox under operator control.
    outside the TIDE checkout. Each role receives a fresh copy with no network,
    no model calls, no running Project and no credentials. The executor uses
    its command tool. The independent gate runs in a separate staged copy.
+   Each probe starts a 600-second test dispatch clock. The normal 120-second
+   executor command ceiling and the verifier's model time reserve apply.
+   Project budgets and runtime policy stay unchanged.
 
        images/worker-environment/qualify.sh "$EXECUTOR_PIN" "$VERIFIER_PIN" \
          "$PROBE_TAR" "$PROBE_SHA256" "$PROBE_COMMAND"

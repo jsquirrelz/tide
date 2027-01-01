@@ -82,7 +82,7 @@ func (env WorkerEnvironments) verifier(project *tidev1.Project, task *tidev1.Tas
 	}
 	if task != nil && task.Spec.DispatchOverride != nil {
 		if image := task.Spec.DispatchOverride.Image; image != "" && image != sub.Image {
-			return "", fmt.Errorf("Task image conflicts with Project worker environment")
+			return "", fmt.Errorf("requested Task image conflicts with Project worker environment")
 		}
 	}
 	return requested, nil

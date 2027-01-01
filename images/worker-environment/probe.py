@@ -34,6 +34,9 @@ def probe(role, command, checksum):
             archive.extractall(source, filter="data")
         os.environ[tools.GATE_COMMAND_ENV] = command
         os.environ["TIDE_WORKTREE_DIR"] = str(source)
+        # Model a bounded qualification dispatch. With no dispatch clock,
+        # the gate tool would instead fall back to its short startup timeout.
+        tools.begin_gate_commands(600)
         if role == "executor":
             result = tools.run_command.invoke({"command": command})
         else:
