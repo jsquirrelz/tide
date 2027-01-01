@@ -30,12 +30,24 @@ Git and sandbox under operator control.
    outside the TIDE checkout. Each role receives a fresh copy with no network,
    no model calls, no running Project and no credentials. The executor uses
    its command tool. The independent gate runs in a separate staged copy.
-   Each probe starts a 600-second test dispatch clock. The normal 120-second
+   By default each probe starts a 600-second test dispatch clock. The normal 120-second
    executor command ceiling and the verifier's model time reserve apply.
    Project budgets and runtime policy stay unchanged.
 
        images/worker-environment/qualify.sh "$EXECUTOR_PIN" "$VERIFIER_PIN" \
          "$PROBE_TAR" "$PROBE_SHA256" "$PROBE_COMMAND"
+
+   For a command declared by the Task plan, append the existing executor
+   wall clock, finish reserve and independent verifier wall clock in seconds.
+   This exercises the executor's first declared gate and the verifier's
+   out-of-band check in independent staged copies. The worker computes its
+   usual time reserves. Supply the effective dispatch settings, including
+   any Task overrides. This mode only proves the declared path. Model-chosen
+   commands remain subject to the 120-second ceiling.
+
+       images/worker-environment/qualify.sh "$EXECUTOR_PIN" "$VERIFIER_PIN" \
+         "$PROBE_TAR" "$PROBE_SHA256" "$PROBE_COMMAND" \
+         "$EXECUTOR_SECONDS" "$FINISH_SECONDS" "$VERIFIER_SECONDS"
 
    Require success from both roles. Retain the input and output digests and
    the qualification log privately. A qualification pass cannot satisfy a
