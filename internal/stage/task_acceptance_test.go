@@ -22,6 +22,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -49,6 +50,22 @@ func candidateCommitFixture(t *testing.T, repo *gogit.Repository, base, job stri
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Model a real executor delta. Preserve unrelated files, including the
+	// original plan, so a draft cannot silently remove undeclared paths.
+	parent, err := repo.CommitObject(plumbing.NewHash(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := parent.Tree()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range old.Entries {
+		if entry.Name != "out.txt" {
+			tree.Entries = append(tree.Entries, entry)
+		}
+	}
+	sort.Sort(object.TreeEntrySorter(tree.Entries))
 	treeHash, err := storeRootObject(ctx, repo, tree)
 	if err != nil {
 		t.Fatal(err)
@@ -110,6 +127,7 @@ func assertTaskAcceptancePipeline(t *testing.T, api client.Client, repo *gogit.R
 		ctx := context.Background()
 		task, integration, verification := settleCandidateFixture(t, api, repo, prerequisite, input, "executor-fixture-job")
 		candidate := integration.CandidateCommit
+		assertDraftReceipt(t, repo, input, task, candidate)
 		if err := repo.Storer.SetReference(plumbing.NewHashReference(plumbing.NewBranchReferenceName(input.Branch), plumbing.NewHash(candidate))); err != nil {
 			t.Fatal(err)
 		}

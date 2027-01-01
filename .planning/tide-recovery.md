@@ -3,7 +3,7 @@
 Deliver in dependency order. Use synthetic fixtures. Existing runs keep their original contracts, charges and approval requirements.
 
 - [x] 1. Classify recovery decisions and separate proposal retention from read-only preview. Prove previews leave no resources behind.
-- [ ] 2. Authenticate draft candidates and checkpoints against their settled origin and the destination base and paths. Reject foreign, stale or incomplete evidence.
+- [x] 2. Authenticate draft candidates and checkpoints against their settled origin and the destination base and paths. Reject foreign, stale or incomplete evidence.
 - [ ] 3. Bind a reviewed draft selection to a replacement plan. Start at the draft, compare the entire change against the accepted base, and require independent verification.
 - [ ] 4. Preserve protected checks, make ownership visible and collect independent evidence for exact integrated commits. Refuse missing or weakened coverage.
 - [ ] 5. Reconsider a disputed check once on new independent evidence. Keep the original judgment and charges, and rerun verification on the exact subject.
