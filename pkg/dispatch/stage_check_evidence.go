@@ -105,7 +105,8 @@ type StageCheckUnobserved struct {
 }
 
 func (o StageCheckObservation) inQuestion() bool {
-	return o.Kind == stageCheckInvocation || o.Differs != "" || o.Kind == stageCheckLoose || o.Kind == stageCheckUntested || o.Kind == stageCheckNotRun
+	return o.Kind == stageCheckInvocation || o.Differs != "" || o.Kind == stageCheckLoose ||
+		o.Kind == stageCheckUntested || o.Kind == stageCheckNotRun
 }
 
 func (o StageCheckObservation) complete(invocations bool) bool {
