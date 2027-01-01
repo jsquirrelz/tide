@@ -94,7 +94,8 @@ const (
 // level name ("task", the only key the manager fills) to the per-level default
 // model identifier. Both are filled at Manager startup from Helm values.
 type ProviderDefaults struct {
-	Endpoints map[string]pkgdispatch.InferenceEndpoint
+	WorkerEnvironments WorkerEnvironments
+	Endpoints          map[string]pkgdispatch.InferenceEndpoint
 
 	// Image is the default subagent image ref. Empty string means
 	// "no Helm default" — caller is responsible for surfacing this

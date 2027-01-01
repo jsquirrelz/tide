@@ -254,6 +254,9 @@ func (r *StageReconciler) stagePlannerInputAt(ctx context.Context, repo *gogit.R
 	if err := r.checkStagePlannerEvidence(ctx, repo, ancestry, inventory, graph); err != nil {
 		return nil, nil, err
 	}
+	if _, err := r.Deps.HelmProviderDefaults.WorkerEnvironments.verifier(ancestry.Project, nil, ""); err != nil {
+		return nil, nil, fmt.Errorf("%w: %v", errStagePlanningHeld, err)
+	}
 	provider := ResolveProvider(ancestry.Project, stagePlannerLevel, r.Deps.HelmProviderDefaults)
 	if !vendorOverrideModelSatisfied(ancestry.Project, stagePlannerLevel, provider.Vendor, r.Deps.HelmProviderDefaults) {
 		return nil, nil, fmt.Errorf("%w: Stage vendor override requires an explicit model", errStagePlanningHeld)

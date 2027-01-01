@@ -34,6 +34,9 @@ func resolveStageTaskRuntime(project *tidev1.Project, task *tidev1.Task, default
 	if project == nil || task == nil || task.Spec.Tidepool != nil || task.Spec.DispatchOverride != nil && *task.Spec.DispatchOverride == (tidev1.DispatchOverride{}) || task.Spec.Rung != "" && task.Spec.Rung != "task" {
 		return empty, "", dispatch.Caps{}, fmt.Errorf("stage Task runtime requires a supported executor shape")
 	}
+	if _, err := defaults.WorkerEnvironments.verifier(project, task, ""); err != nil {
+		return empty, "", dispatch.Caps{}, err
+	}
 	provider := resolveTaskProvider(project, task, defaults)
 	if override := task.Spec.DispatchOverride; (override == nil || override.Model == "") && !vendorOverrideModelSatisfied(project, "task", provider.Vendor, defaults) {
 		return empty, "", dispatch.Caps{}, fmt.Errorf("stage Task vendor requires a matching explicit model")
