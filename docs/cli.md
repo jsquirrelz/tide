@@ -433,6 +433,30 @@ Project, Stages and Tasks that would be deleted. The per-Project subPath on the
 shared `tide-projects` PVC is not removed. This is the one verb that still
 acts on a Project of the removed fixed hierarchy.
 
+#### Retry an initial root planner with `retry-planner`
+
+When `Ready=False` reports `StagePlannerFailed` on the first root attempt,
+inspect the failure and correct its cause. The message gives the exact retry
+command. Check the target first by adding `--dry-run`.
+
+```bash
+tide retry-planner stage/"$STAGE_NAME" --namespace team \
+  --project-uid "$PROJECT_UID" --expected-uid "$STAGE_UID" \
+  --execution-id "$FAILED_PLANNER_ID"
+```
+
+This records one request against the settled execution ID. Repeating the same
+command leaves a single request. The controller checks the original settlement,
+rebuilds the planning input and compares it with the retained input under the
+Project lease. A second attempt targets revision 1 and needs fresh budget
+and capacity. The first receipt and charge stay in history. Normal plan review,
+verification and acceptance still apply. The dry run checks target eligibility
+only. Follow dispatch with `tide watch`.
+
+The command cannot retry an unknown result, a nested Stage, a proposed or
+admitted plan, or a second failure. A request never advances another attempt
+automatically. A failed retry stays parked for review.
+
 ### 3.9 `resume` — release a verification hold
 
 For a Stage Project, run `tide watch my-project --namespace team`. A

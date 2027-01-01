@@ -206,3 +206,18 @@ func TestTideHelmProviderDefaults_AgentIdentityUnset(t *testing.T) {
 		t.Errorf("AgentEmail: got %q, want empty (chart tier unset, NOT defaulted)", got.AgentEmail)
 	}
 }
+
+func TestStagePlannerRequestBudget(t *testing.T) {
+	profiles := map[string]dispatch.InferenceEndpoint{"a": {Protocol: dispatch.ProtocolOpenAIChat}, "b": {Protocol: "anthropic"}}
+	for _, bad := range []string{`null`, `[]`, `{"missing":8000}`, `{"a":0}`, `{"b":8192}`, `{"a":4096,"a":4097}`, `{"a":2097153}`, `{"a":"8000"}`} {
+		if _, err := stagePlannerRequestBytes(bad, profiles); err == nil {
+			t.Errorf("accepted invalid budget %s", bad)
+		}
+	}
+	if got, err := stagePlannerRequestBytes(`{"a":200000}`, profiles); err != nil || len(got) != 1 || got["a"] != 200000 {
+		t.Fatal("incorrect endpoint budget", err)
+	}
+	if got, err := stagePlannerRequestBytes("", profiles); err != nil || got != nil {
+		t.Fatal("non-opted endpoint changed")
+	}
+}

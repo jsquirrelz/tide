@@ -130,3 +130,72 @@ func TestRequestStagePlanChangesFencesTheReviewedPlan(t *testing.T) {
 		})
 	}
 }
+
+func TestPlannerRetryFencesAndReplay(t *testing.T) {
+	project, s, review := stageApprovalFixture()
+	s.Spec.Plan = nil
+	s.Status = tidev1.StageStatus{PlannerExecution: &tidev1.StagePlannerExecution{
+		ID: "failed-id", OwnerUID: review.UID, Attempt: 1, TargetRevision: 1, Settled: true, State: "Failed", SettledCostCents: new(int64(37)),
+		Output: &tidev1.StageArtifactRef{SourceUID: review.UID, ExecutionID: "failed-id"},
+	}}
+	options := operator.PlannerRetryOptions{UID: review.UID, ProjectUID: review.ProjectUID, ExecutionID: "failed-id"}
+	for name, change := range map[string]func(*tidev1.Stage){
+		"running":        func(s *tidev1.Stage) { s.Status.PlannerExecution.State = "Running" },
+		"uncertain":      func(s *tidev1.Stage) { s.Status.PlannerExecution.State = "Unknown" },
+		"unsettled":      func(s *tidev1.Stage) { s.Status.PlannerExecution.Settled = false },
+		"charge":         func(s *tidev1.Stage) { s.Status.PlannerExecution.SettledCostCents = nil },
+		"receipt":        func(s *tidev1.Stage) { s.Status.PlannerExecution.Output = nil },
+		"foreign output": func(s *tidev1.Stage) { s.Status.PlannerExecution.Output.SourceUID = "other" },
+		"exhausted":      func(s *tidev1.Stage) { s.Status.PlannerExecution.Attempt++ },
+		"nested":         func(s *tidev1.Stage) { s.Spec.ParentRef.Kind = "Stage" },
+		"admitted":       func(s *tidev1.Stage) { s.Status.AdmittedRevision = &tidev1.StageAdmissionRecord{} },
+		"pending":        func(s *tidev1.Stage) { s.Status.PendingRevision = &tidev1.StageAdmissionRecord{} },
+		"proposed":       func(s *tidev1.Stage) { s.Spec.Plan = &tidev1.StagePlanBinding{} },
+	} {
+		other := s.DeepCopy()
+		change(other)
+		if stageadmission.PlannerRetryEligible(other, options.ExecutionID) {
+			t.Errorf("allowed %s", name)
+		}
+	}
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithStatusSubresource(&tidev1.Stage{}).WithObjects(project, s).Build()
+	run := func(o operator.PlannerRetryOptions) error {
+		return operator.RequestPlannerRetry(t.Context(), c, s.Namespace, "stage/"+s.Name, o)
+	}
+	for _, field := range []string{"UID", "Project", "execution"} {
+		stale := options
+		switch field {
+		case "UID":
+			stale.UID = "other"
+		case "Project":
+			stale.ProjectUID = "other"
+		case "execution":
+			stale.ExecutionID = "other"
+		}
+		if run(stale) == nil {
+			t.Fatal("accepted stale", field)
+		}
+	}
+	read := func() *tidev1.Stage {
+		current := new(tidev1.Stage)
+		if err := c.Get(t.Context(), client.ObjectKeyFromObject(s), current); err != nil {
+			t.Fatal(err)
+		}
+		return current
+	}
+	options.DryRun = true
+	if err := run(options); err != nil || read().ResourceVersion != s.ResourceVersion {
+		t.Fatal("dry run changed Stage", err)
+	}
+	options.DryRun = false
+	if err := run(options); err != nil {
+		t.Fatal(err)
+	}
+	after := read()
+	if after.Annotations[stageadmission.RetryPlannerAnnotation] != options.ExecutionID || after.Status.PlannerExecution.ID != options.ExecutionID {
+		t.Fatal("wrong receipt")
+	}
+	if err := run(options); err != nil || read().ResourceVersion != after.ResourceVersion {
+		t.Fatal("duplicate write", err)
+	}
+}

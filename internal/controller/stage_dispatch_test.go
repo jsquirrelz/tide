@@ -481,7 +481,7 @@ func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scop
 	wantState, wantCents, wantUnknown := stageExecutionCompleted, int64(37), int64(0)
 	if scenario == "terminal missing output" || scenario == "terminal invalid output" {
 		wantState, wantCents, wantUnknown = stageExecutionFailed, 250, 1
-		expectPlannerFailureParked(ctx, r, observed, "delete the Project and apply it again")
+		expectPlannerFailureParked(ctx, r, observed, "tide retry-planner stage/")
 	}
 	Expect(observed.Status.PlannerExecution.State).To(Equal(wantState))
 	Expect(observed.Status.PlannerExecution.Settled).To(BeTrue())
@@ -562,6 +562,59 @@ func assertStagePlannerDispatchAPI(ctx context.Context, r *StageReconciler, scop
 	}
 	Expect(project.Annotations[budget.StageBypassClaimAnnotation]).To(BeEmpty())
 	Expect(r.Deps.Reservations.TotalReservedForProject(project)).To(BeZero())
+	if scenario == "terminal invalid output" {
+		failed := observed.DeepCopy()
+		original := observed.DeepCopy()
+		annotations := observed.GetAnnotations()
+		if annotations == nil {
+			annotations = map[string]string{}
+		}
+		annotations["tideproject.k8s/retry-planner"] = failed.Status.PlannerExecution.ID
+		observed.SetAnnotations(annotations)
+		Expect(k8sClient.Patch(ctx, observed, client.MergeFrom(original))).To(Succeed())
+		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(observed)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(observed), observed)).To(Succeed())
+		// The first attempt used this fixture's one-time budget bypass.
+		// Its 250 cent charge already exceeds the synthetic 200 cent cap.
+		Expect(observed.Status.PlannerExecution).To(Equal(failed.Status.PlannerExecution))
+		Expect(meta.FindStatusCondition(observed.Status.Conditions, stageWaitingCondition).Reason).To(Equal("PlanningHeld"))
+		project.Spec.Budget.AbsoluteCapCents = 1000
+		Expect(k8sClient.Update(ctx, project)).To(Succeed())
+		r.Deps.SigningKey = key
+		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(observed)})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(observed), observed)).To(Succeed())
+		next := observed.Status.PlannerExecution
+		Expect(next.Attempt).To(Equal(int32(2)), "conditions: %+v", observed.Status.Conditions)
+		Expect(next.ID).NotTo(Equal(failed.Status.PlannerExecution.ID))
+		Expect(next.TargetRevision).To(Equal(int64(1)))
+		Expect(next.Input).To(Equal(failed.Status.PlannerExecution.Input))
+		Expect(next.State).To(Equal("Requested"))
+		Expect(observed.Spec).To(Equal(failed.Spec))
+		Expect(observed.Status.AdmittedRevision).To(BeNil())
+		_, archived, err := stageadmission.ReadPlannerExecutionSettlement(ctx, repo, failed)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(archived).To(Equal(plannerArchive))
+		// The retry annotation is still present on every read. Normal
+		// dispatch must create only the second Job and reserve it once.
+		retry, retryJob, dispatchErr := reconcileDispatch()
+		Expect(dispatchErr).NotTo(HaveOccurred())
+		defer func() {
+			Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, retryJob, client.PropagationPolicy(metav1.DeletePropagationBackground), client.Preconditions{UID: &retryJob.UID}))).To(Succeed())
+		}()
+		Expect(retryJob.UID).NotTo(Equal(retained.UID))
+		Expect(retry.Status.PlannerExecution.ID).To(Equal(next.ID))
+		Expect(*retryJob.Spec.Suspend).To(BeFalse())
+		replay, sameJob, dispatchErr := reconcileDispatch()
+		Expect(dispatchErr).NotTo(HaveOccurred())
+		Expect(replay.Status.PlannerExecution).To(Equal(retry.Status.PlannerExecution))
+		Expect(sameJob.UID).To(Equal(retryJob.UID))
+		Expect(fault.calls).To(Equal(2))
+		Expect(r.Deps.Reservations.TotalReservedForProject(project)).To(Equal(int64(250)))
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(project), project)).To(Succeed())
+		Expect(project.Status.Budget.CostSpentCents).To(Equal(wantCents))
+	}
 }
 
 // Qualify the pending hold, then verify the committed nested seal before cleanup.

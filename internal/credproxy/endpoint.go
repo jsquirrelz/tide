@@ -73,8 +73,8 @@ func (p *Proxy) enforceEndpointRequest(w http.ResponseWriter, r *http.Request, p
 		http.Error(w, "forbidden: endpoint route not allowed", http.StatusForbidden)
 		return false
 	}
-	raw, err := io.ReadAll(io.LimitReader(r.Body, 2*1024*1024+1))
-	if err != nil || len(raw) > 2*1024*1024 {
+	raw, err := io.ReadAll(io.LimitReader(r.Body, endpointRequestLimit+1))
+	if err != nil || len(raw) > endpointRequestLimit {
 		http.Error(w, "inference request exceeds limit", http.StatusRequestEntityTooLarge)
 		return false
 	}
@@ -111,6 +111,13 @@ func (p *Proxy) enforceEndpointRequest(w http.ResponseWriter, r *http.Request, p
 	if err != nil {
 		http.Error(w, "invalid inference request", 400)
 		return false
+	}
+	if p.PlannerRequestBytes > 0 && e.Protocol == dispatch.ProtocolOpenAIChat {
+		raw, err = boundPlannerChat(raw, p.PlannerRequestBytes)
+		if err != nil {
+			http.Error(w, "planner request could not fit the configured window after omitting repository results", http.StatusRequestEntityTooLarge)
+			return false
+		}
 	}
 	r.Body = io.NopCloser(bytes.NewReader(raw))
 	r.ContentLength = int64(len(raw))

@@ -517,3 +517,45 @@ func (r *StageReconciler) stageRoundConfig(project *tidev1.Project, policy stage
 	}
 	return round, nil
 }
+
+// retryInitialPlanner uses the original immutable input. The intent writer
+// rebuilds and compares it under the admission lease, including the worker,
+// limits, policy and planning base. The normal dispatcher still owns every
+// reservation, hold and Job. No plan, approval or charge is carried forward.
+func (r *StageReconciler) retryInitialPlanner(ctx context.Context, scope *tidev1.Stage) (ctrl.Result, error) {
+	if !r.StageAdmissionEnabled || !r.PlannerDispatchEnabled {
+		return ctrl.Result{}, stageadmission.Wait("PlannerDispatchDisabled", 30*time.Second, errors.New("planner retry waits for Stage admission and dispatch"))
+	}
+	ancestry, err := stageadmission.ReadAncestry(ctx, r.APIReader, scope)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	lease, err := acquireStageWork(ctx, "planner-preparation", r.APIReader, r.Client, ancestry.Project)
+	if err != nil {
+		return stagePlannerIntentResult(err)
+	}
+	err = lease.Run(ctx, func(workCtx context.Context) error {
+		repo, err := r.stageRepository(scope)
+		if err != nil {
+			return err
+		}
+		if ancestry.Project.Status.Budget.PendingUsage != nil {
+			return stageadmission.Wait("PlanningHeld", 30*time.Second, errors.New("planner retry waits for pending accounting"))
+		}
+		if _, _, err = stageadmission.ReadPlannerExecutionSettlement(workCtx, repo, scope); err != nil {
+			return err
+		}
+		original, err := stageadmission.ReadPlannerExecutionInput(workCtx, repo, scope)
+		if err != nil {
+			return err
+		}
+		requested := metav1.NewTime(time.Now().UTC().Truncate(time.Second))
+		writer := r.stageIntentWriter(repo, ancestry.Project, lease, requested.Time)
+		_, err = writer.Ensure(workCtx, scope, original, scope.Status.PlannerExecution.Attempt+1, requested)
+		return err
+	})
+	if err != nil {
+		return stagePlannerIntentResult(err)
+	}
+	return ctrl.Result{RequeueAfter: time.Second}, nil
+}
