@@ -40,7 +40,7 @@ type stageRescopeOptions struct {
 	stageRevisionOptions
 	ToRevision                                           int64
 	Mode, Reason, RequestID, Replacement, ReplacementRef string
-	Force, DryRun, AllowStranded                         bool
+	Force, DryRun, Prepare, AllowStranded                bool
 }
 
 // stageProposalTimeout outlasts the fetch Job's own deadline.
@@ -59,11 +59,12 @@ func (o *stageRescopeOptions) flags(c *cobra.Command) {
 	flags.StringVar(&o.ReplacementRef, "replacement-ref", "",
 		"refs/heads/ branch on the Project remote holding the replacement commit; "+
 			"the manager retains that commit without moving the integration branch")
+	flags.BoolVar(&o.Prepare, "prepare", false, "Retain the proposal on the Project without replacing the Stage")
 	flags.BoolVar(&o.Force, "force", false, "Confirm replacement of this branch")
 	flags.BoolVar(&o.DryRun, "dry-run", false, "Validate and preview affected scopes without writing")
 	flags.BoolVar(&o.AllowStranded, "allow-stranded", false,
 		"Accept that dependent Stages which wait with a supplied plan stop for good")
-	c.MarkFlagsMutuallyExclusive("force", "dry-run")
+	c.MarkFlagsMutuallyExclusive("force", "dry-run", "prepare")
 }
 
 // consumerAdvice says what a rescope means for a Stage or Task that depends on
@@ -137,7 +138,7 @@ func (o stageRescopeOptions) replacementProposal(commit string) (*stage.RescopeP
 
 func (o stageRescopeOptions) retainReplacement(ctx context.Context, c client.Client, project client.ObjectKey,
 	proposal *stage.RescopeProposalRequest, out io.Writer) error {
-	if proposal == nil {
+	if proposal == nil || o.DryRun {
 		return nil
 	}
 	wait, cancel := context.WithTimeout(ctx, stageProposalTimeout)
@@ -152,9 +153,9 @@ func (o stageRescopeOptions) retainReplacement(ctx context.Context, c client.Cli
 func (o stageRescopeOptions) run(cmd *cobra.Command, target string) error {
 	name := strings.TrimPrefix(target, "stage/")
 	if len(validation.IsDNS1123Subdomain(name)) != 0 || o.UID == "" || o.ProjectUID == "" ||
-		o.Generation < 1 || o.Revision < 1 || !operator.ApprovalDigest(o.Digest) || !o.Force && !o.DryRun {
+		o.Generation < 1 || o.Revision < 1 || !operator.ApprovalDigest(o.Digest) || !o.Force && !o.DryRun && !o.Prepare {
 		return fmt.Errorf("tide: Stage rescope requires stage/name, --expected-uid, --project-uid, " +
-			"--generation, --revision, --digest and either --dry-run or --force")
+			"--generation, --revision, --digest and one of --prepare, --dry-run or --force")
 	}
 	req := &tidev1.StageRescope{RequestID: o.RequestID,
 		From:       tidev1.StageRevisionKey{Revision: o.Revision, PlanDigest: o.Digest},
@@ -165,6 +166,10 @@ func (o stageRescopeOptions) run(cmd *cobra.Command, target string) error {
 	proposal, err := o.replacementProposal(req.Replacement.Commit)
 	if err != nil {
 		return err
+	}
+	if o.Prepare && (proposal == nil || req.Replacement.SourceUID != o.ProjectUID ||
+		!operator.ApprovalDigest(req.Replacement.SHA256)) {
+		return fmt.Errorf("--prepare requires --replacement-ref and a pinned replacement owned by this Project")
 	}
 	ns, err := resolveNamespace()
 	if err != nil {
@@ -204,6 +209,12 @@ func (o stageRescopeOptions) rescopeStage(ctx context.Context, c client.Client, 
 	projectKey := client.ObjectKey{Namespace: ns, Name: scope.Spec.ProjectRef.Name}
 	if err := o.retainReplacement(ctx, c, projectKey, proposal, out); err != nil {
 		return err
+	}
+	if o.Prepare {
+		return nil
+	}
+	if o.DryRun && proposal != nil {
+		fmt.Fprintln(out, "Preview skips remote fetches. Use --prepare first for a new proposal.")
 	}
 	var preview *tidev1.Stage
 	var branch *stage.ProjectInventory

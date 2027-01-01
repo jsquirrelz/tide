@@ -975,6 +975,10 @@ class Flow(qualify.Qualification):
                 '--request-id', request, '--mode', mode, '--reason', reason, '--replacement', json.dumps(replacement, separators=(',', ':'))]
         if replacement_ref:
             args += ['--replacement-ref', replacement_ref]
+            prepared = self.tide_output(*args, '--prepare')
+            if prepared[0]:
+                return dict(preview=dict(exit=prepared[0], output=prepared[1][-2000:]),
+                            force=dict(exit=None, output='not attempted'), fromRevision=key['revision'])
         preview = self.tide_output(*args, '--dry-run')
         applied = self.tide_output(*args, '--force') if preview[0] == 0 else (None, 'not attempted')
         return dict(preview=dict(exit=preview[0], output=preview[1][-2000:]), force=dict(exit=applied[0], output=applied[1][-2000:]),

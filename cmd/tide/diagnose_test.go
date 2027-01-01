@@ -48,3 +48,12 @@ func TestDiagnoseTask(t *testing.T) {
 		})
 	}
 }
+
+func TestDiagnoseCullWinsOverExhaustion(t *testing.T) {
+	task := &tidev1.Task{}
+	task.Spec.Culled = &tidev1.CullMarker{}
+	task.Status.StageExecution = &tidev1.StageTaskExecution{State: "Failed", Settled: true, Attempt: 3, Output: &tidev1.StageArtifactRef{}}
+	if d := diagnoseTask(task, 3); d.Current != tidev1.ConditionCulled || strings.Contains(d.Next, "retry") {
+		t.Fatalf("%+v", d)
+	}
+}

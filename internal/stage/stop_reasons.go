@@ -67,7 +67,7 @@ func StopOf(reason string) Stop {
 		StagePlannerFailedReason, StagePlannerUnknownReason, StageOutcomeFailedReason, StageOutcomeUnknownReason, StageRepairExhaustedReason,
 		PlanRefusedReason, NoApprovedProposalReason, RootManifestRefusedReason, VerificationLoopExhaustedReason:
 		return StopFailed
-	case ApprovalRequiredReason, PlanOutdatedReason, StageRepairApprovalRequiredReason, VerificationBlocked, tidev1.ConditionCulled,
+	case "StageRepairHeld", "RepairEvidenceHeld", ApprovalRequiredReason, PlanOutdatedReason, StageRepairApprovalRequiredReason, VerificationBlocked, tidev1.ConditionCulled,
 		ProjectCapacityExceeded, ProjectGraphEdgeLimitExceeded, PendingChildCollisionReason, PlanInputsChangedReason:
 		return StopHeld
 	}

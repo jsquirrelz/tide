@@ -22,7 +22,6 @@ import (
 	"fmt"
 	"io"
 	"sort"
-	"strings"
 
 	tidev1 "github.com/jsquirrelz/tide/api/v1alpha3"
 	"github.com/jsquirrelz/tide/internal/stage"
@@ -33,12 +32,14 @@ import (
 )
 
 type diagnosis struct {
-	Scope    string   `json:"scope"`
-	Owner    string   `json:"owner,omitempty"`
-	History  string   `json:"history,omitempty"`
-	Current  string   `json:"current"`
-	Evidence []string `json:"evidence,omitempty"`
-	Next     string   `json:"next,omitempty"`
+	Dispatch  int32    `json:"dispatch,omitempty"`
+	WorkLimit int32    `json:"workLimit,omitempty"`
+	Scope     string   `json:"scope"`
+	Owner     string   `json:"owner,omitempty"`
+	History   string   `json:"history,omitempty"`
+	Current   string   `json:"current"`
+	Evidence  []string `json:"evidence,omitempty"`
+	Next      string   `json:"next,omitempty"`
 }
 
 func newDiagnoseCmd() *cobra.Command {
@@ -99,6 +100,9 @@ func diagnose(ctx context.Context, reader client.Reader, key client.ObjectKey, f
 			if _, err := fmt.Fprintf(w, "%s %s  %s  %s\n", row.Scope, row.Owner, row.Current, row.History); err != nil {
 				return err
 			}
+			if row.Dispatch > 0 {
+				fmt.Fprintf(w, "  Dispatch %d, work limit %d\n", row.Dispatch, row.WorkLimit)
+			}
 			for _, line := range append(row.Evidence, row.Next) {
 				if line != "" {
 					if _, err := fmt.Fprintln(w, "  "+line); err != nil {
@@ -133,21 +137,10 @@ func diagnoseTask(t *tidev1.Task, limit int32) diagnosis {
 		d.addEvidence(c.ID, c.Output)
 	}
 	d.observeTask(t)
-	switch {
-	case e != nil && e.ActivationExpired:
-		d.Current = "ActivationExpired"
-		d.Next = "Confirm the original Job never started and inspect the retained input before replacement"
-	case d.Current == stage.VerificationBlocked || d.Current == "RepairEvidenceHeld":
-		d.Next = "Review the disputed requirement with its owner before authorizing changes"
-	case c != nil && c.Settled && c.Output == nil || e != nil && e.Settled && e.Output == nil:
-		d.Current = "MissingEvidence"
-		d.Next = "Inspect the stopped Job and recover its original output before retrying"
-	case strings.Contains(d.Current, "Exhausted") || e != nil && e.Settled && e.Attempt >= limit &&
-		(e.State == "Failed" || d.Current == stage.TaskCheckRepairableReason):
-		d.Current += " (attempts exhausted)"
-		d.Next = "Inspect the last receipt and preview a rescope of the owning Stage"
-	case d.Current == "JobSuspended" || d.Current == "JobStartPending":
-		d.Next = "Waiting for activation. Check capacity before retrying"
+	d.Current, d.Next = stage.TaskRecoveryAdvice(t, d.Current, limit)
+	d.WorkLimit = limit
+	if e != nil {
+		d.Dispatch = e.Attempt
 	}
 	return d
 }
@@ -169,6 +162,10 @@ func diagnoseStage(s *tidev1.Stage) diagnosis {
 	}
 	if r := s.Status.Rescope; r != nil && r.State != "Complete" {
 		d.Current = fmt.Sprintf("rescope r%d -> r%d %s", r.From.Revision, r.ToRevision, r.State)
+	}
+	switch d.Current {
+	case "StageRepairHeld", "RepairEvidenceHeld", stage.StageRepairApprovalRequiredReason, stage.VerificationBlocked:
+		d.Next = "Review the original verification evidence, remaining limits and plan ownership before replacing work."
 	}
 	if a := s.Status.AdmittedRevision; a != nil && stage.StopOf(d.Current) == stage.StopFailed {
 		d.Next = fmt.Sprintf("tide rescope stage/%s -n %s --expected-uid %s --project-uid %s "+

@@ -486,3 +486,18 @@ func TestRescopeRefusesNonStageTargetsBeforeClient(t *testing.T) {
 		}
 	}
 }
+
+func TestRescopeDryRunNeverRetainsProposal(t *testing.T) {
+	p := &tidev1.Project{ObjectMeta: metav1.ObjectMeta{Name: "p", Namespace: "ns", UID: "u"}}
+	api := fake.NewClientBuilder().WithScheme(scheme).WithObjects(p).WithInterceptorFuncs(interceptor.Funcs{
+		Patch: func(context.Context, client.WithWatch, client.Object, client.Patch, ...client.PatchOption) error {
+			t.Fatal("preview tried to persist a proposal")
+			return nil
+		},
+	}).Build()
+	opts := stageRescopeOptions{DryRun: true, stageRevisionOptions: stageRevisionOptions{ProjectUID: "u"}}
+	req := &stage.RescopeProposalRequest{RemoteRef: "refs/heads/replace", Commit: strings.Repeat("a", 40)}
+	if err := opts.retainReplacement(t.Context(), api, client.ObjectKeyFromObject(p), req, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+}
