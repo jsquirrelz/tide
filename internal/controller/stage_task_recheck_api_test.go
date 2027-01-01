@@ -413,6 +413,10 @@ func fixtureStageTaskCheckMerge(root string, task *tidev1.Task, check dispatch.S
 
 func fixtureStageTaskCheckTransportFailure(root string, task *tidev1.Task, job *batchv1.Job, check dispatch.StageTaskCheckContext, unknown bool) {
 	checkpoint := fixtureStageTaskCheckMerge(root, task, check)
+	fixtureTaskCheckFailureAt(task, job, check, checkpoint, root, unknown)
+}
+
+func fixtureTaskCheckFailureAt(task *tidev1.Task, job *batchv1.Job, check dispatch.StageTaskCheckContext, checkpoint plumbing.Hash, root string, unknown bool) {
 	// A checker that stopped by itself is repeated like one that lost its provider.
 	cause := dispatch.TaskCheckInferenceTransport
 	if unknown {

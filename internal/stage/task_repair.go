@@ -268,6 +268,9 @@ func rejectedTaskRepair(ctx context.Context, repo *gogit.Repository, prior *tide
 	if out.Verdict == nil || (out.Verdict.Verdict != dispatch.VerdictRepairable && out.Verdict.Verdict != dispatch.VerdictBlocked) || out.StageTaskCheck == nil {
 		return nil, fmt.Errorf("%w: check %s does not ask for changes", ErrTaskNotRepairable, check.ID)
 	}
+	if err := source.allowAfterCheck(ctx, repo, prior); err != nil {
+		return nil, err
+	}
 	if executed.Git == nil || executed.Git.HeadSHA != out.StageTaskCheck.CandidateCommit {
 		return nil, fmt.Errorf("task repair candidate differs from the checked one")
 	}
@@ -485,6 +488,20 @@ func validateTaskInputRepair(input *TaskInput) error {
 		if strings.TrimSpace(finding.Summary) == "" || len(finding.Summary) > maxBytes || !utf8.ValidString(finding.Summary) {
 			return fmt.Errorf("invalid Task repair finding")
 		}
+	}
+	return nil
+}
+
+func (s TaskRepairSource) allowAfterCheck(ctx context.Context, repo *gogit.Repository, prior *tidev1.Task) error {
+	if s.version != 0 || prior.Status.StageCheckExecution.Attempt <= 1 {
+		return nil
+	}
+	in, err := ReadTaskCheckExecutionInput(ctx, repo, prior)
+	if err != nil {
+		return err
+	}
+	if in.IsChallenge() {
+		return fmt.Errorf("%w: independent challenge ended without approval", ErrTaskNotRepairable)
 	}
 	return nil
 }

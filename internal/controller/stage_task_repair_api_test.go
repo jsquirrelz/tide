@@ -46,9 +46,13 @@ import (
 )
 
 const (
-	taskDisputeScenario    = "Task repair after dispute"
-	taskCheckpointScenario = "Task repair from a checkpoint"
-	taskExhaustedScenario  = "Task repair exhausted"
+	taskChallengeScenario   = "Task repair challenge"
+	taskChallengeStop       = "Task repair challenge stopped"
+	taskChallengeRepairable = "Task repair challenge repairable"
+	taskChallengeFailed     = "Task repair challenge failed"
+	taskDisputeScenario     = "Task repair after dispute"
+	taskCheckpointScenario  = "Task repair from a checkpoint"
+	taskExhaustedScenario   = "Task repair exhausted"
 )
 
 // taskAttempts drives the executor attempts of one Task and their checks.
@@ -332,7 +336,7 @@ func assertStageTaskRepairAPI(ctx context.Context, parent *StageReconciler, tr *
 	run := &taskAttempts{parent: parent, tr: tr, project: project, work: work, repo: repo, reconcile: reconcile}
 	until, started := run.until, func(attempt int32) *batchv1.Job { GinkgoHelper(); return run.started(ctx, attempt) }
 	switch project.Annotations["test.tideproject.k8s/task-repair"] {
-	case taskDisputeScenario:
+	case taskDisputeScenario, taskChallengeScenario, taskChallengeStop, taskChallengeRepairable, taskChallengeFailed:
 		run.repairDispute(ctx, dependent, fault)
 		return
 	case taskCheckpointScenario:
@@ -491,6 +495,10 @@ func (a *taskAttempts) repairDispute(ctx context.Context, dependent *tidev1.Task
 	Expect(a.reconcile(dependent)).To(Succeed())
 	Expect(dependent.Status.StageExecution).To(BeNil())
 	finishStageExecutorFixture(ctx, a.parent, a.project, w, second)
+	if a.project.Annotations["test.tideproject.k8s/task-repair"] != taskDisputeScenario {
+		a.challenge(ctx, dependent)
+		return
+	}
 	a.check(ctx, 2, base, dispatch.VerdictApproved)
 	Expect(w.Status.StageCheckExecution.ID).NotTo(Equal(old.ID))
 	a.until("acceptance", func() bool { return stageadmission.TaskAcceptancePublished(w) })
@@ -506,4 +514,132 @@ func (a *taskAttempts) repairDispute(ctx context.Context, dependent *tidev1.Task
 	Expect(a.reconcile(w)).To(Succeed())
 	Expect(w.Status.StageExecution.Attempt).To(Equal(int32(2)))
 	a.release(ctx, dependent)
+}
+
+func (a *taskAttempts) challenge(ctx context.Context, dependent *tidev1.Task) {
+	GinkgoHelper()
+	w := a.work
+	a.until("second candidate check", func() bool {
+		e := stageadmission.CurrentTaskCheck(w)
+		return e != nil && e.State == stageExecutionRunning
+	})
+	check := w.Status.StageCheckExecution
+	Expect(check.Attempt).To(Equal(int32(2)))
+	input, err := stageadmission.ReadTaskCheckExecutionInput(ctx, a.repo, w)
+	Expect(err).NotTo(HaveOccurred())
+	env, err := input.Envelope(check)
+	Expect(err).NotTo(HaveOccurred())
+	point := fixtureStageTaskCheckMerge(a.parent.WorkspaceRoot, w, *env.StageTaskCheck)
+	fixtureStageTaskCheckTerminalOutput(a.parent.WorkspaceRoot, w, a.job(ctx, check.JobName), *env.StageTaskCheck, point.String(), dispatch.VerdictBlocked)
+	a.until("second blocked verdict", func() bool { return verificationBlocked(w.Status.Conditions) && w.Status.StageCheckExecution.Settled })
+	old := w.Status.StageCheckExecution.DeepCopy()
+	ref := w.Spec.StageRef
+	target := stageadmission.VerificationTarget{ProjectUID: string(a.project.UID), UID: string(w.UID), StageUID: ref.UID, Revision: ref.Revision, Digest: ref.PlanDigest, ExecutionID: old.ID}
+	loc := stageadmission.SourceRange{Path: "out.txt", Start: 1, End: 1}
+	req := stageadmission.TaskChallenge{Target: target, OutputSHA256: old.Output.SHA256, Checkpoint: point.String(), Commands: []int{1}, Locations: []stageadmission.SourceRange{loc}}
+	q := stageadmission.TaskInspection{Namespace: w.Namespace, Task: w.Name, Target: target, OutputSHA256: old.Output.SHA256, Tree: "checked", Source: &loc}
+	ev, err := stageadmission.InspectTask(ctx, k8sClient, a.repo, q)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(ev.Source.Text).To(Equal("fixture produced Task output\n"))
+	q.Source, q.Challenge = nil, &req
+	ev, err = stageadmission.InspectTask(ctx, k8sClient, a.repo, q)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(ev.Proof).To(HaveLen(2))
+	for _, mutate := range []func(*stageadmission.TaskInspection){
+		func(s *stageadmission.TaskInspection) { s.Target.ProjectUID = "other" },
+		func(s *stageadmission.TaskInspection) { s.OutputSHA256 = strings.Repeat("1", 64) },
+		func(s *stageadmission.TaskInspection) { s.Target.ExecutionID = "other" },
+		func(s *stageadmission.TaskInspection) { s.Challenge.Checkpoint = input.CandidateCommit },
+		func(s *stageadmission.TaskInspection) { s.Challenge.Commands = []int{18} },
+	} {
+		stale, copyRequest := q, req
+		stale.Challenge = &copyRequest
+		mutate(&stale)
+		_, err := stageadmission.InspectTask(ctx, k8sClient, a.repo, stale)
+		Expect(err).To(HaveOccurred())
+	}
+
+	request := func(d stageadmission.TaskChallenge, dry bool) error {
+		return stageadmission.RequestTaskChallenge(ctx, k8sClient, client.ObjectKeyFromObject(w), d, dry)
+	}
+	before := w.ResourceVersion
+	Expect(request(req, true)).To(Succeed())
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(w), w)).To(Succeed())
+	Expect(w.ResourceVersion).To(Equal(before))
+	Expect(request(req, false)).To(Succeed())
+	Expect(request(req, false)).To(Succeed())
+	conflict := req
+	conflict.Locations = nil
+	Expect(request(conflict, false)).To(HaveOccurred())
+	Expect(a.reconcile(w)).To(Succeed())
+	Expect(w.Status.StageCheckExecution).To(Equal(old))
+	Expect(verificationBlocked(w.Status.Conditions)).To(BeTrue())
+	Expect(stageadmission.ResumeVerification(ctx, k8sClient, w, target)).To(Succeed())
+	a.restart()
+	a.until("same checkpoint independent review", func() bool {
+		return w.Status.StageCheckExecution.Attempt == 3 && w.Status.StageCheckExecution.State == stageExecutionRunning
+	})
+	review := w.Status.StageCheckExecution
+	job := a.job(ctx, review.JobName)
+	next, err := stageadmission.ReadTaskCheckExecutionInput(ctx, a.repo, w)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(next.Review.Challenge).To(Equal(&req))
+	Expect(next.Review.Proof).To(Equal(ev.Proof))
+	Expect(next.CandidateCommit).To(Equal(input.CandidateCommit))
+	Expect(next.Image).To(Equal(input.Image))
+	Expect(next.Provider).To(Equal(input.Provider))
+	actual, err := next.Envelope(review)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(actual.Verify).To(Equal(env.Verify))
+	Expect(actual.Prompt).To(ContainSubstring("source \"out.txt\" lines 1-1"))
+	Expect(actual.Prompt).NotTo(ContainSubstring("untrusted suggestion"))
+	Expect(taskJobCheckout(job)).To(ContainElement("--review-source=" + old.ID))
+	Expect(request(req, false)).To(HaveOccurred())
+	Expect(a.reconcile(dependent)).To(Succeed())
+	Expect(dependent.Status.StageExecution).To(BeNil())
+	refName := plumbing.ReferenceName("refs/tide/task-checkpoints/" + old.ID)
+	Expect(a.repo.Storer.SetReference(plumbing.NewHashReference(refName, plumbing.NewHash(input.CandidateCommit)))).To(Succeed())
+	_, err = stageadmission.ReadTaskCheckExecutionInput(ctx, a.repo, w)
+	Expect(err).To(HaveOccurred())
+	Expect(a.repo.Storer.SetReference(plumbing.NewHashReference(refName, point))).To(Succeed())
+	Expect(a.repo.Storer.SetReference(plumbing.NewHashReference(plumbing.ReferenceName("refs/tide/task-checkpoints/"+review.ID), point))).To(Succeed())
+	verdict := dispatch.VerdictApproved
+	scenario := a.project.Annotations["test.tideproject.k8s/task-repair"]
+	switch scenario {
+	case taskChallengeStop, taskChallengeFailed:
+		verdict = dispatch.VerdictBlocked
+	case taskChallengeRepairable:
+		verdict = dispatch.VerdictRepairable
+	}
+	if scenario == taskChallengeFailed {
+		fixtureTaskCheckFailureAt(w, job, *actual.StageTaskCheck, point, a.parent.WorkspaceRoot, false)
+	} else {
+		fixtureStageTaskCheckTerminalOutput(a.parent.WorkspaceRoot, w, job, *actual.StageTaskCheck, point.String(), verdict)
+	}
+	a.restart()
+	if verdict == dispatch.VerdictApproved {
+		a.until("independent approval", func() bool { return stageadmission.TaskAcceptancePublished(w) })
+		_, record, err := stageadmission.VerifyAcceptedTask(ctx, k8sClient, a.repo, w)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(record.Execution.Attempt).To(Equal(int32(2)))
+		Expect(w.Status.LoopStatus.CostCents).To(Equal(int64(2*41 + 3*13)))
+		a.release(ctx, dependent)
+		return
+	}
+	a.until("second negative verdict", func() bool {
+		if scenario == taskChallengeFailed {
+			condition := meta.FindStatusCondition(w.Status.Conditions, "StageCheckReady")
+			return condition != nil && condition.Reason == stageadmission.TaskCheckFailedReason && w.Status.StageCheckExecution.Settled
+		}
+		return (verdict == dispatch.VerdictRepairable || verificationBlocked(w.Status.Conditions)) && w.Status.StageCheckExecution.Settled
+	})
+	Expect(request(req, false)).To(HaveOccurred())
+	for range 2 {
+		Expect(a.reconcile(w)).To(Succeed())
+	}
+	Expect(w.Status.StageCheckExecution.ID).To(Equal(review.ID))
+	Expect(stageadmission.TaskAcceptancePublished(w)).To(BeFalse())
+	Expect(w.Status.StageExecution.Attempt).To(Equal(int32(2)))
+	Expect(a.reconcile(dependent)).To(Succeed())
+	Expect(dependent.Status.StageExecution).To(BeNil())
 }

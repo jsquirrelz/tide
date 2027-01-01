@@ -41,6 +41,8 @@ func registerSubcommands(root *cobra.Command) {
 	root.AddCommand(newRequestChangesCmd())
 	root.AddCommand(newRetryPlannerCmd())
 	root.AddCommand(newRepairTaskCmd())
+	root.AddCommand(newTaskInspectionCmd(false))
+	root.AddCommand(newTaskInspectionCmd(true))
 	root.AddCommand(newRejectCmd())
 	root.AddCommand(newCancelCmd())
 	root.AddCommand(newResumeCmd())

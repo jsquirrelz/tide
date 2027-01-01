@@ -70,6 +70,7 @@ func (r *TaskReconciler) reconcileStageTaskAcceptance(ctx context.Context, task 
 	case dispatch.VerdictBlocked:
 		if r.StageTaskDispatchEnabled {
 			review, err = stageadmission.ReviewRequested(repo, e)
+			review = review || stageadmission.ChallengeRequested(task)
 			if err != nil {
 				return true, result, err
 			}

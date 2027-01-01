@@ -210,6 +210,13 @@ func (r *TaskReconciler) reconcileStageTaskCheckFailure(ctx context.Context, tas
 		}
 		return result, r.recordStageCheckFailure(ctx, task, stageadmission.TaskCheckFailedReason, "Independent check failed without a retryable transport receipt. "+stageTaskReplacement(e.Parent))
 	}
+	retained, err := stageadmission.ReadTaskCheckExecutionInput(ctx, repo, task)
+	if err != nil {
+		return result, err
+	}
+	if retained.IsChallenge() {
+		return result, r.recordStageCheckFailure(ctx, task, stageadmission.TaskCheckFailedReason, "Independent challenge stopped without a verdict. "+stageTaskReplacement(e.Parent))
+	}
 	if out.Usage.CostUnknown && project.Status.Budget.UnknownCostDispatches < 1 {
 		return result, fmt.Errorf("task check retry lacks Project acknowledgement of unknown usage")
 	}

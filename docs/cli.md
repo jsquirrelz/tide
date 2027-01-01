@@ -495,6 +495,63 @@ condition False, so billing evidence from dispatches that started earlier
 cannot halt the Project again. Nothing probes the provider: the next exhausted
 dispatch halts it again.
 
+#### Inspect a settled Task and challenge a disputed verdict
+
+Use `inspect-task` to identify the exact base, candidate, integrated commit
+and ordered command receipts. Its JSON includes the Project, Task and Stage
+UIDs, revision, plan digest, check ID and output hash. Optional identity
+flags refuse a changed check. The source range is inclusive and one-based.
+
+```bash
+tide inspect-task task/"$TASK_NAME" --namespace team
+tide inspect-task task/"$TASK_NAME" --namespace team \
+  --execution-id "$CHECK" --output-sha256 "$OUTPUT" \
+  --tree checked --source src/store.go:42-60
+```
+
+Select `base`, `candidate` or `checked`. Only tracked regular text files up
+to 4 MiB and excerpts of up to 200 lines and 64 KiB are available. Treat the
+result as private source. This operator command uses Kubernetes `pods/exec`
+in an existing ready dashboard with a read-only `/workspaces` mount. It
+requires Task read, dashboard Pod list and Pod exec privileges. Use an
+existing trusted operator identity. Pod exec is broad access and should
+never be granted to ordinary dashboard viewers for this command. Override
+the default `tide-system` with `--dashboard-namespace` if needed. The
+Kubernetes exec request identifies the Task UID and check hash for audit.
+The helper logs the checked identity and selected blob to stderr. It
+creates no Pod and adds no source download endpoint.
+
+For a disputed interpretation of unchanged work, preview one fresh
+independent assessment. Use `checked` from the inspection as `CHECKPOINT`.
+Select up to eight checked-tree ranges or one-based command numbers in
+total. Count the integration command last. The verifier gets the resolved
+locations and receipt identities. Source text and operator instructions
+cannot be supplied through this request.
+
+```bash
+tide challenge-task task/"$TASK_NAME" --namespace team \
+  --execution-id "$CHECK" --output-sha256 "$OUTPUT" \
+  --checkpoint "$CHECKPOINT" --source src/store.go:42-60 \
+  --command 2 --dry-run
+```
+
+Review the preview, then repeat without `--dry-run` to record the request.
+If the verification hold is still active, use its exact `tide resume task/…`
+command after recording it. A previously resolved check can dispatch as
+soon as the request is recorded. Repeating the selection cannot buy another
+check. A conflicting repair or protected reconsideration stops admission.
+
+Only the first settled check of the current executor qualifies, even when
+earlier executors had checks in the same Task. All blockers must be disputed
+requirements and all bound commands must have passed. A preview checks
+retained evidence, check slots, time and settled cost. The controller repeats
+validation under the Project lease and enforces the original reservation,
+budget, deadline and hold rules. The challenge consumes a remaining check
+slot. It grants no extra executor attempts. The same verifier authority
+reruns the original contract at the same integrated commit. A negative or
+failed review stops. Only independent approval can advance through normal
+acceptance. The original verdict and charges remain in history.
+
 #### Return a disputed Task with `repair-task`
 
 After `tide resume task/…`, an operator who confirmed a defect within the

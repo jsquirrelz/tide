@@ -38,7 +38,8 @@ const (
 	// criteria and leaves the way of checking to the worker, which now records
 	// what it observes instead of judging the work in one go.
 	// Version 4 binds the ordered invocation inventory and names the owning scope.
-	taskCheckInputVersion = 5
+	// Version 5 added protected review. Version 6 permits a bound evidence challenge.
+	taskCheckInputVersion = 6
 
 	taskCheckLead = "Verify the exact integrated Task output using every retained acceptance check"
 
@@ -246,6 +247,9 @@ func validateTaskCheckInput(input *TaskCheckInput) error {
 	}
 	if r := input.Review; r != nil && (input.Version < 5 || !boundedText(r.CheckID, 253) || !validDigest(r.OutputSHA256) || !validRootCommit(r.Checkpoint) || len(r.Proof) < 1 || len(r.Proof) > 16) {
 		return fmt.Errorf("invalid review proof")
+	}
+	if r := input.Review; r != nil && r.Challenge != nil && (input.Version < 6 || r.Challenge.Validate() != nil || r.CheckID != r.Challenge.Target.ExecutionID || r.Checkpoint != r.Challenge.Checkpoint || r.OutputSHA256 != r.Challenge.OutputSHA256) {
+		return fmt.Errorf("invalid challenge receipt")
 	}
 	if err := validateTaskCheckSubject(input.Subject, &input.Executor); err != nil {
 		return err

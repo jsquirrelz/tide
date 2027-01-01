@@ -102,6 +102,9 @@ func RequestTaskRepair(ctx context.Context, c client.Client, key client.ObjectKe
 		if previous == string(raw) && !dry {
 			return nil
 		}
+		if task.Annotations[challengeAnnotation] != "" {
+			return fmt.Errorf("conflicting independent challenge")
+		}
 		if err := d.checkTask(&task); err != nil {
 			return err
 		}

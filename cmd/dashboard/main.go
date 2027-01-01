@@ -57,6 +57,7 @@ import (
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	ctrlmgr "sigs.k8s.io/controller-runtime/pkg/manager"
@@ -76,6 +77,13 @@ import (
 const shutdownTimeout = 10 * time.Second
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "inspect-task" {
+		if err := runTaskInspection(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	var apiAddr string
 	var probeAddr string
 	var metricsAddr string
@@ -317,4 +325,22 @@ func cacheSyncHealthz(mgr ctrlmgr.Manager) healthz.Checker {
 		}
 		return nil
 	}
+}
+
+func runTaskInspection() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	scheme := runtime.NewScheme()
+	if err := tidev1alpha3.AddToScheme(scheme); err != nil {
+		return err
+	}
+	cfg, err := ctrl.GetConfig()
+	if err != nil {
+		return err
+	}
+	reader, err := client.New(cfg, client.Options{Scheme: scheme})
+	if err != nil {
+		return err
+	}
+	return dashboardapi.InspectTask(ctx, reader, "/workspaces", os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
 }
