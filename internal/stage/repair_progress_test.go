@@ -46,6 +46,12 @@ func TestRepeatedRepairStop(t *testing.T) {
 	if first.Findings[0].Cause.CheckedCommit != a.String() {
 		t.Fatal("mutated historical finding")
 	}
+	previous, repeated := makeRepair("old", a.String()), makeRepair("new", b.String())
+	previous.Findings[0].Cause.Evidence = "old/requirements/1/observations/1/operator/old-digest"
+	repeated.Findings[0].Cause.Evidence = "new/requirements/1/observations/1/operator/new-digest"
+	if !errors.Is(requireRepairProgress(repo, previous, repeated), ErrRepairStalled) {
+		t.Fatal("changing the dispute receipt granted another attempt")
+	}
 	for name, change := range map[string]func(*TaskRepair){
 		"sibling":           func(r *TaskRepair) { r.Findings[0].Cause.CheckedCommit = c.String() },
 		"candidate":         func(r *TaskRepair) { r.StartCommit = c.String() },

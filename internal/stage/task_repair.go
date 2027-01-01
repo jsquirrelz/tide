@@ -92,7 +92,8 @@ type TaskRepairSource struct {
 	CheckID    string
 	Attempt    int32
 	// version is that of the retained input to rebuild, or zero for a new attempt.
-	version int
+	version  int
+	retained []dispatch.RepairFinding
 }
 
 // TaskRepair is what an attempt after the first starts from. BaseCommit of the
@@ -264,7 +265,7 @@ func rejectedTaskRepair(ctx context.Context, repo *gogit.Repository, prior *tide
 	if err != nil {
 		return nil, err
 	}
-	if out.Verdict == nil || out.Verdict.Verdict != dispatch.VerdictRepairable || out.StageTaskCheck == nil {
+	if out.Verdict == nil || (out.Verdict.Verdict != dispatch.VerdictRepairable && out.Verdict.Verdict != dispatch.VerdictBlocked) || out.StageTaskCheck == nil {
 		return nil, fmt.Errorf("%w: check %s does not ask for changes", ErrTaskNotRepairable, check.ID)
 	}
 	if executed.Git == nil || executed.Git.HeadSHA != out.StageTaskCheck.CandidateCommit {
@@ -272,6 +273,17 @@ func rejectedTaskRepair(ctx context.Context, repo *gogit.Repository, prior *tide
 	}
 	if UnstatedValue(out) != "" {
 		return nil, fmt.Errorf("%w: check %s found a value that the plan has to state", ErrTaskNotRepairable, check.ID)
+	}
+	if out.Verdict.Verdict == dispatch.VerdictBlocked {
+		d, err := disputeSelection(repo, prior, source)
+		if err != nil {
+			return nil, err
+		}
+		findings, err := d.findings(out, prior.Spec.DeclaredOutputPaths)
+		if err != nil {
+			return nil, err
+		}
+		return &TaskRepair{ExecutorID: check.ExecutorID, CheckID: check.ID, StartCommit: executed.Git.HeadSHA, Findings: findings}, nil
 	}
 	var findings []dispatch.RepairFinding
 	switch source.version {

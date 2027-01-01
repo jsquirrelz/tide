@@ -46,6 +46,7 @@ import (
 )
 
 const (
+	taskDisputeScenario    = "Task repair after dispute"
 	taskCheckpointScenario = "Task repair from a checkpoint"
 	taskExhaustedScenario  = "Task repair exhausted"
 )
@@ -331,6 +332,9 @@ func assertStageTaskRepairAPI(ctx context.Context, parent *StageReconciler, tr *
 	run := &taskAttempts{parent: parent, tr: tr, project: project, work: work, repo: repo, reconcile: reconcile}
 	until, started := run.until, func(attempt int32) *batchv1.Job { GinkgoHelper(); return run.started(ctx, attempt) }
 	switch project.Annotations["test.tideproject.k8s/task-repair"] {
+	case taskDisputeScenario:
+		run.repairDispute(ctx, dependent, fault)
+		return
 	case taskCheckpointScenario:
 		run.recoverFromCheckpoints(ctx, dependent, fault)
 		return
@@ -416,4 +420,90 @@ func assertStageTaskRepairAPI(ctx context.Context, parent *StageReconciler, tr *
 	Expect(dependent.Status.StageExecution).NotTo(BeNil(), "an accepted repair must release its dependent: %+v", dependent.Status.Conditions)
 
 	run.release(ctx, dependent)
+}
+
+func (a *taskAttempts) repairDispute(ctx context.Context, dependent *tidev1.Task, fault *stageTaskDispatchFault) {
+	GinkgoHelper()
+	w := a.work
+	first := a.started(ctx, 1)
+	original := taskJobEnvelope(first)
+	finishStageExecutorFixture(ctx, a.parent, a.project, w, first)
+	base := a.project.Status.Git.BaseSHA
+	candidate := a.check(ctx, 1, base, dispatch.VerdictBlocked)
+	a.until("blocked", func() bool { return verificationBlocked(w.Status.Conditions) && w.Status.StageCheckExecution.Settled })
+	old := w.Status.StageCheckExecution.DeepCopy()
+	ref := w.Spec.StageRef
+	target := stageadmission.VerificationTarget{ProjectUID: string(a.project.UID), UID: string(w.UID), StageUID: ref.UID, Revision: ref.Revision, Digest: ref.PlanDigest, ExecutionID: old.ID}
+	req := stageadmission.TaskDispute{Target: target, OutputSHA256: old.Output.SHA256, Paths: []string{"out.txt"}, Reason: "Missing the required second line."}
+	request := func(d stageadmission.TaskDispute, dry bool) error {
+		return stageadmission.RequestTaskRepair(ctx, k8sClient, client.ObjectKeyFromObject(w), d, dry)
+	}
+	Expect(request(req, false)).To(HaveOccurred(), "a request cannot release the hold")
+	Expect(stageadmission.ResumeVerification(ctx, k8sClient, w, target)).To(Succeed())
+	Expect(a.reconcile(w)).To(Succeed())
+	Expect(w.Status.StageExecution.Attempt).To(Equal(int32(1)))
+	for _, mutate := range []func(*stageadmission.TaskDispute){
+		func(d *stageadmission.TaskDispute) { d.Target.UID = "replaced" },
+		func(d *stageadmission.TaskDispute) { d.Target.ProjectUID = "replaced" },
+		func(d *stageadmission.TaskDispute) { d.Target.StageUID = "replaced" },
+		func(d *stageadmission.TaskDispute) { d.Target.Revision++ },
+		func(d *stageadmission.TaskDispute) { d.Target.Digest = strings.Repeat("1", 64) },
+		func(d *stageadmission.TaskDispute) { d.Target.ExecutionID = "later" },
+		func(d *stageadmission.TaskDispute) { d.OutputSHA256 = strings.Repeat("2", 64) },
+		func(d *stageadmission.TaskDispute) { d.Paths = []string{"outside.txt"} },
+	} {
+		stale := req
+		mutate(&stale)
+		Expect(request(stale, false)).To(HaveOccurred())
+	}
+	before := w.ResourceVersion
+	Expect(request(req, true)).To(Succeed())
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(w), w)).To(Succeed())
+	Expect(w.ResourceVersion).To(Equal(before), "dry run changed the Task")
+	Expect(a.reconcile(w)).To(Succeed())
+	Expect(w.Status.StageExecution.Attempt).To(Equal(int32(1)))
+	Expect(request(req, false)).To(Succeed())
+	conflict := req
+	conflict.Reason = "different instructions"
+	Expect(request(conflict, false)).To(HaveOccurred())
+	Expect(request(req, false)).To(Succeed())
+	assertStageTaskWorkHeld(ctx, a.project, func() {
+		Expect(a.reconcile(w)).To(Succeed())
+		Expect(w.Status.StageExecution.Attempt).To(Equal(int32(1)))
+	})
+	Expect(a.reconcile(w)).To(Succeed())
+	Expect(w.Status.StageExecution.Attempt).To(Equal(int32(2)))
+	Expect(meta.FindStatusCondition(w.Status.Conditions, "TaskRepair").Reason).To(Equal("OperatorRequestedRepair"))
+	Expect(request(req, false)).To(Succeed(), "lost reply")
+	a.restart()
+	second := a.started(ctx, 2)
+	in := taskJobEnvelope(second)
+	Expect(taskJobCheckout(second)).To(ContainElement("--branch=" + candidate))
+	Expect(in.Prompt).To(Equal(original.Prompt))
+	Expect(in.DeclaredOutputPaths).To(Equal(original.DeclaredOutputPaths))
+	Expect(in.Verify).To(Equal(original.Verify))
+	Expect(in.RepairFindings).To(HaveLen(1))
+	Expect(in.RepairFindings[0].Cause.Observed).To(Equal("Missing the required second line."))
+	Expect(in.RepairFindings[0].Cause.Evidence).To(ContainSubstring(old.Output.SHA256))
+	Expect(in.RepairFindings[0].Summary).NotTo(ContainSubstring("untrusted suggestion"))
+	Expect(stageadmission.CurrentTaskCheck(w)).To(BeNil())
+	Expect(w.Status.StageCheckExecution).To(Equal(old))
+	Expect(a.reconcile(dependent)).To(Succeed())
+	Expect(dependent.Status.StageExecution).To(BeNil())
+	finishStageExecutorFixture(ctx, a.parent, a.project, w, second)
+	a.check(ctx, 2, base, dispatch.VerdictApproved)
+	Expect(w.Status.StageCheckExecution.ID).NotTo(Equal(old.ID))
+	a.until("acceptance", func() bool { return stageadmission.TaskAcceptancePublished(w) })
+	_, record, err := stageadmission.VerifyAcceptedTask(ctx, k8sClient, a.repo, w)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(record.Execution.Attempt).To(Equal(int32(2)))
+	Expect(w.Status.LoopStatus.CostCents).To(Equal(int64(2 * (41 + 13))))
+	Expect(fault.creates).To(Equal(4))
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(a.project), a.project)).To(Succeed())
+	Expect(a.project.Status.Budget.CostSpentCents).To(Equal(int64(37 + 2*(41+13))))
+	Expect(a.tr.Deps.Reservations.TotalReservedForProject(a.project)).To(BeZero())
+	Expect(request(req, false)).To(Succeed(), "replay must not schedule another attempt")
+	Expect(a.reconcile(w)).To(Succeed())
+	Expect(w.Status.StageExecution.Attempt).To(Equal(int32(2)))
+	a.release(ctx, dependent)
 }

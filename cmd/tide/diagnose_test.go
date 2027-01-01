@@ -76,3 +76,16 @@ func TestBoundedRecoveryPreview(t *testing.T) {
 		t.Fatal("offered stale preview")
 	}
 }
+
+func TestResolvedTaskDisputeAdvice(t *testing.T) {
+	task := &tidev1.Task{}
+	task.Status.StageExecution = &tidev1.StageTaskExecution{ID: "executor", Attempt: 1, Settled: true, Output: &tidev1.StageArtifactRef{}}
+	task.Status.StageCheckExecution = &tidev1.StageTaskCheckExecution{ExecutorID: "executor", Settled: true, Output: &tidev1.StageArtifactRef{}}
+	task.Status.Conditions = []metav1.Condition{{Type: "StageReady", Reason: stage.VerificationResolved, Status: metav1.ConditionFalse}}
+	if d := diagnoseTask(task, 3); !strings.Contains(d.Next, "repair-task") || !strings.Contains(d.Next, "--dry-run") {
+		t.Fatal(d)
+	}
+	if d := diagnoseTask(task, 1); strings.Contains(d.Next, "repair-task") || !strings.Contains(d.Current, "attempts exhausted") {
+		t.Fatal(d)
+	}
+}

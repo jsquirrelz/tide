@@ -39,13 +39,14 @@ func TaskRecoveryAdvice(t *tidev1.Task, reason string, limit int32) (string, str
 		next = "Confirm the original Job never started and inspect the retained input before replacement"
 	case reason == TaskRepairStalledReason:
 		next = "Repeated identical repair stopped. Review the last two receipts and preview a replacement of the owning Stage."
+	case reason == VerificationResolved && canRequestDisputeRepair(e, c, limit):
+		next = "The hold is released. For a confirmed in-scope requirement dispute, review the check and preview tide repair-task with --dry-run."
 	case reason == VerificationBlocked || reason == "RepairEvidenceHeld":
 		next = "Review the disputed requirement with its owner before authorizing changes"
 	case c != nil && c.Settled && c.Output == nil || e != nil && e.Settled && e.Output == nil:
 		reason = "MissingEvidence"
 		next = "Inspect the stopped Job and recover its original output before retrying"
-	case strings.HasSuffix(reason, "Exhausted") || e != nil && e.Settled && e.Attempt >= limit &&
-		(e.State == "Failed" || reason == TaskCheckRepairableReason):
+	case strings.HasSuffix(reason, "Exhausted") || exhaustedTaskAttempt(e, reason, limit):
 		reason += " (attempts exhausted)"
 		next = "Inspect the last receipt and preview a rescope of the owning Stage"
 	case reason == TaskCheckUnknownReason || reason == TaskExecutorUnknownReason:
@@ -54,4 +55,13 @@ func TaskRecoveryAdvice(t *tidev1.Task, reason string, limit int32) (string, str
 		next = "Waiting for activation. Check capacity before retrying"
 	}
 	return reason, next
+}
+
+func canRequestDisputeRepair(e *tidev1.StageTaskExecution, c *tidev1.StageTaskCheckExecution, limit int32) bool {
+	return e != nil && e.Settled && e.Attempt < limit && c != nil && c.Settled && c.Output != nil
+}
+
+func exhaustedTaskAttempt(e *tidev1.StageTaskExecution, reason string, limit int32) bool {
+	return e != nil && e.Settled && e.Attempt >= limit &&
+		(e.State == plannerFailed || reason == TaskCheckRepairableReason || reason == VerificationResolved)
 }

@@ -495,6 +495,43 @@ condition False, so billing evidence from dispatches that started earlier
 cannot halt the Project again. Nothing probes the provider: the next exhausted
 dispatch halts it again.
 
+#### Return a disputed Task with `repair-task`
+
+After `tide resume task/…`, an operator who confirmed a defect within the
+approved requirements can return the checked draft to the executor. Use
+`tide diagnose PROJECT` to find the check ID and output hash. Inspect that
+check's retained output and select only declared files with a disputed
+observation. Explain the observed defect in one line (up to 1,200 bytes).
+The Task annotation and execution history retain this explanation and the
+executor sees it. Keep credentials out of the reason.
+
+```bash
+tide repair-task task/"$TASK_NAME" --namespace team \
+  --project-uid "$PROJECT_UID" --expected-uid "$TASK_UID" \
+  --stage-uid "$STAGE_UID" --revision "$REVISION" --digest "$PLAN_DIGEST" \
+  --execution-id "$CHECK_ID" --output-sha256 "$CHECK_OUTPUT_SHA256" \
+  --path src/example.go --path docs/example.md \
+  --reason "The empty input case is skipped and the example describes the old behavior." \
+  --dry-run
+```
+
+The preview checks current API membership, settlement, resolution, the
+attempt limit and declared paths. Remove `--dry-run` to record the request.
+Repeating the same request is safe. A different request for the same check
+is refused. Follow the Task with `tide watch`.
+
+The controller authenticates the receipts in Git before dispatch. All
+blockers must be disputed requirements, every selected path must have
+a matching disputed observation, and all bound commands and any integration
+gate must have passed. A competing request for independent reconsideration
+holds the repair. Missing or conflicting evidence leaves the Task stopped.
+
+Normal Stage and Project holds, admission, attempt limits and budget still
+apply. The executor starts from its checked candidate with the original Task
+base, instructions, paths and gates. The old verdict and charge stay in
+history. Only a new independent check can approve the work. Use a reviewed
+rescope if the plan itself needs to change or attempts are exhausted.
+
 ### 3.10 `rescope` — replace a Stage revision
 
 Push the complete replacement Stage proposal to a branch of the Project
