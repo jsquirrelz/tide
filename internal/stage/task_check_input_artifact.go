@@ -257,7 +257,7 @@ func validateRetainedTaskCheckSubject(ctx context.Context, repo *gogit.Repositor
 		return err
 	}
 	if input.Review != nil {
-		if err := actual.RebuildReview(ctx, repo, task, input.Review.CheckID); err != nil {
+		if err := actual.RebuildRetainedReview(ctx, repo, task, input.Review); err != nil {
 			return err
 		}
 	}

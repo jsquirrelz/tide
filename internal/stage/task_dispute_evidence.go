@@ -65,7 +65,7 @@ func disputeSelection(repo *gogit.Repository, task *tidev1.Task, source TaskRepa
 	if err != nil {
 		return d, err
 	}
-	if review {
+	if review || selectedChallenge(task) != nil {
 		return d, fmt.Errorf("%w: conflicting independent reconsideration", ErrRepairEvidence)
 	}
 	return d, nil

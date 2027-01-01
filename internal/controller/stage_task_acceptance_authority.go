@@ -197,7 +197,7 @@ func (r *TaskReconciler) checkStageTaskAcceptanceAuthority(ctx context.Context, 
 		return err
 	}
 	if stored.Review != nil {
-		if err := fresh.RebuildReview(ctx, repo, task, stored.Review.CheckID); err != nil {
+		if err := fresh.RebuildRetainedReview(ctx, repo, task, stored.Review); err != nil {
 			return err
 		}
 	}
