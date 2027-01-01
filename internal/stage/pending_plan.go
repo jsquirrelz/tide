@@ -111,6 +111,9 @@ func readPlanContent(ctx context.Context, repo *gogit.Repository, project *tidev
 	if actual != plan.Digest {
 		return nil, nil, fmt.Errorf("pending plan content digest changed")
 	}
+	if err := validateCheckOwners(ctx, repo, plan, proposal.Tasks); err != nil {
+		return nil, nil, err
+	}
 	if proposal.Tasks != nil {
 		if err := checkDraftSelections(ctx, repo, scope, proposal.Tasks); err != nil {
 			return nil, nil, err

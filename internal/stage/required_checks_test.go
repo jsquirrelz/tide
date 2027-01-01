@@ -60,6 +60,12 @@ func TestRequiredCheckAcceptance(t *testing.T) {
 	must(err)
 	pin := tidev1.StageArtifactRef{Path: path, Commit: ch.String(), SHA256: plannerInputDigest(raw), SourceUID: "review"}
 	plan := &tidev1.StagePlanBinding{Acceptance: []tidev1.StageAcceptanceCriterion{{ID: "storage", CheckRefs: []tidev1.StageArtifactRef{pin}}}}
+	tasks := &ChildManifest[TaskProposal]{Children: []ManifestChild[TaskProposal]{{ChildKey: "later"}}}
+	if validateCheckOwners(ctx, repo, plan, tasks) == nil || validateCheckOwners(ctx, repo, plan, nil) == nil {
+		t.Fatal("orphaned check was not caught at plan review")
+	}
+	tasks.Children[0].ChildKey = "write"
+	must(validateCheckOwners(ctx, repo, plan, tasks))
 	subject := strings.Repeat("a", 40)
 	receipt := checkReceipt{Contract: pin.SHA256, Subject: subject, TestSHA256: contract.TestSHA256, Runner: contract.Runner, Platform: contract.Platform, Status: "passed", Seconds: 2, Results: map[string]string{"truncate": "passed", "evidence": "passed"}, OutputSHA256: dispatch.CommandDigest("log")}
 	if verifyRequiredChecks(ctx, repo, plan, "task/write", subject) == nil {
