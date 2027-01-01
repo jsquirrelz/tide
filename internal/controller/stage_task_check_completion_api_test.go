@@ -192,6 +192,11 @@ func fixtureStageTaskCheckTerminalOutput(root string, task *tidev1.Task, job *ba
 		ExitCode: 0, TerminalReason: dispatch.TerminalReasonCompleted, CompletedAt: finished, Usage: dispatch.Usage{InputTokens: 16, OutputTokens: 4, EstimatedCostCents: 13},
 		Verdict: &dispatch.GateDecision{Verdict: verdict}, Git: &dispatch.GitOutput{HeadSHA: candidate},
 		StageTaskCheck: &dispatch.StageTaskCheckResult{StageTaskCheckContext: check, JobUID: string(job.UID), CheckedCommit: candidate, Commands: []dispatch.StageTaskCommandResult{{Command: "test -f out.txt", ExitCode: 1}}}}
+	if verdict == dispatch.VerdictBlocked {
+		out.StageTaskCheck.Commands[0].ExitCode = 0
+		out.Verdict.Findings = []dispatch.Finding{{Dimension: "disputed-requirement", Severity: "blocker", SuggestedFix: "untrusted suggestion"}}
+		out.StageTaskCheck.Requirements = []dispatch.StageCheckRequirement{{ID: "instructions-1", Sentences: []string{"Deliver the required output."}, Observations: []dispatch.StageCheckObservation{{Outcome: dispatch.StageCheckDisputed, Sentence: 1, Sentences: []int{1}, Situation: "check", Result: "partial", Kind: "content", Path: "out.txt", Quote: "fixture"}}}}
+	}
 	if verdict == dispatch.VerdictApproved {
 		out.StageTaskCheck.Commands[0].ExitCode = 0
 		out.StageTaskCheck.Artifacts = []dispatch.StageTaskArtifactCheck{{Path: "out.txt", SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("fixture produced Task output\n")))}}

@@ -87,7 +87,7 @@ These are not approval gates, but each stops work until a human acts:
 
 | Hold | Signal | Release |
 | ---- | ------ | ------- |
-| Verification blocked | `StageVerificationBlocked` on the Project; `tide watch` prints the recovery command | `tide resume stage/<name>` or `task/<name>` with the exact identity flags ([resume](cli.md#39-resume--release-a-verification-hold)) |
+| Verification blocked | `StageVerificationBlocked` on the Project; `tide watch` prints the recovery command | `tide resume stage/<name>` or `task/<name>` with the exact identity flags ([resume](cli.md#39-resume--release-a-verification-hold)). For a confirmed in-scope dispute, [request Task repair](cli.md#return-a-disputed-task-with-repair-task) separately. |
 | Repair exhausted with `verification.onExhaustion: requireApproval` | Stage reason `StageRepairApprovalRequired` | Review the retained findings, then rescope or cull the revision |
 | Budget cap reached | `Status.phase=BudgetExceeded` | Raise `spec.budget`, or `kubectl annotate project <name> tideproject.k8s/bypass-budget=true` |
 | Push lease rejected | `Status.phase=PushLeaseFailed` | `kubectl annotate project <name> tideproject.k8s/bypass-push-lease=true` |

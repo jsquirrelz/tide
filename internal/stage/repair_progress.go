@@ -70,6 +70,10 @@ func progressFinding(f dispatch.RepairFinding, check string) dispatch.RepairFind
 	cause := *f.Cause
 	cause.CheckedCommit = ""
 	cause.Evidence = strings.TrimPrefix(cause.Evidence, check+"/")
+	// A new receipt digest alone does not show progress on the same dispute.
+	if ref, _, ok := strings.Cut(cause.Evidence, "/operator/"); ok {
+		cause.Evidence = ref + "/operator"
+	}
 	f.Cause = &cause
 	return f
 }

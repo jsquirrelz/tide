@@ -127,6 +127,9 @@ func (r *TaskReconciler) recordStageTaskRepair(ctx context.Context, task *tidev1
 	}
 	if repair.CheckID != "" {
 		condition.Reason = "CheckAskedForChanges"
+		if repair.OperatorRequested() {
+			condition.Reason = "OperatorRequestedRepair"
+		}
 	}
 	before := task.DeepCopy()
 	if !meta.SetStatusCondition(&task.Status.Conditions, condition) {
