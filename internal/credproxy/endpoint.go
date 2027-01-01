@@ -112,10 +112,10 @@ func (p *Proxy) enforceEndpointRequest(w http.ResponseWriter, r *http.Request, p
 		http.Error(w, "invalid inference request", 400)
 		return false
 	}
-	if p.PlannerRequestBytes > 0 && e.Protocol == dispatch.ProtocolOpenAIChat {
-		raw, err = boundPlannerChat(raw, p.PlannerRequestBytes)
+	if p.ChatWindow.Bytes > 0 && e.Protocol == dispatch.ProtocolOpenAIChat {
+		raw, err = p.ChatWindow.bound(raw)
 		if err != nil {
-			http.Error(w, "planner request could not fit the configured window after omitting repository results", http.StatusRequestEntityTooLarge)
+			http.Error(w, "chat request could not fit the configured window after omitting tool history", http.StatusRequestEntityTooLarge)
 			return false
 		}
 	}

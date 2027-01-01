@@ -54,20 +54,20 @@ func stagePlannerDeadlines(raw string, endpoints map[string]dispatch.InferenceEn
 	return limits, nil
 }
 
-// stagePlannerRequestBytes bounds outbound planner requests independently of
+// stageRequestBytes bounds outbound requests independently of
 // cumulative usage caps. Unconfigured endpoints retain their existing transport.
-func stagePlannerRequestBytes(raw string, endpoints map[string]dispatch.InferenceEndpoint) (map[string]int, error) {
+func stageRequestBytes(raw string, endpoints map[string]dispatch.InferenceEndpoint) (map[string]int, error) {
 	if raw == "" {
 		return nil, nil
 	}
 	var limits map[string]int
 	if len(raw) > 65536 || dispatch.RejectDuplicateJSONKeys([]byte(raw)) != nil ||
 		json.Unmarshal([]byte(raw), &limits) != nil || limits == nil {
-		return nil, errors.New("expected a JSON object of planner request bytes by endpoint")
+		return nil, errors.New("expected a JSON object of request bytes by endpoint")
 	}
 	for name, n := range limits {
 		ep := endpoints[name]
-		if _, err := credproxy.PlannerRequestLimit(strconv.Itoa(n), &ep); err != nil {
+		if _, err := credproxy.ChatRequestLimit(strconv.Itoa(n), &ep); err != nil {
 			return nil, err
 		}
 	}

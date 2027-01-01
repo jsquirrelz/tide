@@ -303,7 +303,7 @@ func TestOpenRouterRoutingIsEnforcedAtProxy(t *testing.T) {
 }
 
 func TestPlannerWindow(t *testing.T) {
-	p := Proxy{Endpoint: &dispatch.InferenceEndpoint{Protocol: dispatch.ProtocolOpenAIChat, Model: "fixture"}, PlannerRequestBytes: 220000}
+	p := Proxy{Endpoint: &dispatch.InferenceEndpoint{Protocol: dispatch.ProtocolOpenAIChat, Model: "fixture"}, ChatWindow: ChatWindow{Bytes: 220000}}
 	messages := []map[string]any{{"role": "system", "content": "immutable contract"}, {"role": "user", "content": "pinned planning input"}}
 	for i := range 28 {
 		id := fmt.Sprintf("call-%d", i)
@@ -316,7 +316,7 @@ func TestPlannerWindow(t *testing.T) {
 	messages = append(messages, map[string]any{"role": "assistant", "content": "draft", "tool_calls": []any{map[string]any{"id": "draft", "type": "function", "function": map[string]string{"name": "add_task", "arguments": "{}"}}}}, map[string]any{"role": "tool", "tool_call_id": "draft", "content": "preserve this validation"})
 	send := func(limit int) ([]byte, int) {
 		t.Helper()
-		p.PlannerRequestBytes = limit
+		p.ChatWindow.Bytes = limit
 		b, _ := json.Marshal(map[string]any{"messages": messages, "model": "fixture", "max_tokens": 16384})
 		r := httptest.NewRequest("POST", "/openai/v1/chat/completions", strings.NewReader(string(b)))
 		w := httptest.NewRecorder()
@@ -385,7 +385,7 @@ func TestPlannerWindowSingleRead(t *testing.T) {
 		return b
 	}
 	raw := build("git_read", "a")
-	out, err := boundPlannerChat(raw, limit)
+	out, err := (ChatWindow{Bytes: limit}).bound(raw)
 	if err != nil || len(out) > limit {
 		t.Fatal("large read did not fit", err)
 	}
@@ -399,11 +399,196 @@ func TestPlannerWindowSingleRead(t *testing.T) {
 		t.Fatal("invalid or unmarked prefix")
 	}
 	for _, bad := range [][]byte{build("git_read", "unmatched"), build("draft", "a")} {
-		if _, err := boundPlannerChat(bad, limit); err == nil {
+		if _, err := (ChatWindow{Bytes: limit}).bound(bad); err == nil {
 			t.Fatal("trimmed protected result")
 		}
 	}
-	if unchanged, err := boundPlannerChat(raw, len(raw)); err != nil || string(unchanged) != string(raw) {
+	if unchanged, err := (ChatWindow{Bytes: len(raw)}).bound(raw); err != nil || string(unchanged) != string(raw) {
 		t.Fatal("changed exact fit")
+	}
+}
+
+func TestExecutorWindow(t *testing.T) {
+	const limit = 212992
+	p := Proxy{Endpoint: &dispatch.InferenceEndpoint{Protocol: dispatch.ProtocolOpenAIChat, Model: "fixture"}}
+	const rounds = 181
+	messages := make([]map[string]any, 2, 2+2*rounds)
+	messages[0] = map[string]any{"role": "system", "content": "immutable contract"}
+	messages[1] = map[string]any{"role": "user", "content": "repair findings"}
+	for i := range rounds {
+		id := fmt.Sprintf("call-%d", i)
+		name := []string{"run_command", "git_read", "read_file", "run_gate_command"}[i%4]
+		result := strings.Repeat("src/日\n", 720)
+		if strings.HasPrefix(name, "run_") {
+			result = fmt.Sprintf("exit_code=%d\nstdout:\n%sstderr:\nlast diagnostic %d", i%3, result, i)
+		}
+		messages = append(messages, map[string]any{"role": "assistant", "content": "decision", "tool_calls": []any{map[string]any{
+			"id": id, "type": "function", "function": map[string]string{"name": name, "arguments": "{}"},
+		}}}, map[string]any{"role": "tool", "tool_call_id": id, "content": result})
+	}
+	raw, _ := json.Marshal(map[string]any{"model": "fixture", "max_tokens": 8192, "messages": messages})
+	send := func() []byte {
+		t.Helper()
+		r := httptest.NewRequest("POST", "/openai/v1/chat/completions", strings.NewReader(string(raw)))
+		w := httptest.NewRecorder()
+		if !p.enforceEndpointRequest(w, r, openAIChatPath) {
+			t.Fatalf("status=%d: %s", w.Code, w.Body.String())
+		}
+		out, _ := io.ReadAll(r.Body)
+		if r.ContentLength != int64(len(out)) {
+			t.Fatal("incorrect length")
+		}
+		return out
+	}
+	original := send()
+	p.ChatWindow = ChatWindow{Bytes: limit, Executor: true}
+	got := send()
+	t.Logf("181 exchanges: original=%d outbound=%d limit=%d", len(original), len(got), limit)
+	if len(original) < 900000 || len(got) > limit {
+		t.Fatal("oversized executor request")
+	}
+	var wire struct {
+		Messages []map[string]any
+		Max      int `json:"max_tokens"`
+	}
+	if err := json.Unmarshal(got, &wire); err != nil || len(wire.Messages) != len(messages) || wire.Max != 8192 {
+		t.Fatal("lost exchange or changed output reserve")
+	}
+	for i, m := range wire.Messages {
+		if m["role"] == "tool" && m["content"] != messages[i]["content"] {
+			old := messages[i]["content"].(string)
+			content := m["content"].(string)
+			status, _, _ := strings.Cut(old, "\n")
+			if i == len(messages)-1 || !strings.Contains(content, "omitted") || (strings.HasPrefix(status, "exit_code=") && !strings.HasPrefix(content, status+"\n")) {
+				t.Fatalf("lost recent output, omission marker or status at %d", i)
+			}
+			m["content"] = old
+		}
+		a, _ := json.Marshal(m)
+		b, _ := json.Marshal(messages[i])
+		if string(a) != string(b) {
+			t.Fatalf("altered exchange %d", i)
+		}
+	}
+}
+
+func TestExecutorWindowProtectedContent(t *testing.T) {
+	endpoint := &dispatch.InferenceEndpoint{Protocol: dispatch.ProtocolOpenAIChat, Model: "fixture"}
+	for _, pair := range [][2]string{{"4096", "8192"}, {"", "4095"}, {"", "2097153"}, {"", "invalid"}} {
+		if _, err := NewChatWindow(pair[0], pair[1], endpoint); err == nil {
+			t.Fatal("accepted invalid proxy settings")
+		}
+	}
+	if _, err := NewChatWindow("", "4096", nil); err == nil {
+		t.Fatal("accepted unnamed endpoint")
+	}
+	window, err := NewChatWindow("", "4096", endpoint)
+	if err != nil || !window.Executor || window.Bytes != 4096 {
+		t.Fatal("lost configured bound", err)
+	}
+	long := strings.Repeat("日<>&\r\n", 5000)
+	build := func(name, id, content string, duplicate bool) []byte {
+		calls := []any{map[string]any{"id": "a", "function": map[string]string{"name": name}}, map[string]any{"id": "b", "function": map[string]string{"name": "validate"}}}
+		if duplicate {
+			calls[1] = calls[0]
+		}
+		raw, _ := json.Marshal(map[string]any{"model": "fixture", "messages": []any{
+			map[string]any{"role": "assistant", "tool_calls": calls},
+			map[string]string{"role": "tool", "tool_call_id": "b", "content": "preserve this"},
+			map[string]string{"role": "tool", "tool_call_id": id, "content": content},
+		}})
+		return raw
+	}
+	command := "exit_code=-9\nstdout:\n" + long + "stderr:\nfailed at line 8"
+	raw := build("run_gate_command", "a", command, false)
+	out, err := window.bound(raw)
+	var parsed struct{ Messages []struct{ Content string } }
+	if err != nil || len(out) > window.Bytes || json.Unmarshal(out, &parsed) != nil || len(parsed.Messages) != 3 || parsed.Messages[1].Content != "preserve this" {
+		t.Fatal("damaged parallel exchange", err)
+	}
+	got := parsed.Messages[2].Content
+	if !strings.HasPrefix(got, "exit_code=-9\n[TIDE:") || !strings.HasSuffix(got, "stderr:\nfailed at line 8") || strings.Contains(got, "�") {
+		t.Fatal("missing exit status or invalid diagnostic tail")
+	}
+	planner, err := NewChatWindow("4096", "", endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = planner.bound(raw); err == nil {
+		t.Fatal("planner shortened a command")
+	}
+	p := Proxy{Endpoint: endpoint, ChatWindow: window}
+	for _, bad := range [][]byte{
+		build("run_command", "a", long, false),
+		build("run_command", "a", "exit_code=unknown\nstdout:\n"+long, false),
+		build("run_command", "unknown", command, false),
+		build("validate", "a", command, false),
+		build("read_file", "a", long, true),
+	} {
+		r := httptest.NewRequest("POST", "/openai/v1/chat/completions", strings.NewReader(string(bad)))
+		w := httptest.NewRecorder()
+		if p.enforceEndpointRequest(w, r, openAIChatPath) || w.Code != 413 {
+			t.Fatalf("failed to stop oversized protected content locally: %d", w.Code)
+		}
+	}
+}
+
+func TestExecutorWindowAcknowledgedEdits(t *testing.T) {
+	window := ChatWindow{Bytes: 4096, Executor: true}
+	long := strings.Repeat("日", 4000)
+	exchange := func(id, name string, args map[string]string, result string) []any {
+		raw, _ := json.Marshal(args)
+		return []any{map[string]any{"role": "assistant", "content": "decision", "tool_calls": []any{
+			map[string]any{"id": id, "type": "function", "extension": "keep", "function": map[string]string{"name": name, "arguments": string(raw)}},
+		}}, map[string]string{"role": "tool", "tool_call_id": id, "content": result}}
+	}
+	write := exchange("first", "write_file", map[string]string{"path": "one", "content": long}, "write_file: wrote 12000 bytes to one")
+	edit := exchange("second", "edit_file", map[string]string{"path": "two", "old": "before", "new": long}, "edit_file: applied 1 replacement in two")
+	last := exchange("last", "write_file", map[string]string{"path": "three", "content": "latest"}, "write_file: wrote 6 bytes to three")
+	build := func(groups ...[]any) []byte {
+		var messages []any
+		for _, group := range groups {
+			messages = append(messages, group...)
+		}
+		b, _ := json.Marshal(map[string]any{"messages": messages})
+		return b
+	}
+	raw := build(write, edit, last)
+	out, err := window.bound(raw)
+	if err != nil || len(out) > window.Bytes || string(raw) != string(build(write, edit, last)) {
+		t.Fatal("failed to fit historical edit payloads", err)
+	}
+	var got struct{ Messages []map[string]any }
+	if json.Unmarshal(out, &got) != nil || len(got.Messages) != 6 {
+		t.Fatal("invalid compacted transcript")
+	}
+	for i, group := range [][]any{write, edit, last} {
+		original, _ := json.Marshal(group)
+		pair := got.Messages[2*i : 2*i+2]
+		if i < 2 {
+			fn := pair[0]["tool_calls"].([]any)[0].(map[string]any)["function"].(map[string]any)
+			old := group[0].(map[string]any)["tool_calls"].([]any)[0].(map[string]any)["function"].(map[string]string)["arguments"]
+			var args, expected map[string]string
+			if json.Unmarshal([]byte(fn["arguments"].(string)), &args) != nil || json.Unmarshal([]byte(old), &expected) != nil || args["path"] != expected["path"] || len(args) != len(expected) {
+				t.Fatal("damaged file arguments")
+			}
+			for key := range expected {
+				if key != "path" && !strings.Contains(args[key], "omitted") {
+					t.Fatal("unmarked edit")
+				}
+			}
+			fn["arguments"] = old
+		}
+		actual, _ := json.Marshal(pair)
+		if string(actual) != string(original) {
+			t.Fatalf("altered protected exchange %d", i)
+		}
+	}
+	failed := exchange("first", "write_file", map[string]string{"path": "one", "content": long}, "write_file: could not write")
+	wrong := exchange("first", "write_file", map[string]string{"path": "one", "content": long}, "write_file: wrote 12000 bytes to other")
+	for _, protected := range [][]byte{build(write), build(edit), build(failed, last), build(wrong, last)} {
+		if _, err := window.bound(protected); err == nil {
+			t.Fatal("shortened a failed, mismatched, or latest edit")
+		}
 	}
 }
